@@ -3,20 +3,20 @@ import { nanoid } from 'nanoid'
 import { getDb } from '../../db/database.js'
 import type { ChatMessage, ContentPart } from '../gateway/providers/base.provider.js'
 import {
-  artifactFileUrlToDataUrl,
+  mediaFileUrlToDataUrl,
   extractFilePathFromFileUrl,
-  materializeAudioArtifacts,
-  materializeImageArtifacts,
+  materializeAudioFiles,
+  materializeImageFiles,
   toFileUrl,
-} from '../artifacts/image-artifacts.js'
+} from '../media/media-files.js'
 import {
   materializeFileAttachments,
   readFileAttachmentText,
-  type FileAttachmentArtifact,
-} from '../artifacts/file-artifacts.js'
-import { collectOrphanedAttachmentAssets, persistMessageFileAttachments, reuseConversationAttachment } from '../artifacts/attachment-store.js'
-import { releaseAttachmentAsset } from '../artifacts/attachment-asset-references.js'
-import { commitStagedChatAttachments, takeStagedChatAttachments } from '../artifacts/staged-attachments.js'
+  type FileAttachment,
+} from '../media/file-attachments.js'
+import { collectOrphanedAttachmentAssets, persistMessageFileAttachments, reuseConversationAttachment } from '../media/attachment-store.js'
+import { releaseAttachmentAsset } from '../media/attachment-asset-references.js'
+import { commitStagedChatAttachments, takeStagedChatAttachments } from '../media/staged-attachments.js'
 import type {
   ChatQueueRequest,
   ChatQueueStateDto,
@@ -41,13 +41,13 @@ interface QueueRow {
   run_json: string
   image_urls_json: string | null
   audio_urls_json: string | null
-  file_artifacts_json: string | null
+  file_attachments_json: string | null
   created_at: number
   updated_at: number
 }
 
 export interface QueuedExecutionRequest extends ChatSendRequest {
-  stagedFileArtifacts?: FileAttachmentArtifact[]
+  stagedFileAttachments?: FileAttachment[]
   fromQueue?: boolean
 }
 
@@ -91,8 +91,8 @@ function parseJson<T>(value: string | null, fallback: T): T {
   try { return JSON.parse(value) as T } catch { return fallback }
 }
 
-function rowFiles(row: QueueRow): FileAttachmentArtifact[] {
-  return parseJson<FileAttachmentArtifact[]>(row.file_artifacts_json, [])
+function rowFiles(row: QueueRow): FileAttachment[] {
+  return parseJson<FileAttachment[]>(row.file_attachments_json, [])
 }
 
 function rowToDto(row: QueueRow): QueuedChatMessageDto {
@@ -149,15 +149,15 @@ function nextPosition(conversationId: string): number {
 async function stageRequest(conversationId: string, request: ChatQueueRequest): Promise<{
   images: string[]
   audio: string[]
-  files: FileAttachmentArtifact[]
+  files: FileAttachment[]
 }> {
   const images = request.imageDataUrls?.length
-    ? (await materializeImageArtifacts(request.imageDataUrls, conversationId)).map(item => item.url)
+    ? (await materializeImageFiles(request.imageDataUrls, conversationId)).map(item => item.url)
     : []
   const audio = request.audioDataUrls?.length
-    ? (await materializeAudioArtifacts(request.audioDataUrls, conversationId)).map(item => item.url)
+    ? (await materializeAudioFiles(request.audioDataUrls, conversationId)).map(item => item.url)
     : []
-  const files: FileAttachmentArtifact[] = []
+  const files: FileAttachment[] = []
   try {
     if (request.files?.length) {
       files.push(...takeStagedChatAttachments(conversationId, request.files.flatMap(file => file.stagedId ? [file.stagedId] : [])))
@@ -192,7 +192,7 @@ export async function enqueueChatMessage(conversationId: string, request: ChatQu
     db.prepare(`
       INSERT INTO queued_chat_messages (
         id, conversation_id, content, delivery, status, position, run_json,
-        image_urls_json, audio_urls_json, file_artifacts_json, created_at, updated_at
+        image_urls_json, audio_urls_json, file_attachments_json, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id, conversationId, request.content, request.delivery, status, nextPosition(conversationId),
@@ -238,7 +238,7 @@ export async function replaceQueuedChatMessage(
   try {
     getDb().prepare(`
       UPDATE queued_chat_messages SET content = ?, delivery = ?, run_json = ?, image_urls_json = ?,
-        audio_urls_json = ?, file_artifacts_json = ?, updated_at = ?
+        audio_urls_json = ?, file_attachments_json = ?, updated_at = ?
       WHERE id = ? AND conversation_id = ?
     `).run(
       request.content, request.delivery, JSON.stringify(request.run || {}),
@@ -255,7 +255,7 @@ export async function replaceQueuedChatMessage(
   return rowToDto(getDb().prepare('SELECT * FROM queued_chat_messages WHERE id = ?').get(id) as QueueRow)
 }
 
-function cleanupRowArtifacts(row: QueueRow): void {
+function cleanupRowAttachments(row: QueueRow): void {
   const files = rowFiles(row)
   const urls = [
     ...parseJson<string[]>(row.image_urls_json, []),
@@ -276,7 +276,7 @@ export function deleteQueuedChatMessage(conversationId: string, id: string): boo
   ).get(id, conversationId) as QueueRow | undefined
   if (!row) return false
   getDb().prepare('DELETE FROM queued_chat_messages WHERE id = ?').run(id)
-  cleanupRowArtifacts(row)
+  cleanupRowAttachments(row)
   notify(conversationId)
   return true
 }
@@ -294,19 +294,19 @@ export function deleteQueuedChatAttachment(conversationId: string, id: string, a
   if (attachmentId.startsWith('image-')) {
     const index = Number(attachmentId.slice(6))
     const url = images.splice(index, 1)[0]
-    if (url) removed = { ...row, image_urls_json: JSON.stringify([url]), audio_urls_json: null, file_artifacts_json: null }
+    if (url) removed = { ...row, image_urls_json: JSON.stringify([url]), audio_urls_json: null, file_attachments_json: null }
   } else if (attachmentId.startsWith('audio-')) {
     const index = Number(attachmentId.slice(6))
     const url = audio.splice(index, 1)[0]
-    if (url) removed = { ...row, image_urls_json: null, audio_urls_json: JSON.stringify([url]), file_artifacts_json: null }
+    if (url) removed = { ...row, image_urls_json: null, audio_urls_json: JSON.stringify([url]), file_attachments_json: null }
   } else {
     const index = files.findIndex(file => file.id === attachmentId)
     const file = index === -1 ? undefined : files.splice(index, 1)[0]
-    if (file) removed = { ...row, image_urls_json: null, audio_urls_json: null, file_artifacts_json: JSON.stringify([file]) }
+    if (file) removed = { ...row, image_urls_json: null, audio_urls_json: null, file_attachments_json: JSON.stringify([file]) }
   }
   if (!removed) return false
   db.prepare(`
-    UPDATE queued_chat_messages SET image_urls_json = ?, audio_urls_json = ?, file_artifacts_json = ?, updated_at = ?
+    UPDATE queued_chat_messages SET image_urls_json = ?, audio_urls_json = ?, file_attachments_json = ?, updated_at = ?
     WHERE id = ? AND conversation_id = ?
   `).run(
     images.length ? JSON.stringify(images) : null,
@@ -314,7 +314,7 @@ export function deleteQueuedChatAttachment(conversationId: string, id: string, a
     files.length ? JSON.stringify(files) : null,
     Date.now(), id, conversationId,
   )
-  cleanupRowArtifacts(removed)
+  cleanupRowAttachments(removed)
   notify(conversationId)
   return true
 }
@@ -358,7 +358,7 @@ function makeQueuedExecution(row: QueueRow): QueuedExecutionRequest {
     messageId: row.id,
     imageDataUrls: parseJson<string[]>(row.image_urls_json, []),
     audioDataUrls: parseJson<string[]>(row.audio_urls_json, []),
-    stagedFileArtifacts: rowFiles(row),
+    stagedFileAttachments: rowFiles(row),
     run: parseJson<ChatRunConfig>(row.run_json, {}),
     fromQueue: true,
   }
@@ -420,8 +420,8 @@ export async function takeSteeringMessages(conversationId: string, streamId: str
       const text = readFileAttachmentText(file)
       if (text !== null) parts.push({ type: 'text', text: `[Attached file: ${file.name}]\n${text}` })
     }
-    for (const url of images) parts.push({ type: 'image_url', image_url: { url: artifactFileUrlToDataUrl(url) || url } })
-    for (const url of audio) parts.push({ type: 'audio_url', audio_url: { url: artifactFileUrlToDataUrl(url) || url } })
+    for (const url of images) parts.push({ type: 'image_url', image_url: { url: mediaFileUrlToDataUrl(url) || url } })
+    for (const url of audio) parts.push({ type: 'audio_url', audio_url: { url: mediaFileUrlToDataUrl(url) || url } })
     const now = Date.now()
     db.transaction(() => {
       db.prepare(`

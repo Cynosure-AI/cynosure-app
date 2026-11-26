@@ -4,8 +4,8 @@ import { Icon } from '@iconify/vue'
 import ToolNamespaceIcon from './ToolNamespaceIcon.vue'
 import CollapsibleSection from '../shared/CollapsibleSection.vue'
 import RichContent from '../shared/RichContent.vue'
-import FileArtifactLinks from './FileArtifactLinks.vue'
-import { fileArtifactLinks } from '../../utils/file-artifacts'
+import FileLinks from './FileLinks.vue'
+import { fileLinks } from '../../utils/file-links'
 import { toolCallSummary } from '../../utils/tool-call-summary'
 
 type ExecutionRow = {
@@ -123,9 +123,9 @@ function isRunning(row: ExecutionRow): boolean {
               class="absolute bottom-0 right-0 bg-theme-950/85 px-1 text-[9px] text-ink-secondary"
             >+{{ row.result.images.length - 1 }}</span>
           </span>
-          <FileArtifactLinks
+          <FileLinks
             v-if="!expanded && row.result"
-            :artifacts="fileArtifactLinks(row.result.output)"
+            :links="fileLinks(row.result.output)"
             :limit="1"
             compact
           />

@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node
 import { basename, join } from 'node:path'
 import { nanoid } from 'nanoid'
 import { getDb } from '../../db/database.js'
-import { getAppDataDir } from '../data-dir.js'
+import { getMediaRoot } from '../media/media-root.js'
 import type { ProjectTaskAttachmentDto } from '@shared/types'
 import { MAX_PROJECT_FILE_BYTES, toAttachableContent, type ProjectFileContent } from './project-files.js'
 
@@ -41,7 +41,7 @@ function toDto({ path: _path, ...attachment }: StoredTaskAttachment): ProjectTas
 }
 
 function taskAttachmentDir(projectId: string, taskId: string): string {
-    return join(getAppDataDir(), 'artifacts', 'projects', projectId, 'tasks', taskId)
+    return join(getMediaRoot(), 'projects', projectId, 'tasks', taskId)
 }
 
 /** Keep a readable, filesystem-safe name; the id prefix keeps uploads with the same name apart. */
@@ -132,7 +132,7 @@ export function removeUnusedAttachmentFiles(where: { projectId: string; taskId?:
         if (!row.used_in_chat) rmSync(row.path, { force: true })
     }
     if (rows.every((row) => !row.used_in_chat)) {
-        const dir = where.taskId ? taskAttachmentDir(where.projectId, where.taskId) : join(getAppDataDir(), 'artifacts', 'projects', where.projectId)
+        const dir = where.taskId ? taskAttachmentDir(where.projectId, where.taskId) : join(getMediaRoot(), 'projects', where.projectId)
         rmSync(dir, { recursive: true, force: true })
     }
 }

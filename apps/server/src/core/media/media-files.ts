@@ -1,12 +1,12 @@
 import { createHash } from 'crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
-import { basename, extname, isAbsolute, join, resolve } from 'path'
-import { getAppDataDir } from '../data-dir.js'
+import { basename, extname, isAbsolute, join } from 'path'
+import { getMediaRoot, isInsideDirectory, resolveMediaPath } from './media-root.js'
 import { nanoid } from 'nanoid'
 
-export type MediaArtifactKind = 'image' | 'video' | 'audio'
+export type MediaKind = 'image' | 'video' | 'audio'
 
-const MEDIA_CONFIG: Record<MediaArtifactKind, {
+const MEDIA_CONFIG: Record<MediaKind, {
     directory: string
     extensions: Set<string>
     defaultExt: string
@@ -36,27 +36,27 @@ const MEDIA_CONFIG: Record<MediaArtifactKind, {
     },
 }
 
-export interface ImageArtifact {
+export interface ImageFile {
     path: string
     url: string
     mimeType?: string
 }
 
-export type MediaArtifact = ImageArtifact
+export type MediaFile = ImageFile
 
-export function getConversationArtifactsDir(conversationId: string): string {
-    return join(getAppDataDir(), 'artifacts', 'conversations', conversationId)
+export function getConversationMediaDir(conversationId: string): string {
+    return join(getMediaRoot(), 'conversations', conversationId)
 }
 
-function getConversationMediaDir(conversationId: string, kind: MediaArtifactKind): string {
-    const dir = join(getConversationArtifactsDir(conversationId), MEDIA_CONFIG[kind].directory)
+function getConversationMediaKindDir(conversationId: string, kind: MediaKind): string {
+    const dir = join(getConversationMediaDir(conversationId), MEDIA_CONFIG[kind].directory)
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
     return dir
 }
 
-export function cleanupConversationArtifacts(conversationId: string): void {
+export function cleanupConversationMedia(conversationId: string): void {
     try {
-        rmSync(getConversationArtifactsDir(conversationId), { recursive: true, force: true })
+        rmSync(getConversationMediaDir(conversationId), { recursive: true, force: true })
     } catch {
         // Best-effort cleanup only.
     }
@@ -71,7 +71,8 @@ export function extractFilePathFromFileUrl(url: string): string | null {
     const match = url.match(/\/api\/files\?path=([^&]+)/)
     if (!match) return null
     try {
-        return decodeURIComponent(match[1])
+        // Links written before the media folder was renamed still name <data>/artifacts.
+        return resolveMediaPath(decodeURIComponent(match[1]))
     } catch {
         return null
     }
@@ -104,12 +105,12 @@ function mimeToExt(mimeType: string | undefined): string | null {
     }
 }
 
-function mediaExtFromMime(mimeType: string | undefined, kind: MediaArtifactKind): string | null {
+function mediaExtFromMime(mimeType: string | undefined, kind: MediaKind): string | null {
     const ext = mimeToExt(mimeType)
     return ext && MEDIA_CONFIG[kind].extensions.has(`.${ext}`) ? ext : null
 }
 
-function extFromPath(pathOrUrl: string, kind: MediaArtifactKind): string | null {
+function extFromPath(pathOrUrl: string, kind: MediaKind): string | null {
     try {
         const sourcePath = pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')
             ? new URL(pathOrUrl).pathname
@@ -126,36 +127,30 @@ function safeFilename(ext: string): string {
     return `${Date.now()}-${nanoid()}.${ext}`
 }
 
-function artifactForExistingPath(filePath: string): MediaArtifact {
+function mediaFileForExistingPath(filePath: string): MediaFile {
     return { path: filePath, url: toFileUrl(filePath) }
 }
 
-function isInsideDirectory(filePath: string, dir: string): boolean {
-    const resolvedFile = resolve(filePath)
-    const resolvedDir = resolve(dir)
-    return resolvedFile === resolvedDir || resolvedFile.startsWith(`${resolvedDir}/`)
-}
-
-function writeArtifact(conversationId: string, data: Buffer, ext: string, kind: MediaArtifactKind, mimeType?: string): MediaArtifact {
-    const dir = getConversationMediaDir(conversationId, kind)
+function writeMediaFile(conversationId: string, data: Buffer, ext: string, kind: MediaKind, mimeType?: string): MediaFile {
+    const dir = getConversationMediaKindDir(conversationId, kind)
     const filePath = join(dir, safeFilename(ext))
     writeFileSync(filePath, data)
     return { path: filePath, url: toFileUrl(filePath), mimeType }
 }
 
-function copyArtifact(conversationId: string, sourcePath: string, kind: MediaArtifactKind): MediaArtifact {
-    const dir = getConversationMediaDir(conversationId, kind)
-    if (isInsideDirectory(sourcePath, dir)) return artifactForExistingPath(sourcePath)
+function copyMediaFile(conversationId: string, sourcePath: string, kind: MediaKind): MediaFile {
+    const dir = getConversationMediaKindDir(conversationId, kind)
+    if (isInsideDirectory(sourcePath, dir)) return mediaFileForExistingPath(sourcePath)
 
     const ext = extFromPath(sourcePath, kind) || MEDIA_CONFIG[kind].defaultExt
     const hash = createHash('sha1').update(sourcePath).digest('hex').slice(0, 10)
     const filename = `${Date.now()}-${hash}-${basename(sourcePath).replace(/[^A-Za-z0-9._-]/g, '_') || `image.${ext}`}`
     const targetPath = join(dir, filename.endsWith(`.${ext}`) ? filename : `${filename}.${ext}`)
     copyFileSync(sourcePath, targetPath)
-    return artifactForExistingPath(targetPath)
+    return mediaFileForExistingPath(targetPath)
 }
 
-async function fetchRemoteMedia(source: string, kind: MediaArtifactKind): Promise<{ data: Buffer; mimeType?: string }> {
+async function fetchRemoteMedia(source: string, kind: MediaKind): Promise<{ data: Buffer; mimeType?: string }> {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 30_000)
     try {
@@ -187,25 +182,25 @@ export function materializeMediaBuffer(
     data: Buffer | ArrayBuffer,
     mimeType: string | undefined,
     conversationId: string,
-    kind: MediaArtifactKind,
-): MediaArtifact {
+    kind: MediaKind,
+): MediaFile {
     const ext = mediaExtFromMime(mimeType, kind) || MEDIA_CONFIG[kind].defaultExt
     const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data)
-    return writeArtifact(conversationId, buffer, ext, kind, mimeType)
+    return writeMediaFile(conversationId, buffer, ext, kind, mimeType)
 }
 
-export async function materializeMediaArtifact(
+export async function materializeMediaFile(
     source: string,
     conversationId: string,
-    kind: MediaArtifactKind,
-): Promise<MediaArtifact> {
+    kind: MediaKind,
+): Promise<MediaFile> {
     const fileUrlPath = extractFilePathFromFileUrl(source)
     if (fileUrlPath) {
-        return copyArtifact(conversationId, fileUrlPath, kind)
+        return copyMediaFile(conversationId, fileUrlPath, kind)
     }
 
     if (isAbsolute(source)) {
-        return copyArtifact(conversationId, source, kind)
+        return copyMediaFile(conversationId, source, kind)
     }
 
     const dataUrlMatch = source.match(new RegExp(`^data:(${kind}\\/[^;,]+)(?:;[^,]*)?;base64,(.+)$`, 'i'))
@@ -217,41 +212,41 @@ export async function materializeMediaArtifact(
     if (source.startsWith('http://') || source.startsWith('https://')) {
         const { data, mimeType } = await fetchRemoteMedia(source, kind)
         const ext = mediaExtFromMime(mimeType, kind) || extFromPath(source, kind) || MEDIA_CONFIG[kind].defaultExt
-        return writeArtifact(conversationId, data, ext, kind, mimeType)
+        return writeMediaFile(conversationId, data, ext, kind, mimeType)
     }
 
     throw new Error(`Unsupported ${kind} source`)
 }
 
-export async function materializeMediaArtifacts(
+export async function materializeMediaFiles(
     sources: string[],
     conversationId: string,
-    kind: MediaArtifactKind,
-): Promise<MediaArtifact[]> {
-    const artifacts: MediaArtifact[] = []
+    kind: MediaKind,
+): Promise<MediaFile[]> {
+    const files: MediaFile[] = []
     for (const source of sources) {
-        artifacts.push(await materializeMediaArtifact(source, conversationId, kind))
+        files.push(await materializeMediaFile(source, conversationId, kind))
     }
-    return artifacts
+    return files
 }
 
-export async function materializeImageArtifact(source: string, conversationId: string): Promise<ImageArtifact> {
-    return materializeMediaArtifact(source, conversationId, 'image')
+export async function materializeImageFile(source: string, conversationId: string): Promise<ImageFile> {
+    return materializeMediaFile(source, conversationId, 'image')
 }
 
-export async function materializeImageArtifacts(sources: string[], conversationId: string): Promise<ImageArtifact[]> {
-    return materializeMediaArtifacts(sources, conversationId, 'image')
+export async function materializeImageFiles(sources: string[], conversationId: string): Promise<ImageFile[]> {
+    return materializeMediaFiles(sources, conversationId, 'image')
 }
 
-export async function materializeAudioArtifacts(sources: string[], conversationId: string): Promise<MediaArtifact[]> {
-    return materializeMediaArtifacts(sources, conversationId, 'audio')
+export async function materializeAudioFiles(sources: string[], conversationId: string): Promise<MediaFile[]> {
+    return materializeMediaFiles(sources, conversationId, 'audio')
 }
 
-export async function materializeVideoArtifacts(sources: string[], conversationId: string): Promise<MediaArtifact[]> {
-    return materializeMediaArtifacts(sources, conversationId, 'video')
+export async function materializeVideoFiles(sources: string[], conversationId: string): Promise<MediaFile[]> {
+    return materializeMediaFiles(sources, conversationId, 'video')
 }
 
-export function artifactFileUrlToDataUrl(source: string): string | null {
+export function mediaFileUrlToDataUrl(source: string): string | null {
     if (source.startsWith('data:')) return source
     const filePath = extractFilePathFromFileUrl(source)
     if (!filePath || !existsSync(filePath)) return null

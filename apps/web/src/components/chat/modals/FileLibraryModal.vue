@@ -2,12 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../../api/client'
-import type { ActivityArtifact, ActivityItem, ConversationUpload } from '../../../api/types'
+import type { ActivityMediaItem, ActivityItem, ConversationUpload } from '../../../api/types'
 import ModalDialog from '../../shared/ModalDialog.vue'
 import TabBar, { type TabDef } from '../../shared/TabBar.vue'
 
 type LibraryTab = 'attachments' | 'generated'
-type ArtifactSelection = ActivityArtifact & { id: string }
+type MediaSelection = ActivityMediaItem & { id: string }
 
 const props = defineProps<{
   show: boolean
@@ -30,36 +30,36 @@ const tabs: TabDef<LibraryTab>[] = [
 ]
 const activeTab = ref<LibraryTab>('attachments')
 const uploads = ref<ConversationUpload[]>([])
-const artifactItems = ref<ActivityItem[]>([])
+const mediaActivity = ref<ActivityItem[]>([])
 const uploadTotal = ref(0)
-const artifactsHaveMore = ref(false)
+const mediaHasMore = ref(false)
 const query = ref('')
 const selectedUploadIds = ref(new Set<string>())
-const selectedArtifacts = ref(new Map<string, ArtifactSelection>())
+const selectedMedia = ref(new Map<string, MediaSelection>())
 const loading = ref(false)
 const adding = ref(false)
 const error = ref('')
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 let requestSequence = 0
 
-const artifactEntries = computed(() => {
-  const entries: (ArtifactSelection & { conversationTitle: string; createdAt: number })[] = []
+const mediaEntries = computed(() => {
+  const entries: (MediaSelection & { conversationTitle: string; createdAt: number })[] = []
   const seen = new Set<string>()
-  for (const item of artifactItems.value) {
-    for (const [index, artifact] of (item.artifacts || []).entries()) {
-      if (seen.has(artifact.href)) continue
-      seen.add(artifact.href)
-      entries.push({ ...artifact, id: `${item.id}:${index}`, conversationTitle: item.description, createdAt: item.createdAt })
+  for (const item of mediaActivity.value) {
+    for (const [index, media] of (item.mediaItems || []).entries()) {
+      if (seen.has(media.href)) continue
+      seen.add(media.href)
+      entries.push({ ...media, id: `${item.id}:${index}`, conversationTitle: item.description, createdAt: item.createdAt })
     }
   }
   return entries
 })
 const hasMore = computed(() => activeTab.value === 'attachments'
   ? uploads.value.length < uploadTotal.value
-  : artifactsHaveMore.value)
-const selectedCount = computed(() => selectedUploadIds.value.size + selectedArtifacts.value.size)
+  : mediaHasMore.value)
+const selectedCount = computed(() => selectedUploadIds.value.size + selectedMedia.value.size)
 const unavailableIds = computed(() => new Set(props.alreadySelectedIds || []))
-const visibleCount = computed(() => activeTab.value === 'attachments' ? uploads.value.length : artifactEntries.value.length)
+const visibleCount = computed(() => activeTab.value === 'attachments' ? uploads.value.length : mediaEntries.value.length)
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -71,7 +71,7 @@ function formatDate(timestamp: number): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(timestamp)
 }
 
-function artifactIcon(kind: ActivityArtifact['kind']): string {
+function mediaIcon(kind: ActivityMediaItem['kind']): string {
   if (kind === 'image') return 'lucide:image'
   if (kind === 'video') return 'lucide:film'
   if (kind === 'audio') return 'lucide:audio-lines'
@@ -90,11 +90,11 @@ async function loadEntries(reset = true): Promise<void> {
       uploads.value = reset ? response.items : [...uploads.value, ...response.items]
       uploadTotal.value = response.total
     } else {
-      const offset = reset ? 0 : artifactItems.value.length
-      const response = await api.activity.list({ limit: PAGE_SIZE, offset, types: ['artifact'], search: query.value, totals: false })
+      const offset = reset ? 0 : mediaActivity.value.length
+      const response = await api.activity.list({ limit: PAGE_SIZE, offset, types: ['media'], search: query.value, totals: false })
       if (sequence !== requestSequence) return
-      artifactItems.value = reset ? response.items : [...artifactItems.value, ...response.items]
-      artifactsHaveMore.value = Boolean(response.hasMore)
+      mediaActivity.value = reset ? response.items : [...mediaActivity.value, ...response.items]
+      mediaHasMore.value = Boolean(response.hasMore)
     }
   } catch (err) {
     if (sequence === requestSequence) error.value = err instanceof Error ? err.message : 'Could not load library'
@@ -111,12 +111,12 @@ function toggleUpload(upload: ConversationUpload): void {
   selectedUploadIds.value = next
 }
 
-function toggleArtifact(artifact: ArtifactSelection): void {
-  if (artifact.kind === 'video' || unavailableIds.value.has(artifact.id)) return
-  const next = new Map(selectedArtifacts.value)
-  if (next.has(artifact.id)) next.delete(artifact.id)
-  else next.set(artifact.id, artifact)
-  selectedArtifacts.value = next
+function toggleMedia(media: MediaSelection): void {
+  if (media.kind === 'video' || unavailableIds.value.has(media.id)) return
+  const next = new Map(selectedMedia.value)
+  if (next.has(media.id)) next.delete(media.id)
+  else next.set(media.id, media)
+  selectedMedia.value = next
 }
 
 async function addSelected(): Promise<void> {
@@ -124,16 +124,16 @@ async function addSelected(): Promise<void> {
   adding.value = true
   error.value = ''
   try {
-    const [uploadsResponse, artifactsResponse] = await Promise.all([
+    const [uploadsResponse, mediaResponse] = await Promise.all([
       selectedUploadIds.value.size ? api.chat.resolveUploads([...selectedUploadIds.value]) : Promise.resolve({ files: [] }),
-      selectedArtifacts.value.size ? api.chat.resolveArtifacts([...selectedArtifacts.value.values()]) : Promise.resolve({ images: [], audio: [], files: [] }),
+      selectedMedia.value.size ? api.chat.resolveMedia([...selectedMedia.value.values()]) : Promise.resolve({ images: [], audio: [], files: [] }),
     ])
     emit('add', {
-      images: artifactsResponse.images,
-      audio: artifactsResponse.audio,
+      images: mediaResponse.images,
+      audio: mediaResponse.audio,
       files: [
         ...uploadsResponse.files,
-        ...artifactsResponse.files,
+        ...mediaResponse.files,
       ],
     })
     emit('close')
@@ -156,7 +156,7 @@ watch(() => props.show, (show) => {
   activeTab.value = 'attachments'
   query.value = ''
   selectedUploadIds.value = new Set()
-  selectedArtifacts.value = new Map()
+  selectedMedia.value = new Map()
   void loadEntries()
 })
 
@@ -298,58 +298,58 @@ watch(query, () => {
           class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
         >
           <button
-            v-for="artifact in artifactEntries"
-            :key="artifact.id"
+            v-for="media in mediaEntries"
+            :key="media.id"
             type="button"
             class="group min-w-0 overflow-hidden rounded-xl border text-left transition-colors"
-            :class="[selectedArtifacts.has(artifact.id) ? 'border-accent-500 bg-accent-500/10' : 'border-theme-700 bg-theme-800 hover:border-theme-600 hover:bg-theme-700', artifact.kind === 'video' || unavailableIds.has(artifact.id) ? 'cursor-default opacity-50' : '']"
-            :disabled="artifact.kind === 'video' || unavailableIds.has(artifact.id)"
-            :aria-pressed="selectedArtifacts.has(artifact.id)"
-            @click="toggleArtifact(artifact)"
+            :class="[selectedMedia.has(media.id) ? 'border-accent-500 bg-accent-500/10' : 'border-theme-700 bg-theme-800 hover:border-theme-600 hover:bg-theme-700', media.kind === 'video' || unavailableIds.has(media.id) ? 'cursor-default opacity-50' : '']"
+            :disabled="media.kind === 'video' || unavailableIds.has(media.id)"
+            :aria-pressed="selectedMedia.has(media.id)"
+            @click="toggleMedia(media)"
           >
             <div
-              v-if="artifact.kind === 'image'"
+              v-if="media.kind === 'image'"
               class="h-24 w-full overflow-hidden bg-theme-950"
             >
               <img
-                :src="artifact.href"
-                :alt="artifact.label"
+                :src="media.href"
+                :alt="media.label"
                 class="h-full w-full object-cover"
                 loading="lazy"
               >
             </div>
             <div class="flex items-start gap-3 p-3">
               <div
-                v-if="artifact.kind !== 'image'"
+                v-if="media.kind !== 'image'"
                 class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-theme-700 text-theme-300"
               >
                 <Icon
-                  :icon="artifactIcon(artifact.kind)"
+                  :icon="mediaIcon(media.kind)"
                   class="h-5 w-5"
                 />
               </div>
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5">
-                  <span class="truncate text-sm font-medium text-theme-100">{{ artifact.label }}</span><Icon
-                    v-if="selectedArtifacts.has(artifact.id)"
+                  <span class="truncate text-sm font-medium text-theme-100">{{ media.label }}</span><Icon
+                    v-if="selectedMedia.has(media.id)"
                     icon="lucide:circle-check"
                     class="h-4 w-4 shrink-0 text-accent-fg"
                   />
                 </div>
                 <p class="mt-1 truncate text-xs text-ink-muted">
-                  {{ artifact.conversationTitle }}
+                  {{ media.conversationTitle }}
                 </p>
                 <p class="mt-1 text-[11px] text-ink-faint">
-                  {{ artifact.ext }} · {{ formatDate(artifact.createdAt) }}
+                  {{ media.ext }} · {{ formatDate(media.createdAt) }}
                 </p>
                 <p
-                  v-if="artifact.kind === 'video'"
+                  v-if="media.kind === 'video'"
                   class="mt-1 text-[11px] text-ink-secondary"
                 >
                   Video context is not supported yet
                 </p>
                 <p
-                  v-else-if="unavailableIds.has(artifact.id)"
+                  v-else-if="unavailableIds.has(media.id)"
                   class="mt-1 text-[11px] text-ink-secondary"
                 >
                   Already attached

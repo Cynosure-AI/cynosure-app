@@ -1,5 +1,5 @@
 import Fastify from 'fastify'
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
@@ -52,6 +52,44 @@ describe('file routes', () => {
         expect(response.statusCode).toBe(200)
         expect(response.headers['content-disposition']).toContain('filename="Quarterly report.docx"')
         expect(response.body).toBe('document')
+    })
+
+    test('serves an old artifacts-folder link from the media folder', async () => {
+        const directory = await mkdtemp(join(tmpdir(), 'cynosure-files-'))
+        directories.push(directory)
+        const previous = process.env.CYNOSURE_DATA_DIR
+        process.env.CYNOSURE_DATA_DIR = directory
+        try {
+            const mediaPath = join(directory, 'data', 'media', 'conversations', 'c1', 'images', 'a.png')
+            await mkdir(join(mediaPath, '..'), { recursive: true })
+            await writeFile(mediaPath, 'png')
+            const legacyPath = join(directory, 'data', 'artifacts', 'conversations', 'c1', 'images', 'a.png')
+
+            const app = Fastify()
+            await app.register(registerFileRoutes, { prefix: '/api/files' })
+            const response = await app.inject({ method: 'GET', url: `/api/files?path=${encodeURIComponent(legacyPath)}` })
+            await app.close()
+
+            expect(response.statusCode).toBe(200)
+            expect(response.body).toBe('png')
+        } finally {
+            if (previous === undefined) delete process.env.CYNOSURE_DATA_DIR
+            else process.env.CYNOSURE_DATA_DIR = previous
+        }
+    })
+
+    test('never serves HTML, which would run with the app origin', async () => {
+        const directory = await mkdtemp(join(tmpdir(), 'cynosure-files-'))
+        directories.push(directory)
+        for (const name of ['page.html', 'page.htm', 'page.xhtml']) {
+            const path = join(directory, name)
+            await writeFile(path, '<script>alert(1)</script>')
+            const app = Fastify()
+            await app.register(registerFileRoutes, { prefix: '/api/files' })
+            const response = await app.inject({ method: 'GET', url: `/api/files?path=${encodeURIComponent(path)}` })
+            await app.close()
+            expect(response.statusCode).toBe(403)
+        }
     })
 
     describe('thumbnails', () => {

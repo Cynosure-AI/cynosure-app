@@ -11,7 +11,8 @@ import { loadSavedProviders } from './providers.js'
 import { loadSavedMcpServers } from './mcp/index.js'
 import { getChannelManager } from '../core/channels/channel-manager.js'
 import { writeFileSync } from 'fs'
-import { extractFilePathFromFileUrl, getConversationArtifactsDir, toFileUrl } from '../core/artifacts/image-artifacts.js'
+import { extractFilePathFromFileUrl, getConversationMediaDir, toFileUrl } from '../core/media/media-files.js'
+import { getLegacyMediaRoot, getMediaRoot, isInsideDirectory } from '../core/media/media-root.js'
 import { getRAGStore } from '../core/memory/rag.js'
 import { loadEmbeddingServiceFromDb } from '../core/memory/embedding.js'
 import { basename, dirname, join } from 'path'
@@ -25,7 +26,7 @@ import { ensureFolder, listFilesInFolder } from '../core/memory/memory-file-mana
 import { directoryPathForRelative, folderPathForDirectory, validateRelativePath } from '../core/memory/memory-folder-directories.js'
 import { stopAllMemoryFolderWatchers, watchMemoryFolder } from '../core/memory/memory-folder-watcher.js'
 import { scheduleCronJob, unscheduleCronJob } from '../core/triggers/cron-scheduler.js'
-import type { FileAttachmentArtifact } from '../core/artifacts/file-artifacts.js'
+import type { FileAttachment } from '../core/media/file-attachments.js'
 import { DEFAULT_PERMANENT_MEMORY_TABLE, setActivePermanentMemoryTableName } from '../core/memory/memory-index-manifest.js'
 import { invalidateDreamConversation } from '../core/memory/dream-worker.js'
 
@@ -416,9 +417,8 @@ async function resetConversations(db = getDb()): Promise<void> {
     db.prepare('DELETE FROM project_tasks').run()
     db.prepare('DELETE FROM projects').run()
 
-    const artifactsDir = join(getAppDataDir(), 'artifacts')
-    if (existsSync(artifactsDir)) {
-        rmSync(artifactsDir, { recursive: true, force: true })
+    for (const mediaDir of [getMediaRoot(), getLegacyMediaRoot()]) {
+        if (existsSync(mediaDir)) rmSync(mediaDir, { recursive: true, force: true })
     }
 }
 
@@ -614,18 +614,23 @@ async function restoreMemory(zip: AdmZip, res: ModuleResult): Promise<void> {
     }
 }
 
-function restoreArtifactFiles(zip: AdmZip, conversationIds: Set<string>, res: ModuleResult): void {
-    const artifactsBaseDir = join(getAppDataDir(), 'artifacts', 'conversations')
+function restoreMediaFiles(zip: AdmZip, conversationIds: Set<string>, res: ModuleResult): void {
+    const mediaBaseDir = join(getMediaRoot(), 'conversations')
     for (const entry of zip.getEntries()) {
-        // Match entries like: conversations/artifacts/{convId}/{relative/path/to/file}
-        const match = entry.entryName.match(/^conversations\/artifacts\/([^/]+)\/(.+)$/)
+        // Match entries like: conversations/media/{convId}/{relative/path/to/file}.
+        // Backups from builds before 1.0.2 used conversations/artifacts/ instead.
+        const match = entry.entryName.match(/^conversations\/(?:media|artifacts)\/([^/]+)\/(.+)$/)
         if (!match || entry.isDirectory || !conversationIds.has(match[1])) continue
+        const targetPath = join(mediaBaseDir, match[1], match[2])
+        if (!isInsideDirectory(targetPath, mediaBaseDir)) {
+            res.errors.push(`Media file ${entry.entryName}: path leaves the media folder`)
+            continue
+        }
         try {
-            const targetPath = join(artifactsBaseDir, match[1], match[2])
             mkdirSync(dirname(targetPath), { recursive: true })
             writeFileSync(targetPath, entry.getData())
         } catch (e) {
-            res.errors.push(`Artifact file ${entry.entryName}: ${(e as Error).message}`)
+            res.errors.push(`Media file ${entry.entryName}: ${(e as Error).message}`)
         }
     }
 }
@@ -639,7 +644,7 @@ function rehomeMediaUrls(conversationIds: Set<string>): void {
     const db = getDb()
     const ids = Array.from(conversationIds)
     const placeholders = ids.map(() => '?').join(',') || "''"
-    const artifactsBaseDir = join(getAppDataDir(), 'artifacts', 'conversations')
+    const mediaBaseDir = join(getMediaRoot(), 'conversations')
     const rehomeMediaUrl = (url: string, conversationId: string, kind?: string): string => {
         const oldPath = extractFilePathFromFileUrl(url)
         if (!oldPath) return url
@@ -647,7 +652,7 @@ function rehomeMediaUrls(conversationIds: Set<string>): void {
             : /[\\/]images[\\/]/.test(oldPath) ? 'images' : /[\\/]videos[\\/]/.test(oldPath) ? 'videos'
                 : /[\\/]audio[\\/]/.test(oldPath) ? 'audio' : null
         if (!directory) return url
-        const targetPath = join(artifactsBaseDir, conversationId, directory, basename(oldPath))
+        const targetPath = join(mediaBaseDir, conversationId, directory, basename(oldPath))
         return existsSync(targetPath) ? toFileUrl(targetPath) : url
     }
     const rehomeBlocks = (json: string | null, conversationId: string): string | null => {
@@ -657,7 +662,9 @@ function rehomeMediaUrls(conversationIds: Set<string>): void {
             return JSON.stringify(blocks.map((block) => {
                 if (block.type !== 'image' && block.type !== 'video' && block.type !== 'audio') return block
                 const url = rehomeMediaUrl(block.url, conversationId, block.type)
-                return { ...block, artifactId: url, url }
+                const { artifactId: _legacyId, ...rest } = block as ContentBlock & { artifactId?: string }
+                void _legacyId
+                return { ...rest, mediaId: url, url }
             }))
         } catch {
             return json
@@ -667,12 +674,14 @@ function rehomeMediaUrls(conversationIds: Set<string>): void {
         if (Array.isArray(value)) return value.map(item => rehomeEventValue(item, conversationId))
         if (value && typeof value === 'object') {
             const mapped: Record<string, unknown> = {}
-            for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+            for (const [entryKey, item] of Object.entries(value as Record<string, unknown>)) {
+                // Builds before 1.0.2 named the media block key artifactId.
+                const key = entryKey === 'artifactId' ? 'mediaId' : entryKey
                 mapped[key] = key === 'url' && typeof item === 'string'
                     ? rehomeMediaUrl(item, conversationId)
                     : rehomeEventValue(item, conversationId)
             }
-            if (typeof mapped.url === 'string' && typeof mapped.artifactId === 'string') mapped.artifactId = mapped.url
+            if (typeof mapped.url === 'string' && typeof mapped.mediaId === 'string') mapped.mediaId = mapped.url
             return mapped
         }
         return value
@@ -702,8 +711,7 @@ async function restoreAttachments(
     const db = getDb()
     const ids = Array.from(conversationIds)
     const placeholders = ids.map(() => '?').join(',') || "''"
-    const appDataDir = getAppDataDir()
-    const artifactsBaseDir = join(appDataDir, 'artifacts', 'conversations')
+    const mediaBaseDir = join(getMediaRoot(), 'conversations')
     const archivedAssets = readArchiveJson<Row[]>(zip, 'conversations/attachment_assets.json') ?? []
     const importedAssetIds = new Set(
         (db.prepare(`SELECT DISTINCT asset_id FROM message_attachments WHERE conversation_id IN (${placeholders})`)
@@ -719,7 +727,7 @@ async function restoreAttachments(
             res.errors.push(`Attachment asset ${id}: missing file in backup`)
             continue
         }
-        const assetDir = join(appDataDir, 'artifacts', 'attachment-assets')
+        const assetDir = join(getMediaRoot(), 'attachment-assets')
         mkdirSync(assetDir, { recursive: true })
         const originalPath = join(assetDir, basename(String(asset.original_path || id)))
         const textPath = join(assetDir, basename(String(asset.text_path || `${id}.parsed.md`)))
@@ -749,8 +757,8 @@ async function restoreAttachments(
     for (const row of rows) {
         if (!row.original_path || !row.text_path) continue
         const restoredAsset = archivedAssets.some(asset => asset.id === row.asset_id)
-        const originalPath = restoredAsset ? row.original_path : join(artifactsBaseDir, row.conversation_id, 'files', basename(row.original_path))
-        const textPath = restoredAsset ? row.text_path : join(artifactsBaseDir, row.conversation_id, 'files', basename(row.text_path))
+        const originalPath = restoredAsset ? row.original_path : join(mediaBaseDir, row.conversation_id, 'files', basename(row.original_path))
+        const textPath = restoredAsset ? row.text_path : join(mediaBaseDir, row.conversation_id, 'files', basename(row.text_path))
         if (!existsSync(originalPath) || !existsSync(textPath)) {
             if (row.asset_id && skippedAssetIds.has(row.asset_id)) {
                 (res.warnings ??= []).push(`Attachment "${row.name}" was not restored: its file was already missing when the backup was created`)
@@ -759,7 +767,7 @@ async function restoreAttachments(
             }
             continue
         }
-        const attachment: FileAttachmentArtifact = {
+        const attachment: FileAttachment = {
             id: row.id,
             assetId: row.asset_id || row.id,
             name: row.name,
@@ -957,9 +965,9 @@ export async function registerBackupRoutes(app: FastifyInstance, broadcast?: Bro
                     }
 
                     for (const { id } of exported.conversations) {
-                        const artifactDir = getConversationArtifactsDir(String(id))
-                        if (existsSync(artifactDir)) {
-                            archive.directory(artifactDir, `conversations/artifacts/${id}`)
+                        const mediaDir = getConversationMediaDir(String(id))
+                        if (existsSync(mediaDir)) {
+                            archive.directory(mediaDir, `conversations/media/${id}`)
                         }
                     }
                 }
@@ -1114,14 +1122,14 @@ export async function registerBackupRoutes(app: FastifyInstance, broadcast?: Bro
             for (const { id } of db.prepare('SELECT id FROM agents').all() as { id: string }[]) ctx.agentIds.add(id)
             restoreTables(zip, 'conversations', ctx, res)
             try {
-                restoreArtifactFiles(zip, ctx.conversationIds, res)
+                restoreMediaFiles(zip, ctx.conversationIds, res)
             } catch (e) {
-                res.errors.push(`Artifact restoration: ${(e as Error).message}`)
+                res.errors.push(`Media restoration: ${(e as Error).message}`)
             }
             try {
                 rehomeMediaUrls(ctx.conversationIds)
             } catch (e) {
-                res.errors.push(`Artifact path migration: ${(e as Error).message}`)
+                res.errors.push(`Media path migration: ${(e as Error).message}`)
             }
             try {
                 await restoreAttachments(zip, ctx.conversationIds, new Set(manifest.skippedAttachmentAssetIds ?? []), res)

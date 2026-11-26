@@ -9,8 +9,8 @@ test('projects the same canonical message for loading and live replay', () => {
     content: [
       { type: 'text', text: 'Here is the result' },
       { type: 'reasoning', text: 'Checked the source' },
-      { type: 'image', artifactId: 'image-1', url: '/api/files?path=image' },
-      { type: 'file', artifactId: 'file-1', name: 'report.pdf', url: '/api/files?path=report' },
+      { type: 'image', mediaId: 'image-1', url: '/api/files?path=image' },
+      { type: 'file', mediaId: 'file-1', name: 'report.pdf', url: '/api/files?path=report' },
       { type: 'structured', value: { count: 2 } },
     ],
   }

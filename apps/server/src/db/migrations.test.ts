@@ -6,7 +6,10 @@ import {
     SCHEMA_VERSION,
     applySchemaMigrations,
     getUserVersion,
+    renameLegacyMediaNames,
 } from './migrations.js'
+import { join } from 'path'
+import { tmpdir } from 'os'
 
 function memoryDb(): Database.Database {
     const db = new Database(':memory:')
@@ -19,12 +22,28 @@ function tableNames(db: Database.Database): string[] {
         .map((row) => row.name)
 }
 
+/**
+ * Pretend the database is at an older version. Migrations before v46 use the
+ * legacy media column names, so rewinding past v46 restores those names.
+ */
+function rewind(db: Database.Database, version: number): void {
+    if (version < 46) {
+        const restore = (table: string, current: string, legacy: string) => {
+            const columns = (db.pragma(`table_info(${table})`) as Array<{ name: string }>).map((column) => column.name)
+            if (columns.includes(current)) db.exec(`ALTER TABLE ${table} RENAME COLUMN ${current} TO ${legacy}`)
+        }
+        restore('staged_chat_attachments', 'attachment_json', 'artifact_json')
+        restore('queued_chat_messages', 'file_attachments_json', 'file_artifacts_json')
+    }
+    db.pragma(`user_version = ${version}`)
+}
+
 describe('schema migrations', () => {
     test('registers legacy draft and queue files for content deduplication', () => {
         const db = memoryDb()
         applySchemaMigrations(db)
         db.exec('DROP INDEX idx_attachment_assets_content_hash; DROP INDEX idx_attachment_assets_unhashed_size; ALTER TABLE attachment_assets DROP COLUMN content_hash')
-        db.pragma('user_version = 29')
+        rewind(db, 29)
         db.prepare('INSERT INTO conversations (id, created_at, updated_at) VALUES (?, 1, 1)').run('chat')
         const draft = { id: 'draft', name: 'draft.txt', originalPath: '/draft.txt', textPath: '/draft.md', sizeBytes: 5, textBytes: 5, chunkCount: 1 }
         const queued = { ...draft, id: 'queued', assetId: 'shared-asset' }
@@ -33,7 +52,7 @@ describe('schema migrations', () => {
         db.prepare('INSERT INTO queued_chat_messages (id, conversation_id, content, position, file_artifacts_json, created_at, updated_at) VALUES (?, ?, ?, 1, ?, 1, 1)')
             .run('queue', 'chat', '', JSON.stringify([queued]))
 
-        expect(applySchemaMigrations(db).applied).toEqual([30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45])
+        expect(applySchemaMigrations(db).applied).toEqual([30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46])
         expect(db.prepare('SELECT id, chunk_count, content_hash FROM attachment_assets ORDER BY id').all()).toEqual([
             { id: 'draft', chunk_count: 1, content_hash: null },
             { id: 'shared-asset', chunk_count: 1, content_hash: null },
@@ -47,7 +66,7 @@ describe('schema migrations', () => {
         const result = applySchemaMigrations(db)
 
         expect(result.from).toBe(0)
-        expect(result.applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45])
+        expect(result.applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46])
         expect(result.to).toBe(SCHEMA_VERSION)
         expect(getUserVersion(db)).toBe(SCHEMA_VERSION)
         expect(tableNames(db)).not.toContain('execution_steps')
@@ -72,13 +91,13 @@ describe('schema migrations', () => {
         const db = memoryDb()
         applySchemaMigrations(db)
         db.exec('ALTER TABLE conversations DROP COLUMN permission_mode')
-        db.pragma('user_version = 32')
+        rewind(db, 32)
         db.prepare('INSERT INTO conversations (id, created_at, updated_at) VALUES (?, 1, 1)').run('full-chat')
         db.prepare('INSERT INTO conversations (id, created_at, updated_at) VALUES (?, 1, 1)').run('plain-chat')
         db.prepare('INSERT INTO session_tool_approvals (conversation_id, tool_name, created_at) VALUES (?, ?, 1)').run('full-chat', '*')
         db.prepare('INSERT INTO session_tool_approvals (conversation_id, tool_name, created_at) VALUES (?, ?, 1)').run('full-chat', 'shell')
 
-        expect(applySchemaMigrations(db).applied).toEqual([33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45])
+        expect(applySchemaMigrations(db).applied).toEqual([33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46])
         expect(db.prepare('SELECT id, permission_mode FROM conversations ORDER BY id').all()).toEqual([
             { id: 'full-chat', permission_mode: 'full' },
             { id: 'plain-chat', permission_mode: 'auto' },
@@ -105,10 +124,10 @@ describe('schema migrations', () => {
         const db = memoryDb()
         applySchemaMigrations(db)
         db.exec('ALTER TABLE conversations DROP COLUMN temporary')
-        db.pragma('user_version = 31')
+        rewind(db, 31)
         db.prepare('INSERT INTO conversations (id, created_at, updated_at) VALUES (?, 1, 1)').run('chat')
 
-        expect(applySchemaMigrations(db).applied).toEqual([32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45])
+        expect(applySchemaMigrations(db).applied).toEqual([32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46])
         expect(db.prepare('SELECT temporary FROM conversations').get()).toEqual({ temporary: 0 })
         db.close()
     })
@@ -116,7 +135,7 @@ describe('schema migrations', () => {
     test('keeps one copy of memory pipeline stats per routing decision', () => {
         const db = memoryDb()
         applySchemaMigrations(db)
-        db.pragma('user_version = 37')
+        rewind(db, 37)
         db.prepare('INSERT INTO conversations (id, created_at, updated_at) VALUES (?, 1, 1)').run('chat')
         const stats = { queryCount: 1, searchMatches: [{ id: 'a' }] }
         const entry = (name: string) => ({ name, details: { type: 'memory', pipelineStats: stats } })
@@ -135,7 +154,7 @@ describe('schema migrations', () => {
         applySchemaMigrations(db)
         db.exec('ALTER TABLE tool_router_tool_embeddings DROP COLUMN vector')
         db.exec("ALTER TABLE tool_router_tool_embeddings ADD COLUMN vector_json TEXT NOT NULL DEFAULT '[]'")
-        db.pragma('user_version = 39')
+        rewind(db, 39)
         const vector = [-0.006056420039385557, 0.00035717349, 0.25].map(Math.fround)
         db.prepare(`INSERT INTO tool_router_tool_embeddings (tool_name, embedding_model, embedding_dimensions, content_hash, vector_json, updated_at)
             VALUES ('search', 'model', 3, 'hash', ?, 1), ('broken', 'model', 3, 'hash', 'not json', 1)`).run(JSON.stringify(vector))
@@ -151,7 +170,7 @@ describe('schema migrations', () => {
     test('shortens stored tool output to a preview only where the content blocks hold it in full', () => {
         const db = memoryDb()
         applySchemaMigrations(db)
-        db.pragma('user_version = 40')
+        rewind(db, 40)
         db.prepare('INSERT INTO conversations (id, created_at, updated_at) VALUES (?, 1, 1)').run('chat')
         const long = 'y'.repeat(800)
         const insert = db.prepare("INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, created_at) VALUES (?, 'chat', ?, ?, ?, 1)")
@@ -170,10 +189,10 @@ describe('schema migrations', () => {
     test('drops the in-app notifications table', () => {
         const db = memoryDb()
         applySchemaMigrations(db)
-        db.pragma('user_version = 43')
+        rewind(db, 43)
         db.exec("CREATE TABLE notifications (id TEXT PRIMARY KEY); INSERT INTO notifications VALUES ('old')")
 
-        expect(applySchemaMigrations(db).applied).toEqual([44, 45])
+        expect(applySchemaMigrations(db).applied).toEqual([44, 45, 46])
         expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'notifications'").get()).toBeUndefined()
         db.close()
     })
@@ -181,11 +200,11 @@ describe('schema migrations', () => {
     test('moves existing notification selections into utilities', () => {
         const db = memoryDb()
         applySchemaMigrations(db)
-        db.pragma('user_version = 14')
+        rewind(db, 14)
         const now = Date.now()
         db.prepare('INSERT INTO agents (id, name, tools_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
             .run('agent', 'Agent', JSON.stringify(['builtin:notifications::notify_user']), now, now)
-        expect(applySchemaMigrations(db).applied).toEqual([15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45])
+        expect(applySchemaMigrations(db).applied).toEqual([15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46])
         expect((db.prepare('SELECT tools_json FROM agents').get() as { tools_json: string }).tools_json)
             .toBe(JSON.stringify(['builtin:utility::notify_user']))
         db.close()
@@ -194,7 +213,7 @@ describe('schema migrations', () => {
     test('unlinks project tasks from the chat that only created them', () => {
         const db = memoryDb()
         applySchemaMigrations(db)
-        db.pragma('user_version = 30')
+        rewind(db, 30)
         db.prepare("INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p', 'Project', 1, 1)").run()
         const task = db.prepare("INSERT INTO project_tasks (id, project_id, title, status, conversation_id, created_by, created_at, updated_at) VALUES (?, 'p', ?, ?, ?, 'agent', 1, 1)")
         const event = db.prepare("INSERT INTO project_events (id, project_id, kind, task_id, to_status, source, conversation_id, created_at) VALUES (?, 'p', ?, ?, ?, 'ai', ?, 1)")
@@ -207,7 +226,7 @@ describe('schema migrations', () => {
         event.run('e4', 'task_created', 'created-started', 'in_progress', 'creator')
         task.run('before-timeline', 'Before timeline', 'todo', 'creator')
 
-        expect(applySchemaMigrations(db).applied).toEqual([31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45])
+        expect(applySchemaMigrations(db).applied).toEqual([31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46])
         expect(db.prepare('SELECT id, conversation_id FROM project_tasks ORDER BY id').all()).toEqual([
             { id: 'before-timeline', conversation_id: 'creator' },
             { id: 'created-only', conversation_id: null },
@@ -220,7 +239,7 @@ describe('schema migrations', () => {
     test('moves todo lists from tasks into run_plans', () => {
         const db = memoryDb()
         applySchemaMigrations(db)
-        db.pragma('user_version = 28')
+        rewind(db, 28)
         db.exec('DROP TABLE run_plan_project_tasks; DROP TABLE run_plans')
         db.exec(`CREATE TABLE tasks (
             id TEXT PRIMARY KEY, conversation_id TEXT REFERENCES conversations(id), status TEXT NOT NULL DEFAULT 'pending',
@@ -234,7 +253,7 @@ describe('schema migrations', () => {
         insert.run('other-type', 'chat', 'running', '{"type":"something_else"}', null, 1, 1)
         insert.run('corrupt', 'chat', 'running', '{broken', null, 1, 1)
 
-        expect(applySchemaMigrations(db).applied).toEqual([29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45])
+        expect(applySchemaMigrations(db).applied).toEqual([29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46])
         expect(tableNames(db)).not.toContain('tasks')
         expect(db.prepare('SELECT * FROM run_plans').all()).toEqual([{
             id: 'plan',
@@ -248,6 +267,51 @@ describe('schema migrations', () => {
             updated_at: 1,
             completed_at: null,
         }])
+        db.close()
+    })
+
+    test('renames legacy media columns, keys and paths to the media folder', () => {
+        const db = memoryDb()
+        applySchemaMigrations(db)
+        rewind(db, 45)
+        const appData = join(tmpdir(), 'cynosure-v46')
+        const oldDir = join(appData, 'artifacts')
+        const newDir = join(appData, 'media')
+        const oldImage = join(oldDir, 'conversations', 'chat', 'images', 'a.png')
+        const oldUrl = `/api/files?path=${encodeURIComponent(oldImage)}`
+        db.prepare('INSERT INTO conversations (id, created_at, updated_at) VALUES (?, 1, 1)').run('chat')
+        db.prepare("INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, created_at) VALUES ('m', 'chat', 'assistant', ?, ?, 1)")
+            .run(`See ${oldUrl}`, JSON.stringify([{ type: 'image', artifactId: oldUrl, url: oldUrl }, { type: 'text', text: 'a "artifactId": text' }]))
+        db.prepare("INSERT INTO attachment_assets (id, name, original_path, text_path, size_bytes, text_bytes, created_at) VALUES ('asset', 'a.txt', ?, ?, 1, 1, 1)")
+            .run(join(oldDir, 'attachment-assets', 'a.txt'), join(oldDir, 'attachment-assets', 'a.txt.parsed.md'))
+        db.prepare("INSERT INTO staged_chat_attachments (id, conversation_id, artifact_json, created_at) VALUES ('s', 'chat', ?, 1)")
+            .run(JSON.stringify({ originalPath: join(oldDir, 'attachment-assets', 'a.txt') }))
+
+        renameLegacyMediaNames(db, appData)
+        rewind(db, 46)
+
+        const message = db.prepare("SELECT content, content_blocks_json FROM messages WHERE id = 'm'").get() as { content: string; content_blocks_json: string }
+        const newUrl = `/api/files?path=${encodeURIComponent(join(newDir, 'conversations', 'chat', 'images', 'a.png'))}`
+        expect(JSON.parse(message.content_blocks_json)).toEqual([
+            { type: 'image', mediaId: newUrl, url: newUrl },
+            { type: 'text', text: 'a "artifactId": text' },
+        ])
+        // Free message text keeps its link; the file route maps it.
+        expect(message.content).toBe(`See ${oldUrl}`)
+        expect(db.prepare("SELECT original_path, text_path FROM attachment_assets WHERE id = 'asset'").get()).toEqual({
+            original_path: join(newDir, 'attachment-assets', 'a.txt'),
+            text_path: join(newDir, 'attachment-assets', 'a.txt.parsed.md'),
+        })
+        const staged = db.prepare("SELECT attachment_json FROM staged_chat_attachments WHERE id = 's'").get() as { attachment_json: string }
+        expect(JSON.parse(staged.attachment_json)).toEqual({ originalPath: join(newDir, 'attachment-assets', 'a.txt') })
+        const queueColumns = (db.pragma('table_info(queued_chat_messages)') as Array<{ name: string }>).map((column) => column.name)
+        expect(queueColumns).toContain('file_attachments_json')
+        expect(queueColumns).not.toContain('file_artifacts_json')
+
+        // A second run changes nothing.
+        renameLegacyMediaNames(db, appData)
+        expect((db.prepare("SELECT content_blocks_json FROM messages WHERE id = 'm'").get() as { content_blocks_json: string }).content_blocks_json)
+            .toBe(message.content_blocks_json)
         db.close()
     })
 
@@ -267,7 +331,7 @@ describe('schema migrations', () => {
     test('backfills old messages and drops their redundant media columns', () => {
         const db = memoryDb()
         db.exec(BASELINE_SCHEMA)
-        db.pragma('user_version = 1')
+        rewind(db, 1)
         db.prepare('INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)').run('c1', 'Chat', 1, 1)
         db.prepare('INSERT INTO messages (id, conversation_id, role, content, image_urls_json, created_at) VALUES (?, ?, ?, ?, ?, ?)')
             .run('old', 'c1', 'user', 'old text', '["/old.png"]', 1)
@@ -275,7 +339,7 @@ describe('schema migrations', () => {
         const read = (id: string) => JSON.parse((db.prepare('SELECT content_blocks_json FROM messages WHERE id = ?').get(id) as { content_blocks_json: string }).content_blocks_json)
         expect(read('old')).toEqual([
             { type: 'text', text: 'old text' },
-            { type: 'image', artifactId: '/old.png', url: '/old.png' },
+            { type: 'image', mediaId: '/old.png', url: '/old.png' },
         ])
         const columns = (db.pragma('table_info(messages)') as Array<{ name: string }>).map((column) => column.name)
         for (const removed of ['image_urls_json', 'video_urls_json', 'audio_urls_json', 'thinking', 'structured_content_json']) {
@@ -283,11 +347,11 @@ describe('schema migrations', () => {
         }
         db.prepare('INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, created_at) VALUES (?, ?, ?, ?, ?, ?)')
             .run('new', 'c1', 'user', 'new text', JSON.stringify([
-                { type: 'text', text: 'new text' }, { type: 'audio', artifactId: '/new.wav', url: '/new.wav' },
+                { type: 'text', text: 'new text' }, { type: 'audio', mediaId: '/new.wav', url: '/new.wav' },
             ]), 2)
         expect(read('new')).toEqual([
             { type: 'text', text: 'new text' },
-            { type: 'audio', artifactId: '/new.wav', url: '/new.wav' },
+            { type: 'audio', mediaId: '/new.wav', url: '/new.wav' },
         ])
         db.close()
     })
@@ -346,7 +410,7 @@ describe('schema migrations', () => {
 
         const result = applySchemaMigrations(db)
 
-        expect(result.applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45])
+        expect(result.applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46])
         expect(getUserVersion(db)).toBe(SCHEMA_VERSION)
         expect(tableNames(db)).not.toContain('obsolete_table')
         expect(tableNames(db)).toContain('agents')
@@ -358,7 +422,7 @@ describe('schema migrations', () => {
         // An empty file has no user tables, so it is treated as brand new.
         const result = applySchemaMigrations(db)
 
-        expect(result.applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45])
+        expect(result.applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46])
         db.close()
     })
 
@@ -379,11 +443,11 @@ describe('schema migrations', () => {
             INSERT INTO cron_jobs (id, agent_id, schedule, execution_config_json, created_at, updated_at)
             VALUES ('cron-1', 'agent-1', '0 9 * * *', '{"allowedTools":["builtin:notifications::create_app_notification"]}', ?, ?)
         `).run(now, now)
-        db.pragma('user_version = 2')
+        rewind(db, 2)
 
         const result = applySchemaMigrations(db)
 
-        expect(result.applied).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45])
+        expect(result.applied).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46])
         expect((db.prepare("SELECT tools_json FROM agents WHERE id = 'agent-1'").get() as { tools_json: string }).tools_json)
             .toContain('builtin:utility::notify_user')
         expect((db.prepare("SELECT execution_config_json FROM conversations WHERE id = 'conversation-1'").get() as { execution_config_json: string }).execution_config_json)
@@ -396,7 +460,7 @@ describe('schema migrations', () => {
     test('merges notification selections, deduplicates them, and preserves unrelated config', () => {
         const db = memoryDb()
         applySchemaMigrations(db)
-        db.pragma('user_version = 13')
+        rewind(db, 13)
         const app = 'builtin:notifications::notify_user_in_app'
         const channel = 'builtin:notifications::notify_user_on_channel'
         db.prepare('INSERT INTO agents (id, name, tools_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
@@ -409,7 +473,7 @@ describe('schema migrations', () => {
         db.prepare('INSERT INTO tool_approvals (tool_name, auto_approve) VALUES (?, ?)').run('notify_user_in_app', 1)
         db.prepare('INSERT INTO session_tool_approvals (conversation_id, tool_name, created_at) VALUES (?, ?, ?)')
             .run('chat', 'notify_user_in_app', 1)
-        expect(applySchemaMigrations(db).applied).toEqual([14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45])
+        expect(applySchemaMigrations(db).applied).toEqual([14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46])
         const agent = db.prepare('SELECT tools_json FROM agents').get() as { tools_json: string }
         expect(JSON.parse(agent.tools_json)).toEqual(['builtin:utility::notify_user', 'builtin:utility::manage_mcp'])
         for (const table of ['conversations', 'cron_jobs']) {
@@ -424,7 +488,7 @@ describe('schema migrations', () => {
     test('renames saved directory tool selections and approval settings', () => {
         const db = memoryDb()
         applySchemaMigrations(db)
-        db.pragma('user_version = 12')
+        rewind(db, 12)
         const now = Date.now()
         db.prepare('INSERT INTO agents (id, name, tools_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
             .run('agent-1', 'Agent', JSON.stringify(['builtin:files::file_list_directory', 'builtin:files::file_create_directory', 'builtin:files::file_merge']), now, now)
@@ -436,7 +500,7 @@ describe('schema migrations', () => {
         db.prepare('INSERT INTO tool_approvals (tool_name, auto_approve) VALUES (?, ?)').run('built_in_files__file_create_directory', 0)
         db.prepare('INSERT INTO session_tool_approvals (conversation_id, tool_name, created_at) VALUES (?, ?, ?)').run('conversation-1', 'file_merge', now)
 
-        expect(applySchemaMigrations(db).applied).toEqual([13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45])
+        expect(applySchemaMigrations(db).applied).toEqual([13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46])
         const agent = db.prepare('SELECT tools_json FROM agents WHERE id = ?').get('agent-1') as { tools_json: string }
         expect(JSON.parse(agent.tools_json)).toEqual([
             'builtin:files::directory_list', 'builtin:files::directory_create', 'builtin:files::directory_merge',
@@ -454,7 +518,7 @@ describe('schema migrations', () => {
     test('preserves legacy automatic-memory exclusions when adding the folder setting', () => {
         const db = memoryDb()
         db.exec(BASELINE_SCHEMA)
-        db.pragma('user_version = 5')
+        rewind(db, 5)
         const now = Date.now()
         const insert = db.prepare(`
             INSERT INTO memory_folders (id, name, directory_path, created_at)
@@ -464,7 +528,7 @@ describe('schema migrations', () => {
         insert.run('archive-child', '2024', '/memory/Archive/2024', now)
         insert.run('ordinary', 'Projects', '/memory/Projects', now)
 
-        expect(applySchemaMigrations(db).applied).toEqual([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45])
+        expect(applySchemaMigrations(db).applied).toEqual([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46])
         const rows = db.prepare('SELECT id, auto_memory_excluded FROM memory_folders ORDER BY id').all() as Array<{
             id: string
             auto_memory_excluded: number

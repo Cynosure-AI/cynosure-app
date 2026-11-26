@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import type { ActivityArtifact } from '../../api/types'
+import type { ActivityMediaItem } from '../../api/types'
 import { documentTypeStyle } from '../../utils/document-types'
 import DocumentTypeArt from './DocumentTypeArt.vue'
 import ModalDialog from './ModalDialog.vue'
 
 const props = defineProps<{
-  artifact: ActivityArtifact | null
+  item: ActivityMediaItem | null
   createdAt?: number
   agentName?: string | null
   conversationTitle?: string | null
@@ -18,7 +18,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const extension = computed(() => (props.artifact?.ext || '').replace(/^\./, '').toLowerCase())
+const extension = computed(() => (props.item?.ext || '').replace(/^\./, '').toLowerCase())
 const textExtensions = new Set(['txt', 'md', 'csv', 'tsv', 'json'])
 const isTextDocument = computed(() => textExtensions.has(extension.value))
 const canPreviewDocument = computed(() => extension.value === 'pdf' || isTextDocument.value)
@@ -28,12 +28,12 @@ const canPreviewDocument = computed(() => extension.value === 'pdf' || isTextDoc
 const textContent = ref('')
 const textLoadError = ref(false)
 
-watch(() => props.artifact, async (artifact) => {
+watch(() => props.item, async (item) => {
   textContent.value = ''
   textLoadError.value = false
-  if (!artifact || !isTextDocument.value) return
+  if (!item || !isTextDocument.value) return
   try {
-    const response = await fetch(artifact.href)
+    const response = await fetch(item.href)
     if (!response.ok) throw new Error(String(response.status))
     textContent.value = await response.text()
   } catch {
@@ -42,15 +42,15 @@ watch(() => props.artifact, async (artifact) => {
 }, { immediate: true })
 
 const typeLabel = computed(() => {
-  if (!props.artifact) return 'Library item'
-  if (props.artifact.kind === 'file') return extension.value ? `${extension.value.toUpperCase()} document` : 'Document'
-  return props.artifact.kind.charAt(0).toUpperCase() + props.artifact.kind.slice(1)
+  if (!props.item) return 'Library item'
+  if (props.item.kind === 'file') return extension.value ? `${extension.value.toUpperCase()} document` : 'Document'
+  return props.item.kind.charAt(0).toUpperCase() + props.item.kind.slice(1)
 })
 
 const icon = computed(() => {
-  if (props.artifact?.kind === 'image') return 'lucide:image'
-  if (props.artifact?.kind === 'video') return 'lucide:film'
-  if (props.artifact?.kind === 'audio') return 'lucide:audio-lines'
+  if (props.item?.kind === 'image') return 'lucide:image'
+  if (props.item?.kind === 'video') return 'lucide:film'
+  if (props.item?.kind === 'audio') return 'lucide:audio-lines'
   return documentTypeStyle(extension.value).icon
 })
 
@@ -64,39 +64,39 @@ const formattedDate = computed(() => props.createdAt
 
 <template>
   <ModalDialog
-    :show="Boolean(artifact)"
-    :title="artifact?.label || 'Library item preview'"
+    :show="Boolean(item)"
+    :title="item?.label || 'Library item preview'"
     :icon="icon"
     max-width="max-w-5xl"
     max-height="max-h-[94vh]"
     @close="emit('close')"
   >
-    <template v-if="artifact">
+    <template v-if="item">
       <div class="flex min-h-80 items-center justify-center overflow-hidden rounded-xl border border-theme-700/70 bg-theme-950/70">
         <a
-          v-if="artifact.kind === 'image'"
-          :href="artifact.href"
+          v-if="item.kind === 'image'"
+          :href="item.href"
           target="_blank"
           rel="noopener noreferrer"
         >        
           <img
-            :src="artifact.href"
-            :alt="artifact.label"
+            :src="item.href"
+            :alt="item.label"
             class="max-h-[62vh] w-full object-contain"
           >
         </a>
 
 
         <video
-          v-else-if="artifact.kind === 'video'"
-          :src="artifact.href"
+          v-else-if="item.kind === 'video'"
+          :src="item.href"
           controls
           playsinline
           class="max-h-[62vh] w-full bg-black object-contain"
         />
 
         <div
-          v-else-if="artifact.kind === 'audio'"
+          v-else-if="item.kind === 'audio'"
           class="flex w-full max-w-2xl flex-col items-center gap-6 px-6 py-14"
         >
           <div class="flex h-24 w-24 items-center justify-center rounded-3xl bg-accent-500/15 text-accent-fg ring-1 ring-accent-400/20">
@@ -106,7 +106,7 @@ const formattedDate = computed(() => props.createdAt
             />
           </div>
           <audio
-            :src="artifact.href"
+            :src="item.href"
             controls
             class="w-full"
           />
@@ -135,8 +135,8 @@ const formattedDate = computed(() => props.createdAt
              our own /api/files route with an extension allowlist. -->
         <iframe
           v-else-if="canPreviewDocument"
-          :src="artifact.href"
-          :title="`Preview of ${artifact.label}`"
+          :src="item.href"
+          :title="`Preview of ${item.label}`"
           class="h-[62vh] w-full border-0 bg-white"
         />
 
@@ -145,7 +145,7 @@ const formattedDate = computed(() => props.createdAt
           class="flex max-w-md flex-col items-center px-8 py-16 text-center"
         >
           <DocumentTypeArt
-            v-if="artifact.kind === 'file'"
+            v-if="item.kind === 'file'"
             :ext="extension"
             class="mb-5 aspect-4/3 h-auto! w-60! rounded-2xl"
           />
@@ -189,9 +189,9 @@ const formattedDate = computed(() => props.createdAt
           Close
         </button>
         <a
-          v-if="artifact"
-          :href="artifact.href"
-          :download="artifact.label"
+          v-if="item"
+          :href="item.href"
+          :download="item.label"
           class="inline-flex items-center justify-center gap-2 rounded-xl accent-action bg-accent-600 px-4 py-2.5 text-sm font-semibold text-accent-on transition-colors hover:bg-accent-500"
         >
           <Icon

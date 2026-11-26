@@ -1,10 +1,10 @@
 export type ChatRole = 'user' | 'assistant' | 'system' | 'tool'
 
-/** Provider-neutral, persisted content. URLs point to Cynosure artifacts. */
+/** Provider-neutral, persisted content. URLs point to Cynosure media files. */
 export type ContentBlock =
   | { type: 'text' | 'reasoning'; text: string }
-  | { type: 'image' | 'video' | 'audio'; artifactId: string; url: string }
-  | { type: 'file'; artifactId: string; name: string; url?: string }
+  | { type: 'image' | 'video' | 'audio'; mediaId: string; url: string }
+  | { type: 'file'; mediaId: string; name: string; url?: string }
   | { type: 'structured'; value: unknown }
 
 /** Saved call identity and arguments, independent of execution-event history. */

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { closeDb, getDb } from '../../db/database.js'
-import { materializeFileAttachment } from './file-artifacts.js'
+import { materializeFileAttachment } from './file-attachments.js'
 import { releaseAttachmentAsset } from './attachment-asset-references.js'
 import { collectOrphanedAttachmentAssets, listConversationFileAttachments, persistMessageFileAttachments } from './attachment-store.js'
 import { commitStagedChatAttachments, listStagedChatAttachments, releaseStagedChatAttachments, stageChatAttachment, takeStagedChatAttachments } from './staged-attachments.js'
@@ -41,9 +41,9 @@ async function ready(conversationId: string, name = 'notes.txt', content = 'Same
     return takeStagedChatAttachments(conversationId, [staged.id])[0]
 }
 
-function commit(conversationId: string, artifact: Awaited<ReturnType<typeof ready>>) {
-    persistMessageFileAttachments(getDb(), `m-${conversationId}`, conversationId, [artifact], 1)
-    commitStagedChatAttachments(conversationId, [artifact.id])
+function commit(conversationId: string, attachment: Awaited<ReturnType<typeof ready>>) {
+    persistMessageFileAttachments(getDb(), `m-${conversationId}`, conversationId, [attachment], 1)
+    commitStagedChatAttachments(conversationId, [attachment.id])
 }
 
 test('a renamed repeat upload links to the same files across chats', async () => {
@@ -83,11 +83,11 @@ test('concurrent duplicate uploads parse once, and discarding one keeps the shar
     expect(mocks.parse).toHaveBeenCalledTimes(1)
     finishParsing('Extracted report')
     const [first, second] = await Promise.all(uploads)
-    expect(second.artifact.assetId).toBe(first.artifact.assetId)
+    expect(second.attachment.assetId).toBe(first.attachment.assetId)
     await releaseStagedChatAttachments('a', [first.id])
-    expect(existsSync(second.artifact.originalPath)).toBe(true)
+    expect(existsSync(second.attachment.originalPath)).toBe(true)
     await releaseStagedChatAttachments('b', [second.id])
-    expect(existsSync(second.artifact.originalPath)).toBe(false)
+    expect(existsSync(second.attachment.originalPath)).toBe(false)
     expect(getDb().prepare('SELECT COUNT(*) AS n FROM attachment_assets').get()).toEqual({ n: 0 })
 })
 

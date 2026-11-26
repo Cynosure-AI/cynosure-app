@@ -79,11 +79,11 @@ Subagents are delegated tool runs, not separate user-facing conversations. The o
 
 ## Image, video, and audio in chat
 
-These capabilities use the same conversation, message history, and chat send endpoint; they are not separate conversation types. A user can attach supported image/audio inputs to ordinary turns, and generated media is saved as conversation artifacts and rendered in the chat transcript. Provider/model capabilities decide which execution path handles a turn.
+These capabilities use the same conversation, message history, and chat send endpoint; they are not separate conversation types. A user can attach supported image/audio inputs to ordinary turns, and generated media is saved to the conversation's media folder and rendered in the chat transcript. Provider/model capabilities decide which execution path handles a turn.
 
 - **Image input:** attached images are included in the current user message for models that accept image input.
-- **Image output:** when the selected model is identified as a dedicated image-generation model, the send handler calls the image-generation API path and saves returned images as artifacts. A follow-up after a generated image can include that image as an edit reference.
-- **Video output:** a model advertising video output uses the video-generation API path. Optional attached images can be supplied as frame/reference images; returned video is saved as an artifact.
+- **Image output:** when the selected model is identified as a dedicated image-generation model, the send handler calls the image-generation API path and saves returned images as conversation media. A follow-up after a generated image can include that image as an edit reference.
+- **Video output:** a model advertising video output uses the video-generation API path. Optional attached images can be supplied as frame/reference images; returned video is saved as conversation media.
 - **Audio input/transcription:** attached audio is sent as audio content to a model that accepts audio input. Selecting a transcription-output model instead invokes the dedicated transcription path and requires an audio attachment. Voice recording in the browser also has a local Whisper speech-to-text path that transcribes into the composer.
 
 Thus image/video generation and dedicated transcription are specialized branches inside the normal chat send flow. Ordinary multimodal input remains part of the main model turn. The exact path depends on the selected model's advertised modalities and provider support; a model that does not support an attachment modality is surfaced as unsupported by the UI/provider path.

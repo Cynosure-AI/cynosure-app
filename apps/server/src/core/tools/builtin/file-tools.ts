@@ -5,7 +5,7 @@ import archiver from 'archiver';
 import unzipper from 'unzipper';
 import { z } from 'zod';
 import { getFileAccessConversationId, listEffectiveFileAccessRoots, resolveFileAccessPath } from './file-access-policy.js';
-import { findExportableAttachment, formatExportableAttachments, listExportableAttachments } from '../../artifacts/attachment-export.js';
+import { findExportableAttachment, formatExportableAttachments, listExportableAttachments } from '../../media/attachment-export.js';
 import { getDb } from '../../../db/database.js';
 import { DEFAULT_READ_LINES, applyFileEdits, compactDiff, fileGlobToRegExp, grepText, renderTextWindow, type ReadWindow } from './file-text.js';
 import type { ToolDefinition, ToolResult, ToolResultContent } from '../../gateway/providers/base.provider.js';

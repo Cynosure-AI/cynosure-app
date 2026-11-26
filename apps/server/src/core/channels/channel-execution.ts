@@ -15,7 +15,7 @@ import type { ChatMessage } from '../gateway/providers/base.provider.js'
 import type { ContextStrategy, ConversationExecutionConfig } from '@shared/types'
 import type { PlannedExecution } from '../agent/pre-execution/execution-planner.js'
 import type { ActiveChannelExecutionEntry } from './base.channel.js'
-import { artifactFileUrlToDataUrl, materializeAudioArtifacts, materializeImageArtifacts } from '../artifacts/image-artifacts.js'
+import { mediaFileUrlToDataUrl, materializeAudioFiles, materializeImageFiles } from '../media/media-files.js'
 
 type BroadcastFn = (event: string, data: unknown) => void
 export type ActiveChannelExecutionMap = Map<string, ActiveChannelExecutionEntry>
@@ -138,8 +138,8 @@ export async function materializeChannelInputImages(
 ): Promise<string[]> {
     if (!imageDataUrls.length) return []
     try {
-        const artifacts = await materializeImageArtifacts(imageDataUrls, conversationId)
-        return artifacts.map((artifact) => artifact.url)
+        const files = await materializeImageFiles(imageDataUrls, conversationId)
+        return files.map((file) => file.url)
     } catch (err) {
         console.warn('[channels] Failed to materialize input images, retaining inline data:', err)
         return imageDataUrls
@@ -152,8 +152,8 @@ export async function materializeChannelInputAudio(
 ): Promise<string[]> {
     if (!audioDataUrls.length) return []
     try {
-        const artifacts = await materializeAudioArtifacts(audioDataUrls, conversationId)
-        return artifacts.map((artifact) => artifact.url)
+        const files = await materializeAudioFiles(audioDataUrls, conversationId)
+        return files.map((file) => file.url)
     } catch (err) {
         console.warn('[channels] Failed to materialize input audio, retaining inline data:', err)
         return audioDataUrls
@@ -162,7 +162,7 @@ export async function materializeChannelInputAudio(
 
 export function channelImageDataUrl(source: string): string | null {
     if (source.startsWith('data:image/')) return source
-    return artifactFileUrlToDataUrl(source)
+    return mediaFileUrlToDataUrl(source)
 }
 
 export async function applyChannelContextLimit(input: {

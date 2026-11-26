@@ -8,9 +8,9 @@ import { copyFileSync, existsSync, mkdirSync, rmSync } from 'fs'
 import { basename, join, sep } from 'path'
 import { nanoid } from 'nanoid'
 import { getDb } from '../../db/database.js'
-import { getAppDataDir } from '../data-dir.js'
+import { getMediaRoot } from './media-root.js'
 import { getRAGStore } from '../memory/rag.js'
-import type { FileAttachmentArtifact } from './file-artifacts.js'
+import type { FileAttachment } from './file-attachments.js'
 import { hasAttachmentAssetReferences, releaseAttachmentAsset, retainAttachmentAsset } from './attachment-asset-references.js'
 
 /** Vector table of the retired attachment search; dropped once its data is no longer used. */
@@ -27,7 +27,7 @@ export async function dropLegacyAttachmentIndex(): Promise<void> {
 export async function reuseConversationAttachment(
     targetConversationId: string,
     sourceAttachmentId: string,
-): Promise<FileAttachmentArtifact | null> {
+): Promise<FileAttachment | null> {
     void targetConversationId
     const row = getDb().prepare(`
         SELECT a.id, ma.name, a.original_path, a.text_path, a.size_bytes, a.text_bytes
@@ -76,7 +76,7 @@ export function preserveReferencedAttachmentAssets(deletingConversationIds: stri
         JOIN message_attachments owner ON owner.asset_id = a.id AND owner.conversation_id IN (${placeholders})
         JOIN message_attachments keep ON keep.asset_id = a.id AND keep.conversation_id NOT IN (${placeholders})`
     ).all(...deletingConversationIds, ...deletingConversationIds) as Array<{ id: string; original_path: string; text_path: string }>
-    const directory = join(getAppDataDir(), 'artifacts', 'attachment-assets')
+    const directory = join(getMediaRoot(), 'attachment-assets')
     mkdirSync(directory, { recursive: true })
     for (const row of rows) {
         if (row.original_path.startsWith(`${directory}${sep}`) && row.text_path.startsWith(`${directory}${sep}`)) continue
@@ -93,7 +93,7 @@ export function persistMessageFileAttachments(
     db: Database,
     messageId: string,
     conversationId: string,
-    attachments: FileAttachmentArtifact[],
+    attachments: FileAttachment[],
     createdAt: number,
 ): void {
     if (!attachments.length) return
@@ -158,7 +158,7 @@ function ensureAttachmentSessionRefs(db: Database, conversationId: string): void
 }
 
 /** Set session refs on attachments about to be saved, so their notices can name them. */
-export function assignAttachmentSessionRefs(db: Database, conversationId: string, attachments: FileAttachmentArtifact[]): void {
+export function assignAttachmentSessionRefs(db: Database, conversationId: string, attachments: FileAttachment[]): void {
     const existing = listConversationFileAttachments(db, conversationId)
     const byAsset = new Map(existing.map((attachment) => [attachment.assetId || attachment.id, attachment.sessionRef]))
     let highest = existing.reduce((max, attachment) => Math.max(max, Number(/^att-(\d+)$/.exec(attachment.sessionRef ?? '')?.[1] ?? 0)), 0)
@@ -179,7 +179,7 @@ function parseAttachmentMetadata(json: string | null): Record<string, unknown> {
     }
 }
 
-export function listConversationFileAttachments(db: Database, conversationId: string): FileAttachmentArtifact[] {
+export function listConversationFileAttachments(db: Database, conversationId: string): FileAttachment[] {
     ensureAttachmentSessionRefs(db, conversationId)
     const rows = db.prepare(`
         SELECT ma.id, ma.asset_id, ma.name, ma.metadata_json, a.original_path, a.text_path, a.size_bytes, a.text_bytes
@@ -196,7 +196,7 @@ export function listConversationFileAttachments(db: Database, conversationId: st
         text_bytes: number | null
     }[]
 
-    const unique = new Map<string, FileAttachmentArtifact>()
+    const unique = new Map<string, FileAttachment>()
     for (const row of rows) {
         const attachment = rowToFileAttachment(row)
         if (attachment) unique.set(attachment.assetId || attachment.id, attachment)
@@ -204,7 +204,7 @@ export function listConversationFileAttachments(db: Database, conversationId: st
     return [...unique.values()]
 }
 
-export function listConversationFileAttachmentsByMessage(db: Database, conversationId: string): Map<string, FileAttachmentArtifact[]> {
+export function listConversationFileAttachmentsByMessage(db: Database, conversationId: string): Map<string, FileAttachment[]> {
     ensureAttachmentSessionRefs(db, conversationId)
     const rows = db.prepare(`
         SELECT ma.message_id, ma.id, ma.asset_id, ma.name, ma.metadata_json, a.original_path, a.text_path, a.size_bytes, a.text_bytes
@@ -222,7 +222,7 @@ export function listConversationFileAttachmentsByMessage(db: Database, conversat
         text_bytes: number | null
     }[]
 
-    const byMessage = new Map<string, FileAttachmentArtifact[]>()
+    const byMessage = new Map<string, FileAttachment[]>()
     for (const row of rows) {
         const attachment = rowToFileAttachment(row)
         if (!attachment) continue
@@ -242,7 +242,7 @@ function rowToFileAttachment(row: {
     text_path: string | null
     size_bytes: number | null
     text_bytes: number | null
-}): FileAttachmentArtifact | null {
+}): FileAttachment | null {
     if (!row.original_path || !row.text_path) return null
     const sessionRef = parseAttachmentMetadata(row.metadata_json ?? null).sessionRef
     return {

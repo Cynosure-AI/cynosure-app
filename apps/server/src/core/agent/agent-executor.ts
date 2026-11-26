@@ -15,10 +15,10 @@ import { IncompleteModelResponseError, type ChatMessage, type CompletionResponse
 import type { ChatEventPayload, ReasoningEffort } from '@shared/types'
 import { messageContentJson, messageToTranscriptItem, publishChatEvent, toolContentPreview } from '../chat/transcript.js'
 import {
-    artifactFileUrlToDataUrl,
-    materializeAudioArtifacts,
-    materializeImageArtifacts,
-} from '../artifacts/image-artifacts.js'
+    mediaFileUrlToDataUrl,
+    materializeAudioFiles,
+    materializeImageFiles,
+} from '../media/media-files.js'
 import { isVisibleExecutionTool } from '../tools/tool-policy.js'
 import { getPlanningState } from './planning-state.js'
 import { validateToolArguments } from '../tools/tool-argument-validator.js'
@@ -142,14 +142,14 @@ interface ToolCallResult {
     name: string
     output: string
     success: boolean
-    /** Artifact URLs for UI display */
+    /** Media URLs for UI display */
     images?: string[]
     /** Base64 data-URL images for LLM vision */
     imageDataUrls?: string[]
     /** Base64 data-URL audio for multimodal models and UI playback. */
     audioDataUrls?: string[]
-    /** Local artifact URLs used for persistence and UI playback. */
-    audioArtifacts?: string[]
+    /** Local media URLs used for persistence and UI playback. */
+    audioFileUrls?: string[]
     /** Whether returned media is newly generated output rather than reference context. */
     generatedMedia?: boolean
     /** Original MCP result values retained for structured consumers. */
@@ -186,7 +186,7 @@ function toolReturnsGeneratedMedia(tool: ToolDefinition): boolean {
     if (tool.execution?.readOnly === true) return false
 
     // Some MCP servers omit behavior annotations. Keep common inspection and
-    // retrieval tools out of generated artifacts even when they return rich
+    // retrieval tools out of generated files even when they return rich
     // media, while recognizing explicit media-generation names first.
     const originalName = (tool as ToolDefinition & { originalName?: string }).originalName || tool.name
     const normalizedName = originalName.toLowerCase()
@@ -446,7 +446,7 @@ export class AgentExecutor {
                             output: tr.output,
                             images: tr.images,
                             imageDataUrls: tr.imageDataUrls,
-                            audioDataUrls: tr.audioArtifacts || tr.audioDataUrls,
+                            audioDataUrls: tr.audioFileUrls || tr.audioDataUrls,
                             structuredContent: tr.structuredContent,
                         }))
                     })
@@ -806,16 +806,16 @@ export class AgentExecutor {
                     this.emit('step:thinking', { conversationId, thinking: chunk.thinking })
                 }
                 if (chunk.images?.length) {
-                    let artifactUrls = chunk.images
+                    let imageUrls = chunk.images
                     try {
-                        const artifacts = await materializeImageArtifacts(chunk.images, conversationId)
-                        artifactUrls = artifacts.map((artifact) => artifact.url)
+                        const files = await materializeImageFiles(chunk.images, conversationId)
+                        imageUrls = files.map((file) => file.url)
                     } catch (err) {
-                        console.warn('[artifacts] Failed to materialize generated image:', err instanceof Error ? err.message : err)
+                        console.warn('[media] Failed to materialize generated image:', err instanceof Error ? err.message : err)
                     }
-                    images.push(...artifactUrls)
+                    images.push(...imageUrls)
                     this.emitChat({ type: 'media-added', streamId, scope: this._scope,
-                        blocks: artifactUrls.map((url) => ({ type: 'image', artifactId: url, url })) })
+                        blocks: imageUrls.map((url) => ({ type: 'image', mediaId: url, url })) })
                 }
                 if (chunk.toolCalls?.length) toolCalls = chunk.toolCalls
                 if (chunk.usage) usage = chunk.usage
@@ -1103,9 +1103,9 @@ export class AgentExecutor {
             const images = await this.materializeToolImages(res)
             const imageDataUrls = res?.imageDataUrls?.length
                 ? res.imageDataUrls
-                : this.imageArtifactsToDataUrls(images)
-            const audioArtifacts = await this.materializeToolAudio(res)
-            const hasReturnedMedia = Boolean(images?.length || audioArtifacts?.length || res?.audioDataUrls?.length)
+                : this.imageFileUrlsToDataUrls(images)
+            const audioFileUrls = await this.materializeToolAudio(res)
+            const hasReturnedMedia = Boolean(images?.length || audioFileUrls?.length || res?.audioDataUrls?.length)
             const serializedResult = JSON.stringify(res)
             const output = res?.output?.trim()
                 ? res.output
@@ -1120,7 +1120,7 @@ export class AgentExecutor {
                 images,
                 imageDataUrls,
                 audioDataUrls: res?.audioDataUrls,
-                audioArtifacts,
+                audioFileUrls,
                 generatedMedia: hasReturnedMedia && toolReturnsGeneratedMedia(tool),
                 structuredContent: res?.structuredContent,
                 content: res?.content,
@@ -1160,10 +1160,10 @@ export class AgentExecutor {
         if (!sources?.length) return undefined
 
         try {
-            const artifacts = await materializeImageArtifacts(sources, this.config.conversationId)
-            return artifacts.map((artifact) => artifact.url)
+            const files = await materializeImageFiles(sources, this.config.conversationId)
+            return files.map((file) => file.url)
         } catch (err) {
-            console.warn('[artifacts] Failed to materialize tool image:', err instanceof Error ? err.message : err)
+            console.warn('[media] Failed to materialize tool image:', err instanceof Error ? err.message : err)
             const nonInlineImages = res?.images?.filter((source) => !source.startsWith('data:'))
             return nonInlineImages?.length ? nonInlineImages : undefined
         }
@@ -1172,19 +1172,19 @@ export class AgentExecutor {
     private async materializeToolAudio(res: ToolResult | undefined): Promise<string[] | undefined> {
         if (!res?.audioDataUrls?.length) return undefined
         try {
-            const artifacts = await materializeAudioArtifacts(res.audioDataUrls, this.config.conversationId)
-            return artifacts.map((artifact) => artifact.url)
+            const files = await materializeAudioFiles(res.audioDataUrls, this.config.conversationId)
+            return files.map((file) => file.url)
         } catch (err) {
-            console.warn('[artifacts] Failed to materialize tool audio:', err instanceof Error ? err.message : err)
+            console.warn('[media] Failed to materialize tool audio:', err instanceof Error ? err.message : err)
             return undefined
         }
     }
 
-    private imageArtifactsToDataUrls(images: string[] | undefined): string[] | undefined {
+    private imageFileUrlsToDataUrls(images: string[] | undefined): string[] | undefined {
         if (!images?.length) return undefined
         const dataUrls: string[] = []
         for (const image of images) {
-            const dataUrl = artifactFileUrlToDataUrl(image)
+            const dataUrl = mediaFileUrlToDataUrl(image)
             if (dataUrl) dataUrls.push(dataUrl)
         }
         return dataUrls.length ? dataUrls : undefined
@@ -1318,7 +1318,7 @@ export class AgentExecutor {
             ).run(
                 toolMsgId, conversationId, 'tool', toolContentPreview(tr.output), tr.toolCallId,
                 messageContentJson({ id: toolMsgId, content: tr.output, imageDataUrls: tr.images,
-                    audioDataUrls: tr.audioArtifacts || tr.audioDataUrls, structuredContent: tr.structuredContent }),
+                    audioDataUrls: tr.audioFileUrls || tr.audioDataUrls, structuredContent: tr.structuredContent }),
                 tr.generatedMedia ? 1 : 0,
                 agentId || null,
                 (meta?.maCodename as string) || null,
@@ -1336,7 +1336,7 @@ export class AgentExecutor {
                     maAgentName: meta?.maAgentName as string | undefined,
                     maInvocationId: meta?.maInvocationId as string | undefined,
                     imageDataUrls: tr.images,
-                    audioDataUrls: tr.audioArtifacts || tr.audioDataUrls,
+                    audioDataUrls: tr.audioFileUrls || tr.audioDataUrls,
                     structuredContent: tr.structuredContent,
                     createdAt: now,
                 }, this._streamId),

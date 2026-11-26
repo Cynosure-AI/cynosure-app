@@ -17,9 +17,9 @@ function toolTextPrefilter(table = ''): string {
 }
 import type { ContentBlock } from '@shared/types'
 
-type ActivityKind = 'instance' | 'artifact' | 'cron' | 'memory' | 'chat' | 'channels' | 'dream'
+type ActivityKind = 'instance' | 'media' | 'cron' | 'memory' | 'chat' | 'channels' | 'dream'
 
-interface ActivityArtifact {
+interface ActivityMediaItem {
     href: string
     label: string
     kind: 'file' | 'image' | 'video' | 'audio'
@@ -43,7 +43,7 @@ interface ActivityItem {
     sourceLabel?: string
     instanceType?: 'chat' | 'multi-agent' | 'cron' | 'channel'
     model?: string | null
-    artifacts?: ActivityArtifact[]
+    mediaItems?: ActivityMediaItem[]
     memoryFolderId?: string
     memoryFileName?: string
     dreamChanges?: ActivityDreamChange[]
@@ -61,7 +61,7 @@ interface ActivityDreamChange {
 
 type ActivityTotalsByKind = Record<ActivityKind, number>
 
-const ARTIFACT_EXTENSIONS = [
+const MEDIA_FILE_EXTENSIONS = [
     'png',
     'jpg',
     'jpeg',
@@ -100,16 +100,16 @@ const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 's
 const VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'mov'])
 const AUDIO_EXTENSIONS = new Set(['mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac'])
 
-const artifactExtensionPattern = ARTIFACT_EXTENSIONS
+const mediaFileExtensionPattern = MEDIA_FILE_EXTENSIONS
     .map((ext) => ext.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     .join('|')
 
-const fileArtifactPattern = new RegExp(
-    String.raw`/api/files\?path=([^)\]\s"'<>]+)|(?:^|\s)(/[^\s"'<>]+\.(?:${artifactExtensionPattern}))\b`,
+const fileLinkPattern = new RegExp(
+    String.raw`/api/files\?path=([^)\]\s"'<>]+)|(?:^|\s)(/[^\s"'<>]+\.(?:${mediaFileExtensionPattern}))\b`,
     'gi'
 )
 
-const generatedArtifactTextPattern = /\b(?:creat(?:e|ed|ing)|generat(?:e|ed|ing)|render(?:ed|ing)?|export(?:ed|ing)?|sav(?:e|ed|ing)|writ(?:e|ten|ing))\b/i
+const generatedFileTextPattern = /\b(?:creat(?:e|ed|ing)|generat(?:e|ed|ing)|render(?:ed|ing)?|export(?:ed|ing)?|sav(?:e|ed|ing)|writ(?:e|ten|ing))\b/i
 
 function clampLimit(value: string | undefined): number {
     const parsed = Number.parseInt(value || '', 10)
@@ -132,9 +132,11 @@ function parseTypeFilter(value: string | undefined): Set<ActivityKind> | null {
     const kinds = value
         .split(',')
         .map((part) => part.trim())
+        // Builds before 1.0.2 called generated media 'artifact'.
+        .map((part) => part === 'artifact' ? 'media' : part)
         .filter((part): part is ActivityKind =>
             part === 'instance' ||
-            part === 'artifact' ||
+            part === 'media' ||
             part === 'cron' ||
             part === 'memory' ||
             part === 'chat' ||
@@ -144,19 +146,19 @@ function parseTypeFilter(value: string | undefined): Set<ActivityKind> | null {
     return kinds.length ? new Set(kinds) : null
 }
 
-function mediaArtifactsFromBlocks(value: string | null): ActivityArtifact[] {
+function mediaItemsFromBlocks(value: string | null): ActivityMediaItem[] {
     if (!value) return []
     try {
         const parsed = JSON.parse(value) as ContentBlock[]
         if (!Array.isArray(parsed)) return []
         return parsed.flatMap((block) => block.type === 'image' || block.type === 'video' || block.type === 'audio'
-            ? [artifactFromUrl(block.url, block.type)] : [])
+            ? [mediaItemFromUrl(block.url, block.type)] : [])
     } catch {
         return []
     }
 }
 
-function artifactFromPath(path: string, kind: ActivityArtifact['kind']): ActivityArtifact {
+function mediaItemFromPath(path: string, kind: ActivityMediaItem['kind']): ActivityMediaItem {
     const label = path.split('/').pop() || (kind === 'file' ? 'file' : kind)
     const ext = (label.split('.').pop() || kind).toUpperCase()
     return {
@@ -167,7 +169,7 @@ function artifactFromPath(path: string, kind: ActivityArtifact['kind']): Activit
     }
 }
 
-function artifactFromUrl(url: string, kind: ActivityArtifact['kind']): ActivityArtifact {
+function mediaItemFromUrl(url: string, kind: ActivityMediaItem['kind']): ActivityMediaItem {
     if (url.startsWith('data:')) {
         const mimeSubtype = url.match(/^data:[^/]+\/([^;,]+)/i)?.[1]?.toLowerCase()
         const ext = mimeSubtype === 'jpeg' ? 'jpg' : (mimeSubtype || kind)
@@ -182,7 +184,7 @@ function artifactFromUrl(url: string, kind: ActivityArtifact['kind']): ActivityA
     try {
         const parsed = new URL(url, 'http://local')
         const path = parsed.searchParams.get('path')
-        if (path) return artifactFromPath(path, kind)
+        if (path) return mediaItemFromPath(path, kind)
     } catch {
         // Fall through to a plain link.
     }
@@ -204,30 +206,30 @@ function artifactFromUrl(url: string, kind: ActivityArtifact['kind']): ActivityA
     return { href: url, label, kind, ext }
 }
 
-function artifactKey(artifact: ActivityArtifact): string {
+function mediaItemKey(mediaItem: ActivityMediaItem): string {
     try {
-        const parsed = new URL(artifact.href, 'http://local')
+        const parsed = new URL(mediaItem.href, 'http://local')
         const path = parsed.searchParams.get('path')
         if (path) return `path:${path}`
     } catch {
         // Fall through to href-based matching.
     }
-    return `href:${artifact.href}`
+    return `href:${mediaItem.href}`
 }
 
-function dedupeArtifacts(artifacts: ActivityArtifact[]): ActivityArtifact[] {
+function dedupeMediaItems(mediaItems: ActivityMediaItem[]): ActivityMediaItem[] {
     const seen = new Set<string>()
-    const unique: ActivityArtifact[] = []
-    for (const artifact of artifacts) {
-        const key = artifactKey(artifact)
+    const unique: ActivityMediaItem[] = []
+    for (const mediaItem of mediaItems) {
+        const key = mediaItemKey(mediaItem)
         if (seen.has(key)) continue
         seen.add(key)
-        unique.push(artifact)
+        unique.push(mediaItem)
     }
     return unique
 }
 
-function artifactKindFromPath(path: string): ActivityArtifact['kind'] {
+function mediaKindFromPath(path: string): ActivityMediaItem['kind'] {
     const ext = (path.split('.').pop() || '').toLowerCase()
     if (IMAGE_EXTENSIONS.has(ext)) return 'image'
     if (VIDEO_EXTENSIONS.has(ext)) return 'video'
@@ -235,27 +237,27 @@ function artifactKindFromPath(path: string): ActivityArtifact['kind'] {
     return 'file'
 }
 
-function fileArtifactsFromText(text: string): ActivityArtifact[] {
-    const artifacts: ActivityArtifact[] = []
+function fileItemsFromText(text: string): ActivityMediaItem[] {
+    const mediaItems: ActivityMediaItem[] = []
     const seen = new Set<string>()
     let match: RegExpExecArray | null
-    fileArtifactPattern.lastIndex = 0
+    fileLinkPattern.lastIndex = 0
 
-    while ((match = fileArtifactPattern.exec(text || ''))) {
+    while ((match = fileLinkPattern.exec(text || ''))) {
         const encodedPath = match[1]
         const rawPath = encodedPath ? decodeURIComponent(encodedPath) : match[2]
         if (!rawPath) continue
-        const artifact = artifactFromPath(rawPath, artifactKindFromPath(rawPath))
-        if (seen.has(artifact.href)) continue
-        seen.add(artifact.href)
-        artifacts.push(artifact)
+        const mediaItem = mediaItemFromPath(rawPath, mediaKindFromPath(rawPath))
+        if (seen.has(mediaItem.href)) continue
+        seen.add(mediaItem.href)
+        mediaItems.push(mediaItem)
     }
 
-    return artifacts
+    return mediaItems
 }
 
-function toolOutputIndicatesGeneratedArtifact(text: string): boolean {
-    return generatedArtifactTextPattern.test(text)
+function toolOutputIndicatesGeneratedFile(text: string): boolean {
+    return generatedFileTextPattern.test(text)
 }
 
 function agentInfo(agentId: string | null): Pick<ActivityItem, 'agentName' | 'agentIconUrl'> {
@@ -334,10 +336,10 @@ function activitySearchText(item: ActivityItem): string {
         item.sourceLabel,
         item.sourceId,
         item.conversationTitle,
-        ...(item.artifacts?.flatMap((artifact) => [
-            artifact.label,
-            artifact.ext,
-            artifact.kind,
+        ...(item.mediaItems?.flatMap((mediaItem) => [
+            mediaItem.label,
+            mediaItem.ext,
+            mediaItem.kind,
         ]) || []),
     ]
         .filter((value): value is string => typeof value === 'string' && value.length > 0)
@@ -345,34 +347,34 @@ function activitySearchText(item: ActivityItem): string {
         .toLowerCase()
 }
 
-interface ArtifactSource {
+interface GeneratedMediaSource {
     messageId: string
     conversationId: string
     createdAt: number
-    artifacts: ActivityArtifact[]
+    mediaItems: ActivityMediaItem[]
 }
 
-interface ArtifactScanCache {
+interface MediaScanCache {
     dataVersion: number
     versions: Map<string, number>
-    sources: Map<string, ArtifactSource[]>
+    sources: Map<string, GeneratedMediaSource[]>
 }
 
 // Keyed by connection, so a reopened or restored database never sees another one's scan.
-const artifactScanCache = new WeakMap<Database.Database, ArtifactScanCache>()
+const mediaScanCache = new WeakMap<Database.Database, MediaScanCache>()
 
 /**
- * Find artifacts in message history, grouped by conversation, newest first. Every
+ * Find generated media in message history, grouped by conversation, newest first. Every
  * rule here (first context use, per-chat deduplication) is scoped to one
  * conversation, so `conversationId` narrows the scan without changing results.
  */
-function scanArtifactSourcesIn(db: Database.Database, conversationId?: string): Map<string, ArtifactSource[]> {
+function scanMediaSourcesIn(db: Database.Database, conversationId?: string): Map<string, GeneratedMediaSource[]> {
     const params = conversationId ? [conversationId] : []
     const conversationFilter = (prefix: string) => conversationId ? `${prefix}conversation_id = ? AND ` : ''
     // Media attached by the user or returned by a tool is context, not a
-    // generated artifact. Remember when those URLs/paths first appeared so
+    // generated file. Remember when those URLs/paths first appeared so
     // assistant rows that duplicated tool media are filtered too.
-    const nonGeneratedArtifactFirstSeen = new Map<string, number>()
+    const nonGeneratedMediaFirstSeen = new Map<string, number>()
     const contextMediaRows = db.prepare(
         `SELECT conversation_id, role, content, content_blocks_json, created_at
          FROM messages
@@ -388,24 +390,24 @@ function scanArtifactSourcesIn(db: Database.Database, conversationId?: string): 
     }[]
     for (const row of contextMediaRows) {
         row.content = messageRowText(row)
-        if (row.role === 'tool' && toolOutputIndicatesGeneratedArtifact(row.content)) continue
-        const contextArtifacts = dedupeArtifacts([
-            ...mediaArtifactsFromBlocks(row.content_blocks_json),
-            ...fileArtifactsFromText(row.content),
+        if (row.role === 'tool' && toolOutputIndicatesGeneratedFile(row.content)) continue
+        const contextMediaItems = dedupeMediaItems([
+            ...mediaItemsFromBlocks(row.content_blocks_json),
+            ...fileItemsFromText(row.content),
         ])
-        for (const artifact of contextArtifacts) {
-            const key = `${row.conversation_id}:${artifactKey(artifact)}`
-            const previous = nonGeneratedArtifactFirstSeen.get(key)
+        for (const mediaItem of contextMediaItems) {
+            const key = `${row.conversation_id}:${mediaItemKey(mediaItem)}`
+            const previous = nonGeneratedMediaFirstSeen.get(key)
             if (previous === undefined || row.created_at < previous) {
-                nonGeneratedArtifactFirstSeen.set(key, row.created_at)
+                nonGeneratedMediaFirstSeen.set(key, row.created_at)
             }
         }
     }
 
-    const sources = new Map<string, ArtifactSource[]>()
-    const messageArtifactKeysByConversation = new Map<string, Set<string>>()
+    const sources = new Map<string, GeneratedMediaSource[]>()
+    const messageMediaKeysByConversation = new Map<string, Set<string>>()
     // Paginate after artiDeep Research and deduplication. A bounded window
-    // of messages lets ordinary replies push older artifacts out of history
+    // of messages lets ordinary replies push older media out of history
     // and can incorrectly report hasMore=false before they are reached.
     const messageRows = db.prepare(
         `SELECT m.id, m.conversation_id, m.role, m.content, m.content_blocks_json, m.generated_media, m.created_at
@@ -426,56 +428,56 @@ function scanArtifactSourcesIn(db: Database.Database, conversationId?: string): 
 
     for (const row of messageRows) {
         row.content = messageRowText(row)
-        if (row.role === 'tool' && row.generated_media !== 1 && !toolOutputIndicatesGeneratedArtifact(row.content)) {
+        if (row.role === 'tool' && row.generated_media !== 1 && !toolOutputIndicatesGeneratedFile(row.content)) {
             continue
         }
-        const artifacts = dedupeArtifacts([
-            ...mediaArtifactsFromBlocks(row.content_blocks_json),
+        const mediaItems = dedupeMediaItems([
+            ...mediaItemsFromBlocks(row.content_blocks_json),
             // Generated media is persisted in content blocks.
             // A bare media path in assistant prose may simply describe a
             // file the model is about to inspect, so only documents from
             // message text remain eligible here.
-            ...fileArtifactsFromText(row.content).filter((artifact) => artifact.kind === 'file'),
-        ]).filter((artifact) => {
-            const firstContextUse = nonGeneratedArtifactFirstSeen.get(`${row.conversation_id}:${artifactKey(artifact)}`)
+            ...fileItemsFromText(row.content).filter((mediaItem) => mediaItem.kind === 'file'),
+        ]).filter((mediaItem) => {
+            const firstContextUse = nonGeneratedMediaFirstSeen.get(`${row.conversation_id}:${mediaItemKey(mediaItem)}`)
             return firstContextUse === undefined || firstContextUse > row.created_at
         })
-        if (!artifacts.length) continue
-        let conversationKeys = messageArtifactKeysByConversation.get(row.conversation_id)
+        if (!mediaItems.length) continue
+        let conversationKeys = messageMediaKeysByConversation.get(row.conversation_id)
         if (!conversationKeys) {
             conversationKeys = new Set<string>()
-            messageArtifactKeysByConversation.set(row.conversation_id, conversationKeys)
+            messageMediaKeysByConversation.set(row.conversation_id, conversationKeys)
         }
-        const visibleArtifacts = artifacts.filter((artifact) => !conversationKeys.has(artifactKey(artifact)))
-        if (!visibleArtifacts.length) continue
-        for (const artifact of visibleArtifacts) {
-            conversationKeys.add(artifactKey(artifact))
+        const visibleMediaItems = mediaItems.filter((mediaItem) => !conversationKeys.has(mediaItemKey(mediaItem)))
+        if (!visibleMediaItems.length) continue
+        for (const mediaItem of visibleMediaItems) {
+            conversationKeys.add(mediaItemKey(mediaItem))
         }
         const conversationSources = sources.get(row.conversation_id) ?? []
-        conversationSources.push({ messageId: row.id, conversationId: row.conversation_id, createdAt: row.created_at, artifacts: visibleArtifacts })
+        conversationSources.push({ messageId: row.id, conversationId: row.conversation_id, createdAt: row.created_at, mediaItems: visibleMediaItems })
         sources.set(row.conversation_id, conversationSources)
     }
     return sources
 }
 
 /**
- * Artifacts across all conversations, newest first. Results are kept per
+ * Generated media across all conversations, newest first. Results are kept per
  * conversation and rescanned only when that conversation's messages change
  * (tracked by triggers in message_versions). A write from another connection
  * discards everything, since its changes may not have been seen.
  */
-function scanArtifactSources(db: Database.Database): ArtifactSource[] {
+function scanMediaSources(db: Database.Database): GeneratedMediaSource[] {
     const dataVersion = db.pragma('data_version', { simple: true }) as number
     const versions = new Map((db.prepare('SELECT conversation_id, version FROM message_versions').all() as Array<{ conversation_id: string; version: number }>)
         .map((row) => [row.conversation_id, row.version]))
-    let cache = artifactScanCache.get(db)
+    let cache = mediaScanCache.get(db)
     if (!cache || cache.dataVersion !== dataVersion) {
-        cache = { dataVersion, versions, sources: scanArtifactSourcesIn(db) }
-        artifactScanCache.set(db, cache)
+        cache = { dataVersion, versions, sources: scanMediaSourcesIn(db) }
+        mediaScanCache.set(db, cache)
     } else {
         for (const [conversationId, version] of versions) {
             if (cache.versions.get(conversationId) === version) continue
-            const rescanned = scanArtifactSourcesIn(db, conversationId).get(conversationId)
+            const rescanned = scanMediaSourcesIn(db, conversationId).get(conversationId)
             if (rescanned) cache.sources.set(conversationId, rescanned)
             else cache.sources.delete(conversationId)
         }
@@ -653,24 +655,24 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
             }
         }
 
-        if (builds('artifact')) {
+        if (builds('media')) {
             const conversationsById = new Map((db.prepare('SELECT id, title, agent_id FROM conversations').all() as Array<{ id: string; title: string | null; agent_id: string | null }>)
                 .map((row) => [row.id, row]))
-            for (const source of scanArtifactSources(db)) {
+            for (const source of scanMediaSources(db)) {
                 const conversation = conversationsById.get(source.conversationId)
                 if (!conversation) continue
                 items.push({
-                    id: `artifact:${source.messageId}`,
-                    kind: 'artifact',
-                    title: source.artifacts.length === 1 ? `Generated ${source.artifacts[0].label}` : `Generated ${source.artifacts.length} artifacts`,
+                    id: `media:${source.messageId}`,
+                    kind: 'media',
+                    title: source.mediaItems.length === 1 ? `Generated ${source.mediaItems[0].label}` : `Generated ${source.mediaItems.length} files`,
                     description: conversation.title || 'Assistant response',
                     createdAt: source.createdAt,
                     agentId: conversation.agent_id,
                     ...agentInfo(conversation.agent_id),
                     conversationId: source.conversationId,
                     sourceId: source.messageId,
-                    sourceLabel: 'Artifact',
-                    artifacts: source.artifacts,
+                    sourceLabel: 'Generated',
+                    mediaItems: source.mediaItems,
                 })
             }
         }
@@ -771,7 +773,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
             return totals
         }, {
             instance: 0,
-            artifact: 0,
+            media: 0,
             cron: 0,
             memory: 0,
             chat: 0,

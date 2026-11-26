@@ -10,8 +10,8 @@ import { join } from 'node:path'
 import { getDb } from '../../db/database.js'
 import { getAppDataDir } from '../data-dir.js'
 import { TOOL_OUTPUT_LIMITS } from '../runtime-limits.js'
-import { listConversationFileAttachments } from '../artifacts/attachment-store.js'
-import { readFileAttachmentText, type FileAttachmentArtifact } from '../artifacts/file-artifacts.js'
+import { listConversationFileAttachments } from '../media/attachment-store.js'
+import { readFileAttachmentText, type FileAttachment } from '../media/file-attachments.js'
 import { isSessionContentToolName } from './builtin/session-content-tool-names.js'
 
 export interface SessionContentItem {
@@ -228,7 +228,7 @@ export async function limitToolOutput(input: { conversationId: string; toolName:
  * the inline limit, otherwise its ref, how to search and read it, and its
  * numbered first lines.
  */
-export function formatFileAttachmentForModel(file: FileAttachmentArtifact, inlineTextLimit: number): string | null {
+export function formatFileAttachmentForModel(file: FileAttachment, inlineTextLimit: number): string | null {
     const text = readFileAttachmentText(file)
     if (text === null) return null
     const label = `[Attached file: ${file.name} (${file.sessionRef ? `${file.sessionRef}, ` : ''}attachmentId: ${file.id})]`

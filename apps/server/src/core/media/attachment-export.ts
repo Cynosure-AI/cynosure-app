@@ -3,7 +3,7 @@ import { createHash } from 'crypto'
 import { existsSync } from 'fs'
 import { basename } from 'path'
 import type { ContentBlock } from '@shared/types'
-import { extractFilePathFromFileUrl } from './image-artifacts.js'
+import { extractFilePathFromFileUrl } from './media-files.js'
 
 export interface ExportableAttachment {
     id: string

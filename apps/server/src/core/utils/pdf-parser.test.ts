@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import AdmZip from 'adm-zip'
 import { parseDocument } from './document-parser.js'
-import { materializeFileAttachment } from '../artifacts/file-artifacts.js'
+import { materializeFileAttachment } from '../media/file-attachments.js'
 
 // Minimal real PDFs exercise the bundled PDF.js runtime, not a mocked extractor.
 function makePdf(streams: string[], outline = false): Buffer {
@@ -91,9 +91,9 @@ describe('PDF Markdown ingestion', () => {
         vi.stubEnv('CYNOSURE_DATA_DIR', directory)
         try {
             const buffer = makePdf([text(body, 12, 700)])
-            const artifact = await materializeFileAttachment({ name: 'report.pdf', content: `data:application/pdf;base64,${buffer.toString('base64')}` }, 'pdf-test')
-            expect(await readFile(artifact.textPath, 'utf8')).toBe(body)
-            expect(await readFile(artifact.originalPath)).toEqual(buffer)
+            const attachment = await materializeFileAttachment({ name: 'report.pdf', content: `data:application/pdf;base64,${buffer.toString('base64')}` }, 'pdf-test')
+            expect(await readFile(attachment.textPath, 'utf8')).toBe(body)
+            expect(await readFile(attachment.originalPath)).toEqual(buffer)
         } finally {
             vi.unstubAllEnvs()
             await rm(directory, { recursive: true, force: true })

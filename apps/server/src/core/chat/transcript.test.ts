@@ -11,10 +11,10 @@ describe('canonical chat transcript', () => {
       fileAttachments: [{ name: 'notes.txt', href: '/file/1' }], structuredContent: { ok: true },
     })).toEqual([
       { type: 'text', text: 'hello' }, { type: 'reasoning', text: 'considering' },
-      { type: 'image', artifactId: '/image/1', url: '/image/1' },
-      { type: 'video', artifactId: '/video/1', url: '/video/1' },
-      { type: 'audio', artifactId: '/audio/1', url: '/audio/1' },
-      { type: 'file', artifactId: '/file/1', name: 'notes.txt', url: '/file/1' },
+      { type: 'image', mediaId: '/image/1', url: '/image/1' },
+      { type: 'video', mediaId: '/video/1', url: '/video/1' },
+      { type: 'audio', mediaId: '/audio/1', url: '/audio/1' },
+      { type: 'file', mediaId: '/file/1', name: 'notes.txt', url: '/file/1' },
       { type: 'structured', value: { ok: true } },
     ])
   })
@@ -67,14 +67,14 @@ describe('canonical chat transcript', () => {
     ).run(id, (blocks as Array<{ text?: string }>).map((block) => block.text ?? '').join(''), JSON.stringify(blocks), callId)
     const result = (callId: string, text: string) => ({ type: 'tool-result' as const, id: `result:${callId}`, executionId: 'e1', taskId: 't1',
       iteration: 1, callId, name: 'search', success: true, createdAt: 1,
-      content: [{ type: 'text' as const, text }, { type: 'image' as const, artifactId: '/img', url: '/img' }] })
-    saveTool('m-same', 'call-same', [{ type: 'text', text: 'full output' }, { type: 'image', artifactId: '/img', url: '/img' }])
+      content: [{ type: 'text' as const, text }, { type: 'image' as const, mediaId: '/img', url: '/img' }] })
+    saveTool('m-same', 'call-same', [{ type: 'text', text: 'full output' }, { type: 'image', mediaId: '/img', url: '/img' }])
     saveTool('m-diff', 'call-diff', [{ type: 'text', text: 'saved differently' }])
     const results = persistChatEvent(db, { conversationId: 'c1', executionId: 'e1', payload: { type: 'tool-results',
       items: [result('call-same', 'full output'), result('call-diff', 'what the card showed')] } })!
     const item = persistChatEvent(db, { conversationId: 'c1', executionId: 'e1', payload: { type: 'transcript-item',
       item: { type: 'message', id: 'm-same', role: 'tool', toolCallId: 'call-same', createdAt: 1,
-        content: [{ type: 'text', text: 'full output' }, { type: 'image', artifactId: '/img', url: '/img' }] } } })!
+        content: [{ type: 'text', text: 'full output' }, { type: 'image', mediaId: '/img', url: '/img' }] } } })!
 
     const args = '{"query":"unique search arguments"}'
     db.prepare(`INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, tool_calls_json, created_at)
@@ -116,11 +116,11 @@ describe('canonical chat transcript', () => {
     expect(contentBlocksToProviderContent([
       { type: 'text', text: 'describe' },
       { type: 'reasoning', text: 'private' },
-      { type: 'image', artifactId: 'a', url: '/artifact/a' },
+      { type: 'image', mediaId: 'a', url: '/media/a' },
       { type: 'structured', value: { ignored: true } },
     ], (url) => `resolved:${url}`)).toEqual([
       { type: 'text', text: 'describe' },
-      { type: 'image_url', image_url: { url: 'resolved:/artifact/a' } },
+      { type: 'image_url', image_url: { url: 'resolved:/media/a' } },
     ])
   })
 

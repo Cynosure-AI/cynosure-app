@@ -1,5 +1,7 @@
 import type Database from 'better-sqlite3'
+import { join, sep } from 'path'
 import { BASELINE_SCHEMA } from './schema.js'
+import { getAppDataDir } from '../core/data-dir.js'
 
 /**
  * A single, ordered schema change.
@@ -898,7 +900,62 @@ const MIGRATIONS: SchemaMigration[] = [
             `)
         },
     },
+    {
+        version: 46,
+        description: 'Rename legacy media "artifact" names now that Artifacts is its own feature',
+        up: (db) => renameLegacyMediaNames(db, getAppDataDir()),
+    },
 ]
+
+/**
+ * The media folder moved from `<data>/artifacts` to `<data>/media` (the move
+ * itself happens at startup, before the database opens). Rewrite stored paths
+ * and URLs, rename the two JSON columns, and rename the `artifactId` key of
+ * media content blocks to `mediaId`. Free message text keeps its old links;
+ * the file route maps those to the media folder.
+ *
+ * Re-running is harmless: column renames check first, and the rewrites only
+ * touch values that still hold the old names.
+ */
+export function renameLegacyMediaNames(db: Database.Database, appDataDir: string): void {
+    const renameColumn = (table: string, from: string, to: string) => {
+        const columns = (db.pragma(`table_info(${table})`) as Array<{ name: string }>).map((column) => column.name)
+        if (columns.includes(from) && !columns.includes(to)) db.exec(`ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to}`)
+    }
+    renameColumn('staged_chat_attachments', 'artifact_json', 'attachment_json')
+    renameColumn('queued_chat_messages', 'file_artifacts_json', 'file_attachments_json')
+
+    const oldPrefix = join(appDataDir, 'artifacts') + sep
+    const newPrefix = join(appDataDir, 'media') + sep
+    // Paths appear as plain text, inside JSON strings (backslashes escaped on
+    // Windows), and URL-encoded inside /api/files?path= links.
+    const variants = new Map<string, string>([
+        [oldPrefix, newPrefix],
+        [JSON.stringify(oldPrefix).slice(1, -1), JSON.stringify(newPrefix).slice(1, -1)],
+        [encodeURIComponent(oldPrefix), encodeURIComponent(newPrefix)],
+    ])
+    const rewrite = (table: string, column: string) => {
+        const update = db.prepare(`UPDATE ${table} SET ${column} = REPLACE(${column}, ?, ?) WHERE instr(${column}, ?) > 0`)
+        for (const [from, to] of variants) update.run(from, to, from)
+    }
+    rewrite('attachment_assets', 'original_path')
+    rewrite('attachment_assets', 'text_path')
+    rewrite('message_attachments', 'original_path')
+    rewrite('message_attachments', 'text_path')
+    rewrite('project_task_attachments', 'path')
+    rewrite('messages', 'content_blocks_json')
+    rewrite('staged_chat_attachments', 'attachment_json')
+    rewrite('queued_chat_messages', 'file_attachments_json')
+    rewrite('queued_chat_messages', 'image_urls_json')
+    rewrite('queued_chat_messages', 'audio_urls_json')
+    rewrite('chat_events', 'event_json')
+
+    // A quote inside a JSON string value is always escaped, so this pattern
+    // only ever matches an object key.
+    for (const [table, column] of [['messages', 'content_blocks_json'], ['chat_events', 'event_json']]) {
+        db.prepare(`UPDATE ${table} SET ${column} = REPLACE(${column}, '"artifactId":', '"mediaId":') WHERE instr(${column}, '"artifactId":') > 0`).run()
+    }
+}
 
 /** The schema version this build produces and expects. */
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version

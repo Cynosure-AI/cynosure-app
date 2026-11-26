@@ -180,7 +180,7 @@ const MEDIA_KIND_BY_STYLE = new Map<DocumentTypeStyle, 'image' | 'video' | 'audi
 ])
 
 /** Whether a file is media the preview plays or shows, or a document. */
-export function artifactKindForExtension(ext: string | null | undefined): 'file' | 'image' | 'video' | 'audio' {
+export function mediaKindForExtension(ext: string | null | undefined): 'file' | 'image' | 'video' | 'audio' {
   return MEDIA_KIND_BY_STYLE.get(documentTypeStyle(ext)) ?? 'file'
 }
 

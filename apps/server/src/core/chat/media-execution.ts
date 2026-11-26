@@ -1,7 +1,7 @@
 import type { VideoGenerationJob, VideoGenerationModelInfo, VideoGenerationRequest } from '../gateway/providers/base.provider.js'
 import type { MediaGenerationSettings } from '@shared/types'
 import type { getGateway } from '../gateway/gateway.js'
-import { materializeMediaBuffer } from '../artifacts/image-artifacts.js'
+import { materializeMediaBuffer } from '../media/media-files.js'
 import { imageParameters, videoParameters, type MediaParameterPlan } from './media-parameters.js'
 
 type Gateway = ReturnType<typeof getGateway>
@@ -41,11 +41,11 @@ export async function executeVideoModel(input: MediaExecutionInput): Promise<Med
   signal.throwIfAborted()
   const videoContent = await gateway.getVideoGenerationContent(completedJob.id, 0, providerId)
   signal.throwIfAborted()
-  const artifact = materializeMediaBuffer(videoContent.data, videoContent.contentType, input.conversationId, 'video')
+  const file = materializeMediaBuffer(videoContent.data, videoContent.contentType, input.conversationId, 'video')
   const settings = [plan.duration != null ? `${plan.duration}s` : null, plan.resolution,
     plan.aspect_ratio, plan.generate_audio === false ? 'no audio' : plan.generate_audio === true ? 'with audio' : null]
     .filter(Boolean).join(', ')
-  return { content: `Generated video${settings ? ` (${settings})` : ''}.`, videos: [artifact.url] }
+  return { content: `Generated video${settings ? ` (${settings})` : ''}.`, videos: [file.url] }
 }
 
 export async function executeImageModel(input: MediaExecutionInput): Promise<MediaExecutionResult> {
@@ -68,9 +68,9 @@ export async function executeImageModel(input: MediaExecutionInput): Promise<Med
   if (!response.data?.length) throw new Error('Image generation returned no images')
   const images = response.data.map((item) => {
     if (!item.b64_json) throw new Error('Image generation returned an empty image')
-    const artifact = materializeMediaBuffer(Buffer.from(item.b64_json, 'base64'),
+    const file = materializeMediaBuffer(Buffer.from(item.b64_json, 'base64'),
       item.media_type || 'image/png', input.conversationId, 'image')
-    return artifact.url
+    return file.url
   })
   const settings = [plan.resolution, plan.aspect_ratio].filter(Boolean).join(', ')
   return { content: `Generated ${images.length} image${images.length === 1 ? '' : 's'}${settings ? ` (${settings})` : ''}.`, images,

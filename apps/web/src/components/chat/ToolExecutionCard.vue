@@ -2,11 +2,11 @@
 import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import CollapsibleSection from '../shared/CollapsibleSection.vue'
-import ArtifactImageModal from '../shared/ArtifactImageModal.vue'
-import FileArtifactLinks from './FileArtifactLinks.vue'
+import ImageLightboxModal from '../shared/ImageLightboxModal.vue'
+import FileLinks from './FileLinks.vue'
 import ToolExecutionList from './ToolExecutionList.vue'
 import ToolNamespaceIcon from './ToolNamespaceIcon.vue'
-import { fileArtifactKey, fileArtifactLinks } from '../../utils/file-artifacts'
+import { fileLinkKey, fileLinks } from '../../utils/file-links'
 import RichContent from '../shared/RichContent.vue'
 import { useToolPresentation } from '../../composables/useToolPresentation'
 
@@ -451,11 +451,11 @@ const routingStatusSteps = computed(() => {
 
 const successfulResultCount = computed(() => results.value.filter((result) => result.success).length)
 const resultImages = computed(() => results.value.flatMap((result) => result.images?.filter(Boolean) ?? []))
-const resultFileArtifacts = computed(() => {
+const resultFileLinks = computed(() => {
   const seen = new Set<string>()
-  return results.value.flatMap((result) => fileArtifactLinks(result.output)).filter((artifact) => {
-    const key = fileArtifactKey(artifact.href)
-    if (seen.has(key) || resultImages.value.some((image) => fileArtifactKey(image) === key)) return false
+  return results.value.flatMap((result) => fileLinks(result.output)).filter((link) => {
+    const key = fileLinkKey(link.href)
+    if (seen.has(key) || resultImages.value.some((image) => fileLinkKey(image) === key)) return false
     seen.add(key)
     return true
   })
@@ -787,9 +787,9 @@ const hasDisplayableActivity = computed(() =>
               >+{{ resultImages.length - 1 }}</span>
             </span>
 
-            <FileArtifactLinks
-              v-if="!isExpanded && resultFileArtifacts.length"
-              :artifacts="resultFileArtifacts"
+            <FileLinks
+              v-if="!isExpanded && resultFileLinks.length"
+              :links="resultFileLinks"
               :limit="1"
               compact
             />
@@ -975,7 +975,7 @@ const hasDisplayableActivity = computed(() =>
     </div>
   </div>
 
-  <ArtifactImageModal
+  <ImageLightboxModal
     :src="lightboxSrc"
     @close="lightboxSrc = null"
   />

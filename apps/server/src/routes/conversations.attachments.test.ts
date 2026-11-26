@@ -4,9 +4,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { closeDb, getDb } from '../db/database.js'
-import { materializeAudioArtifacts, materializeImageArtifacts } from '../core/artifacts/image-artifacts.js'
-import { materializeFileAttachments } from '../core/artifacts/file-artifacts.js'
-import { persistMessageFileAttachments, reuseConversationAttachment } from '../core/artifacts/attachment-store.js'
+import { materializeAudioFiles, materializeImageFiles } from '../core/media/media-files.js'
+import { materializeFileAttachments } from '../core/media/file-attachments.js'
+import { persistMessageFileAttachments, reuseConversationAttachment } from '../core/media/attachment-store.js'
 import { registerConversationRoutes } from './conversations.js'
 import { compactConversationNow } from '../core/agent/context-compactor.js'
 import type { LLMGateway } from '../core/gateway/gateway.js'
@@ -130,8 +130,8 @@ describe('conversation message attachment resolution', () => {
              VALUES (?, ?, ?, ?, ?)`,
         ).run('conversation-1', 'Attachments', 'chat', now, now)
 
-        const images = await materializeImageArtifacts(['data:image/png;base64,aW1hZ2U='], 'conversation-1')
-        const audio = await materializeAudioArtifacts(['data:audio/wav;base64,YXVkaW8='], 'conversation-1')
+        const images = await materializeImageFiles(['data:image/png;base64,aW1hZ2U='], 'conversation-1')
+        const audio = await materializeAudioFiles(['data:audio/wav;base64,YXVkaW8='], 'conversation-1')
         const files = await materializeFileAttachments([{ name: 'notes.txt', content: 'remember me' }], 'conversation-1')
         db.prepare(
             `INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, created_at)
@@ -143,8 +143,8 @@ describe('conversation message attachment resolution', () => {
             'Use these.',
             JSON.stringify([
                 { type: 'text', text: 'Use these.' },
-                ...images.map((item) => ({ type: 'image', artifactId: item.url, url: item.url })),
-                ...audio.map((item) => ({ type: 'audio', artifactId: item.url, url: item.url })),
+                ...images.map((item) => ({ type: 'image', mediaId: item.url, url: item.url })),
+                ...audio.map((item) => ({ type: 'audio', mediaId: item.url, url: item.url })),
             ]),
             now,
         )
@@ -313,17 +313,17 @@ describe('conversation message attachment resolution', () => {
         expect(reused?.textPath).toBe(source.textPath)
     })
 
-    test('resolves generated artifacts into chat context payloads', async () => {
-        const images = await materializeImageArtifacts(['data:image/png;base64,aW1hZ2U='], 'source-conversation')
-        const audio = await materializeAudioArtifacts(['data:audio/wav;base64,YXVkaW8='], 'source-conversation')
+    test('resolves generated media into chat context payloads', async () => {
+        const images = await materializeImageFiles(['data:image/png;base64,aW1hZ2U='], 'source-conversation')
+        const audio = await materializeAudioFiles(['data:audio/wav;base64,YXVkaW8='], 'source-conversation')
         const files = await materializeFileAttachments([{ name: 'report.md', content: '# Findings' }], 'source-conversation')
         const app = Fastify()
         await app.register(registerConversationRoutes, { prefix: '/api/chat' })
         const response = await app.inject({
             method: 'POST',
-            url: '/api/chat/artifacts/resolve',
+            url: '/api/chat/media/resolve',
             payload: {
-                artifacts: [
+                items: [
                     { id: 'image', href: images[0].url, label: 'concept.png', kind: 'image' },
                     { id: 'audio', href: audio[0].url, label: 'narration.wav', kind: 'audio' },
                     { id: 'file', href: `/api/files?path=${encodeURIComponent(files[0].originalPath)}`, label: 'report.md', kind: 'file' },
@@ -343,18 +343,18 @@ describe('conversation message attachment resolution', () => {
         expect(Buffer.from(resolved.files[0].content.split(',')[1], 'base64').toString('utf8')).toBe('# Findings')
     })
 
-    test('rejects video artifacts because chat has no video input contract', async () => {
+    test('rejects videos because chat has no video input contract', async () => {
         const app = Fastify()
         await app.register(registerConversationRoutes, { prefix: '/api/chat' })
         const response = await app.inject({
             method: 'POST',
-            url: '/api/chat/artifacts/resolve',
-            payload: { artifacts: [{ id: 'video', href: 'https://example.com/video.mp4', label: 'video.mp4', kind: 'video' }] },
+            url: '/api/chat/media/resolve',
+            payload: { items: [{ id: 'video', href: 'https://example.com/video.mp4', label: 'video.mp4', kind: 'video' }] },
         })
         await app.close()
 
         expect(response.statusCode).toBe(400)
-        expect(response.json()).toEqual({ error: 'Video artifacts cannot currently be used as chat context' })
+        expect(response.json()).toEqual({ error: 'Videos cannot currently be used as chat context' })
     })
 })
 

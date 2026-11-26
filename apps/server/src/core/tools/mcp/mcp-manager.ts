@@ -16,7 +16,7 @@ import { homedir } from 'os'
 
 /** Rewrite absolute file paths in tool text output to API-served URLs */
 function rewriteFilePathsInText(text: string): string {
-    // Match absolute paths to common generated/readable artifact files.
+    // Match absolute paths to common generated/readable files.
     return text.replace(
         /(?:^|\s|\()((?:\/[^\s"'<>)]|%20)+\.(?:png|jpe?g|gif|webp|bmp|svg|mp4|webm|ogg|mp3|wav|flac|pdf|docx?|odt|rtf|txt|md))\b/gi,
         (match, path) => match.replace(path, `/api/files?path=${encodeURIComponent(path)}`)

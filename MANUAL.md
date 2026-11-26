@@ -576,7 +576,7 @@ Sources: [setup notes](../apps/server/src/core/channels/README.md), [commands](.
 
 ## 13. Images, video, audio, and documents
 
-Media belongs to ordinary conversations and Library artifacts. Model metadata and provider implementation decide which path can handle it.
+Media belongs to ordinary conversations and the Library. Model metadata and provider implementation decide which path can handle it.
 
 | Operation | Use | Implementation boundary |
 | --- | --- | --- |
@@ -784,7 +784,7 @@ Sources: [trimmer](../apps/server/src/core/agent/context-trimmer.ts), [compactor
 | Audio input/transcription | Available | Supported model or Local Whisper |
 | Audio tool output/playback | Available | Tool returning supported audio content |
 | Dedicated built-in text-to-speech branch | None found | Use an appropriate external tool |
-| Library and reusable uploads | Available | Stored artifacts/references |
+| Library and reusable uploads | Available | Stored media/references |
 | Backup/restore and selected resets | Available | ZIP modules and explicit actions |
 | Desktop update UI | Available | Packaged Electron build and reachable feed |
 | Knowledge graph and Deep Research analysis rail | Removed | Old changelog describes historical features |
@@ -950,9 +950,10 @@ The server defaults to all interfaces and registers CORS without an application 
     sqlite/cynosure.db        Conversations, settings, revisions, projects, jobs
     lancedb/                 Search/vector tables
     memories/                Canonical memory folders/files
-    artifacts/
+    media/                   (named artifacts/ before 1.0.2; moved on first start)
       conversations/         Conversation media
       attachment-assets/     Original uploads and parsed copies
+      projects/              Project task attachments
     cache/thumbnails/        Rebuildable document previews
     logs/                    JSONL logs where written by the history service
     ui-prefs.json            Electron UI preferences
@@ -1015,7 +1016,7 @@ shared/
 | `memory/` | Files/watchers, chunking, embeddings, search, revisions/jobs, reranking, Dream |
 | `triggers/` | Scheduler, queue, execution, output-target resolution |
 | `channels/` | Shared sessions/commands/turn/delivery and platform transports |
-| `artifacts/` | Media/uploads, staging, attachment retrieval, thumbnails |
+| `media/` | Media/uploads, staging, attachment retrieval, thumbnails |
 | `telemetry/event-bus.ts` | Internal event publication |
 | `activity/stop-all.ts` | Cross-entry-point stopping |
 | `user-settings.ts` | Shared identity and standing instructions |
@@ -1360,7 +1361,7 @@ apps/server/src/core/gateway/providers/lmstudio.provider.ts
 apps/server/src/core/gateway/providers/unsloth.provider.ts
 ```
 
-**Memory and artifacts**
+**Memory and media**
 
 ```text
 apps/server/src/core/memory/memory-file-manager.ts
@@ -1376,11 +1377,11 @@ apps/server/src/core/memory/legacy-analysis-cleanup.ts
 apps/server/src/core/memory/rag.ts
 apps/server/src/core/memory/history.ts
 apps/server/src/core/memory/memory-revisions.ts
-apps/server/src/core/artifacts/image-artifacts.ts
-apps/server/src/core/artifacts/file-artifacts.ts
-apps/server/src/core/artifacts/attachment-rag.ts
-apps/server/src/core/artifacts/attachment-tools.ts
-apps/server/src/core/artifacts/document-thumbnails.ts
+apps/server/src/core/media/media-root.ts
+apps/server/src/core/media/media-files.ts
+apps/server/src/core/media/file-attachments.ts
+apps/server/src/core/media/attachment-store.ts
+apps/server/src/core/media/document-thumbnails.ts
 apps/server/src/core/utils/document-parser.ts
 ```
 

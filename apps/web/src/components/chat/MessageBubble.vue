@@ -7,10 +7,10 @@ import { Icon } from '@iconify/vue'
 import { usePreferencesStore } from '../../stores/preferences.store'
 import { useMermaidDiagrams } from '../../composables/useMermaidDiagrams'
 import CollapsibleSection from '../shared/CollapsibleSection.vue'
-import ArtifactImageModal from '../shared/ArtifactImageModal.vue'
+import ImageLightboxModal from '../shared/ImageLightboxModal.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
-import FileArtifactLinks from './FileArtifactLinks.vue'
-import type { FileArtifactLink } from '../../utils/file-artifacts'
+import FileLinks from './FileLinks.vue'
+import type { FileLink } from '../../utils/file-links'
 import type { AvatarConfig } from '../../utils/avatar'
 import { latestThoughtLine, type ThoughtLine } from '../../utils/thinking-preview'
 
@@ -28,7 +28,7 @@ const props = defineProps<{
   videoDataUrls?: string[]
   audioDataUrls?: string[]
   fileAttachments?: { name: string; href?: string }[]
-  fileArtifacts?: FileArtifactLink[]
+  generatedFiles?: FileLink[]
   agentId?: string | null
   agentIconUrl?: string | null
   agentAvatar?: AvatarConfig | null
@@ -233,11 +233,11 @@ const isForkable = computed(() =>  props.role === 'assistant') //Could also incl
 const hasAssistantImages = computed(() => !isUser.value && Boolean(props.imageDataUrls?.length))
 const hasAssistantVideos = computed(() => !isUser.value && Boolean(props.videoDataUrls?.length))
 const hasAssistantAudio = computed(() => !isUser.value && Boolean(props.audioDataUrls?.length))
-const hasAssistantFileArtifacts = computed(() => !isUser.value && Boolean(props.fileArtifacts?.length))
+const hasAssistantGeneratedFiles = computed(() => !isUser.value && Boolean(props.generatedFiles?.length))
 /** Anything rendered below the thinking block; without it the block is the whole message. */
 const hasOutputAfterThinking = computed(() =>
   Boolean(props.isError || props.content)
-  || hasAssistantFileArtifacts.value
+  || hasAssistantGeneratedFiles.value
   || hasAssistantImages.value
   || hasAssistantVideos.value
   || hasAssistantAudio.value
@@ -614,10 +614,10 @@ const imageGridClass = computed(() => {
         v-html="renderedContent"
       />
 
-      <!-- File artifacts produced while building this assistant response -->
-      <FileArtifactLinks
-        v-if="hasAssistantFileArtifacts"
-        :artifacts="fileArtifacts"
+      <!-- Files produced while building this assistant response -->
+      <FileLinks
+        v-if="hasAssistantGeneratedFiles"
+        :links="generatedFiles"
         :exclude-hrefs="renderedMediaUrls"
       />
 
@@ -769,7 +769,7 @@ const imageGridClass = computed(() => {
     </time>
   </div>
 
-  <ArtifactImageModal
+  <ImageLightboxModal
     :src="lightboxSrc"
     @close="lightboxSrc = null"
   />

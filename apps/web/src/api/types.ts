@@ -286,9 +286,9 @@ export interface SubAgentAssignment {
 
 // ── Activity ────────────────────────────────────────────────────────────────
 
-export type ActivityKind = 'instance' | 'artifact' | 'cron' | 'memory' | 'chat' | 'channels' | 'dream'
+export type ActivityKind = 'instance' | 'media' | 'cron' | 'memory' | 'chat' | 'channels' | 'dream'
 
-export interface ActivityArtifact {
+export interface ActivityMediaItem {
     href: string
     label: string
     kind: 'file' | 'image' | 'video' | 'audio'
@@ -361,7 +361,7 @@ export interface ActivityItem {
     sourceLabel?: string
     instanceType?: AgentInstance['type']
     model?: string | null
-    artifacts?: ActivityArtifact[]
+    mediaItems?: ActivityMediaItem[]
     memoryFolderId?: string
     memoryFileName?: string
     dreamChanges?: Array<{

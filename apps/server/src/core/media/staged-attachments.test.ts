@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   materialize: vi.fn(),
 }))
 
-vi.mock('./file-artifacts.js', () => ({
+vi.mock('./file-attachments.js', () => ({
   materializeFileAttachment: mocks.materialize,
 }))
 
@@ -42,7 +42,7 @@ describe('staged attachment jobs', () => {
   })
 
   test('uploads left processing by an earlier version become ready', () => {
-    getDb().prepare(`INSERT INTO staged_chat_attachments (id, conversation_id, client_id, artifact_json, status, progress_current, progress_total, error, created_at, updated_at)
+    getDb().prepare(`INSERT INTO staged_chat_attachments (id, conversation_id, client_id, attachment_json, status, progress_current, progress_total, error, created_at, updated_at)
       VALUES ('old', 'conversation-1', NULL, ?, 'processing', 3, 8, NULL, 1, 1)`).run(JSON.stringify({ id: 'old', name: 'old.txt' }))
     expect(listStagedChatAttachments('conversation-1').map((item) => item.status)).toEqual(['ready'])
   })
@@ -58,7 +58,7 @@ describe('staged attachment jobs', () => {
   })
 
   test('discard includes an upload still being materialized', async () => {
-    let finish!: (artifact: unknown) => void
+    let finish!: (attachment: unknown) => void
     mocks.materialize.mockReturnValue(new Promise(resolve => { finish = resolve }))
     const stage = stageChatAttachment('conversation-1', { name: 'draft.txt', content: 'draft' })
     const discard = discardStagedChatAttachments('conversation-1')

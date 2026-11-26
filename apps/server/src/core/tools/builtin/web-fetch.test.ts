@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import AdmZip from 'adm-zip'
 import { downloadFileName, makeWebFetchTool } from './web-fetch.js'
-import { extractFilePathFromFileUrl, getConversationArtifactsDir } from '../../artifacts/image-artifacts.js'
+import { extractFilePathFromFileUrl, getConversationMediaDir } from '../../media/media-files.js'
 import { BUILTIN_TOOL_NAMES, getBuiltInToolKey } from '../built-in-tools.js'
 import { isReadOnlyModeTool } from '../tool-policy.js'
 
@@ -120,7 +120,7 @@ describe('web_fetch', () => {
         expect(result.images).toHaveLength(1)
         expect(result.imageDataUrls?.[0]).toMatch(/^data:image\/png;base64,/)
         const saved = extractFilePathFromFileUrl(result.images![0])!
-        expect(saved.startsWith(join(getConversationArtifactsDir(conversationId), 'images'))).toBe(true)
+        expect(saved.startsWith(join(getConversationMediaDir(conversationId), 'images'))).toBe(true)
         expect(existsSync(saved)).toBe(true)
     })
 
@@ -130,7 +130,7 @@ describe('web_fetch', () => {
         expect(result.success).toBe(true)
         expect(result.images).toBeUndefined()
         const saved = linkedPath(result.output)!
-        expect(saved.startsWith(join(getConversationArtifactsDir(conversationId), 'downloads'))).toBe(true)
+        expect(saved.startsWith(join(getConversationMediaDir(conversationId), 'downloads'))).toBe(true)
         expect(saved.endsWith('/clip.mp4')).toBe(true)
         expect(existsSync(saved)).toBe(true)
     })
