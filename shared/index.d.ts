@@ -503,3 +503,45 @@ export interface ServerStartupProgress {
   elapsedMs: number
   mcpServers: McpStartupServer[]
 }
+
+// ─── Artifacts ────────────────────────────────────────────
+
+/** What an artifact's source is and how it is shown. */
+export type ArtifactType = 'html' | 'react' | 'svg' | 'mermaid' | 'markdown'
+
+export interface ArtifactSummary {
+  id: string
+  title: string
+  type: ArtifactType
+  currentVersion: number
+  conversationId: string | null
+  conversationTitle: string | null
+  projectId: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+export interface ArtifactVersionInfo {
+  version: number
+  title: string
+  createdAt: number
+  messageId: string | null
+}
+
+export interface ArtifactDetail extends ArtifactSummary {
+  versions: ArtifactVersionInfo[]
+}
+
+export interface ArtifactVersionContent extends ArtifactVersionInfo {
+  artifactId: string
+  type: ArtifactType
+  content: string
+}
+
+/** Attached to artifact tool results so the chat can show the artifact card. */
+export interface ArtifactToolResultRef {
+  id: string
+  version: number
+  title: string
+  type: ArtifactType
+}

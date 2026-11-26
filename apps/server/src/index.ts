@@ -45,6 +45,7 @@ import { stopAllMemoryFolderWatchers } from './core/memory/memory-folder-watcher
 import { ensureDefaultMemoryFolders, syncMemoryFoldersFromFolders } from './core/memory/memory-folder-directories.js'
 import { registerMetricsRoutes, warmUsagePricing } from './routes/metrics.js'
 import { registerFileRoutes } from './routes/files.js'
+import { registerArtifactRoutes } from './routes/artifacts.js'
 import { registerFileAccessRoutes } from './routes/file-access.js'
 import { registerUserSettingsRoutes } from './routes/user-settings.js'
 import { registerCynoRoutes } from './routes/cyno.js'
@@ -629,6 +630,7 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
   app.register(registerMemoryFoldersRoutes, { prefix: '/api/memory-folders' })
   app.register(registerMetricsRoutes, { prefix: '/api/metrics' })
   app.register(registerFileRoutes, { prefix: '/api/files' })
+  app.register(registerArtifactRoutes, { prefix: '/api/artifacts' })
   app.register(registerFileAccessRoutes, { prefix: '/api/file-access' })
   app.register(registerUserSettingsRoutes, { prefix: '/api/user-settings' })
   app.register(registerCynoRoutes, { prefix: '/api/cyno' })

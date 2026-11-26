@@ -24,6 +24,7 @@ import { buildUserContextPrompt, userMemoryFilingHint } from './pre-execution/us
 import type { ContextEvidence, ConversationExecutionConfig, ReasoningEffort } from '@shared/types'
 import { MEMORY_WRITE_TOOL_NAMES } from '../tools/builtin/memory-tools.js'
 import { CONVERSATION_HISTORY_PROMPT } from '../tools/builtin/conversation-history-tools.js'
+import { ARTIFACTS_PROMPT, isArtifactToolName } from '../artifacts/artifact-tools.js'
 import { isConversationHistoryToolName } from '../tools/builtin/conversation-history-tool-names.js'
 import { mergeProjectMemoryScope, resolveProjectExecutionContext } from '../projects/project-context.js'
 import { getPermissionMode } from '../chat/permission-mode.js'
@@ -266,6 +267,7 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
                 ? [MEMORY_STEWARDSHIP_PROMPT, userMemoryFilingHint(userSettings.name)]
                 : []),
             toolLayer.tools.some(tool => isConversationHistoryToolName(tool.name)) ? CONVERSATION_HISTORY_PROMPT : '',
+            toolLayer.tools.some(tool => isArtifactToolName(tool.originalName ?? tool.name)) ? ARTIFACTS_PROMPT : '',
         ].filter(Boolean).join('\n') || systemPromptSuffix,
         subAgents: toolLayer.effectiveSubAgents,
         smartTagContext: {

@@ -3,6 +3,8 @@ import ChatHeaderBar from '../../components/chat/ChatHeaderBar.vue'
 import ChatPanel from '../../components/chat/ChatPanel.vue'
 import InputBar from '../../components/chat/InputBar.vue'
 import PlanningTaskList from '../../components/chat/PlanningTaskList.vue'
+import ArtifactPanel from '../../components/artifacts/ArtifactPanel.vue'
+import { useArtifactsStore } from '../../stores/artifacts.store'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useChatStore, type Conversation } from '../../stores/chat.store'
@@ -20,6 +22,10 @@ import { INTRO_PILLS_MS, INTRO_PILL_STAGGER_MS } from '../../components/chat/cha
 import { getToolNamespaceIcon } from '../../utils/tool-namespace-icons'
 
 const chatStore = useChatStore()
+const artifactsStore = useArtifactsStore()
+
+// The panel shows an artifact of the chat on screen; another chat starts without it.
+watch(() => chatStore.activeConversationId, () => artifactsStore.close())
 const agentStore = useAgentStore()
 const { servers: mcpServers } = useMcpServers()
 const providerStore = useProviderStore()
@@ -522,6 +528,8 @@ watch(
           </div>
         </div>
       </div>
+
+      <ArtifactPanel @fix="inputBarRef?.setText($event)" />
     </div>
   </div>
 </template>

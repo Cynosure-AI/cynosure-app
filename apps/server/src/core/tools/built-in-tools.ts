@@ -15,6 +15,7 @@ import { makeManageMcpTool } from "./builtin/manage-mcp.js";
 import { makeFileTools } from "./builtin/file-tools.js";
 import { makeShellTool } from "./builtin/shell-tool.js";
 import { makeWebFetchTool } from "./builtin/web-fetch.js";
+import { ARTIFACT_TOOL_NAMES, makeArtifactTools } from "../artifacts/artifact-tools.js";
 import { getProjectForConversation } from "../projects/project-store.js";
 import {
     makeMemorySearchTool,
@@ -36,6 +37,7 @@ export const BUILTIN_NAMESPACE_IDS = {
     files: "builtin:files",
     shell: "builtin:shell",
     web: "builtin:web",
+    artifacts: "builtin:artifacts",
 } as const;
 
 export const BUILTIN_NAMESPACES = {
@@ -74,6 +76,11 @@ export const BUILTIN_NAMESPACES = {
         label: "Built-In: Web",
         description: "Fetch web pages and read their main content as Markdown.",
     },
+    artifacts: {
+        id: BUILTIN_NAMESPACE_IDS.artifacts,
+        label: "Built-In: Artifacts",
+        description: "Create interactive mini-apps, calculators, converters, data visualizations, diagrams and reports shown beside the chat.",
+    },
 } as const satisfies Record<string, ToolNamespace>;
 
 type BuiltInToolSpec = Pick<
@@ -107,6 +114,10 @@ const BUILTIN_TOOL_HYDRATORS = {
         defaultCwd: ctx.conversationId ? getProjectForConversation(ctx.conversationId)?.rootPath : undefined,
     }),
     web_fetch: (ctx: BuiltInHydrationContext) => makeWebFetchTool({ conversationId: ctx.conversationId }),
+    ...Object.fromEntries(ARTIFACT_TOOL_NAMES.map((name, index) => [
+        name,
+        (ctx: BuiltInHydrationContext) => makeArtifactTools({ conversationId: ctx.conversationId })[index],
+    ])),
     manage_mcp: () => makeManageMcpTool(),
     notify_user: (ctx: BuiltInHydrationContext) => makeNotificationTool({ conversationId: ctx.conversationId }),
     schedule_create: (ctx: BuiltInHydrationContext) => makeScheduleTools(scheduleOptions(ctx))[0],
@@ -140,6 +151,7 @@ export function getBuiltInNamespace(toolName: string): ToolNamespace {
     if (toolName.startsWith('file_') || toolName.startsWith('directory_')) return BUILTIN_NAMESPACES.files;
     if (toolName === 'shell_execute') return BUILTIN_NAMESPACES.shell;
     if (toolName === 'web_fetch') return BUILTIN_NAMESPACES.web;
+    if ((ARTIFACT_TOOL_NAMES as readonly string[]).includes(toolName)) return BUILTIN_NAMESPACES.artifacts;
     if (MEMORY_TOOL_NAMES.includes(toolName as never)) {
         return BUILTIN_NAMESPACES.memory;
     }

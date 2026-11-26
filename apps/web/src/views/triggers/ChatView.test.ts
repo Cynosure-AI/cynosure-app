@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
     selectConversation: vi.fn(),
   },
   agentStore: { planningState: null },
+  artifactsStore: { openId: null as string | null, close: vi.fn() },
   route: { params: {}, name: 'triggers-chat' },
   wsConnected: { __v_isRef: true, value: true },
   agentsList: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock('vue-router', () => ({
 
 vi.mock('../../stores/chat.store', () => ({ useChatStore: () => mocks.chatStore }))
 vi.mock('../../stores/agent-runtime.store', () => ({ useAgentStore: () => mocks.agentStore }))
+vi.mock('../../stores/artifacts.store', () => ({ useArtifactsStore: () => mocks.artifactsStore }))
 vi.mock('../../stores/provider.store', () => ({ useProviderStore: () => mocks.providerStore }))
 vi.mock('../../stores/cyno.store', () => ({ useCynoStore: () => ({ name: 'Cyno', iconUrl: null, avatar: null }) }))
 vi.mock('../../api/http', () => ({ wsConnected: mocks.wsConnected }))

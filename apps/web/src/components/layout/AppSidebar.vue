@@ -319,6 +319,7 @@ async function openCynoChat(): Promise<void> {
               { to: '/cron', icon: 'lucide:calendar-clock', label: 'Scheduled Jobs' },
               { to: '/agents', icon: 'lucide:bot', label: 'Agents' },
               { to: '/memory-folders', icon: 'lucide:database', label: 'Memory' },
+              { to: '/artifacts', icon: 'lucide:app-window', label: 'Artifacts' },
               { to: '/library', icon: 'lucide:library', label: 'Library' },
             ]"
             :key="item.to"

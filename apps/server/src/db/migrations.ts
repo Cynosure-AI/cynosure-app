@@ -905,6 +905,36 @@ const MIGRATIONS: SchemaMigration[] = [
         description: 'Rename legacy media "artifact" names now that Artifacts is its own feature',
         up: (db) => renameLegacyMediaNames(db, getAppDataDir()),
     },
+    {
+        version: 47,
+        description: 'Artifacts: versioned interactive pages, documents and diagrams',
+        up: (db) => db.exec(`
+            CREATE TABLE IF NOT EXISTS artifacts (
+                id TEXT PRIMARY KEY,
+                conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+                project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+                title TEXT NOT NULL,
+                type TEXT NOT NULL CHECK(type IN ('html', 'react', 'svg', 'mermaid', 'markdown')),
+                current_version INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_artifacts_conversation ON artifacts(conversation_id, updated_at);
+            CREATE INDEX IF NOT EXISTS idx_artifacts_project ON artifacts(project_id, updated_at);
+            CREATE INDEX IF NOT EXISTS idx_artifacts_updated ON artifacts(updated_at);
+
+            CREATE TABLE IF NOT EXISTS artifact_versions (
+                artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+                version INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                message_id TEXT,
+                tool_call_id TEXT,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY (artifact_id, version)
+            );
+        `),
+    },
 ]
 
 /**

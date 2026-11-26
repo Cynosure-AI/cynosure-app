@@ -196,6 +196,22 @@ const BACKUP_TABLES: Record<string, BackupTable[]> = {
                     : null
             ),
         },
+        // Artifacts outlive their chat, so they restore even when it does not; the link is dropped then.
+        {
+            table: 'artifacts',
+            counted: false,
+            prepare: (row, ctx) => ({
+                ...row,
+                conversation_id: row.conversation_id && ctx.conversationIds.has(String(row.conversation_id)) ? row.conversation_id : null,
+                project_id: row.project_id && getDb().prepare('SELECT 1 FROM projects WHERE id = ?').get(row.project_id) ? row.project_id : null,
+            }),
+        },
+        {
+            table: 'artifact_versions',
+            orderBy: 'artifact_id, version',
+            counted: false,
+            prepare: (row) => (getDb().prepare('SELECT 1 FROM artifacts WHERE id = ?').get(row.artifact_id) ? row : null),
+        },
     ],
     usage: [{ table: 'execution_logs' }, { table: 'auxiliary_model_usage' }],
 }
@@ -409,6 +425,7 @@ async function resetConversations(db = getDb()): Promise<void> {
     db.prepare('DELETE FROM session_tool_approvals').run()
     db.prepare('DELETE FROM run_plans').run()
     db.prepare('DELETE FROM dream_runs').run()
+    db.prepare('DELETE FROM artifacts').run()
     db.prepare('DELETE FROM chat_events').run()
     db.prepare('DELETE FROM messages').run()
     db.prepare('DELETE FROM conversations').run()

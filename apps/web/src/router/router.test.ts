@@ -21,20 +21,30 @@ describe('router onboarding guard', () => {
     expect(router.currentRoute.value.name).toBe('settings')
   })
 
-  test('exposes the library workspace route and redirects legacy artifact URLs', async () => {
+  test('exposes the library workspace route and redirects legacy library URLs', async () => {
     localStorage.setItem(SK_ONBOARDING_COMPLETE, 'true')
     const { default: router } = await import('./index')
     await router.push('/library')
     expect(router.currentRoute.value.name).toBe('library')
     expect(router.currentRoute.value.path).toBe('/library/generated')
 
-    await router.push('/artifacts')
+    await router.push('/artifacts/generated')
     expect(router.currentRoute.value.name).toBe('library')
     expect(router.currentRoute.value.path).toBe('/library/generated')
 
     await router.push('/artifacts/uploads')
     expect(router.currentRoute.value.name).toBe('library')
     expect(router.currentRoute.value.path).toBe('/library/uploads')
+  })
+
+  test('/artifacts is the Artifacts gallery, with a page per artifact', async () => {
+    localStorage.setItem(SK_ONBOARDING_COMPLETE, 'true')
+    const { default: router } = await import('./index')
+    await router.push('/artifacts')
+    expect(router.currentRoute.value.name).toBe('artifacts')
+    await router.push('/artifacts/abc123')
+    expect(router.currentRoute.value.name).toBe('artifact-detail')
+    expect(router.currentRoute.value.params.id).toBe('abc123')
   })
 
   test('uses clean canonical URLs for chat and scheduled jobs', async () => {

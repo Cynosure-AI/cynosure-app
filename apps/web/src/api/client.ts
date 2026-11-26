@@ -16,7 +16,7 @@ import type {
   UserProfile,
 } from './types'
 import type { WsHandler } from './http'
-import type { ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationExecutionConfig, ConversationMessagesResponse, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto } from '@shared/types'
+import type { ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationExecutionConfig, ConversationMessagesResponse, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto } from '@shared/types'
 
 export interface ConversationRow {
   id: string
@@ -525,6 +525,30 @@ export const api = {
       return get<{ items: ActivityItem[]; hasMore?: boolean; total?: number; totalsByKind?: ActivityTotalsByKind }>(`/api/activity${qs ? `?${qs}` : ''}`)
     },
     stopAll: () => post<StopAllActivityResult>('/api/activity/stop-all', {}),
+  },
+
+  artifacts: {
+    list: (opts?: { conversationId?: string; projectId?: string; type?: ArtifactType; search?: string; limit?: number; offset?: number }) => {
+      const params = new URLSearchParams()
+      if (opts?.conversationId) params.set('conversationId', opts.conversationId)
+      if (opts?.projectId) params.set('projectId', opts.projectId)
+      if (opts?.type) params.set('type', opts.type)
+      if (opts?.search?.trim()) params.set('search', opts.search.trim())
+      if (opts?.limit) params.set('limit', String(opts.limit))
+      if (opts?.offset) params.set('offset', String(opts.offset))
+      const qs = params.toString()
+      return get<{ items: ArtifactSummary[]; total: number }>(`/api/artifacts${qs ? `?${qs}` : ''}`)
+    },
+    get: (id: string) => get<ArtifactDetail>(`/api/artifacts/${encodeURIComponent(id)}`),
+    getVersion: (id: string, version: number) =>
+      get<ArtifactVersionContent>(`/api/artifacts/${encodeURIComponent(id)}/versions/${version}`),
+    rename: (id: string, title: string) => patch<ArtifactSummary>(`/api/artifacts/${encodeURIComponent(id)}`, { title }),
+    remove: (id: string) => del<void>(`/api/artifacts/${encodeURIComponent(id)}`),
+    /** The sandboxed page for an iframe; it always runs at an opaque origin. */
+    renderUrl: (id: string, version: number, theme: 'light' | 'dark') =>
+      `${BASE_URL}/api/artifacts/${encodeURIComponent(id)}/versions/${version}/render?theme=${theme}`,
+    exportUrl: (id: string, version: number, format: 'page' | 'source' = 'page') =>
+      `${BASE_URL}/api/artifacts/${encodeURIComponent(id)}/versions/${version}/export${format === 'source' ? '?format=source' : ''}`,
   },
 
   projects: {

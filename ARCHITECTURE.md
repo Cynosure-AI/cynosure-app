@@ -113,6 +113,26 @@ For each inbound message the platform builds a `ChannelTransport`, which says ho
 
 Adding a channel means adding its folder with a `ChannelProvider` class, a transport, a command style, and HITL buttons, then registering the class in `channel-manager.ts` and extending `ChannelType`.
 
+## Artifacts
+
+An artifact is a versioned, standalone page the assistant builds: React component, HTML, SVG, Mermaid or Markdown. Source lives in SQLite (`artifacts` and `artifact_versions`, migration v47); there is no artifact folder. Artifacts keep their chat and project link (`ON DELETE SET NULL`), so deleting a chat leaves them in the gallery.
+
+Four built-in tools in the `builtin:artifacts` namespace (`core/artifacts/artifact-tools.ts`) create, edit (exact replacements through the file tools' `applyFileEdits`), rewrite and read artifacts. Content is validated before it is saved: React compiles with sucrase and may import only pinned packages, so compile errors and unknown imports return to the model in the same turn. Each result carries `structuredContent.artifact` (`id`, `version`, `title`, `type`), which the chat turns into a card and, for a result that arrives live, opens in the panel. The tools are system auto-approved and allowed in Read Only mode because they only add versions. `ARTIFACTS_PROMPT` joins the system prompt when the tools are offered.
+
+`GET /api/artifacts/:id/versions/:v/render` builds the page (`artifact-render.ts`). A bootstrap script runs first: in-memory `localStorage`/`sessionStorage`, theme, and error forwarding to the parent with `postMessage`. React pages get an import map pinning React 18 and the allowed packages on esm.sh with `?external=react,react-dom`, so React loads once, and Tailwind's CDN. Untrusted code always runs at an opaque origin: the frame is sandboxed without `allow-same-origin`, and the response repeats that with a CSP `sandbox` directive, so a render URL opened as a tab is opaque too. The CSP allows scripts and styles only from the CDN allowlist, images from https, and no other connections. This matters because the API has no authentication and Electron exposes a preload bridge to the app origin; `/api/files` never serves HTML for the same reason. The parent accepts messages only from its own frame. Markdown and Mermaid render natively in the panel through the sanitized Markdown renderer. `/export` returns the same page as a standalone download or the raw source.
+
+```mermaid
+flowchart TD
+  A[Model calls artifact_create or artifact_update] --> B[Validate: compile React, check imports]
+  B -->|Fails| C[Error back to the model]
+  B -->|OK| D[Save new version in SQLite]
+  D --> E[Tool result with structuredContent.artifact]
+  E --> F[Chat card; panel opens when live]
+  F --> G[Sandboxed iframe loads /render]
+  G --> H[CSP sandbox: opaque origin, CDN allowlist]
+  G -->|Runtime error via postMessage| I[Fix with AI fills the composer]
+```
+
 ## Projects
 
 A project is a context that conversations run in, not an agent. Agents decide who does the work and how (model, tools, prompt, sub-agents); a project decides what the work is and where it lives. Any agent, Free Chat included, can work inside any project, and `conversations.project_id` records the membership. Scheduled jobs can carry a `project_id` too, and their runs then start inside the project. A `schedule_create` call made from a project chat binds the new job to that project.
@@ -131,4 +151,6 @@ Dream reviews of project conversations put the project's memory folder first and
 - Subagent spawn/continue: `apps/server/src/core/agent/sub-agent-tools.ts`
 - Projects: `apps/server/src/core/projects/` (store, run context, tools), `apps/server/src/routes/projects.ts`, `apps/web/src/views/ProjectDetailView.vue`
 - Media dispatch and execution: `apps/server/src/routes/chat.ts`, `apps/server/src/core/chat/media-execution.ts`, `apps/web/src/composables/useWhisper.ts`
+- Media storage (Library): `apps/server/src/core/media/` (`media-root.ts` owns the folder and legacy-path fallback)
+- Artifacts: `apps/server/src/core/artifacts/` (store, tools, renderer), `apps/server/src/routes/artifacts.ts`, `apps/web/src/components/artifacts/`, `apps/web/src/views/ArtifactsView.vue`
 - Messaging channels: `apps/server/src/core/channels/channel-turn.ts`, `apps/server/src/core/channels/channel-session.ts`, `apps/server/src/core/channels/channel-commands.ts`, `apps/server/src/core/channels/channel-manager.ts`

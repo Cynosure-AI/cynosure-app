@@ -2,6 +2,32 @@
 
 All notable changes to Cynosure are documented in this file.
 
+## [Unreleased] — Artifacts
+
+### Added
+
+- **Artifacts:** the assistant can build standalone, versioned pages shown in a
+  resizable panel beside the chat: React apps (Tailwind, recharts, lucide-react,
+  d3 and other pinned packages), HTML pages, SVG graphics, Mermaid diagrams and
+  Markdown reports. New built-in tools `artifact_create`, `artifact_update`,
+  `artifact_rewrite` and `artifact_read` (namespace `builtin:artifacts`,
+  auto-approved). Includes a version switcher, code view, standalone HTML and
+  source download, full screen, and **Fix with AI** for runtime errors.
+- **Artifacts gallery** at `/artifacts` with type filter, search, rename and
+  delete; project pages link to their artifacts.
+- Artifacts run sandboxed at an opaque origin with a CSP that allows only a CDN
+  allowlist. Schema migration `v47`; artifacts are part of the Conversations
+  backup module.
+
+### Changed
+
+- The media library's code no longer uses the name "artifact": `core/artifacts`
+  is now `core/media`, `<data>/artifacts` moves to `<data>/media` on first
+  start, migration `v46` rewrites stored paths and renames the content-block key
+  `artifactId` to `mediaId`, `POST /api/chat/artifacts/resolve` is now
+  `/api/chat/media/resolve`, and the activity kind `artifact` is now `media`
+  (the old value is still accepted). Old file links and backups keep working.
+
 ## [Unreleased] — Memory System 3.0
 
 **Commit:** `01e1fdb0ed7fb01ef538433e61ea1e8e69786b8b` — _Merge branch 'rework/memory-system-3.0'_

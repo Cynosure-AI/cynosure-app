@@ -79,10 +79,21 @@ const router = createRouter({
       name: 'library',
       component: () => import('@/views/LibraryView.vue')
     },
-    // Preserve bookmarks created before Artifacts was renamed to Library.
+    // Preserve bookmarks from when the Library was called Artifacts; /artifacts itself is the Artifacts gallery now.
     {
-      path: '/artifacts/:section(generated|uploads)?',
-      redirect: (to) => `/library/${typeof to.params.section === 'string' ? to.params.section : 'generated'}`
+      path: '/artifacts/:section(generated|uploads)',
+      redirect: (to) => `/library/${String(to.params.section)}`
+    },
+    // Artifacts
+    {
+      path: '/artifacts',
+      name: 'artifacts',
+      component: () => import('@/views/ArtifactsView.vue')
+    },
+    {
+      path: '/artifacts/:id',
+      name: 'artifact-detail',
+      component: () => import('@/views/ArtifactDetailView.vue')
     },
     // Memory Folders
     {
