@@ -15,6 +15,8 @@ import ContinuationRoundMarker from '../chat/ContinuationRoundMarker.vue'
 import WaitResumeMarker from '../chat/WaitResumeMarker.vue'
 import HITLDialog from '../agent/HITLDialog.vue'
 import ToolExecutionList from './ToolExecutionList.vue'
+import ArtifactCard from '../artifacts/ArtifactCard.vue'
+import { artifactRefFromStructured } from '../artifacts/artifact-meta'
 import SubAgentDelegationCard from './SubAgentDelegationCard.vue'
 import ImageLightboxModal from '../shared/ImageLightboxModal.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
@@ -920,6 +922,11 @@ onMounted(() => {
                     status="Result received"
                     @preview-image="lightboxSrc = $event"
                   />
+                  <ArtifactCard
+                    v-if="artifactRefFromStructured(inner.msg.structuredContent)"
+                    :artifact="artifactRefFromStructured(inner.msg.structuredContent)"
+                    class="mt-2"
+                  />
                 </div>
               </div>
             </template>
@@ -1025,6 +1032,11 @@ onMounted(() => {
               :is-active="false"
               status="Result received"
               @preview-image="lightboxSrc = $event"
+            />
+            <ArtifactCard
+              v-if="artifactRefFromStructured(entry.msg.structuredContent)"
+              :artifact="artifactRefFromStructured(entry.msg.structuredContent)"
+              class="mt-2"
             />
           </div>
         </div>
