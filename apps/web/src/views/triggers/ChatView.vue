@@ -234,6 +234,7 @@ async function openRecentChat(conversation: Conversation): Promise<void> {
 }
 
 onUnmounted(() => {
+  artifactsStore.close()
   setFreshChat(false)
   document.removeEventListener('keydown', onChatSearchShortcut)
   window.removeEventListener('pagehide', discardIncognitoOnUnload)
