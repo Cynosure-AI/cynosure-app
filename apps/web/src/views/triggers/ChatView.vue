@@ -311,8 +311,8 @@ watch(
       @search-chat="chatSearchOpen = true"
     />
 
-    <!-- Main content area -->
-    <div class="flex flex-1 min-h-0 relative">
+    <!-- The full-screen artifact is positioned against the app's workspace. -->
+    <div class="flex flex-1 min-h-0">
       <!-- Chat column: panel + input bar -->
       <div
         class="chat-column relative isolate flex flex-col flex-1 min-w-0"

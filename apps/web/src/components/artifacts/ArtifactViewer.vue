@@ -172,7 +172,7 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
 <template>
   <section
     class="flex min-h-0 min-w-0 flex-col bg-theme-900"
-    :class="fullscreen ? 'fixed inset-0 z-50' : 'h-full'"
+    :class="fullscreen ? 'absolute inset-0 z-50' : 'h-full'"
     :aria-label="`Artifact: ${title}`"
   >
     <header class="flex min-w-0 items-center gap-2 border-b border-theme-700/60 px-3 py-2">
