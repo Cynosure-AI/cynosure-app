@@ -18,13 +18,14 @@ import type { WebSocket } from 'ws'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 
 import { closeDb, getDb, getDbPath } from './db/database.js'
+import { migrateLegacyMediaDir } from './core/media/media-root.js'
 import { DatabaseVersionError } from './db/migrations.js'
 import { type ApprovalResult, type ShellApprovalDetails, getHITLGate } from './core/agent/hitl-gate.js'
 import { setPermissionMode } from './core/chat/permission-mode.js'
 import { getRAGStore } from './core/memory/rag.js'
-import { dropLegacyAttachmentIndex } from './core/artifacts/attachment-store.js'
+import { dropLegacyAttachmentIndex } from './core/media/attachment-store.js'
 import { removeLegacyMemoryAnalysis } from './core/memory/legacy-analysis-cleanup.js'
-import { pruneDocumentThumbnails } from './core/artifacts/document-thumbnails.js'
+import { pruneDocumentThumbnails } from './core/media/document-thumbnails.js'
 import { getEventBus } from './core/telemetry/event-bus.js'
 import type { ToolBehaviorAnnotations } from './core/gateway/providers/base.provider.js'
 
@@ -44,6 +45,7 @@ import { stopAllMemoryFolderWatchers } from './core/memory/memory-folder-watcher
 import { ensureDefaultMemoryFolders, syncMemoryFoldersFromFolders } from './core/memory/memory-folder-directories.js'
 import { registerMetricsRoutes, warmUsagePricing } from './routes/metrics.js'
 import { registerFileRoutes } from './routes/files.js'
+import { registerArtifactRoutes } from './routes/artifacts.js'
 import { registerFileAccessRoutes } from './routes/file-access.js'
 import { registerUserSettingsRoutes } from './routes/user-settings.js'
 import { registerCynoRoutes } from './routes/cyno.js'
@@ -394,6 +396,17 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
   // MCP/channel processes when this server can never acquire its listen port.
   await assertPortAvailable(options.port, listenHost)
 
+  // Move <data>/artifacts to <data>/media before the database migration rewrites
+  // stored paths. A failed move is not fatal: the file route falls back to
+  // whichever folder still holds a file.
+  try {
+    const media = migrateLegacyMediaDir()
+    if (media.moved) console.info('[media] Moved the legacy artifacts folder to media')
+    for (const conflict of media.conflicts) console.warn(`[media] Kept ${conflict}: the media folder already has an entry with that name`)
+  } catch (error) {
+    console.error('[media] Could not move the legacy artifacts folder:', error)
+  }
+
   // Open the database before anything depends on it, so a database that cannot
   // be used (e.g. one written by a newer build) is reported instead of crashing.
   try {
@@ -617,6 +630,7 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
   app.register(registerMemoryFoldersRoutes, { prefix: '/api/memory-folders' })
   app.register(registerMetricsRoutes, { prefix: '/api/metrics' })
   app.register(registerFileRoutes, { prefix: '/api/files' })
+  app.register(registerArtifactRoutes, { prefix: '/api/artifacts' })
   app.register(registerFileAccessRoutes, { prefix: '/api/file-access' })
   app.register(registerUserSettingsRoutes, { prefix: '/api/user-settings' })
   app.register(registerCynoRoutes, { prefix: '/api/cyno' })

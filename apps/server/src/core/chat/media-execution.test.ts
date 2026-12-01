@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import type { getGateway } from '../gateway/gateway.js'
 import { executeImageModel, executeTranscriptionModel, executeVideoModel } from './media-execution.js'
 
-vi.mock('../artifacts/image-artifacts.js', () => ({
+vi.mock('../media/media-files.js', () => ({
   materializeMediaBuffer: vi.fn((_data, _type, _conversationId, kind) => ({ url: `/media/${kind}` })),
 }))
 

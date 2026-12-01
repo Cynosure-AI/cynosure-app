@@ -11,7 +11,7 @@ const emit = defineEmits<{
 }>()
 
 const downloadName = computed(() => {
-  if (!props.src) return 'artifact-image'
+  if (!props.src) return 'generated-image'
 
   try {
     const url = new URL(props.src, window.location.origin)
@@ -24,7 +24,7 @@ const downloadName = computed(() => {
 
   const mimeType = props.src.match(/^data:image\/([^;,]+)/i)?.[1]?.toLowerCase()
   const extension = mimeType === 'jpeg' ? 'jpg' : mimeType
-  return extension ? `artifact-image.${extension}` : 'artifact-image'
+  return extension ? `generated-image.${extension}` : 'generated-image'
 })
 </script>
 
@@ -69,7 +69,7 @@ const downloadName = computed(() => {
       </div>
       <img
         :src="src"
-        alt="Full-size artifact"
+        alt="Full-size image"
         class="max-h-[90vh] max-w-[90vw] rounded-xl object-contain shadow-2xl"
         @click.stop
       >

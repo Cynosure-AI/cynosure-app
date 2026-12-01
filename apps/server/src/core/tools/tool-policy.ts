@@ -5,6 +5,7 @@ import { isSessionContentToolName } from './builtin/session-content-tool-names.j
 import { isConversationHistoryToolName } from './builtin/conversation-history-tool-names.js'
 import type { ToolBehaviorAnnotations } from '../gateway/providers/base.provider.js'
 import { isProjectToolName } from '../projects/project-tools.js'
+import { isArtifactToolName } from '../artifacts/artifact-tools.js'
 
 /**
  * Tool policy lives here so approval and UI visibility decisions use the same
@@ -28,8 +29,9 @@ export function isInternalTool(toolName: string): boolean {
 }
 
 export function isSystemAutoApprovedTool(toolName: string): boolean {
-  // Project tools only change the project's own brief and task board.
-  return isInternalTool(toolName) || isProjectToolName(toolName)
+  // Project tools only change the project's own brief and task board; artifact
+  // tools only change artifacts, which keep every earlier version.
+  return isInternalTool(toolName) || isProjectToolName(toolName) || isArtifactToolName(toolName)
 }
 
 /**
@@ -45,7 +47,8 @@ export function isAnnotationAutoApprovedTool(annotations?: ToolBehaviorAnnotatio
  * Tools a Read Only chat may use: tools that declare themselves read-only,
  * internal tools, which only touch the run's own state (plans, tool discovery,
  * memory, session content and past conversation reads, delegation to sub-agents that inherit the mode),
- * project tools for keeping the brief and task board current.
+ * project tools for keeping the brief and task board current, and artifact
+ * tools, which only add versions to Cynosure artifacts.
  */
 export function isReadOnlyModeTool(tool: { name: string; annotations?: ToolBehaviorAnnotations }): boolean {
   return isSystemAutoApprovedTool(tool.name) || isAnnotationAutoApprovedTool(tool.annotations)

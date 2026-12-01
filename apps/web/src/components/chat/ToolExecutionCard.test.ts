@@ -320,7 +320,7 @@ describe('ToolExecutionCard', () => {
     ])
   })
 
-  test('shows created file artifacts in the collapsed header instead of the expanded result', async () => {
+  test('shows created files in the collapsed header instead of the expanded result', async () => {
     const wrapper = mount(ToolExecutionCard, {
       props: {
         iteration: 1,
@@ -340,9 +340,9 @@ describe('ToolExecutionCard', () => {
       global: { stubs: { Icon: true } },
     })
 
-    const artifact = wrapper.get('a[href="/api/files?path=%2Ftmp%2Freport.md"]')
-    expect(artifact.text()).toContain('report.md')
-    expect(artifact.text()).toContain('MD')
+    const link = wrapper.get('a[href="/api/files?path=%2Ftmp%2Freport.md"]')
+    expect(link.text()).toContain('report.md')
+    expect(link.text()).toContain('MD')
 
     await wrapper.get('button').trigger('click')
 

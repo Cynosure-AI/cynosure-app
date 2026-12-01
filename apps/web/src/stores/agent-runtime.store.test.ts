@@ -94,6 +94,25 @@ describe('agent runtime hard-stop latch', () => {
     expect(store.executionSteps[1].toolCalls).toBeUndefined()
   })
 
+  test('tool results keep structured content, which carries artifact cards', () => {
+    const store = useAgentStore()
+    store.setActiveViewConversation('conversation')
+    const base = { version: 1 as const, conversationId: 'conversation', executionId: 'task' }
+    store.handleChatToolEvent({ ...base, type: 'execution-step', sequence: 1, createdAt: 1, taskId: 'task',
+      iteration: 1, status: 'executing' } as ChatEvent)
+    store.handleChatToolEvent({ ...base, type: 'tool-calls', sequence: 1, createdAt: 1,
+      items: [{ type: 'tool-call', id: 'call-1', executionId: 'task', taskId: 'task', iteration: 1,
+        callId: 'call-1', name: 'artifact_create', arguments: '{}', createdAt: 1 }],
+    } as ChatEvent)
+    const artifact = { id: 'a1', version: 1, title: 'Weather', type: 'html' }
+    store.handleChatToolEvent({ ...base, type: 'tool-results', sequence: 2, createdAt: 2,
+      items: [{ type: 'tool-result', id: 'result:call-1', executionId: 'task', taskId: 'task', iteration: 1,
+        callId: 'call-1', name: 'artifact_create', success: true, createdAt: 2,
+        content: [{ type: 'text', text: 'Created' }, { type: 'structured', value: { artifact } }] }],
+    } as ChatEvent)
+    expect(store.executionSteps.find((step) => step.results?.length)?.results?.[0].structuredContent).toEqual({ artifact })
+  })
+
   test('a routing decision reduces to the same visible timeline step', () => {
     const store = useAgentStore()
     store.setActiveViewConversation('conversation')

@@ -355,20 +355,20 @@ describe('InputBar drafts', () => {
     chatStore.activeProjectId = null
   })
 
-  test('adds generated image and audio artifacts to the next message', async () => {
+  test('adds generated images and audio to the next message', async () => {
     const wrapper = mountInputBar()
     const library = wrapper.findComponent({ name: 'FileLibraryModal' })
     library.vm.$emit('add', {
-      images: [{ id: 'image-artifact', name: 'concept.png', url: 'data:image/png;base64,image' }],
+      images: [{ id: 'image-media', name: 'concept.png', url: 'data:image/png;base64,image' }],
       files: [],
-      audio: [{ id: 'audio-artifact', name: 'voice.wav', url: 'data:audio/wav;base64,audio' }],
+      audio: [{ id: 'audio-media', name: 'voice.wav', url: 'data:audio/wav;base64,audio' }],
     })
-    await wrapper.get('textarea').setValue('Use these artifacts')
+    await wrapper.get('textarea').setValue('Use these files')
     await wrapper.get('textarea').trigger('keydown', { key: 'Enter' })
     await flushPromises()
 
     expect(chatStore.sendMessage).toHaveBeenCalledWith(
-      'Use these artifacts',
+      'Use these files',
       ['data:image/png;base64,image'],
       undefined,
       ['data:audio/wav;base64,audio'],

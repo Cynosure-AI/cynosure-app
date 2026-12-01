@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { materializeFileAttachment } from './file-artifacts.js'
+import { materializeFileAttachment } from './file-attachments.js'
 import { closeDb } from '../../db/database.js'
 
 describe('file attachments', () => {
@@ -10,7 +10,7 @@ describe('file attachments', () => {
     let rootDir: string
 
     beforeAll(() => {
-        rootDir = mkdtempSync(join(tmpdir(), 'cynosure-file-artifacts-'))
+        rootDir = mkdtempSync(join(tmpdir(), 'cynosure-file-attachments-'))
         process.env.CYNOSURE_DATA_DIR = rootDir
     })
 
@@ -27,7 +27,7 @@ describe('file attachments', () => {
             content: `data:text/plain;base64,${Buffer.from('durable notes').toString('base64')}`,
         }, 'conversation-files')
 
-        expect(attachment.originalPath).toContain(join('artifacts', 'attachment-assets'))
+        expect(attachment.originalPath).toContain(join('media', 'attachment-assets'))
         expect(existsSync(attachment.originalPath)).toBe(true)
         expect(existsSync(attachment.textPath)).toBe(true)
         expect(readFileSync(attachment.originalPath).toString()).toBe('durable notes')

@@ -1,36 +1,36 @@
 import { describe, expect, test, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
-import FileArtifactLinks from './FileArtifactLinks.vue'
+import FileLinks from './FileLinks.vue'
 
 vi.mock('../shared/LibraryPreviewModal.vue', () => ({
   default: defineComponent({
     name: 'LibraryPreviewModal',
-    props: { artifact: { type: Object, default: null } },
+    props: { item: { type: Object, default: null } },
     emits: ['close'],
     template: '<div />',
   }),
 }))
 
-const artifacts = [{ href: '/api/files?path=%2Fdata%2Fkuchen.md', label: 'kuchen.md', ext: 'MD' }]
+const links = [{ href: '/api/files?path=%2Fdata%2Fkuchen.md', label: 'kuchen.md', ext: 'MD' }]
 
 function mountLinks(options: { attachTo?: HTMLElement } = {}) {
-  return mount(FileArtifactLinks, {
+  return mount(FileLinks, {
     ...options,
-    props: { artifacts },
+    props: { links },
     global: { stubs: { Icon: true } },
   })
 }
 
-describe('FileArtifactLinks', () => {
+describe('FileLinks', () => {
   test('opens the preview modal on a plain click', async () => {
     const wrapper = mountLinks()
     const modal = wrapper.findComponent({ name: 'LibraryPreviewModal' })
-    expect(modal.props('artifact')).toBeNull()
+    expect(modal.props('item')).toBeNull()
 
     await wrapper.find('a').trigger('click', { button: 0 })
 
-    expect(modal.props('artifact')).toEqual({ ...artifacts[0], kind: 'file' })
+    expect(modal.props('item')).toEqual({ ...links[0], kind: 'file' })
   })
 
   test('leaves modified clicks to the browser', async () => {
@@ -47,6 +47,6 @@ describe('FileArtifactLinks', () => {
     wrapper.unmount()
 
     expect(defaultPrevented).toBe(false)
-    expect(wrapper.findComponent({ name: 'LibraryPreviewModal' }).props('artifact')).toBeNull()
+    expect(wrapper.findComponent({ name: 'LibraryPreviewModal' }).props('item')).toBeNull()
   })
 })

@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import CollapsibleSection from '../shared/CollapsibleSection.vue'
-import ArtifactImageModal from '../shared/ArtifactImageModal.vue'
-import FileArtifactLinks from './FileArtifactLinks.vue'
+import ImageLightboxModal from '../shared/ImageLightboxModal.vue'
+import FileLinks from './FileLinks.vue'
 import ToolExecutionList from './ToolExecutionList.vue'
 import ToolNamespaceIcon from './ToolNamespaceIcon.vue'
-import { fileArtifactKey, fileArtifactLinks } from '../../utils/file-artifacts'
+import { fileLinkKey, fileLinks } from '../../utils/file-links'
 import RichContent from '../shared/RichContent.vue'
 import { useToolPresentation } from '../../composables/useToolPresentation'
+import ArtifactCard from '../artifacts/ArtifactCard.vue'
+import { artifactRefFromStructured, artifactToolAction, titleFromArguments } from '../artifacts/artifact-meta'
+import { useArtifactsStore } from '../../stores/artifacts.store'
+import type { ArtifactToolResultRef, ArtifactType } from '@shared/types'
 
 export interface ToolExecStep {
   iteration: number
@@ -27,7 +31,7 @@ export interface ToolExecStep {
 }
 
 type ToolCall = { id?: string; name: string; arguments: string }
-type ToolResult = { toolCallId?: string; name: string; success?: boolean; output: string; error?: string; images?: string[] }
+type ToolResult = { toolCallId?: string; name: string; success?: boolean; output: string; error?: string; images?: string[]; structuredContent?: unknown }
 type StatusMeta = { label: string; icon: string; color: string }
 type ResultOutcomeMeta = { label: string; icon: string; color: string }
 type ContextSectionKind = 'tool' | 'memory'
@@ -451,15 +455,69 @@ const routingStatusSteps = computed(() => {
 
 const successfulResultCount = computed(() => results.value.filter((result) => result.success).length)
 const resultImages = computed(() => results.value.flatMap((result) => result.images?.filter(Boolean) ?? []))
-const resultFileArtifacts = computed(() => {
+const resultFileLinks = computed(() => {
   const seen = new Set<string>()
-  return results.value.flatMap((result) => fileArtifactLinks(result.output)).filter((artifact) => {
-    const key = fileArtifactKey(artifact.href)
-    if (seen.has(key) || resultImages.value.some((image) => fileArtifactKey(image) === key)) return false
+  return results.value.flatMap((result) => fileLinks(result.output)).filter((link) => {
+    const key = fileLinkKey(link.href)
+    if (seen.has(key) || resultImages.value.some((image) => fileLinkKey(image) === key)) return false
     seen.add(key)
     return true
   })
 })
+type ArtifactCardEntry = {
+  key: string
+  artifact?: ArtifactToolResultRef
+  pendingTitle?: string | null
+  pendingType?: ArtifactType | null
+  action?: 'create' | 'update' | 'rewrite'
+}
+
+const artifactsStore = useArtifactsStore()
+
+/** Artifacts this turn created or changed, plus ones still being built. */
+const artifactCards = computed<ArtifactCardEntry[]>(() => {
+  const cards: ArtifactCardEntry[] = []
+  const seen = new Set<string>()
+  for (const result of results.value) {
+    const artifact = artifactRefFromStructured(result.structuredContent)
+    if (!artifact || seen.has(artifact.id)) continue
+    seen.add(artifact.id)
+    cards.push({ key: `${artifact.id}@${artifact.version}`, artifact })
+  }
+  if (!props.isActive) return cards
+  const finished = new Set(results.value.map((result) => result.toolCallId).filter(Boolean))
+  latestToolCalls.value.forEach((call, index) => {
+    const action = artifactToolAction(call.name)
+    if (!action || action === 'read' || (call.id && finished.has(call.id))) return
+    let pendingType: ArtifactType | null = null
+    let artifactId: string | null = null
+    try {
+      const args = JSON.parse(call.arguments || '{}') as { type?: ArtifactType; id?: string }
+      pendingType = args.type ?? null
+      artifactId = args.id ?? null
+    } catch { /* arguments are still streaming */ }
+    const known = artifactId ? artifactsStore.details[artifactId] : undefined
+    cards.push({
+      key: `pending-${call.id ?? index}`,
+      action,
+      pendingTitle: titleFromArguments(call.arguments) ?? known?.title ?? null,
+      pendingType: pendingType ?? known?.type ?? null,
+    })
+  })
+  return cards
+})
+
+// An artifact that appears while this card is on screen was just made: show it.
+// Cards rendered from history already hold their results when they mount.
+watch(
+  () => artifactCards.value.flatMap((card) => card.artifact ? [card.artifact] : []),
+  (current, previous) => {
+    const before = new Set(previous.map((artifact) => `${artifact.id}@${artifact.version}`))
+    const added = current.filter((artifact) => !before.has(`${artifact.id}@${artifact.version}`))
+    added.forEach((artifact, index) => artifactsStore.noteToolResult(artifact, index === added.length - 1))
+  },
+)
+
 const resultOutcome = computed<ResultOutcomeMeta | null>(() => {
   if (!results.value.length) return null
   if (results.value.some(result => result.success === undefined)) {
@@ -787,9 +845,9 @@ const hasDisplayableActivity = computed(() =>
               >+{{ resultImages.length - 1 }}</span>
             </span>
 
-            <FileArtifactLinks
-              v-if="!isExpanded && resultFileArtifacts.length"
-              :artifacts="resultFileArtifacts"
+            <FileLinks
+              v-if="!isExpanded && resultFileLinks.length"
+              :links="resultFileLinks"
               :limit="1"
               compact
             />
@@ -972,10 +1030,23 @@ const hasDisplayableActivity = computed(() =>
           </div>
         </div>
       </CollapsibleSection>
+      <div
+        v-if="artifactCards.length"
+        class="mt-2 space-y-2"
+      >
+        <ArtifactCard
+          v-for="card in artifactCards"
+          :key="card.key"
+          :artifact="card.artifact"
+          :pending-title="card.pendingTitle"
+          :pending-type="card.pendingType"
+          :action="card.action"
+        />
+      </div>
     </div>
   </div>
 
-  <ArtifactImageModal
+  <ImageLightboxModal
     :src="lightboxSrc"
     @close="lightboxSrc = null"
   />

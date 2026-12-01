@@ -19,7 +19,7 @@ describe('persistAssistantTurn', () => {
     expect(row).toMatchObject({ content: 'Generated video.', generated_media: 1, provider: 'p1', model: 'm1' })
     expect(JSON.parse(row.content_blocks_json)).toEqual([
       { type: 'text', text: 'Generated video.' },
-      { type: 'video', artifactId: '/video/1', url: '/video/1' },
+      { type: 'video', mediaId: '/video/1', url: '/video/1' },
     ])
     expect(broadcast).toHaveBeenCalledWith('chat:event', {
       conversationId: 'c1', executionId: 's1', payload: {
@@ -27,7 +27,7 @@ describe('persistAssistantTurn', () => {
           type: 'message', id: message.id, role: 'assistant',
           content: [
             { type: 'text', text: 'Generated video.' },
-            { type: 'video', artifactId: '/video/1', url: '/video/1' },
+            { type: 'video', mediaId: '/video/1', url: '/video/1' },
           ],
         }),
       },

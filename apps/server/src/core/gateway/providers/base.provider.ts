@@ -162,7 +162,7 @@ export interface ToolResult {
   loadedTools?: ToolDefinition[]
   /** Internal-only: name of the tool after which loadedTools are inserted; appended when absent or unknown. */
   loadedToolsAfter?: string
-  /** Image sources for UI display. AgentExecutor materializes these into artifact URLs before persistence. */
+  /** Image sources for UI display. AgentExecutor materializes these into conversation media URLs before persistence. */
   images?: string[]
   /** Base64 data-URL images for LLM vision (e.g. data:image/png;base64,...) */
   imageDataUrls?: string[]

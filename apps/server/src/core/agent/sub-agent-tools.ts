@@ -1,8 +1,8 @@
 import { customAlphabet, nanoid } from 'nanoid'
 import { getDb } from '../../db/database.js'
 import { getAgent, type SubAgentAssignment } from '../agents/agent-store.js'
-import { readFileAttachmentText } from '../artifacts/file-artifacts.js'
-import { artifactFileUrlToDataUrl, extractFilePathFromFileUrl } from '../artifacts/image-artifacts.js'
+import { readFileAttachmentText } from '../media/file-attachments.js'
+import { mediaFileUrlToDataUrl, extractFilePathFromFileUrl } from '../media/media-files.js'
 import { messageContentJson, messageToTranscriptItem, publishChatEvent } from '../chat/transcript.js'
 import { assembleExecutionMessages } from '../chat/message-history.js'
 import { getGateway } from '../gateway/gateway.js'
@@ -128,7 +128,7 @@ function listConversationAttachments(conversationId: string): Array<() => Conten
     for (const message of messages) {
         for (const block of parseMediaBlocks(message.content_blocks_json)) {
             attachments.push(() => {
-                const url = artifactFileUrlToDataUrl(block.url) || block.url
+                const url = mediaFileUrlToDataUrl(block.url) || block.url
                 return block.type === 'image'
                     ? [{ type: 'image_url', image_url: { url } }]
                     : [{ type: 'audio_url', audio_url: { url } }]
@@ -310,7 +310,7 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
             const response = [
                 result.content?.trim(),
                 imageLines.length
-                    ? `Sub-agent produced ${imageLines.length} image artifact${imageLines.length === 1 ? '' : 's'}:\n${imageLines.join('\n')}`
+                    ? `Sub-agent produced ${imageLines.length} image${imageLines.length === 1 ? '' : 's'}:\n${imageLines.join('\n')}`
                     : '',
             ].filter(Boolean).join('\n\n') || '(no output)'
             return {

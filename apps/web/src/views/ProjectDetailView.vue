@@ -240,6 +240,16 @@ onBeforeUnmount(stopWaitUpdates)
             />
             Projects
           </RouterLink>
+          <RouterLink
+            :to="{ name: 'artifacts', query: { project: project.id } }"
+            class="ml-auto inline-flex shrink-0 items-center gap-2 rounded-lg border border-theme-700 px-3 py-2 text-sm text-theme-200 transition-colors hover:border-theme-600 hover:text-theme-100"
+          >
+            <Icon
+              icon="lucide:app-window"
+              class="h-4 w-4"
+            />
+            Artifacts
+          </RouterLink>
           <button
             type="button"
             class="inline-flex shrink-0 items-center gap-2 rounded-lg accent-action bg-accent-500 px-3 py-2 text-sm font-semibold text-accent-on transition-colors hover:bg-accent-400"

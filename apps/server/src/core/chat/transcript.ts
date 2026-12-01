@@ -42,10 +42,10 @@ export function messageContentBlocks(message: MessageFields): ContentBlock[] {
   for (const [type, urls] of [
     ['image', message.imageDataUrls], ['video', message.videoDataUrls], ['audio', message.audioDataUrls],
   ] as const) {
-    for (const url of urls || []) blocks.push({ type, artifactId: url, url })
+    for (const url of urls || []) blocks.push({ type, mediaId: url, url })
   }
   for (const file of message.fileAttachments || []) {
-    blocks.push({ type: 'file', artifactId: file.id || file.href || `${message.id}:${file.name}`, name: file.name, url: file.href })
+    blocks.push({ type: 'file', mediaId: file.id || file.href || `${message.id}:${file.name}`, name: file.name, url: file.href })
   }
   if (message.structuredContent !== undefined) blocks.push({ type: 'structured', value: message.structuredContent })
   return blocks
@@ -56,12 +56,12 @@ export function messageContentJson(message: MessageFields): string {
 }
 
 /** The only conversion needed by the current provider gateway content shape. */
-export function contentBlocksToProviderContent(blocks: ContentBlock[], resolveArtifactUrl: (url: string) => string = (url) => url): string | ContentPart[] {
+export function contentBlocksToProviderContent(blocks: ContentBlock[], resolveMediaUrl: (url: string) => string = (url) => url): string | ContentPart[] {
   const parts: ContentPart[] = []
   for (const block of blocks) {
     if (block.type === 'text') parts.push({ type: 'text', text: block.text })
-    else if (block.type === 'image') parts.push({ type: 'image_url', image_url: { url: resolveArtifactUrl(block.url) } })
-    else if (block.type === 'audio') parts.push({ type: 'audio_url', audio_url: { url: resolveArtifactUrl(block.url) } })
+    else if (block.type === 'image') parts.push({ type: 'image_url', image_url: { url: resolveMediaUrl(block.url) } })
+    else if (block.type === 'audio') parts.push({ type: 'audio_url', audio_url: { url: resolveMediaUrl(block.url) } })
   }
   return parts.length === 1 && parts[0].type === 'text' ? parts[0].text : parts
 }
@@ -170,10 +170,10 @@ export function executionUpdateToChatPayload(event: string, data: Record<string,
         const content: ContentBlock[] = []
         if (typeof result.output === 'string') content.push({ type: 'text', text: result.output })
         if (Array.isArray(result.images)) {
-          for (const url of result.images) if (typeof url === 'string') content.push({ type: 'image', artifactId: url, url })
+          for (const url of result.images) if (typeof url === 'string') content.push({ type: 'image', mediaId: url, url })
         }
         if (Array.isArray(result.audioDataUrls)) {
-          for (const url of result.audioDataUrls) if (typeof url === 'string') content.push({ type: 'audio', artifactId: url, url })
+          for (const url of result.audioDataUrls) if (typeof url === 'string') content.push({ type: 'audio', mediaId: url, url })
         }
         if (result.structuredContent !== undefined) content.push({ type: 'structured', value: result.structuredContent })
         return { type: 'tool-result', id: `result:${callId}`, executionId, taskId, iteration, callId,

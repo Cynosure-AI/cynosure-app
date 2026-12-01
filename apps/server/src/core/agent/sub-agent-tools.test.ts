@@ -154,7 +154,7 @@ describe('sub-agent execution', () => {
     test('passes a referenced conversation image to the spawned sub-agent', async () => {
         mocks.attachmentMessages = [{
             id: 'message',
-            content_blocks_json: JSON.stringify([{ type: 'image', artifactId: 'image', url: 'data:image/png;base64,aW1hZ2U=' }]),
+            content_blocks_json: JSON.stringify([{ type: 'image', mediaId: 'image', url: 'data:image/png;base64,aW1hZ2U=' }]),
             created_at: 1,
         }]
         const [tool] = buildSubAgentTools({
@@ -184,8 +184,8 @@ describe('sub-agent execution', () => {
         db.prepare('INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, created_at) VALUES (?, ?, ?, ?, ?, ?)')
             .run('message', 'conversation', 'user', 'Attachments', JSON.stringify([
                 { type: 'text', text: 'Attachments' },
-                { type: 'image', artifactId: 'image', url: 'data:image/png;base64,aW1hZ2U=' },
-                { type: 'audio', artifactId: 'audio', url: 'data:audio/wav;base64,YXVkaW8=' },
+                { type: 'image', mediaId: 'image', url: 'data:image/png;base64,aW1hZ2U=' },
+                { type: 'audio', mediaId: 'audio', url: 'data:audio/wav;base64,YXVkaW8=' },
             ]), 1)
         const [tool] = buildSubAgentTools({
             subAgents: [{ agentId: 'worker' }],
@@ -223,7 +223,7 @@ describe('sub-agent execution', () => {
     test('rejects an attachment reference beyond the available attachments', async () => {
         mocks.attachmentMessages = [{
             id: 'message',
-            content_blocks_json: JSON.stringify([{ type: 'image', artifactId: 'image', url: 'data:image/png;base64,aW1hZ2U=' }]),
+            content_blocks_json: JSON.stringify([{ type: 'image', mediaId: 'image', url: 'data:image/png;base64,aW1hZ2U=' }]),
             created_at: 1,
         }]
         const [tool] = buildSubAgentTools({

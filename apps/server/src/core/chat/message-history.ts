@@ -1,10 +1,10 @@
 import Database from 'better-sqlite3'
 import { COMPACT_EVENT_PREFIX } from '../agent/context-compactor.js'
-import { artifactFileUrlToDataUrl, extractFilePathFromFileUrl } from '../artifacts/image-artifacts.js'
-import { listConversationFileAttachmentsByMessage } from '../artifacts/attachment-store.js'
+import { mediaFileUrlToDataUrl, extractFilePathFromFileUrl } from '../media/media-files.js'
+import { listConversationFileAttachmentsByMessage } from '../media/attachment-store.js'
 import { formatFileAttachmentForModel } from '../tools/session-content.js'
-import { mediaAttachmentLabel } from '../artifacts/attachment-export.js'
-import type { FileAttachmentArtifact } from '../artifacts/file-artifacts.js'
+import { mediaAttachmentLabel } from '../media/attachment-export.js'
+import type { FileAttachment } from '../media/file-attachments.js'
 import { isTurnLocalContextMessage, type ChatMessage, type ContentPart, type ToolCall } from '../gateway/providers/base.provider.js'
 import type { ContentBlock } from '@shared/types'
 import { contentBlocksToProviderContent, messageTextSql } from './transcript.js'
@@ -28,32 +28,32 @@ export interface BuiltChatHistory {
     messages: ChatMessage[]
 }
 
-export function buildRecentImageArtifactsHint(rows: ChatHistoryRow[], limit = 5): string | null {
-    const artifacts: { path: string; url: string }[] = []
+export function buildRecentImageFilesHint(rows: ChatHistoryRow[], limit = 5): string | null {
+    const images: { path: string; url: string }[] = []
     const seen = new Set<string>()
 
-    for (let i = rows.length - 1; i >= 0 && artifacts.length < limit; i--) {
+    for (let i = rows.length - 1; i >= 0 && images.length < limit; i--) {
         const row = rows[i]
         if (row.role !== 'assistant') continue
         const urls = parseContentBlocks(row.content_blocks_json)
             .flatMap((block) => block.type === 'image' ? [block.url] : [])
-        for (let j = urls.length - 1; j >= 0 && artifacts.length < limit; j--) {
+        for (let j = urls.length - 1; j >= 0 && images.length < limit; j--) {
             const url = urls[j]
             const path = extractFilePathFromFileUrl(url)
             if (!path || seen.has(path)) continue
             seen.add(path)
-            artifacts.push({ path, url })
+            images.push({ path, url })
         }
     }
 
-    if (!artifacts.length) return null
+    if (!images.length) return null
 
-    const lines = artifacts.map((artifact, index) => (
-        `${index === 0 ? 'latest generated image' : `generated image ${index + 1}`}: path=${artifact.path}; url=${artifact.url}`
+    const lines = images.map((image, index) => (
+        `${index === 0 ? 'latest generated image' : `generated image ${index + 1}`}: path=${image.path}; url=${image.url}`
     ))
 
     return [
-        'Recent generated image artifacts are available for follow-up file/tool operations.',
+        'Recent generated images are available for follow-up file/tool operations.',
         'Use these absolute paths when the user refers to "the image", "that image", "the last generated image", or asks to save/upload/edit a generated image.',
         ...lines,
     ].join('\n')
@@ -106,7 +106,7 @@ export function attachPreviousGeneratedImageToActiveUser(
         ? [{ type: 'text' as const, text: activeMessage.content }]
         : activeMessage.content
 
-    const providerUrl = artifactFileUrlToDataUrl(generatedImageUrl) || generatedImageUrl
+    const providerUrl = mediaFileUrlToDataUrl(generatedImageUrl) || generatedImageUrl
     if (existingParts.some((part) => part.type === 'image_url' && part.image_url.url === providerUrl)) {
         return messages
     }
@@ -295,7 +295,7 @@ export function leadWithUserTurn(messages: ChatMessage[]): ChatMessage[] {
 function buildHistoryContent(
     row: ChatHistoryRow,
     inlineAttachmentTextLimit: number,
-    fileAttachments: FileAttachmentArtifact[],
+    fileAttachments: FileAttachment[],
 ): string | ContentPart[] {
     const canonicalBlocks = parseContentBlocks(row.content_blocks_json)
     const canonicalText = canonicalBlocks.flatMap((block) => block.type === 'text' ? [block.text] : []).join('')
@@ -316,15 +316,15 @@ function buildHistoryContent(
     }
     for (const url of imageUrls) {
         pushMediaLabel(blocks, 'image', url)
-        blocks.push({ type: 'image', artifactId: url, url })
+        blocks.push({ type: 'image', mediaId: url, url })
     }
     for (const url of audioUrls) {
         pushMediaLabel(blocks, 'audio', url)
-        blocks.push({ type: 'audio', artifactId: url, url })
+        blocks.push({ type: 'audio', mediaId: url, url })
     }
     // Providers take no video parts yet; the label still lets the model export it.
     for (const url of videoUrls) pushMediaLabel(blocks, 'video', url)
-    return contentBlocksToProviderContent(blocks, (url) => artifactFileUrlToDataUrl(url) || url)
+    return contentBlocksToProviderContent(blocks, (url) => mediaFileUrlToDataUrl(url) || url)
 }
 
 /** Give the model a handle for attachment_export, since media carries no name of its own. */

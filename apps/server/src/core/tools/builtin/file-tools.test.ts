@@ -7,7 +7,7 @@ import AdmZip from 'adm-zip';
 import { makeFileTools } from './file-tools.js';
 import { getBuiltInToolKey, getBuiltInNamespace, hydrateBuiltInTools } from '../built-in-tools.js';
 import { closeDb, getDb } from '../../../db/database.js';
-import { toFileUrl } from '../../artifacts/image-artifacts.js';
+import { toFileUrl } from '../../media/media-files.js';
 import { getAppDataDir } from '../../data-dir.js';
 import { addFileAccessRoot, listFileAccessRoots, preflightFileToolAccess, removeFileAccessRoot, runInFileAccessScope } from './file-access-policy.js';
 import { getEventBus } from '../../telemetry/event-bus.js';
@@ -57,7 +57,7 @@ describe('attachment_export', () => {
         const db = getDb();
         db.prepare("INSERT INTO conversations (id, title, created_at, updated_at) VALUES ('c1', 'Chat', 1, 1)").run();
         db.prepare("INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, created_at) VALUES ('m1', 'c1', 'user', '', ?, 1)")
-            .run(JSON.stringify([{ type: 'text', text: 'save this' }, { type: 'image', artifactId: 'x', url: toFileUrl(stored) }]));
+            .run(JSON.stringify([{ type: 'text', text: 'save this' }, { type: 'image', mediaId: 'x', url: toFileUrl(stored) }]));
         return stored;
     }
     const exportIn = (conversationId: string, params: unknown) => runInFileAccessScope(conversationId, () => call('attachment_export', params));
@@ -82,7 +82,7 @@ describe('attachment_export', () => {
         const toolRead = path.join(sandbox, 'stored', 'read-by-tool.png');
         await fs.writeFile(toolRead, 'png-bytes');
         getDb().prepare("INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, created_at) VALUES ('m2', 'c1', 'tool', '', ?, 2)")
-            .run(JSON.stringify([{ type: 'image', artifactId: 'y', url: toFileUrl(toolRead) }]));
+            .run(JSON.stringify([{ type: 'image', mediaId: 'y', url: toFileUrl(toolRead) }]));
         const missing = await exportIn('c1', { attachmentId: 'nope', path: root });
         expect(missing.success).toBe(false);
         expect(missing.output).toMatch(/abc123\.jpg \(image, attachmentId: (img-[0-9a-f]{6})\)/);

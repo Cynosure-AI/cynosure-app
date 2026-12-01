@@ -1,21 +1,21 @@
 import { describe, expect, test, vi } from 'vitest'
 import type Database from 'better-sqlite3'
-import type { FileAttachmentArtifact } from '../artifacts/file-artifacts.js'
+import type { FileAttachment } from '../media/file-attachments.js'
 
-const artifactMocks = vi.hoisted(() => ({
-    attachmentsByMessage: new Map<string, FileAttachmentArtifact[]>(),
+const attachmentMocks = vi.hoisted(() => ({
+    attachmentsByMessage: new Map<string, FileAttachment[]>(),
     readText: vi.fn(),
 }))
 
-vi.mock('../artifacts/attachment-store.js', () => ({
-    listConversationFileAttachmentsByMessage: () => artifactMocks.attachmentsByMessage,
+vi.mock('../media/attachment-store.js', () => ({
+    listConversationFileAttachmentsByMessage: () => attachmentMocks.attachmentsByMessage,
 }))
-vi.mock('../artifacts/file-artifacts.js', () => ({
-    readFileAttachmentText: artifactMocks.readText,
+vi.mock('../media/file-attachments.js', () => ({
+    readFileAttachmentText: attachmentMocks.readText,
 }))
-vi.mock('../artifacts/image-artifacts.js', () => ({
+vi.mock('../media/media-files.js', () => ({
     extractFilePathFromFileUrl: (url: string) => url.startsWith('file://') ? url.slice(7) : null,
-    artifactFileUrlToDataUrl: (url: string) => url.startsWith('file://') ? `data:mock;base64,${url.slice(7)}` : null,
+    mediaFileUrlToDataUrl: (url: string) => url.startsWith('file://') ? `data:mock;base64,${url.slice(7)}` : null,
 }))
 
 import {
@@ -23,7 +23,7 @@ import {
     attachPreviousGeneratedImageToActiveUser,
     buildConversationHistory,
     leadWithUserTurn,
-    buildRecentImageArtifactsHint,
+    buildRecentImageFilesHint,
     insertTurnLocalUntrustedContext,
     assembleExecutionMessages,
     repairInterruptedToolRounds,
@@ -45,7 +45,7 @@ function row(overrides: Partial<ChatHistoryRow>): ChatHistoryRow {
 }
 
 function imageBlocks(...urls: string[]): string {
-    return JSON.stringify(urls.map((url) => ({ type: 'image', artifactId: url, url })))
+    return JSON.stringify(urls.map((url) => ({ type: 'image', mediaId: url, url })))
 }
 
 function databaseReturning(rows: ChatHistoryRow[]): Database.Database {
@@ -164,18 +164,18 @@ describe('conversation history construction', () => {
     })
 
     test('builds multipart user content for inline, indexed, image, and audio attachments', () => {
-        artifactMocks.attachmentsByMessage.set('user', [
-            { id: 'small', name: 'small.txt', textBytes: 20, sessionRef: 'att-1' } as FileAttachmentArtifact,
-            { id: 'large', name: 'large.pdf', textBytes: 5_000, sessionRef: 'att-2' } as FileAttachmentArtifact,
+        attachmentMocks.attachmentsByMessage.set('user', [
+            { id: 'small', name: 'small.txt', textBytes: 20, sessionRef: 'att-1' } as FileAttachment,
+            { id: 'large', name: 'large.pdf', textBytes: 5_000, sessionRef: 'att-2' } as FileAttachment,
         ])
-        artifactMocks.readText.mockReturnValue('inline contents')
+        attachmentMocks.readText.mockReturnValue('inline contents')
         const result = buildConversationHistory({
             db: databaseReturning([row({
                 id: 'user', role: 'user', content: 'Review these',
                 content_blocks_json: JSON.stringify([
                     { type: 'text', text: 'Review these' },
-                    { type: 'image', artifactId: 'image', url: 'https://example.com/image.png' },
-                    { type: 'audio', artifactId: 'audio', url: 'data:audio/wav;base64,abc' },
+                    { type: 'image', mediaId: 'image', url: 'https://example.com/image.png' },
+                    { type: 'audio', mediaId: 'audio', url: 'data:audio/wav;base64,abc' },
                 ]),
             })]),
             conversationId: 'conversation',
@@ -197,11 +197,11 @@ describe('conversation history construction', () => {
             { type: 'image_url', image_url: { url: 'https://example.com/image.png' } },
             { type: 'audio_url', audio_url: { url: 'data:audio/wav;base64,abc' } },
         ])
-        artifactMocks.attachmentsByMessage.clear()
+        attachmentMocks.attachmentsByMessage.clear()
     })
 
     test('describes recent unique generated images newest first', () => {
-        const hint = buildRecentImageArtifactsHint([
+        const hint = buildRecentImageFilesHint([
             row({ role: 'assistant', content_blocks_json: imageBlocks('file:///older.png', 'file:///shared.png') }),
             row({ role: 'assistant', content_blocks_json: '{broken' }),
             row({ role: 'assistant', content_blocks_json: imageBlocks('file:///shared.png', 'file:///latest.png') }),
@@ -210,7 +210,7 @@ describe('conversation history construction', () => {
         expect(hint).toContain('latest generated image: path=/latest.png')
         expect(hint).toContain('generated image 2: path=/shared.png')
         expect(hint).not.toContain('/older.png')
-        expect(buildRecentImageArtifactsHint([row({ role: 'user' })])).toBeNull()
+        expect(buildRecentImageFilesHint([row({ role: 'user' })])).toBeNull()
     })
 
     test('attaches the preceding assistant generated image to a follow-up user turn', () => {

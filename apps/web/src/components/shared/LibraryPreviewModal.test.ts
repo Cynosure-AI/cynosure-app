@@ -11,22 +11,22 @@ describe('LibraryPreviewModal', () => {
   })
 
   test('previews an image and offers the original as a download', () => {
-    const artifact = {
+    const item = {
       href: '/api/files?path=%2Ftmp%2Fresult.png',
       label: 'result.png',
       kind: 'image' as const,
       ext: 'PNG',
     }
     mount(LibraryPreviewModal, {
-      props: { artifact },
+      props: { item },
       attachTo: document.body,
       global: { stubs: { Icon: true } },
     })
 
-    expect(document.body.querySelector<HTMLImageElement>('img')?.getAttribute('src')).toBe(artifact.href)
+    expect(document.body.querySelector<HTMLImageElement>('img')?.getAttribute('src')).toBe(item.href)
     const download = document.body.querySelector<HTMLAnchorElement>('a[download]')
-    expect(download?.getAttribute('href')).toBe(artifact.href)
-    expect(download?.getAttribute('download')).toBe(artifact.label)
+    expect(download?.getAttribute('href')).toBe(item.href)
+    expect(download?.getAttribute('download')).toBe(item.label)
   })
 
   test('renders text documents inline with themed styling', async () => {
@@ -34,7 +34,7 @@ describe('LibraryPreviewModal', () => {
     fetchMock.mockResolvedValue(new Response('# notes\ncontent', { status: 200 }))
     mount(LibraryPreviewModal, {
       props: {
-        artifact: {
+        item: {
           href: 'about:blank#notes.md',
           label: 'notes.md',
           kind: 'file',
@@ -54,7 +54,7 @@ describe('LibraryPreviewModal', () => {
   test('emits close from the modal action', async () => {
     const wrapper = mount(LibraryPreviewModal, {
       props: {
-        artifact: {
+        item: {
           href: '/api/files?path=%2Ftmp%2Freport.docx',
           label: 'report.docx',
           kind: 'file',
@@ -75,7 +75,7 @@ describe('LibraryPreviewModal', () => {
   test('links back to the originating chat when available', () => {
     mount(LibraryPreviewModal, {
       props: {
-        artifact: {
+        item: {
           href: '/api/files?path=%2Ftmp%2Fgenerated.png',
           label: 'generated.png',
           kind: 'image',

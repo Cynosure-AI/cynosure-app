@@ -106,8 +106,8 @@ describe('usage backup', () => {
 
     test('round-trips canonical content and ordered chat events', async () => {
         const db = getDb()
-        const mediaDir = join(getAppDataDir(), 'artifacts', 'conversations', 'c1', 'images')
-        const assetDir = join(getAppDataDir(), 'artifacts', 'attachment-assets')
+        const mediaDir = join(getAppDataDir(), 'media', 'conversations', 'c1', 'images')
+        const assetDir = join(getAppDataDir(), 'media', 'attachment-assets')
         mkdirSync(mediaDir, { recursive: true })
         mkdirSync(assetDir, { recursive: true })
         const imagePath = join(mediaDir, 'picture.png')
@@ -118,7 +118,7 @@ describe('usage backup', () => {
         writeFileSync(textPath, '')
         db.prepare('INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)').run('c1', 'Chat', 1, 1)
         db.prepare('INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-            .run('m1', 'c1', 'user', 'Hello', JSON.stringify([{ type: 'image', artifactId: 'image', url: `/api/files?path=${encodeURIComponent(imagePath)}` }]), 1)
+            .run('m1', 'c1', 'user', 'Hello', JSON.stringify([{ type: 'image', mediaId: 'image', url: `/api/files?path=${encodeURIComponent(imagePath)}` }]), 1)
         db.prepare(`INSERT INTO attachment_assets (id, name, original_path, text_path, size_bytes, text_bytes, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)`).run('asset1', 'document.txt', originalPath, textPath, 17, 0, 1)
         db.prepare(`INSERT INTO message_attachments
@@ -134,7 +134,7 @@ describe('usage backup', () => {
             expect(exported.statusCode).toBe(200)
             const zip = new AdmZip(exported.rawPayload)
             expect(JSON.parse(zip.readAsText('conversations/chat_events.json'))).toHaveLength(1)
-            expect(zip.getEntry('conversations/artifacts/c1/images/picture.png')).not.toBeNull()
+            expect(zip.getEntry('conversations/media/c1/images/picture.png')).not.toBeNull()
             expect(zip.readAsText('conversations/attachment-assets/asset1/original')).toBe('original document')
             expect(JSON.parse(zip.readAsText('conversations/attachment_assets.json'))).toHaveLength(1)
             db.prepare('DELETE FROM chat_events').run()
@@ -142,7 +142,7 @@ describe('usage backup', () => {
             db.prepare('DELETE FROM attachment_assets').run()
             db.prepare('DELETE FROM messages').run()
             db.prepare('DELETE FROM conversations').run()
-            rmSync(join(getAppDataDir(), 'artifacts'), { recursive: true, force: true })
+            rmSync(join(getAppDataDir(), 'media'), { recursive: true, force: true })
             const boundary = '----cynosure-chat-backup-test'
             const payload = Buffer.concat([
                 Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="backup.zip"\r\nContent-Type: application/zip\r\n\r\n`),

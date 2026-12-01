@@ -1,10 +1,12 @@
 import { shallowMount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import InputBar from '../../components/chat/InputBar.vue'
 import ChatPanel from '../../components/chat/ChatPanel.vue'
 import ChatView from './ChatView.vue'
 import { useChatSearchRequest } from '../../composables/useChatSearchRequest'
+import { useArtifactsStore } from '../../stores/artifacts.store'
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
@@ -49,6 +51,7 @@ vi.mock('../../api/client', () => ({ api: {
 
 describe('ChatView provider availability', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     mocks.push.mockReset()
     mocks.providerStore.providers = []
     mocks.providerStore.providersLoaded = true
@@ -56,6 +59,7 @@ describe('ChatView provider availability', () => {
     mocks.chatStore.messages = []
     mocks.chatStore.activeConversationId = null
     mocks.chatStore.createdConversationId = null
+    mocks.route.name = 'triggers-chat'
     mocks.route.params = {}
     mocks.chatStore.activeAgentId = null
     mocks.chatStore.conversations = []
@@ -82,6 +86,27 @@ describe('ChatView provider availability', () => {
     expect(wrapper.find('[data-testid="chat-no-providers"]').exists()).toBe(false)
     expect(wrapper.findComponent(InputBar).exists()).toBe(true)
     expect(wrapper.findComponent(ChatPanel).exists()).toBe(true)
+  })
+
+  test('does not carry an open artifact into a fresh chat after leaving the conversation view', async () => {
+    mocks.providerStore.providers = [{ id: 'provider-1' }]
+    mocks.chatStore.activeConversationId = 'chat-1'
+    mocks.route.name = 'conversation'
+    mocks.route.params = { conversationId: 'chat-1' }
+    const options = { global: { stubs: { ArtifactPanel: false, ArtifactViewer: true, Icon: true, RouterLink: true } } }
+    const conversation = shallowMount(ChatView, options)
+    useArtifactsStore().open('artifact-1', 1)
+    await nextTick()
+    expect(conversation.find('.artifact-panel').exists()).toBe(true)
+
+    conversation.unmount()
+    mocks.chatStore.activeConversationId = null
+    mocks.route.name = 'triggers-chat'
+    mocks.route.params = {}
+    const freshChat = shallowMount(ChatView, options)
+    expect(freshChat.find('.chat-column--empty').exists()).toBe(true)
+    expect(freshChat.find('.artifact-panel').exists()).toBe(false)
+    freshChat.unmount()
   })
 
   test('shows missing setup links before recent chats and hides completed steps', async () => {

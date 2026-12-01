@@ -307,7 +307,7 @@ export const recommendedServers: RegistryServerEntry[] = [
     cynosureMcp(
         '@cynosure-mcp/document-parser',
         'Document Reader & Writer',
-        'Read documents as Markdown, and create or edit DOCX files for downloadable artifacts.',
+        'Read documents as Markdown, and create or edit DOCX files for download.',
         'mcp-document-parser',
         'files',
     ),

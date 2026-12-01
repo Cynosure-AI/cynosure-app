@@ -1,8 +1,9 @@
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import { existsSync, createReadStream, statSync, type Stats } from 'fs'
 import { basename, resolve, extname, isAbsolute } from 'path'
-import { canRenderDocumentThumbnail, getDocumentThumbnail } from '../core/artifacts/document-thumbnails.js'
-import { SERVABLE_FILE_EXTENSIONS as ALLOWED_EXTENSIONS } from '../core/artifacts/servable-files.js'
+import { canRenderDocumentThumbnail, getDocumentThumbnail } from '../core/media/document-thumbnails.js'
+import { SERVABLE_FILE_EXTENSIONS as ALLOWED_EXTENSIONS } from '../core/media/servable-files.js'
+import { resolveMediaPath } from '../core/media/media-root.js'
 
 const MIME_TYPES: Record<string, string> = {
     '.png': 'image/png',
@@ -58,7 +59,8 @@ function resolveAllowedFile(filePath: unknown, reply: FastifyReply): ResolvedFil
         reply.status(400).send({ error: 'Invalid file path' })
         return null
     }
-    const resolved = resolve(filePath)
+    // Links written before the media folder was renamed still name <data>/artifacts.
+    const resolved = resolveMediaPath(resolve(filePath))
 
     const ext = extname(resolved).toLowerCase()
     if (!ALLOWED_EXTENSIONS.has(ext)) {

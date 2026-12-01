@@ -6,7 +6,7 @@ import Fastify from 'fastify'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { closeDb, getDb } from '../../db/database.js'
 import { listConversationFileAttachments, persistMessageFileAttachments } from './attachment-store.js'
-import { materializeFileAttachment } from './file-artifacts.js'
+import { materializeFileAttachment } from './file-attachments.js'
 import { listStagedChatAttachments, stageChatAttachment } from './staged-attachments.js'
 import { registerConversationRoutes } from '../../routes/conversations.js'
 import { registerChatRoutes } from '../../routes/chat.js'
@@ -28,7 +28,7 @@ test('staged uploads are ready once parsed and stay out of the conversation unti
   expect(staged.status).toBe('ready')
   expect(listStagedChatAttachments('draft').map((item) => item.status)).toEqual(['ready'])
   expect(listConversationFileAttachments(getDb(), 'draft')).toEqual([])
-  expect(existsSync(staged.artifact.originalPath)).toBe(true)
+  expect(existsSync(staged.attachment.originalPath)).toBe(true)
 })
 
 test.each(['single', 'all'])('conversation deletion (%s) cleans staged files before cascading rows', async (kind) => {
@@ -39,8 +39,8 @@ test.each(['single', 'all'])('conversation deletion (%s) cleans staged files bef
     const response = await app.inject({ method: 'DELETE', url: kind === 'single' ? '/api/chat/conversations/draft' : '/api/chat/conversations' })
     expect(response.statusCode, response.body).toBe(200)
     expect(listStagedChatAttachments('draft')).toEqual([])
-    expect(existsSync(staged.artifact.originalPath)).toBe(false)
-    expect(existsSync(staged.artifact.textPath)).toBe(false)
+    expect(existsSync(staged.attachment.originalPath)).toBe(false)
+    expect(existsSync(staged.attachment.textPath)).toBe(false)
   } finally { await app.close() }
 })
 
@@ -56,7 +56,7 @@ test('New Chat discard endpoint removes drafts while preserving committed files'
     const response = await app.inject({ method: 'DELETE', url: '/api/chat/conversations/draft/attachments/stage' })
     expect(response.statusCode, response.body).toBe(200)
     expect(listStagedChatAttachments('draft')).toEqual([])
-    expect(existsSync(staged.artifact.originalPath)).toBe(false)
+    expect(existsSync(staged.attachment.originalPath)).toBe(false)
     expect(existsSync(committed.originalPath)).toBe(true)
     expect(db.prepare('SELECT COUNT(*) AS n FROM message_attachments').get()).toEqual({ n: 1 })
   } finally { await app.close() }

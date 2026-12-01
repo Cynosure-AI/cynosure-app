@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { materializeImageArtifacts } from '../artifacts/image-artifacts.js'
+import { materializeImageFiles } from '../media/media-files.js'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({ db: null as Database.Database | null, waiting: false, active: false }))
@@ -9,17 +9,17 @@ vi.mock('../triggers/cron-scheduler.js', () => ({
 }))
 vi.mock('../../db/database.js', () => ({ getDb: () => state.db }))
 vi.mock('./active-executions.js', () => ({ getChatExecutionIdsByConversation: () => state.active ? ['execution'] : [] }))
-vi.mock('../artifacts/image-artifacts.js', () => ({
-  artifactFileUrlToDataUrl: (url: string) => url,
+vi.mock('../media/media-files.js', () => ({
+  mediaFileUrlToDataUrl: (url: string) => url,
   extractFilePathFromFileUrl: () => null,
-  materializeAudioArtifacts: async () => [],
-  materializeImageArtifacts: vi.fn(async () => []),
+  materializeAudioFiles: async () => [],
+  materializeImageFiles: vi.fn(async () => []),
 }))
-vi.mock('../artifacts/file-artifacts.js', () => ({
+vi.mock('../media/file-attachments.js', () => ({
   materializeFileAttachments: async () => [],
   readFileAttachmentText: () => null,
 }))
-vi.mock('../artifacts/attachment-store.js', () => ({
+vi.mock('../media/attachment-store.js', () => ({
   persistMessageFileAttachments: () => {},
 }))
 
@@ -51,7 +51,7 @@ describe('persistent chat queue', () => {
         id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, content TEXT NOT NULL,
         delivery TEXT NOT NULL, status TEXT NOT NULL, position INTEGER NOT NULL,
         run_json TEXT NOT NULL, image_urls_json TEXT, audio_urls_json TEXT,
-        file_artifacts_json TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+        file_attachments_json TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
       );
       CREATE TABLE messages (
         id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL,
@@ -200,7 +200,7 @@ describe('persistent chat queue', () => {
       })
       configureChatQueue(execute, () => {})
       let release!: () => void
-      vi.mocked(materializeImageArtifacts).mockImplementationOnce(async () => {
+      vi.mocked(materializeImageFiles).mockImplementationOnce(async () => {
         await new Promise<void>((resolve) => { release = resolve })
         return []
       })

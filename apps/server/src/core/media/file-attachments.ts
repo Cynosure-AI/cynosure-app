@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { getDb } from '../../db/database.js'
 import type { Database } from 'better-sqlite3'
 import { releaseAttachmentAsset, retainAttachmentAsset } from './attachment-asset-references.js'
-import { getAppDataDir } from '../data-dir.js'
+import { getMediaRoot } from './media-root.js'
 import { isParseableDocument, parseDocument } from '../utils/document-parser.js'
 
 export interface FileAttachmentInput {
@@ -13,7 +13,7 @@ export interface FileAttachmentInput {
     content: string
 }
 
-export interface FileAttachmentArtifact {
+export interface FileAttachment {
     id: string
     name: string
     originalPath: string
@@ -27,7 +27,7 @@ export interface FileAttachmentArtifact {
 
 function getConversationFilesDir(conversationId: string): string {
     void conversationId
-    const dir = join(getAppDataDir(), 'artifacts', 'attachment-assets')
+    const dir = join(getMediaRoot(), 'attachment-assets')
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
     return dir
 }
@@ -52,7 +52,7 @@ function decodeAttachmentContent(file: FileAttachmentInput): { buffer: Buffer; t
 export async function materializeFileAttachment(
     file: FileAttachmentInput,
     conversationId: string,
-): Promise<FileAttachmentArtifact> {
+): Promise<FileAttachment> {
     const db = getDb()
     const { buffer, text } = decodeAttachmentContent(file)
     const contentHash = createHash('sha256').update(buffer).digest('hex')
@@ -67,27 +67,27 @@ export async function materializeFileAttachment(
         job = createAttachmentAsset(file, conversationId, buffer, text, contentHash)
         pending.set(contentHash, job)
     }
-    let artifact: FileAttachmentArtifact | undefined
+    let attachment: FileAttachment | undefined
     try {
-        artifact = await job
-        return retainAttachmentAsset(db, { ...artifact, id: created ? artifact.id : nanoid(), assetId: artifact.id, name: file.name })
+        attachment = await job
+        return retainAttachmentAsset(db, { ...attachment, id: created ? attachment.id : nanoid(), assetId: attachment.id, name: file.name })
     } finally {
         if (pending.get(contentHash) === job) {
             pending.delete(contentHash)
             // The creation lease covers the gap before callers establish their own leases.
-            if (artifact) releaseAttachmentAsset(artifact)
+            if (attachment) releaseAttachmentAsset(attachment)
         }
     }
 }
 
-const pendingMaterializations = new WeakMap<Database, Map<string, Promise<FileAttachmentArtifact>>>()
+const pendingMaterializations = new WeakMap<Database, Map<string, Promise<FileAttachment>>>()
 
 interface AttachmentAssetRow {
     id: string; name: string; original_path: string; text_path: string
     size_bytes: number; text_bytes: number; content_hash: string | null
 }
 
-function findAttachmentAsset(db: Database, contentHash: string, sizeBytes: number): FileAttachmentArtifact | undefined {
+function findAttachmentAsset(db: Database, contentHash: string, sizeBytes: number): FileAttachment | undefined {
     // Hash older assets lazily, so existing uploads participate without a startup file scan.
     const rows = db.prepare(`SELECT * FROM attachment_assets
         WHERE content_hash = ? OR (content_hash IS NULL AND size_bytes = ?)
@@ -110,7 +110,7 @@ function findAttachmentAsset(db: Database, contentHash: string, sizeBytes: numbe
 
 async function createAttachmentAsset(
     file: FileAttachmentInput, conversationId: string, buffer: Buffer, text: string, contentHash: string,
-): Promise<FileAttachmentArtifact> {
+): Promise<FileAttachment> {
     const dir = getConversationFilesDir(conversationId)
     const id = nanoid()
     const filename = safeFilename(file.name)
@@ -152,20 +152,20 @@ async function createAttachmentAsset(
 export async function materializeFileAttachments(
     files: FileAttachmentInput[],
     conversationId: string,
-): Promise<FileAttachmentArtifact[]> {
-    const artifacts: FileAttachmentArtifact[] = []
+): Promise<FileAttachment[]> {
+    const attachments: FileAttachment[] = []
     try {
         for (const file of files) {
-            artifacts.push(await materializeFileAttachment(file, conversationId))
+            attachments.push(await materializeFileAttachment(file, conversationId))
         }
-        return artifacts
+        return attachments
     } catch (error) {
-        for (const artifact of artifacts) releaseAttachmentAsset(artifact)
+        for (const attachment of attachments) releaseAttachmentAsset(attachment)
         throw error
     }
 }
 
-export function readFileAttachmentText(attachment: Partial<FileAttachmentArtifact> & { content?: string }): string | null {
+export function readFileAttachmentText(attachment: Partial<FileAttachment> & { content?: string }): string | null {
     if (attachment.textPath && existsSync(attachment.textPath)) {
         try {
             return readFileSync(attachment.textPath, 'utf8')

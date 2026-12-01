@@ -4,23 +4,23 @@ import type { Database } from 'better-sqlite3'
 const leases = new WeakMap<object, { db: Database; assetId: string }>()
 const counts = new WeakMap<Database, Map<string, number>>()
 
-export function retainAttachmentAsset<T extends { id: string; assetId?: string }>(db: Database, artifact: T): T {
-    const assetId = artifact.assetId || artifact.id
+export function retainAttachmentAsset<T extends { id: string; assetId?: string }>(db: Database, attachment: T): T {
+    const assetId = attachment.assetId || attachment.id
     const current = counts.get(db) ?? new Map<string, number>()
     current.set(assetId, (current.get(assetId) ?? 0) + 1)
     counts.set(db, current)
-    leases.set(artifact, { db, assetId })
-    return artifact
+    leases.set(attachment, { db, assetId })
+    return attachment
 }
 
-export function releaseAttachmentAsset(artifact: object): void {
-    const lease = leases.get(artifact)
+export function releaseAttachmentAsset(attachment: object): void {
+    const lease = leases.get(attachment)
     if (!lease) return
     const current = counts.get(lease.db)!
     const remaining = (current.get(lease.assetId) ?? 1) - 1
     if (remaining) current.set(lease.assetId, remaining)
     else current.delete(lease.assetId)
-    leases.delete(artifact)
+    leases.delete(attachment)
 }
 
 export function hasAttachmentAssetReferences(db: Database, assetId: string): boolean {
@@ -29,9 +29,9 @@ export function hasAttachmentAssetReferences(db: Database, assetId: string): boo
         SELECT 1 FROM message_attachments WHERE asset_id = @assetId
         UNION ALL
         SELECT 1 FROM staged_chat_attachments
-        WHERE COALESCE(json_extract(artifact_json, '$.assetId'), json_extract(artifact_json, '$.id')) = @assetId
+        WHERE COALESCE(json_extract(attachment_json, '$.assetId'), json_extract(attachment_json, '$.id')) = @assetId
         UNION ALL
-        SELECT 1 FROM queued_chat_messages q, json_each(q.file_artifacts_json) f
+        SELECT 1 FROM queued_chat_messages q, json_each(q.file_attachments_json) f
         WHERE COALESCE(json_extract(f.value, '$.assetId'), json_extract(f.value, '$.id')) = @assetId
         LIMIT 1
     `).get({ assetId }))

@@ -655,7 +655,19 @@ async function sendSuggestion(suggestion: string): Promise<void> {
   }
 }
 
-defineExpose({ processFiles, focus, sendSuggestion })
+/** Put text in the composer for the user to review and send. */
+function setText(text: string): void {
+  inputText.value = text
+  persistDraft(draftStorageKey.value, text)
+  void nextTick(() => {
+    const textarea = textareaRef.value
+    if (!textarea) return
+    textarea.focus()
+    textarea.setSelectionRange(text.length, text.length)
+  })
+}
+
+defineExpose({ processFiles, focus, sendSuggestion, setText })
 </script>
 
 <template>

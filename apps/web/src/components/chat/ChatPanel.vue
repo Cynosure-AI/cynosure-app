@@ -15,8 +15,10 @@ import ContinuationRoundMarker from '../chat/ContinuationRoundMarker.vue'
 import WaitResumeMarker from '../chat/WaitResumeMarker.vue'
 import HITLDialog from '../agent/HITLDialog.vue'
 import ToolExecutionList from './ToolExecutionList.vue'
+import ArtifactCard from '../artifacts/ArtifactCard.vue'
+import { artifactRefFromStructured } from '../artifacts/artifact-meta'
 import SubAgentDelegationCard from './SubAgentDelegationCard.vue'
-import ArtifactImageModal from '../shared/ArtifactImageModal.vue'
+import ImageLightboxModal from '../shared/ImageLightboxModal.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import { useAgentMood, type AgentMood } from '../../composables/useAgentMood'
 import { useLiveAvatarPlacement } from '../../composables/useLiveAvatarPlacement'
@@ -31,7 +33,7 @@ import { Icon } from '@iconify/vue'
 import { useRoute } from 'vue-router'
 import { buildChatTimeline, type TimelineEntry } from '../../utils/chat-timeline'
 import { groupDelegations, type DelegationEntry, type DisplayTimelineEntry } from '../../utils/delegation-timeline'
-import { fileArtifactLinks, type FileArtifactLink } from '../../utils/file-artifacts'
+import { fileLinks, type FileLink } from '../../utils/file-links'
 import { getGreeting, getIncognitoGreeting } from '../../utils/greetings'
 import { useCynoStore } from '../../stores/cyno.store'
 import { trackThinking } from '../../utils/thinking-clock'
@@ -398,11 +400,11 @@ function delegationResultLabel(results: Extract<TimelineEntry, { type: 'delegati
   return 'Sub-agent returned'
 }
 
-function collectFileArtifactsFromText(text: string, seen: Set<string>, artifacts: FileArtifactLink[]): void {
-  for (const artifact of fileArtifactLinks(text)) {
-    if (seen.has(artifact.href)) continue
-    seen.add(artifact.href)
-    artifacts.push(artifact)
+function collectFileLinksFromText(text: string, seen: Set<string>, links: FileLink[]): void {
+  for (const link of fileLinks(text)) {
+    if (seen.has(link.href)) continue
+    seen.add(link.href)
+    links.push(link)
   }
 }
 
@@ -424,12 +426,12 @@ function hasLaterToolGroupInTurn(entries: readonly AnyTimelineEntry[], index: nu
   return false
 }
 
-function assistantFileArtifacts(entry: AnyTimelineEntry, entries: readonly AnyTimelineEntry[] = unifiedTimeline.value): FileArtifactLink[] {
+function assistantGeneratedFiles(entry: AnyTimelineEntry, entries: readonly AnyTimelineEntry[] = unifiedTimeline.value): FileLink[] {
   if (entry.type !== 'message' || entry.msg.role !== 'assistant' || entry.msg.isStreaming) return []
   const index = entries.findIndex((candidate) => candidate.key === entry.key)
   if (index === -1 || hasLaterToolGroupInTurn(entries, index)) return []
 
-  const artifacts: FileArtifactLink[] = []
+  const links: FileLink[] = []
   const seen = new Set<string>()
 
   for (let i = index - 1; i >= 0; i--) {
@@ -439,16 +441,16 @@ function assistantFileArtifacts(entry: AnyTimelineEntry, entries: readonly AnyTi
     if (!group) continue
     for (const step of group.group.steps) {
       for (const result of step.results || []) {
-        collectFileArtifactsFromText(result.output || '', seen, artifacts)
+        collectFileLinksFromText(result.output || '', seen, links)
       }
     }
   }
 
-  collectFileArtifactsFromText(entry.msg.content, seen, artifacts)
-  return artifacts.reverse()
+  collectFileLinksFromText(entry.msg.content, seen, links)
+  return links.reverse()
 }
 
-/** Keep main and delegated messages consistent, including their artifact timeline. */
+/** Keep main and delegated messages consistent, including their generated files. */
 function messageBubbleProps(entry: Extract<TimelineEntry, { type: 'message' }>, entries: readonly AnyTimelineEntry[] = unifiedTimeline.value) {
   const { msg } = entry
   const thinkingClock = msg.thinking ? trackThinking(toRaw(msg)) : undefined
@@ -465,7 +467,7 @@ function messageBubbleProps(entry: Extract<TimelineEntry, { type: 'message' }>, 
     videoDataUrls: msg.videoDataUrls,
     audioDataUrls: msg.audioDataUrls,
     fileAttachments: msg.fileAttachments,
-    fileArtifacts: assistantFileArtifacts(entry, entries),
+    generatedFiles: assistantGeneratedFiles(entry, entries),
     agentId: resolveAgentId(msg),
     agentIconUrl: resolveAgentIconUrl(msg),
     agentAvatar: resolveAgentAvatar(msg),
@@ -920,6 +922,11 @@ onMounted(() => {
                     status="Result received"
                     @preview-image="lightboxSrc = $event"
                   />
+                  <ArtifactCard
+                    v-if="artifactRefFromStructured(inner.msg.structuredContent)"
+                    :artifact="artifactRefFromStructured(inner.msg.structuredContent)"
+                    class="mt-2"
+                  />
                 </div>
               </div>
             </template>
@@ -1026,6 +1033,11 @@ onMounted(() => {
               status="Result received"
               @preview-image="lightboxSrc = $event"
             />
+            <ArtifactCard
+              v-if="artifactRefFromStructured(entry.msg.structuredContent)"
+              :artifact="artifactRefFromStructured(entry.msg.structuredContent)"
+              class="mt-2"
+            />
           </div>
         </div>
       </template>
@@ -1091,7 +1103,7 @@ onMounted(() => {
       </Teleport>
     </div>
   </div>
-  <ArtifactImageModal
+  <ImageLightboxModal
     :src="lightboxSrc"
     @close="lightboxSrc = null"
   />

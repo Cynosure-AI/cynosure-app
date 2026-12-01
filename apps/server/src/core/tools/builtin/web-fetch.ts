@@ -6,8 +6,8 @@ import { Defuddle } from 'defuddle/node'
 import AdmZip from 'adm-zip'
 import { nanoid } from 'nanoid'
 import type { ToolDefinition, ToolResult } from '../../gateway/providers/base.provider.js'
-import { getConversationArtifactsDir, materializeMediaBuffer, toFileUrl } from '../../artifacts/image-artifacts.js'
-import { isServableFile } from '../../artifacts/servable-files.js'
+import { getConversationMediaDir, materializeMediaBuffer, toFileUrl } from '../../media/media-files.js'
+import { isServableFile } from '../../media/servable-files.js'
 import { isParseableDocument, parseDocument } from '../../utils/document-parser.js'
 
 const FETCH_TIMEOUT_MS = 30_000
@@ -54,7 +54,7 @@ const TYPE_BY_IMAGE_EXTENSION: Record<string, string> = {
 }
 
 export interface WebFetchToolOptions {
-    /** Conversation whose artifacts folder receives downloaded files. Without it, files are refused. */
+    /** Conversation whose media folder receives downloaded files. Without it, files are refused. */
     conversationId?: string
 }
 
@@ -76,7 +76,7 @@ export function makeWebFetchTool(options: WebFetchToolOptions = {}): ToolDefinit
             },
         },
         timeout: FETCH_TIMEOUT_MS + DOWNLOAD_TIMEOUT_MS + 10_000,
-        // Downloads go to the conversation's own artifacts folder, which is app state, not the user's files.
+        // Downloads go to the conversation's own media folder, which is app state, not the user's files.
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
         execution: { readOnly: true },
         async execute(params: unknown, signal?: AbortSignal): Promise<ToolResult> {
@@ -230,7 +230,7 @@ async function downloadFile(response: Response, finalUrl: string, contentType: s
     }
 
     const name = downloadFileName(response.headers.get('content-disposition'), finalUrl, contentType)
-    const dir = join(getConversationArtifactsDir(conversationId), 'downloads', nanoid(10))
+    const dir = join(getConversationMediaDir(conversationId), 'downloads', nanoid(10))
     mkdirSync(dir, { recursive: true })
     const filePath = join(dir, name)
     let bytes: number | undefined
@@ -288,13 +288,13 @@ async function writeBody(response: Response, filePath: string): Promise<number> 
 async function describeImage(filePath: string, dir: string, ext: string, contentType: string, bytes: number, summary: string, conversationId: string): Promise<ToolResult> {
     const mimeType = contentType.startsWith('image/') ? contentType : TYPE_BY_IMAGE_EXTENSION[ext]
     const data = await readFile(filePath)
-    const artifact = materializeMediaBuffer(data, mimeType, conversationId, 'image')
+    const file = materializeMediaBuffer(data, mimeType, conversationId, 'image')
     rmSync(dir, { recursive: true, force: true })
     const visible = bytes <= MAX_VISION_IMAGE_BYTES
     return {
         success: true,
         output: `${summary}\nThe image is shown to the user in the chat${visible ? ' and attached for you to view' : `; it is over ${formatBytes(MAX_VISION_IMAGE_BYTES)}, so it is not attached for you`}.`,
-        images: [artifact.url],
+        images: [file.url],
         imageDataUrls: visible ? [`data:${mimeType};base64,${data.toString('base64')}`] : undefined,
     }
 }

@@ -1,15 +1,15 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, test } from 'vitest'
-import ArtifactImageModal from './ArtifactImageModal.vue'
+import ImageLightboxModal from './ImageLightboxModal.vue'
 
-describe('ArtifactImageModal', () => {
+describe('ImageLightboxModal', () => {
   afterEach(() => {
     document.body.innerHTML = ''
   })
 
-  test('offers the full-size artifact as a named download', () => {
+  test('offers the full-size image as a named download', () => {
     const src = '/api/files?path=%2Ftmp%2Fgenerated%20image.png'
-    mount(ArtifactImageModal, {
+    mount(ImageLightboxModal, {
       props: { src },
       attachTo: document.body,
       global: { stubs: { Icon: true } },
@@ -22,7 +22,7 @@ describe('ArtifactImageModal', () => {
   })
 
   test('emits close from the close button', async () => {
-    const wrapper = mount(ArtifactImageModal, {
+    const wrapper = mount(ImageLightboxModal, {
       props: { src: 'data:image/png;base64,abc' },
       attachTo: document.body,
       global: { stubs: { Icon: true } },

@@ -75,3 +75,7 @@ export const ELECTRON_SYNCED_KEYS = [
     SK_REMOTE_TRANSCRIPTION_PROVIDER,
     SK_REMOTE_TRANSCRIPTION_MODEL,
 ] as const
+
+// ── Artifacts ──────────────────────────────────────────────────────────────────
+/** Width of the artifact panel beside the chat, in pixels. */
+export const SK_ARTIFACT_PANEL_WIDTH = 'cy-artifact-panel-width'

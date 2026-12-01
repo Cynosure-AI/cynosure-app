@@ -45,7 +45,7 @@ let stopAllMessageTimer: ReturnType<typeof setTimeout> | undefined;
 
 const filterOptions: { value: ActivityKind; label: string; icon: string }[] = [
   { value: "instance", label: "Active", icon: "lucide:square-activity" },
-  { value: "artifact", label: "Generated files", icon: "lucide:file-output" },
+  { value: "media", label: "Generated files", icon: "lucide:file-output" },
   { value: "chat", label: "Chats", icon: "lucide:message-circle" },
   { value: "channels", label: "Channels", icon: "lucide:radio" },
   { value: "cron", label: "Cron", icon: "lucide:clock" },
@@ -55,7 +55,7 @@ const filterOptions: { value: ActivityKind; label: string; icon: string }[] = [
 
 const defaultSelectedKinds: ActivityKind[] = filterOptions.map((option) => option.value);
 // The full selection saved while the Channels filter was missing; it still means "everything".
-const previousDefaultKinds: ActivityKind[] = ["instance", "artifact", "chat", "cron", "dream", "memory"];
+const previousDefaultKinds: ActivityKind[] = ["instance", "media", "chat", "cron", "dream", "memory"];
 const selectableKinds = new Set<ActivityKind>(filterOptions.map((option) => option.value));
 const selectedKinds = ref<ActivityKind[]>(readSelectedKinds());
 
@@ -65,7 +65,9 @@ function readSelectedKinds(): ActivityKind[] {
     const parsed = raw ? JSON.parse(raw) : null;
     if (!Array.isArray(parsed)) return [...defaultSelectedKinds];
 
-    const validKinds = [...new Set(parsed.filter((value): value is ActivityKind =>
+    // Selections saved before 1.0.2 call generated media "artifact".
+    const migrated = parsed.map((value) => value === "artifact" ? "media" : value);
+    const validKinds = [...new Set(migrated.filter((value): value is ActivityKind =>
       typeof value === "string" && selectableKinds.has(value as ActivityKind),
     ))];
     const isPreviousDefault = validKinds.length === previousDefaultKinds.length
@@ -87,7 +89,7 @@ function writeSelectedKinds(): void {
 function emptyTotalsByKind(): ActivityTotalsByKind {
   return {
     instance: 0,
-    artifact: 0,
+    media: 0,
     cron: 0,
     memory: 0,
     chat: 0,
@@ -389,7 +391,7 @@ function kindIcon(kind: ActivityKind): string {
   switch (kind) {
     case "instance":
       return "lucide:square-activity";
-    case "artifact":
+    case "media":
       return "lucide:file-output";
     case "cron":
       return "lucide:clock-check";
@@ -407,7 +409,7 @@ function kindIcon(kind: ActivityKind): string {
 function kindClass(item: ActivityItem): string {
   if (item.kind === "instance") return "activity-instance";
   if (item.kind === "dream") return "activity-dream";
-  if (item.kind === "artifact") return "activity-artifact";
+  if (item.kind === "media") return "activity-media";
   if (item.kind === "cron") return "activity-cron";
   if (item.kind === "memory") return "activity-memory";
   if (item.kind === "chat") return "activity-chat";
@@ -544,21 +546,21 @@ async function cancelMemoryJob(item: ActivityItem, event: Event): Promise<void> 
   }
 }
 
-function artifactIcon(kind: string): string {
+function mediaIcon(kind: string): string {
   if (kind === "image") return "lucide:image";
   if (kind === "video") return "lucide:film";
   if (kind === "audio") return "lucide:audio-lines";
   return "lucide:file";
 }
 
-function artifactTypeLabel(kind: string): string {
+function mediaTypeLabel(kind: string): string {
   if (kind === "video") return "Video";
   if (kind === "image") return "Image";
   if (kind === "audio") return "Audio";
   return "File";
 }
 
-function isImageArtifact(kind: string): boolean {
+function isImageFile(kind: string): boolean {
   return kind === "image";
 }
 
@@ -977,34 +979,34 @@ watch(searchQuery, () => {
                 </details>
 
                 <div
-                  v-if="item.artifacts?.length"
+                  v-if="item.mediaItems?.length"
                   class="mt-2 flex flex-wrap gap-1.5"
                 >
                   <a
-                    v-for="artifact in item.artifacts"
-                    :key="artifact.href"
-                    :href="artifact.href"
+                    v-for="media in item.mediaItems"
+                    :key="media.href"
+                    :href="media.href"
                     target="_blank"
                     rel="noreferrer"
-                    class="artifact-link inline-flex max-w-72 items-center gap-2 overflow-hidden rounded-md border px-2 py-1.5 text-xs text-theme-200"
-                    :class="{ 'min-h-16 pr-3': isImageArtifact(artifact.kind) }"
+                    class="media-link inline-flex max-w-72 items-center gap-2 overflow-hidden rounded-md border px-2 py-1.5 text-xs text-theme-200"
+                    :class="{ 'min-h-16 pr-3': isImageFile(media.kind) }"
                     @click.stop
                   >
                     <img
-                      v-if="isImageArtifact(artifact.kind)"
-                      :src="artifact.href"
-                      :alt="artifact.label"
+                      v-if="isImageFile(media.kind)"
+                      :src="media.href"
+                      :alt="media.label"
                       loading="lazy"
                       class="h-12 w-16 shrink-0 rounded object-cover"
                     >
                     <Icon
                       v-else
-                      :icon="artifactIcon(artifact.kind)"
+                      :icon="mediaIcon(media.kind)"
                       class="h-3.5 w-3.5 shrink-0"
                     />
-                    <span class="shrink-0 text-[10px] uppercase text-ink-muted">{{ artifactTypeLabel(artifact.kind) }}</span>
-                    <span class="min-w-0 truncate">{{ artifact.label }}</span>
-                    <span class="shrink-0 text-[10px] uppercase text-ink-muted">{{ artifact.ext }}</span>
+                    <span class="shrink-0 text-[10px] uppercase text-ink-muted">{{ mediaTypeLabel(media.kind) }}</span>
+                    <span class="min-w-0 truncate">{{ media.label }}</span>
+                    <span class="shrink-0 text-[10px] uppercase text-ink-muted">{{ media.ext }}</span>
                   </a>
                 </div>
 
@@ -1176,14 +1178,14 @@ article.cursor-pointer:hover .activity-card {
   border: 1px solid color-mix(in srgb, #fbbf24 44%, transparent);
 }
 
-.artifact-link {
+.media-link {
   background: color-mix(in srgb, var(--activity-color) 9%, var(--color-theme-850, var(--color-theme-800)));
   border: 1px solid color-mix(in srgb, var(--activity-color) 18%, transparent);
 }
 
 .activity-info,
 .activity-instance,
-.activity-artifact,
+.activity-media,
 .activity-cron,
 .activity-chat,
 .activity-channels,
@@ -1218,7 +1220,7 @@ article.cursor-pointer:hover .activity-card {
 }
 
 /* Emerald */
-.activity-artifact {
+.activity-media {
   --activity-color: #34d399;
   --activity-bg: color-mix(in srgb, #34d399 12%, var(--color-theme-950));
   --activity-border: color-mix(in srgb, #34d399 35%, var(--color-theme-800));

@@ -16,7 +16,7 @@ function insertMediaMessage(db: Database.Database, id: string, conversationId: s
         messageContentJson({ id, content, imageDataUrls: images, audioDataUrls: audio }), generatedMedia, createdAt)
 }
 
-describe('activity artifact discovery', () => {
+describe('activity media discovery', () => {
     let directory = ''
 
     beforeEach(async () => {
@@ -107,18 +107,18 @@ describe('activity artifact discovery', () => {
         await app.close()
 
         expect(response.statusCode).toBe(200)
-        const body = response.json() as { items: { sourceId?: string; artifacts?: { label: string }[] }[] }
+        const body = response.json() as { items: { sourceId?: string; mediaItems?: { label: string }[] }[] }
         expect(body.items).toHaveLength(3)
         expect(body.items[0].sourceId).toBe('created-document-tool-message')
-        expect(body.items[0].artifacts).toEqual([
+        expect(body.items[0].mediaItems).toEqual([
             expect.objectContaining({ label: 'project-estimate.docx' }),
         ])
         expect(body.items[1].sourceId).toBe('generated-tool-message')
-        expect(body.items[1].artifacts).toEqual([
+        expect(body.items[1].mediaItems).toEqual([
             expect.objectContaining({ label: 'speech.wav' }),
         ])
         expect(body.items[2].sourceId).toBe('message-1')
-        expect(body.items[2].artifacts).toEqual([
+        expect(body.items[2].mediaItems).toEqual([
             expect.objectContaining({ label: 'generated.png' }),
         ])
     })
@@ -134,49 +134,49 @@ describe('activity artifact discovery', () => {
 
         const app = Fastify()
         await app.register(registerActivityRoutes, { prefix: '/api/activity' })
-        const response = await app.inject({ method: 'GET', url: '/api/activity?types=artifact' })
+        const response = await app.inject({ method: 'GET', url: '/api/activity?types=media' })
         await app.close()
 
-        const body = response.json() as { items: { sourceId?: string; artifacts?: { label: string }[] }[] }
+        const body = response.json() as { items: { sourceId?: string; mediaItems?: { label: string }[] }[] }
         expect(body.items.map((item) => item.sourceId)).toEqual(['tool-message'])
-        expect(body.items[0].artifacts).toEqual([expect.objectContaining({ label: 'late-report.docx' })])
+        expect(body.items[0].mediaItems).toEqual([expect.objectContaining({ label: 'late-report.docx' })])
     })
 
-    test('reuses the artifact scan until messages change, and builds only listed kinds without totals', async () => {
+    test('reuses the media scan until messages change, and builds only listed kinds without totals', async () => {
         const now = Date.now()
         const db = getDb()
         db.prepare("INSERT INTO conversations (id, title, origin, created_at, updated_at) VALUES ('conversation-1', 'Images', 'chat', ?, ?)").run(now, now)
         insertMediaMessage(db, 'first', 'conversation-1', 'assistant', 'One.', now + 1, ['https://example.com/one.png'])
         const app = Fastify()
         await app.register(registerActivityRoutes, { prefix: '/api/activity' })
-        const artifactIds = async () => ((await app.inject({ method: 'GET', url: '/api/activity?types=artifact' })).json() as { items: { sourceId: string }[] })
+        const mediaIds = async () => ((await app.inject({ method: 'GET', url: '/api/activity?types=media' })).json() as { items: { sourceId: string }[] })
             .items.map((item) => item.sourceId)
 
-        expect(await artifactIds()).toEqual(['first'])
+        expect(await mediaIds()).toEqual(['first'])
         insertMediaMessage(db, 'second', 'conversation-1', 'assistant', 'Two.', now + 2, ['https://example.com/two.png'])
-        expect(await artifactIds()).toEqual(['second', 'first'])
+        expect(await mediaIds()).toEqual(['second', 'first'])
         // A retry truncates and rewrites the newest messages; the cached scan must follow.
         db.prepare("DELETE FROM messages WHERE id = 'second'").run()
-        expect(await artifactIds()).toEqual(['first'])
+        expect(await mediaIds()).toEqual(['first'])
         insertMediaMessage(db, 'second', 'conversation-1', 'assistant', 'Two again.', now + 2, ['https://example.com/two.png'])
-        expect(await artifactIds()).toEqual(['second', 'first'])
+        expect(await mediaIds()).toEqual(['second', 'first'])
         db.prepare("UPDATE conversations SET title = 'Renamed' WHERE id = 'conversation-1'").run()
-        const renamed = (await app.inject({ method: 'GET', url: '/api/activity?types=artifact' })).json() as { items: { description: string }[] }
+        const renamed = (await app.inject({ method: 'GET', url: '/api/activity?types=media' })).json() as { items: { description: string }[] }
         expect(renamed.items[0].description).toBe('Renamed')
 
         const withoutTotals = (await app.inject({ method: 'GET', url: '/api/activity?types=chat&totals=0' })).json() as { items: { kind: string }[]; totalsByKind?: unknown }
         expect(withoutTotals.items.map((item) => item.kind)).toEqual(['chat'])
         expect(withoutTotals.totalsByKind).toBeUndefined()
         const withTotals = (await app.inject({ method: 'GET', url: '/api/activity?types=chat' })).json() as { totalsByKind: Record<string, number> }
-        expect(withTotals.totalsByKind).toMatchObject({ chat: 1, artifact: 2 })
+        expect(withTotals.totalsByKind).toMatchObject({ chat: 1, media: 2 })
         await app.close()
     })
 
-    test('keeps older artifacts discoverable and paginated as ordinary messages accumulate', async () => {
+    test('keeps older media discoverable and paginated as ordinary messages accumulate', async () => {
         const db = getDb()
         const now = Date.now()
         db.prepare(`INSERT INTO conversations (id, title, origin, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?)`).run('history', 'Artifact history', 'chat', now, now)
+            VALUES (?, ?, ?, ?, ?)`).run('history', 'Media history', 'chat', now, now)
         const insert = db.prepare(`INSERT INTO messages
             (id, conversation_id, role, content, content_blocks_json, created_at)
             VALUES (?, 'history', 'assistant', ?, ?, ?)`)
@@ -190,14 +190,14 @@ describe('activity artifact discovery', () => {
         const app = Fastify()
         await app.register(registerActivityRoutes, { prefix: '/api/activity' })
         try {
-            const url = '/api/activity?types=artifact&limit=60'
+            const url = '/api/activity?types=media&limit=60'
             const before = (await app.inject({ method: 'GET', url })).json()
             expect(before.items).toHaveLength(60)
             expect(before.hasMore).toBe(true)
 
             db.transaction(() => {
                 for (let index = 0; index < 250; index++) {
-                    insert.run(`reply-${index}`, 'An ordinary reply without artifacts.', null, now + 100 + index)
+                    insert.run(`reply-${index}`, 'An ordinary reply without media.', null, now + 100 + index)
                 }
             })()
             const after = (await app.inject({ method: 'GET', url })).json()

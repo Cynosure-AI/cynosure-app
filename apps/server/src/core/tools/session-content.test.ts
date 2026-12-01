@@ -8,8 +8,8 @@ import { TOOL_OUTPUT_LIMITS } from '../runtime-limits.js'
 import { AgentExecutor } from '../agent/agent-executor.js'
 import type { LLMGateway } from '../gateway/gateway.js'
 import type { ToolCall, ToolDefinition } from '../gateway/providers/base.provider.js'
-import { assignAttachmentSessionRefs, listConversationFileAttachments } from '../artifacts/attachment-store.js'
-import type { FileAttachmentArtifact } from '../artifacts/file-artifacts.js'
+import { assignAttachmentSessionRefs, listConversationFileAttachments } from '../media/attachment-store.js'
+import type { FileAttachment } from '../media/file-attachments.js'
 import { deleteSessionContent, formatFileAttachmentForModel, getSessionContentDir, limitToolOutput, listSessionContent, normalizeSessionRef } from './session-content.js'
 import { makeSessionContentTools } from './builtin/session-content-tools.js'
 import { isSystemAutoApprovedTool } from './tool-policy.js'
@@ -178,7 +178,7 @@ describe('attachments as session content', () => {
         await addAttachment('a3', 'report.pdf', 'Invoice 4711\nTotal: 99 EUR\n', 3, 'asset-a1')
         expect(listConversationFileAttachments(getDb(), CONVERSATION).map((item) => [item.name, item.sessionRef])).toEqual([['report.pdf', 'att-1'], ['notes.md', 'att-2']])
 
-        const incoming: FileAttachmentArtifact[] = [
+        const incoming: FileAttachment[] = [
             { id: 'new-1', assetId: 'asset-a2', name: 'notes.md', originalPath: '', textPath: '', sizeBytes: 0, textBytes: 0 },
             { id: 'new-2', assetId: 'asset-new', name: 'data.csv', originalPath: '', textPath: '', sizeBytes: 0, textBytes: 0 },
         ]

@@ -21,12 +21,12 @@ import type {
 import { nanoid } from 'nanoid'
 import { getChannelManager } from '../core/channels/channel-manager.js'
 import { cancelCronRunsByConversation } from '../core/triggers/cron-scheduler.js'
-import { artifactFileUrlToDataUrl, materializeAudioArtifacts, materializeImageArtifacts, toFileUrl } from '../core/artifacts/image-artifacts.js'
-import { materializeFileAttachments } from '../core/artifacts/file-artifacts.js'
-import { releaseAttachmentAsset } from '../core/artifacts/attachment-asset-references.js'
-import { commitStagedChatAttachments, discardStagedChatAttachments, listStagedChatAttachments, releaseStagedChatAttachments, stageChatAttachment, takeStagedChatAttachments } from '../core/artifacts/staged-attachments.js'
-import { mediaAttachmentLabel } from '../core/artifacts/attachment-export.js'
-import { assignAttachmentSessionRefs, persistMessageFileAttachments, reuseConversationAttachment } from '../core/artifacts/attachment-store.js'
+import { mediaFileUrlToDataUrl, materializeAudioFiles, materializeImageFiles, toFileUrl } from '../core/media/media-files.js'
+import { materializeFileAttachments } from '../core/media/file-attachments.js'
+import { releaseAttachmentAsset } from '../core/media/attachment-asset-references.js'
+import { commitStagedChatAttachments, discardStagedChatAttachments, listStagedChatAttachments, releaseStagedChatAttachments, stageChatAttachment, takeStagedChatAttachments } from '../core/media/staged-attachments.js'
+import { mediaAttachmentLabel } from '../core/media/attachment-export.js'
+import { assignAttachmentSessionRefs, persistMessageFileAttachments, reuseConversationAttachment } from '../core/media/attachment-store.js'
 import { formatFileAttachmentForModel, listSessionContent } from '../core/tools/session-content.js'
 import { makeSessionContentTools } from '../core/tools/builtin/session-content-tools.js'
 import {
@@ -42,7 +42,7 @@ import { withConversationLock } from '../core/chat/conversation-locks.js'
 import { shouldGenerateConversationTitle } from '../core/chat/conversation-title.js'
 import { resolveInlineAttachmentTextLimit } from '../core/chat/attachment-context.js'
 import { getChatRunSettings, readChatRunSettings, saveChatRunSettings } from '../core/chat/chat-run-settings.js'
-import { attachPreviousGeneratedImageToActiveUser, buildConversationHistory, buildRecentImageArtifactsHint, insertTurnLocalContext } from '../core/chat/message-history.js'
+import { attachPreviousGeneratedImageToActiveUser, buildConversationHistory, buildRecentImageFilesHint, insertTurnLocalContext } from '../core/chat/message-history.js'
 import { resolveRunSettings } from '../core/agent/run-settings.js'
 import { listChatEvents, messageContentJson, messageToTranscriptItem, publishChatEvent } from '../core/chat/transcript.js'
 import { persistAssistantTurn } from '../core/chat/persist-assistant.js'
@@ -197,11 +197,11 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
       abortController.signal.throwIfAborted()
       const { content, messageId: providedMsgId, imageDataUrls, audioDataUrls, files } = request
       const normalizedContent = content.trim() || (audioDataUrls?.length ? 'Transcribe the attached audio.' : content)
-      // Browser-facing artifact URLs are relative API routes. Resolve them for
+      // Browser-facing media URLs are relative API routes. Resolve them for
       // providers as a defensive fallback (edits normally use the dedicated
       // attachment-resolution endpoint before truncating the old message).
-      const providerImageDataUrls = imageDataUrls?.map((url) => artifactFileUrlToDataUrl(url) || url)
-      const providerAudioDataUrls = audioDataUrls?.map((url) => artifactFileUrlToDataUrl(url) || url)
+      const providerImageDataUrls = imageDataUrls?.map((url) => mediaFileUrlToDataUrl(url) || url)
+      const providerAudioDataUrls = audioDataUrls?.map((url) => mediaFileUrlToDataUrl(url) || url)
       const run = request.run
       const {
         model,
@@ -231,28 +231,28 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
       })
       const toolRegistry = getToolRegistry()
 
-      // Persist user-uploaded images as file artifacts and keep only file URLs in DB.
+      // Persist user-uploaded images as conversation media files and keep only file URLs in DB.
       // We still use inline data URLs for the immediate provider request in this send call.
       let storedImageUrls = providerImageDataUrls
       if (providerImageDataUrls?.length) {
         try {
-          const artifacts = await materializeImageArtifacts(providerImageDataUrls, conversationId)
+          const files = await materializeImageFiles(providerImageDataUrls, conversationId)
           abortController.signal.throwIfAborted()
-          storedImageUrls = artifacts.map((artifact) => artifact.url)
+          storedImageUrls = files.map((file) => file.url)
         } catch (err) {
           if (abortController.signal.aborted) throw err
           console.warn('[chat] Failed to materialize user images, keeping original URLs:', err)
         }
       }
 
-      // Persist audio beside the other conversation artifacts. Keep the original
+      // Persist audio beside the other conversation media. Keep the original
       // data URLs only for the immediate provider request below.
       let storedAudioUrls = providerAudioDataUrls
       if (providerAudioDataUrls?.length) {
         try {
-          const artifacts = await materializeAudioArtifacts(providerAudioDataUrls, conversationId)
+          const files = await materializeAudioFiles(providerAudioDataUrls, conversationId)
           abortController.signal.throwIfAborted()
-          storedAudioUrls = artifacts.map((artifact) => artifact.url)
+          storedAudioUrls = files.map((file) => file.url)
         } catch (err) {
           if (abortController.signal.aborted) throw err
           console.warn('[chat] Failed to materialize user audio, keeping original URLs:', err)
@@ -260,15 +260,15 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
       }
 
       const stagedIds = files?.flatMap(file => file.stagedId ? [file.stagedId] : []) || []
-      const preprocessedAttachments = request.stagedFileArtifacts || takeStagedChatAttachments(conversationId, stagedIds)
-      const reusedAttachments = request.stagedFileArtifacts ? [] : (await Promise.all(
+      const preprocessedAttachments = request.stagedFileAttachments || takeStagedChatAttachments(conversationId, stagedIds)
+      const reusedAttachments = request.stagedFileAttachments ? [] : (await Promise.all(
         (files || []).flatMap(file => file.existingAttachmentId ? [reuseConversationAttachment(conversationId, file.existingAttachmentId)] : []),
       )).filter((file): file is NonNullable<typeof file> => Boolean(file))
       acquiredAttachments.push(...reusedAttachments)
       const unstagedFiles = files?.filter(file => !file.stagedId && !file.existingAttachmentId && typeof file.content === 'string')
         .map(file => ({ name: file.name, content: file.content! })) || []
-      const storedFileAttachments = request.stagedFileArtifacts
-        ? request.stagedFileArtifacts
+      const storedFileAttachments = request.stagedFileAttachments
+        ? request.stagedFileAttachments
         : [...preprocessedAttachments, ...reusedAttachments, ...(unstagedFiles.length ? await materializeFileAttachments(unstagedFiles, conversationId) : [])]
       acquiredAttachments.push(...storedFileAttachments)
       assignAttachmentSessionRefs(db, conversationId, storedFileAttachments)
@@ -464,10 +464,10 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
         if (responseSupportsToolCalls && listSessionContent(conversationId).length) {
           tools.push(...makeSessionContentTools(conversationId).filter((tool) => !tools.some((existing) => existing.name === tool.name)))
         }
-        const recentImagesHint = buildRecentImageArtifactsHint(filteredRows)
+        const recentImagesHint = buildRecentImageFilesHint(filteredRows)
         if (recentImagesHint) {
           messages = insertTurnLocalContext(messages, [{
-            role: 'user', content: recentImagesHint, metadata: { contextKind: 'recent-image-artifacts' },
+            role: 'user', content: recentImagesHint, metadata: { contextKind: 'recent-generated-images' },
           }])
         }
 
@@ -518,9 +518,9 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
             : isDedicatedImageModel ? await executeImageModel(mediaInput) : await executeTranscriptionModel(mediaInput)
           abortController.signal.throwIfAborted()
           if (media.videos?.length) {
-            emitChat({ type: 'media-added', streamId, scope: 'main', blocks: media.videos.map((url) => ({ type: 'video', artifactId: url, url })) })
+            emitChat({ type: 'media-added', streamId, scope: 'main', blocks: media.videos.map((url) => ({ type: 'video', mediaId: url, url })) })
           } else if (media.images?.length) {
-            emitChat({ type: 'media-added', streamId, scope: 'main', blocks: media.images.map((url) => ({ type: 'image', artifactId: url, url })) })
+            emitChat({ type: 'media-added', streamId, scope: 'main', blocks: media.images.map((url) => ({ type: 'image', mediaId: url, url })) })
           } else {
             emitChat({ type: 'content-delta', streamId, scope: 'main', block: { type: 'text', text: `\n\n${media.content}` } })
           }

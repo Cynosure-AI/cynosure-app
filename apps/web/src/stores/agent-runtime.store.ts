@@ -441,6 +441,8 @@ export const useAgentStore = defineStore('agent', () => {
           toolCallId: result.callId, name: result.name, success: result.success, invocationId: result.invocationId,
           output: result.content.flatMap((block) => block.type === 'text' ? [block.text] : []).join(''),
           images: result.content.flatMap((block) => block.type === 'image' ? [block.url] : []),
+          // Artifact tools put their card reference here.
+          structuredContent: result.content.find((block) => block.type === 'structured')?.value,
         })),
       } })
     }

@@ -7,17 +7,17 @@ import { nanoid } from 'nanoid'
 import { existsSync, readFileSync, unlinkSync } from 'fs'
 import { basename, extname, resolve } from 'path'
 import {
-    cleanupConversationArtifacts,
-    artifactFileUrlToDataUrl,
+    cleanupConversationMedia,
+    mediaFileUrlToDataUrl,
     extractFilePathFromFileUrl,
-    getConversationArtifactsDir,
-    materializeMediaArtifacts,
+    getConversationMediaDir,
+    materializeMediaFiles,
     toFileUrl,
-    type MediaArtifactKind,
-} from '../core/artifacts/image-artifacts.js'
+    type MediaKind,
+} from '../core/media/media-files.js'
 import { deleteSessionContent } from '../core/tools/session-content.js'
-import { collectOrphanedAttachmentAssets, preserveReferencedAttachmentAssets } from '../core/artifacts/attachment-store.js'
-import { discardStagedChatAttachments, listStagedChatAttachments } from '../core/artifacts/staged-attachments.js'
+import { collectOrphanedAttachmentAssets, preserveReferencedAttachmentAssets } from '../core/media/attachment-store.js'
+import { discardStagedChatAttachments, listStagedChatAttachments } from '../core/media/staged-attachments.js'
 import { getAssignedMemoryFolders } from '../core/memory/memory-folder-scope.js'
 import { buildInitialExecutionConfig, parseExecutionConfig } from '../core/chat/run-config.js'
 import type { ContentBlock, ConversationExecutionConfig, MessageToolCall, PermissionMode } from '@shared/types'
@@ -74,10 +74,10 @@ async function cloneMediaBlocks(blocks: ContentBlock[], conversationId: string):
     for (const block of blocks) {
         if (block.type === 'image' || block.type === 'video' || block.type === 'audio') {
             try {
-                const artifacts = await materializeMediaArtifacts([block.url], conversationId, block.type as MediaArtifactKind)
-                cloned.push(...artifacts.map((artifact) => ({ type: block.type, artifactId: artifact.url, url: artifact.url })))
+                const files = await materializeMediaFiles([block.url], conversationId, block.type as MediaKind)
+                cloned.push(...files.map((file) => ({ type: block.type, mediaId: file.url, url: file.url })))
             } catch {
-                // Skip missing or unreadable artifacts.
+                // Skip missing or unreadable media.
             }
         } else {
             cloned.push(block)
@@ -86,8 +86,8 @@ async function cloneMediaBlocks(blocks: ContentBlock[], conversationId: string):
     return cloned
 }
 
-/** Delete artifact files and attachment vectors referenced by conversations. */
-async function cleanupConversationArtifactsAndIndexes(conversationIds: string[]): Promise<void> {
+/** Delete media files and attachment vectors referenced by conversations. */
+async function cleanupConversationMediaAndIndexes(conversationIds: string[]): Promise<void> {
     const db = getDb()
     preserveReferencedAttachmentAssets(conversationIds)
     for (const convId of conversationIds) {
@@ -108,7 +108,7 @@ async function cleanupConversationArtifactsAndIndexes(conversationIds: string[])
             }
         }
 
-        cleanupConversationArtifacts(convId)
+        cleanupConversationMedia(convId)
         deleteSessionContent(convId)
     }
     await collectOrphanedAttachmentAssets()
@@ -117,7 +117,7 @@ async function cleanupConversationArtifactsAndIndexes(conversationIds: string[])
 /** Delete one conversation with its messages, plans, approvals and files. */
 async function deleteConversationById(id: string): Promise<void> {
     const db = getDb()
-    await cleanupConversationArtifactsAndIndexes([id])
+    await cleanupConversationMediaAndIndexes([id])
     await invalidateDreamConversation(id)
     db.prepare('DELETE FROM run_plans WHERE conversation_id = ?').run(id)
     db.prepare('DELETE FROM session_tool_approvals WHERE conversation_id = ?').run(id)
@@ -399,9 +399,9 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
               WHERE a.kind = 'file' AND a.original_path IS NOT NULL
                 AND a.id = (SELECT MIN(a2.id) FROM message_attachments a2 WHERE a2.asset_id = a.asset_id)
               UNION ALL
-              SELECT s.id, json_extract(s.artifact_json, '$.name'),
-                     json_extract(s.artifact_json, '$.originalPath'),
-                     COALESCE(json_extract(s.artifact_json, '$.sizeBytes'), 0),
+              SELECT s.id, json_extract(s.attachment_json, '$.name'),
+                     json_extract(s.attachment_json, '$.originalPath'),
+                     COALESCE(json_extract(s.attachment_json, '$.sizeBytes'), 0),
                      s.created_at, c.id, c.title, c.agent_id, ag.name, s.status, s.error, 1 AS staged
               FROM staged_chat_attachments s
               JOIN conversations c ON c.id = s.conversation_id
@@ -451,7 +451,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
     })
 
     // Resolve library selections to stable server-side references. The send
-    // path clones the durable artifact without
+    // path clones the durable media file without
     // transferring or parsing the file again in the browser.
     app.post<{ Body: { ids?: string[] } }>('/uploads/resolve', async (req, reply) => {
         const ids = Array.isArray(req.body?.ids)
@@ -482,22 +482,22 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
         return { files: files.filter((file): file is NonNullable<typeof file> => file !== null) }
     })
 
-    // Resolve generated artifacts into the same payload shapes as freshly
-    // attached chat inputs. Local artifact URLs are converted server-side so
+    // Resolve generated media into the same payload shapes as freshly
+    // attached chat inputs. Local media URLs are converted server-side so
     // providers never receive browser-only /api/files references.
     app.post<{
         Body: {
-            artifacts?: {
+            items?: {
                 id?: string
                 href?: string
                 label?: string
                 kind?: 'file' | 'image' | 'video' | 'audio'
             }[]
         }
-    }>('/artifacts/resolve', async (req, reply) => {
-        const artifacts = Array.isArray(req.body?.artifacts) ? req.body.artifacts : []
-        if (artifacts.length > 100) {
-            return reply.status(400).send({ error: 'No more than 100 artifacts can be selected' })
+    }>('/media/resolve', async (req, reply) => {
+        const selected = Array.isArray(req.body?.items) ? req.body.items : []
+        if (selected.length > 100) {
+            return reply.status(400).send({ error: 'No more than 100 library items can be selected' })
         }
 
         const images: { id: string; name: string; url: string }[] = []
@@ -505,31 +505,31 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
         const files: { id: string; name: string; content: string }[] = []
         const seen = new Set<string>()
 
-        for (const artifact of artifacts) {
-            const id = typeof artifact.id === 'string' ? artifact.id : ''
-            const href = typeof artifact.href === 'string' ? artifact.href : ''
-            const label = typeof artifact.label === 'string' ? basename(artifact.label) : ''
-            const kind = artifact.kind
+        for (const entry of selected) {
+            const id = typeof entry.id === 'string' ? entry.id : ''
+            const href = typeof entry.href === 'string' ? entry.href : ''
+            const label = typeof entry.label === 'string' ? basename(entry.label) : ''
+            const kind = entry.kind
             if (!id || !href || !label || !kind || seen.has(id)) continue
             seen.add(id)
 
             if (kind === 'video') {
-                return reply.status(400).send({ error: 'Video artifacts cannot currently be used as chat context' })
+                return reply.status(400).send({ error: 'Videos cannot currently be used as chat context' })
             }
 
             if (kind === 'file') {
                 const path = extractFilePathFromFileUrl(href)
                 if (!path || !existsSync(path)) {
-                    return reply.status(404).send({ error: `Artifact "${label}" is no longer available` })
+                    return reply.status(404).send({ error: `"${label}" is no longer available` })
                 }
                 const encoded = readFileSync(path).toString('base64')
                 files.push({ id, name: label, content: `data:application/octet-stream;base64,${encoded}` })
                 continue
             }
 
-            const resolved = artifactFileUrlToDataUrl(href)
+            const resolved = mediaFileUrlToDataUrl(href)
             if (!resolved && href.startsWith('/api/files?')) {
-                return reply.status(404).send({ error: `Artifact "${label}" is no longer available` })
+                return reply.status(404).send({ error: `"${label}" is no longer available` })
             }
             const item = { id, name: label, url: resolved || href }
             if (kind === 'image') images.push(item)
@@ -693,15 +693,15 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
                 try {
                     contextEvidence = row.memory_sources_json ? JSON.parse(row.memory_sources_json) : undefined
                 } catch { /* malformed JSON - ignore */ }
-                const attachmentArtifacts = attachmentsByMessage.get(row.id)?.map((file) => ({
+                const messageFileAttachments = attachmentsByMessage.get(row.id)?.map((file) => ({
                     id: file.id,
                     name: file.name,
                     href: toFileUrl(file.originalPath, file.name),
                 }))
                 const blocks = parseMessageBlocks(row.content_blocks_json)
                 if (!blocks.length && row.content) blocks.push({ type: 'text', text: row.content })
-                const fileBlocks: ContentBlock[] = attachmentArtifacts?.map((file) => ({
-                    type: 'file', artifactId: file.id, name: file.name, url: file.href,
+                const fileBlocks: ContentBlock[] = messageFileAttachments?.map((file) => ({
+                    type: 'file', mediaId: file.id, name: file.name, url: file.href,
                 })) || []
                 const savedTools = parseMessageToolCalls(row.tool_calls_json)
                 const toolSuccess = eventByMessageId.get(row.id)?.tool_success ?? (row.tool_call_id ? outcomesByCallId.get(row.tool_call_id) : undefined)
@@ -757,7 +757,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
             const resolveMedia = (kind: 'image' | 'audio'): string[] => {
                 return blocks.flatMap((block) => block.type === kind ? [block.url] : [])
                     .map((url) => {
-                        const resolved = artifactFileUrlToDataUrl(url)
+                        const resolved = mediaFileUrlToDataUrl(url)
                         if (resolved) return resolved
                         if (url.startsWith('/api/files?')) {
                             throw new Error('A persisted attachment is no longer available')
@@ -913,7 +913,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
         if (agentId !== undefined) {
             const filter = agentId === '' ? 'agent_id IS NULL AND ma_workspace_id IS NULL' : 'agent_id = ?'
             const ids = db.prepare(`SELECT id FROM conversations WHERE ${filter} AND pinned = 0`).all(...(agentId === '' ? [] : [agentId])) as { id: string }[]
-            await cleanupConversationArtifactsAndIndexes(ids.map(r => r.id))
+            await cleanupConversationMediaAndIndexes(ids.map(r => r.id))
             for (const { id } of ids) await invalidateDreamConversation(id)
             for (const { id } of ids) {
                 db.prepare('DELETE FROM run_plans WHERE conversation_id = ?').run(id)
@@ -924,7 +924,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
             await collectOrphanedAttachmentAssets()
         } else {
             const allIds = db.prepare('SELECT id FROM conversations WHERE pinned = 0').all() as { id: string }[]
-            await cleanupConversationArtifactsAndIndexes(allIds.map(r => r.id))
+            await cleanupConversationMediaAndIndexes(allIds.map(r => r.id))
             for (const { id } of allIds) await invalidateDreamConversation(id)
             for (const { id } of allIds) {
                 db.prepare('DELETE FROM run_plans WHERE conversation_id = ?').run(id)
@@ -978,13 +978,13 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
             ).all(conversationId, row.created_at) as {
                 content_blocks_json: string | null
             }[]
-            const conversationArtifactsDir = resolve(getConversationArtifactsDir(conversationId))
+            const conversationMediaDir = resolve(getConversationMediaDir(conversationId))
             for (const mediaRow of mediaRows) {
                 for (const block of parseMessageBlocks(mediaRow.content_blocks_json)) {
                     if (block.type !== 'image' && block.type !== 'video' && block.type !== 'audio') continue
                     const filePath = extractFilePathFromFileUrl(block.url)
                     const resolvedPath = filePath ? resolve(filePath) : null
-                    if (resolvedPath?.startsWith(`${conversationArtifactsDir}/`)) {
+                    if (resolvedPath?.startsWith(`${conversationMediaDir}/`)) {
                         try { unlinkSync(resolvedPath) } catch { /* already gone */ }
                     }
                 }

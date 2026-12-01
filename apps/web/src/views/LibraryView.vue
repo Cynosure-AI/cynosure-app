@@ -3,7 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { api } from '../api/client'
-import type { ActivityArtifact, ActivityItem, ConversationUpload } from '../api/types'
+import type { ActivityMediaItem, ActivityItem, ConversationUpload } from '../api/types'
 import DocumentTypeArt from '../components/shared/DocumentTypeArt.vue'
 import LibraryPreviewModal from '../components/shared/LibraryPreviewModal.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
@@ -13,12 +13,12 @@ import { formatBytes } from '../utils/format-bytes'
 const cyno = useCynoStore()
 
 type LibraryPanel = 'generated' | 'uploads'
-type LibraryFilter = 'all' | ActivityArtifact['kind']
+type LibraryFilter = 'all' | ActivityMediaItem['kind']
 type LibraryViewMode = 'grid' | 'list'
 
 interface LibraryEntry {
   id: string
-  artifact: ActivityArtifact
+  media: ActivityMediaItem
   createdAt: number
   agentName: string | null
   conversationTitle: string
@@ -84,12 +84,12 @@ const generatedEntries = computed<LibraryEntry[]>(() => {
   const seen = new Set<string>()
 
   for (const item of activityItems.value) {
-    for (const [index, artifact] of (item.artifacts || []).entries()) {
-      if (seen.has(artifact.href)) continue
-      seen.add(artifact.href)
+    for (const [index, media] of (item.mediaItems || []).entries()) {
+      if (seen.has(media.href)) continue
+      seen.add(media.href)
       entries.push({
         id: `${item.id}:${index}`,
-        artifact,
+        media,
         createdAt: item.createdAt,
         agentName: item.agentName,
         conversationTitle: item.description,
@@ -102,7 +102,7 @@ const generatedEntries = computed<LibraryEntry[]>(() => {
 
 const uploads = computed<LibraryEntry[]>(() => uploadItems.value.map((upload) => ({
   id: upload.id,
-  artifact: {
+  media: {
     href: upload.href,
     label: upload.name,
     kind: 'file',
@@ -121,7 +121,7 @@ const visibleEntries = computed(() => {
   if (activePanel.value === 'uploads') return uploads.value
   return selectedFilter.value === 'all'
     ? generatedEntries.value
-    : generatedEntries.value.filter((entry) => entry.artifact.kind === selectedFilter.value)
+    : generatedEntries.value.filter((entry) => entry.media.kind === selectedFilter.value)
 })
 
 const emptyTitle = computed(() => {
@@ -144,19 +144,19 @@ const emptyDescription = computed(() => {
 
 function filterCount(filter: LibraryFilter): number {
   if (filter === 'all') return generatedEntries.value.length
-  return generatedEntries.value.filter((entry) => entry.artifact.kind === filter).length
+  return generatedEntries.value.filter((entry) => entry.media.kind === filter).length
 }
 
-function artifactIcon(kind: ActivityArtifact['kind']): string {
+function mediaIcon(kind: ActivityMediaItem['kind']): string {
   if (kind === 'image') return 'lucide:image'
   if (kind === 'video') return 'lucide:film'
   if (kind === 'audio') return 'lucide:audio-lines'
   return 'lucide:file-text'
 }
 
-function artifactTypeLabel(artifact: ActivityArtifact): string {
-  if (artifact.kind === 'file') return artifact.ext || 'Document'
-  return artifact.kind
+function mediaTypeLabel(media: ActivityMediaItem): string {
+  if (media.kind === 'file') return media.ext || 'Document'
+  return media.kind
 }
 
 function formatDate(timestamp: number): string {
@@ -197,7 +197,7 @@ async function loadEntries(reset = false): Promise<void> {
       const response = await api.activity.list({
         limit: PAGE_SIZE,
         offset,
-        types: ['artifact'],
+        types: ['media'],
         search: searchQuery.value,
         totals: false,
       })
@@ -480,24 +480,24 @@ onUnmounted(() => {
             :class="viewMode === 'grid' ? 'aspect-4/3 w-full' : 'h-20 w-20 self-stretch sm:h-24 sm:w-28'"
           >
             <img
-              v-if="entry.artifact.kind === 'image'"
-              :src="entry.artifact.href"
-              :alt="entry.artifact.label"
+              v-if="entry.media.kind === 'image'"
+              :src="entry.media.href"
+              :alt="entry.media.label"
               loading="lazy"
               class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.025]"
             >
             <video
-              v-else-if="entry.artifact.kind === 'video'"
-              :src="entry.artifact.href"
+              v-else-if="entry.media.kind === 'video'"
+              :src="entry.media.href"
               muted
               playsinline
               preload="metadata"
               class="h-full w-full object-cover"
             />
             <DocumentTypeArt
-              v-else-if="entry.artifact.kind === 'file'"
-              :ext="entry.artifact.ext"
-              :href="entry.artifact.href"
+              v-else-if="entry.media.kind === 'file'"
+              :ext="entry.media.ext"
+              :href="entry.media.href"
               :compact="viewMode === 'list'"
               class="transition duration-300 group-hover:scale-[1.025]"
             />
@@ -511,20 +511,20 @@ onUnmounted(() => {
                 :class="viewMode === 'grid' ? 'h-16 w-16 rounded-2xl' : 'h-10 w-10 rounded-xl'"
               >
                 <Icon
-                  :icon="artifactIcon(entry.artifact.kind)"
+                  :icon="mediaIcon(entry.media.kind)"
                   :class="viewMode === 'grid' ? 'h-7 w-7' : 'h-5 w-5'"
                 />
               </div>
               <span
                 v-if="viewMode === 'grid'"
                 class="text-[11px] font-bold uppercase tracking-wider text-ink-faint"
-              >{{ artifactTypeLabel(entry.artifact) }}</span>
+              >{{ mediaTypeLabel(entry.media) }}</span>
             </div>
             <span
               class="absolute rounded-md border border-white/10 bg-black/55 font-bold uppercase tracking-wider text-white/85 backdrop-blur-sm"
               :class="viewMode === 'grid' ? 'left-3 top-3 px-2 py-1 text-[10px]' : 'left-1.5 top-1.5 px-1.5 py-0.5 text-[8px]'"
             >
-              {{ artifactTypeLabel(entry.artifact) }}
+              {{ mediaTypeLabel(entry.media) }}
             </span>
             <span
               v-if="entry.status && entry.status !== 'ready'"
@@ -556,9 +556,9 @@ onUnmounted(() => {
           >
             <p
               class="truncate text-sm font-semibold text-theme-200"
-              :title="entry.artifact.label"
+              :title="entry.media.label"
             >
-              {{ entry.artifact.label }}
+              {{ entry.media.label }}
             </p>
             <p
               v-if="viewMode === 'list'"
@@ -602,7 +602,7 @@ onUnmounted(() => {
     </div>
 
     <LibraryPreviewModal
-      :artifact="selectedEntry?.artifact || null"
+      :item="selectedEntry?.media || null"
       :created-at="selectedEntry?.createdAt"
       :agent-name="selectedEntry?.agentName"
       :conversation-title="selectedEntry?.conversationTitle"

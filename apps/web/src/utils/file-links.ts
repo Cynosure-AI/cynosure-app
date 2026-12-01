@@ -1,10 +1,10 @@
-export type FileArtifactLink = {
+export type FileLink = {
   href: string
   label: string
   ext: string
 }
 
-const ARTIFACT_EXTENSIONS = [
+const FILE_LINK_EXTENSIONS = [
   'pdf',
   'doc',
   'docx',
@@ -22,15 +22,15 @@ const ARTIFACT_EXTENSIONS = [
   'json',
 ]
 
-const artifactExtensionPattern = ARTIFACT_EXTENSIONS
+const fileLinkExtensionPattern = FILE_LINK_EXTENSIONS
   .map((ext) => ext.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   .join('|')
 
-export function fileArtifactLinks(text: string): FileArtifactLink[] {
-  const links: FileArtifactLink[] = []
+export function fileLinks(text: string): FileLink[] {
+  const links: FileLink[] = []
   const seen = new Set<string>()
   const re = new RegExp(
-    String.raw`/api/files\?path=([^)\]\s"'<>]+)|(?:^|\s)(/[^\s"'<>]+\.(?:${artifactExtensionPattern}))\b`,
+    String.raw`/api/files\?path=([^)\]\s"'<>]+)|(?:^|\s)(/[^\s"'<>]+\.(?:${fileLinkExtensionPattern}))\b`,
     'gi'
   )
   let match: RegExpExecArray | null
@@ -50,7 +50,7 @@ export function fileArtifactLinks(text: string): FileArtifactLink[] {
   return links
 }
 
-export function fileArtifactKey(href: string): string {
+export function fileLinkKey(href: string): string {
   try {
     const parsed = new URL(href, window.location.origin)
     const path = parsed.searchParams.get('path')
