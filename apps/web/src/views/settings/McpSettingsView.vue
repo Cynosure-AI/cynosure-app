@@ -41,18 +41,18 @@ function openServer(id: string): void {
 
 <template>
   <div class="h-full overflow-y-auto">
-    <div class="mx-auto max-w-6xl px-4 pt-6 pb-10 sm:px-6 md:pt-8 lg:px-8">
-      <header class="page-header flex flex-wrap items-end justify-between gap-4">
+    <header class="page-header z-10 border-b border-theme-800/60 bg-theme-950/95 pt-5 backdrop-blur-sm sm:sticky sm:top-0 md:pt-6">
+      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8">
         <div class="min-w-0">
-          <h1 class="text-3xl font-semibold tracking-tight text-theme-100">
+          <h1 class="text-2xl font-bold text-theme-100">
             MCP Servers
           </h1>
-          <p class="mt-1 text-sm text-ink-muted">
+          <p class="mt-1 text-sm leading-relaxed text-ink-muted">
             Connect apps and services that give your agents extra tools.
           </p>
         </div>
         <SplitButton
-          class="h-9 text-sm"
+          class="h-10 self-start text-sm font-medium"
           primary-label="Add a server manually"
           menu-label="More ways to add a server"
           @primary="showAddDialog = true"
@@ -95,9 +95,9 @@ function openServer(id: string): void {
             </button>
           </template>
         </SplitButton>
-      </header>
+      </div>
 
-      <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end">
+      <div class="mx-auto mt-4 flex max-w-7xl flex-col gap-3 px-4 sm:flex-row sm:items-end sm:px-6 lg:px-8">
         <TabBar
           v-model="activePanel"
           :tabs="tabs"
@@ -105,7 +105,7 @@ function openServer(id: string): void {
         />
         <label
           v-if="activePanel === 'installed' && servers.length"
-          class="relative w-full shrink-0 sm:mb-1.5 sm:w-64"
+          class="relative mb-3 w-full shrink-0 sm:mb-1.5 sm:w-64"
         >
           <span class="sr-only">Filter installed servers</span>
           <Icon
@@ -120,19 +120,19 @@ function openServer(id: string): void {
           >
         </label>
       </div>
+    </header>
 
-      <div class="mt-5">
-        <McpBrowseTab
-          v-if="activePanel === 'browse'"
-          @go-to-installed="activePanel = 'installed'"
-        />
-        <McpInstalledTab
-          v-else
-          :filter="installedFilter"
-          @go-to-browse="activePanel = 'browse'"
-          @add-server="showAddDialog = true"
-        />
-      </div>
+    <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <McpBrowseTab
+        v-if="activePanel === 'browse'"
+        @go-to-installed="activePanel = 'installed'"
+      />
+      <McpInstalledTab
+        v-else
+        :filter="installedFilter"
+        @go-to-browse="activePanel = 'browse'"
+        @add-server="showAddDialog = true"
+      />
     </div>
 
     <McpAddServerDialog
