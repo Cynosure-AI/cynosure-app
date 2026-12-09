@@ -8,7 +8,7 @@ vi.mock('../triggers/cron-scheduler.js', () => ({
   cancelConversationWait: vi.fn(() => { state.waiting = false }),
 }))
 vi.mock('../../db/database.js', () => ({ getDb: () => state.db }))
-vi.mock('./active-executions.js', () => ({ getChatExecutionIdsByConversation: () => state.active ? ['execution'] : [] }))
+vi.mock('./active-executions.js', () => ({ getExecutionIdsByConversation: () => state.active ? ['execution'] : [] }))
 vi.mock('../media/media-files.js', () => ({
   mediaFileUrlToDataUrl: (url: string) => url,
   extractFilePathFromFileUrl: () => null,

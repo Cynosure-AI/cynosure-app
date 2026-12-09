@@ -12,28 +12,24 @@ import { getAgent } from '../core/agents/agent-store.js'
 import { generateTitle, buildFallbackTitle, generateQuickResponses, getQuickResponses, clearQuickResponses, getActiveActions, getAllActiveActions, cancelPostActions } from '../core/agent/post-execution.js'
 import type {
   ChatMessage,
-  ContentPart,
   RegistryAwareToolDefinition,
 } from '../core/gateway/providers/base.provider.js'
 import { nanoid } from 'nanoid'
-import { getChannelManager } from '../core/channels/channel-manager.js'
-import { cancelCronRunsByConversation } from '../core/triggers/cron-scheduler.js'
-import { mediaFileUrlToDataUrl, materializeAudioFiles, materializeImageFiles, toFileUrl } from '../core/media/media-files.js'
+import { mediaFileUrlToDataUrl } from '../core/media/media-files.js'
 import { materializeFileAttachments } from '../core/media/file-attachments.js'
 import { releaseAttachmentAsset } from '../core/media/attachment-asset-references.js'
 import { commitStagedChatAttachments, discardStagedChatAttachments, listStagedChatAttachments, releaseStagedChatAttachments, stageChatAttachment, takeStagedChatAttachments } from '../core/media/staged-attachments.js'
-import { mediaAttachmentLabel } from '../core/media/attachment-export.js'
-import { assignAttachmentSessionRefs, persistMessageFileAttachments, reuseConversationAttachment } from '../core/media/attachment-store.js'
-import { formatFileAttachmentForModel, listSessionContent } from '../core/tools/session-content.js'
+import { assignAttachmentSessionRefs, reuseConversationAttachment } from '../core/media/attachment-store.js'
+import { listSessionContent } from '../core/tools/session-content.js'
 import { makeSessionContentTools } from '../core/tools/builtin/session-content-tools.js'
 import {
-  cancelChatExecution,
-  cancelChatExecutionByConversation,
-  cancelPendingChatExecution,
-  getChatExecutionIdsByConversation,
-  registerActiveChatExecution,
-  unregisterActiveChatExecution,
-  updateActiveChatExecution,
+  cancelExecution,
+  cancelExecutionsByConversation,
+  cancelPendingExecution,
+  getExecutionIdsByConversation,
+  registerActiveExecution,
+  unregisterActiveExecution,
+  updateActiveExecution,
 } from '../core/chat/active-executions.js'
 import { withConversationLock } from '../core/chat/conversation-locks.js'
 import { shouldGenerateConversationTitle } from '../core/chat/conversation-title.js'
@@ -41,10 +37,11 @@ import { resolveInlineAttachmentTextLimit } from '../core/chat/attachment-contex
 import { getChatRunSettings, readChatRunSettings, saveChatRunSettings } from '../core/chat/chat-run-settings.js'
 import { attachPreviousGeneratedImageToActiveUser, buildConversationHistory, buildRecentImageFilesHint, insertTurnLocalContext } from '../core/chat/message-history.js'
 import { resolveRunSettings } from '../core/agent/run-settings.js'
-import { listChatEvents, messageContentJson, messageToTranscriptItem, publishChatEvent } from '../core/chat/transcript.js'
+import { listChatEvents, publishChatEvent } from '../core/chat/transcript.js'
 import { publishExecutionFailure } from '../core/chat/execution-events.js'
 import { persistAssistantTurn } from '../core/chat/persist-assistant.js'
 import { runConversationTurn } from '../core/chat/conversation-turn.js'
+import { persistUserTurn, storeInputMedia, userTurnContent } from '../core/chat/user-turn.js'
 import { executeImageModel, executeTranscriptionModel, executeVideoModel } from '../core/chat/media-execution.js'
 import type { ChatEventDraft, ChatEventPayload, ChatRunSettings, ChatSendRequest, ConversationExecutionConfig } from '@shared/types'
 import type { ChatQueueRequest } from '@shared/types'
@@ -181,8 +178,9 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
 
     // Registration precedes all async preflight work. A Stop that arrives before
     // this request is handled is applied here through the client execution ID.
-    registerActiveChatExecution({
+    registerActiveExecution({
       id: executionId,
+      origin: 'chat',
       conversationId,
       agentId: initialAgentId,
       model: request.run.model || initialAgent?.model || null,
@@ -228,33 +226,9 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
       })
       const toolRegistry = getToolRegistry()
 
-      // Persist user-uploaded images as conversation media files and keep only file URLs in DB.
-      // We still use inline data URLs for the immediate provider request in this send call.
-      let storedImageUrls = providerImageDataUrls
-      if (providerImageDataUrls?.length) {
-        try {
-          const files = await materializeImageFiles(providerImageDataUrls, conversationId)
-          abortController.signal.throwIfAborted()
-          storedImageUrls = files.map((file) => file.url)
-        } catch (err) {
-          if (abortController.signal.aborted) throw err
-          console.warn('[chat] Failed to materialize user images, keeping original URLs:', err)
-        }
-      }
-
-      // Persist audio beside the other conversation media. Keep the original
-      // data URLs only for the immediate provider request below.
-      let storedAudioUrls = providerAudioDataUrls
-      if (providerAudioDataUrls?.length) {
-        try {
-          const files = await materializeAudioFiles(providerAudioDataUrls, conversationId)
-          abortController.signal.throwIfAborted()
-          storedAudioUrls = files.map((file) => file.url)
-        } catch (err) {
-          if (abortController.signal.aborted) throw err
-          console.warn('[chat] Failed to materialize user audio, keeping original URLs:', err)
-        }
-      }
+      // Store inline images and audio as conversation media; the data URLs still go to the model this turn.
+      const storedImageUrls = await storeInputMedia('image', providerImageDataUrls, conversationId, abortController.signal)
+      const storedAudioUrls = await storeInputMedia('audio', providerAudioDataUrls, conversationId, abortController.signal)
 
       const stagedIds = files?.flatMap(file => file.stagedId ? [file.stagedId] : []) || []
       const preprocessedAttachments = request.stagedFileAttachments || takeStagedChatAttachments(conversationId, stagedIds)
@@ -271,65 +245,30 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
       assignAttachmentSessionRefs(db, conversationId, storedFileAttachments)
       abortController.signal.throwIfAborted()
 
-      // Build content (text + optional images + optional audio + optional files)
-      let userContent: string | ContentPart[]
-      if (providerImageDataUrls?.length || providerAudioDataUrls?.length || storedFileAttachments.length) {
-        const parts: ContentPart[] = [{ type: 'text', text: normalizedContent }]
-        if (storedFileAttachments.length) {
-          for (const file of storedFileAttachments) {
-            const text = formatFileAttachmentForModel(file, inlineAttachmentTextLimit)
-            if (text !== null) parts.push({ type: 'text', text })
-          }
-        }
-        // Stored URLs give each item its attachment_export handle; they line up with the provider data URLs.
-        if (providerImageDataUrls?.length) {
-          providerImageDataUrls.forEach((url, index) => {
-            const label = storedImageUrls?.[index] && mediaAttachmentLabel('image', storedImageUrls[index])
-            if (label) parts.push({ type: 'text', text: label })
-            parts.push({ type: 'image_url', image_url: { url } })
-          })
-        }
-        if (providerAudioDataUrls?.length) {
-          providerAudioDataUrls.forEach((url, index) => {
-            const label = storedAudioUrls?.[index] && mediaAttachmentLabel('audio', storedAudioUrls[index])
-            if (label) parts.push({ type: 'text', text: label })
-            parts.push({ type: 'audio_url', audio_url: { url } })
-          })
-        }
-        userContent = parts
-      } else {
-        userContent = normalizedContent
-      }
+      // Stored URLs give each item its attachment_export handle; they line up with the provider data URLs.
+      const userContent = userTurnContent({
+        text: normalizedContent,
+        images: providerImageDataUrls?.map((dataUrl, index) => ({ dataUrl, storedUrl: storedImageUrls[index] })),
+        audio: providerAudioDataUrls?.map((dataUrl, index) => ({ dataUrl, storedUrl: storedAudioUrls[index] })),
+        files: storedFileAttachments,
+        inlineTextLimit: inlineAttachmentTextLimit,
+      })
 
-      // Save user message (with images if present)
-      // Use the client-provided messageId when valid (enables stable IDs for retry/edit).
-      const idPattern = /^[A-Za-z0-9_-]{6,36}$/
-      const userMsgId = (providedMsgId && idPattern.test(providedMsgId)) ? providedMsgId : nanoid()
-      const now = Date.now()
-      db.transaction(() => {
-        db.prepare(
-          `INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, created_at)
-           VALUES (?, ?, ?, ?, ?, ?)`
-        ).run(userMsgId, conversationId, 'user', normalizedContent, messageContentJson({
-          id: userMsgId, content: normalizedContent, imageDataUrls: storedImageUrls, audioDataUrls: storedAudioUrls,
-        }), now)
-        persistMessageFileAttachments(db, userMsgId, conversationId, storedFileAttachments, now)
-        commitStagedChatAttachments(conversationId, stagedIds)
-        db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(now, conversationId)
-        if (request.fromQueue) markQueuedMessagePromoted(conversationId, userMsgId)
-      })()
-      // Broadcast the persisted representation for both immediate and queued sends.
-      // The sender merges this into its optimistic message, hydrating durable file
-      // links, while other connected clients receive the new user message normally.
-      emitChat({ type: 'transcript-item', item: messageToTranscriptItem({
-          id: userMsgId,
-          role: 'user',
-          content: normalizedContent,
-          imageDataUrls: storedImageUrls,
-          audioDataUrls: storedAudioUrls,
-          fileAttachments: storedFileAttachments.map(file => ({ id: file.id, name: file.name, href: toFileUrl(file.originalPath, file.name) })),
-          createdAt: now,
-        }, executionId) })
+      // The sender merges the published message into its optimistic one, hydrating
+      // durable file links; other connected clients receive it as a new message.
+      const { createdAt: now } = persistUserTurn(db, executionBroadcast, {
+        conversationId,
+        id: providedMsgId && /^[A-Za-z0-9_-]{6,36}$/.test(providedMsgId) ? providedMsgId : undefined,
+        content: normalizedContent,
+        images: storedImageUrls,
+        audio: storedAudioUrls,
+        files: storedFileAttachments,
+        executionId,
+        alsoInTransaction: (messageId) => {
+          commitStagedChatAttachments(conversationId, stagedIds)
+          if (request.fromQueue) markQueuedMessagePromoted(conversationId, messageId)
+        },
+      })
 
       // Name new chats and forks from their first new user message without
       // waiting for planning or the assistant response to finish.
@@ -411,7 +350,7 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
         history,
         usedToolNames,
         steerable: true,
-        onPlanned: (planned) => updateActiveChatExecution(executionId, { model: planned.responseModel, planningRunId: planned.planningRunId }),
+        onPlanned: (planned) => updateActiveExecution(executionId, { model: planned.responseModel, planningRunId: planned.planningRunId }),
         describeError: (error) => attemptedVideoOutput ? `Video generation failed: ${error.message}` : error.message,
         prepare: async (planned, plannedMessages) => {
           let turnMessages = plannedMessages
@@ -522,7 +461,7 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
       throw err
     }).finally(() => {
       for (const attachment of acquiredAttachments) releaseAttachmentAsset(attachment)
-      unregisterActiveChatExecution(executionId)
+      unregisterActiveExecution(executionId)
     }) // end withConversationLock
     return 'completed' in outcome && outcome.completed === true
   }
@@ -627,7 +566,7 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
       const conversation = db.prepare('SELECT agent_id FROM conversations WHERE id = ?')
         .get(conversationId) as { agent_id: string | null } | undefined
       if (!conversation) return reply.status(404).send({ error: 'Conversation not found.' })
-      if (getChatExecutionIdsByConversation(conversationId).length) {
+      if (getExecutionIdsByConversation(conversationId).length) {
         return reply.status(409).send({ error: 'Wait for the current response to finish before compacting.' })
       }
 
@@ -682,25 +621,21 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
     const { streamId, conversationId } = req.body
     const executionIds = new Set<string>()
     if (streamId) {
-      if (cancelChatExecution(streamId)) {
+      if (cancelExecution(streamId)) {
         executionIds.add(streamId)
-      } else {
-        if (conversationId) {
-          cancelPendingChatExecution(streamId, conversationId)
-          executionIds.add(streamId)
-        }
-        // Try cancelling a channel execution (Telegram/Discord/Slack)
-        getChannelManager().cancelExecution(streamId)
+      } else if (conversationId) {
+        // The send may not have registered yet; it stops as soon as it does.
+        cancelPendingExecution(streamId, conversationId)
+        executionIds.add(streamId)
       }
     }
-    // Fallback: cancel by conversationId (handles post-reload or sub-agent-only streaming)
+    // Every turn of the conversation, from the app, a channel or a schedule
+    // (also after a reload, when the client no longer knows the stream).
     if (conversationId) {
       pauseChatQueue(conversationId)
-      for (const executionId of getChatExecutionIdsByConversation(conversationId)) executionIds.add(executionId)
+      for (const executionId of getExecutionIdsByConversation(conversationId)) executionIds.add(executionId)
       clearPendingHITLForConversation(conversationId)
-      cancelChatExecutionByConversation(conversationId)
-      cancelCronRunsByConversation(conversationId)
-      getChannelManager().cancelExecutionByConversation(conversationId)
+      cancelExecutionsByConversation(conversationId)
       cancelPostActions(conversationId)
     }
     return { success: true, executionIds: Array.from(executionIds) }

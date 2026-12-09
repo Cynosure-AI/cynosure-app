@@ -1,8 +1,8 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, GatewayIntentBits, Events, Partials, SlashCommandBuilder, InteractionContextType } from 'discord.js'
 import type { Interaction, Message } from 'discord.js'
-import type { ChannelProvider, ChannelStatus, ActiveChannelExecution, ActiveChannelExecutionEntry } from '../base.channel.js'
+import type { ChannelProvider, ChannelStatus } from '../base.channel.js'
 import { handleChannelCommand, projectSuggestions, runProjectCommand, runProjectSuggestion, type ChannelCommandStyle } from '../channel-commands.js'
-import { cancelChannelExecution, cancelChannelExecutionsWhere } from '../channel-execution.js'
+import { cancelExecutionsWhere } from '../../chat/active-executions.js'
 import { parseHITLActionId, resolveChannelHITL, findHomeConversation, resolveHomeConversation, sessionIdleMsFromConfig, subscribeChannelHITL, type ActiveChannelTurn, type BroadcastFn, type ChannelMedia, type ChannelSessionState, type ConversationSendFn } from '../channel-session.js'
 import { receiveChannelMessage, type ChannelTransport } from '../channel-turn.js'
 import { sendLongMessage, dataUrlToBuffer, extractAttachments, type DiscordSendChannel } from './discord.api.js'
@@ -191,7 +191,6 @@ export class DiscordChannel implements ChannelProvider {
     sessionIdleMs: number
     allowedUserIds: ReadonlySet<string>
     readonly channelType = 'discord'
-    activeExecutions = new Map<string, ActiveChannelExecutionEntry>()
     agentOverride = new Map<string, string>()
     lastUsedAgent = new Map<string, string>()
     pendingHITL = new Map<string, PendingHITL>()
@@ -271,7 +270,7 @@ export class DiscordChannel implements ChannelProvider {
         this.connected = false
         this.hitlUnsub?.()
         this.hitlUnsub = undefined
-        cancelChannelExecutionsWhere(this.activeExecutions, () => true)
+        cancelExecutionsWhere((execution) => execution.channelId === this.channelId)
         this.conversationTargets.clear()
         this.targetLocks.clear()
         try { this.client.destroy() } catch { }
@@ -283,14 +282,6 @@ export class DiscordChannel implements ChannelProvider {
             error: this.errorMsg,
             username: this.botUsername
         }
-    }
-
-    getActiveExecutions(): ActiveChannelExecution[] {
-        return Array.from(this.activeExecutions.values()).map(v => v.exec)
-    }
-
-    cancelExecution(executionId: string): boolean {
-        return cancelChannelExecution(this.activeExecutions, executionId)
     }
 
     async test(): Promise<{ success: boolean; username?: string; error?: string }> {

@@ -26,7 +26,7 @@ import type {
   QueuedChatMessageDto,
 } from '@shared/types'
 import { cancelConversationWait, getPendingWait } from '../triggers/cron-scheduler.js'
-import { getChatExecutionIdsByConversation } from './active-executions.js'
+import { getExecutionIdsByConversation } from './active-executions.js'
 import { compactSettledChatEvents, messageContentJson, messageToTranscriptItem, publishChatEvent } from './transcript.js'
 
 type BroadcastFn = (event: string, data: unknown) => void
@@ -83,7 +83,7 @@ export function beginChatQueueTurn(conversationId: string): (completed: boolean)
 }
 
 function hasActiveTurn(conversationId: string): boolean {
-  return activeQueueTurns.has(conversationId) || getChatExecutionIdsByConversation(conversationId).length > 0
+  return activeQueueTurns.has(conversationId) || getExecutionIdsByConversation(conversationId).length > 0
 }
 
 function parseJson<T>(value: string | null, fallback: T): T {

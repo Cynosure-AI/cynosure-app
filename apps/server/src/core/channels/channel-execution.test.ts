@@ -1,92 +1,36 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
 import { getEventBus } from '../telemetry/event-bus.js'
-import type { AgentData } from '../agents/agent-store.js'
-import type { ActiveChannelExecutionEntry } from './base.channel.js'
-import {
-    beginChannelExecution,
-    cancelChannelExecutionsWhere,
-    finishChannelExecution,
-} from './channel-execution.js'
-
-function entry(id: string, conversationId: string): ActiveChannelExecutionEntry {
-    return {
-        exec: {
-            id,
-            channelId: 'provider',
-            agentId: 'agent',
-            conversationId,
-            model: 'model',
-            startedAt: Date.now(),
-        },
-        controller: new AbortController(),
-    }
-}
+import { cancelExecutionsWhere, listActiveExecutions, RUN_STATE_EVENT, unregisterActiveExecution } from '../chat/active-executions.js'
+import { beginChannelExecution } from './channel-execution.js'
 
 describe('channel execution lifecycle', () => {
-    afterEach(() => getEventBus().removeAllListeners())
-
-    test('registers before work and announces discovery metadata', () => {
-        const executions = new Map<string, ActiveChannelExecutionEntry>()
-        const broadcast = vi.fn()
-        const agent = { id: 'agent', model: 'model' } as AgentData
-
-        const started = beginChannelExecution({
-            executions,
-            channelId: 'provider',
-            agent,
-            conversationId: 'conversation',
-            broadcast,
-        })
-
-        expect(executions.get(started.streamId)?.controller).toBe(started.controller)
-        expect(broadcast).toHaveBeenCalledWith('channel:conversation-state', {
-            conversationId: 'conversation',
-            agentId: 'agent',
-            running: true,
-        })
+    afterEach(() => {
+        for (const execution of listActiveExecutions()) unregisterActiveExecution(execution.id)
+        getEventBus().removeAllListeners()
     })
 
-    test('cancels only matching executions and retains them until final cleanup', () => {
-        const first = entry('first', 'conversation-a')
-        const second = entry('second', 'conversation-b')
-        const executions = new Map([
-            ['first', first],
-            ['second', second],
+    test('registers with the shared registry and announces the run to every client', () => {
+        const announced: unknown[] = []
+        getEventBus().on(RUN_STATE_EVENT, (data) => announced.push(data))
+
+        const started = beginChannelExecution({ channelId: 'provider', agentId: 'agent', model: 'model', conversationId: 'conversation' })
+
+        expect(listActiveExecutions()).toEqual([expect.objectContaining({
+            id: started.streamId, origin: 'channel', channelId: 'provider', conversationId: 'conversation',
+        })])
+        unregisterActiveExecution(started.streamId)
+        expect(announced).toEqual([
+            { conversationId: 'conversation', agentId: 'agent', running: true },
+            { conversationId: 'conversation', agentId: 'agent', running: false },
         ])
-        const cleared: string[] = []
-        getEventBus().on('hitl:clear-conversation', (data) => {
-            cleared.push((data as { conversationId: string }).conversationId)
-        })
-
-        const count = cancelChannelExecutionsWhere(
-            executions,
-            ({ exec }) => exec.conversationId === 'conversation-a',
-        )
-
-        expect(count).toBe(1)
-        expect(first.controller.signal.aborted).toBe(true)
-        expect(second.controller.signal.aborted).toBe(false)
-        expect(executions.has('first')).toBe(true)
-        expect(cleared).toEqual(['conversation-a'])
     })
 
-    test('removes the execution and announces completion only in finally', () => {
-        const executions = new Map([['first', entry('first', 'conversation-a')]])
-        const broadcast = vi.fn()
+    test('stopping a channel stops only its own turns', () => {
+        const mine = beginChannelExecution({ channelId: 'provider', agentId: null, model: null, conversationId: 'a' })
+        const other = beginChannelExecution({ channelId: 'other', agentId: null, model: null, conversationId: 'b' })
 
-        finishChannelExecution({
-            executions,
-            executionId: 'first',
-            conversationId: 'conversation-a',
-            agentId: 'agent',
-            broadcast,
-        })
-
-        expect(executions.size).toBe(0)
-        expect(broadcast).toHaveBeenCalledWith('channel:conversation-state', {
-            conversationId: 'conversation-a',
-            agentId: 'agent',
-            running: false,
-        })
+        expect(cancelExecutionsWhere((execution) => execution.channelId === 'provider')).toBe(1)
+        expect(mine.controller.signal.aborted).toBe(true)
+        expect(other.controller.signal.aborted).toBe(false)
     })
 })

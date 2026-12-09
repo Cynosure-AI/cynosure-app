@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { closeDb, getDb } from '../db/database.js'
 import { registerActivityRoutes } from './activity.js'
-import { registerActiveChatExecution, unregisterActiveChatExecution } from '../core/chat/active-executions.js'
+import { registerActiveExecution, unregisterActiveExecution } from '../core/chat/active-executions.js'
 import { messageContentJson, toolContentPreview } from '../core/chat/transcript.js'
 import type Database from 'better-sqlite3'
 
@@ -219,8 +219,8 @@ describe('activity media discovery', () => {
 
     test('stops active server work through one endpoint', async () => {
         const controller = new AbortController()
-        registerActiveChatExecution({
-            id: 'stop-all-chat',
+        registerActiveExecution({
+            origin: 'chat', id: 'stop-all-chat',
             conversationId: 'stop-all-conversation',
             agentId: null,
             model: null,
@@ -231,7 +231,7 @@ describe('activity media discovery', () => {
         await app.register(registerActivityRoutes, { prefix: '/api/activity' })
         const response = await app.inject({ method: 'POST', url: '/api/activity/stop-all' })
         await app.close()
-        unregisterActiveChatExecution('stop-all-chat')
+        unregisterActiveExecution('stop-all-chat')
 
         expect(response.statusCode).toBe(200)
         expect(response.json()).toMatchObject({

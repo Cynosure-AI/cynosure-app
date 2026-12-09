@@ -19,21 +19,6 @@ export interface ChannelStatus {
     username?: string
 }
 
-export interface ActiveChannelExecution {
-    id: string
-    channelId: string
-    agentId: string
-    conversationId: string
-    model: string | null
-    planningRunId?: string
-    startedAt: number
-}
-
-export interface ActiveChannelExecutionEntry {
-    exec: ActiveChannelExecution
-    controller: AbortController
-}
-
 /**
  * All channel providers must implement this interface.
  * Channel lifecycle:  start() → running → stop()
@@ -50,12 +35,6 @@ export interface ChannelProvider {
 
     /** Validate config and test connectivity. Returns the bot username or display name. */
     test(): Promise<{ success: boolean; username?: string; error?: string }>
-
-    /** Return all currently running executions for this channel. */
-    getActiveExecutions(): ActiveChannelExecution[]
-
-    /** Cancel a running execution. Returns true if found and cancelled. */
-    cancelExecution(executionId: string): boolean
 
     /** Re-register platform commands (e.g. Telegram bot menu) after agent changes. */
     refreshCommands?(): Promise<void>

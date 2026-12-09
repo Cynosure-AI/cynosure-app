@@ -30,7 +30,7 @@ vi.mock('../agent/pre-execution/execution-planner.js', () => ({ planExecution: m
 vi.mock('../agent/planning-state.js', () => ({ closePlanningRun: vi.fn(), interruptPlanningRun: vi.fn() }))
 vi.mock('../agent/context-compactor.js', () => ({ applyContextStrategy: async (input: { messages: unknown[] }) => ({ messages: input.messages }) }))
 vi.mock('../chat/persist-assistant.js', () => ({ persistAssistantTurn: mocks.persistAssistant }))
-vi.mock('../agent/post-execution.js', () => ({ generateTitle: vi.fn(async () => {}) }))
+vi.mock('../agent/post-execution.js', () => ({ generateTitle: vi.fn(async () => {}), cancelPostActions: vi.fn() }))
 vi.mock('../agent/agent-executor.js', () => ({
     MAIN_AGENT_MAX_ROUNDS: 10,
     AgentExecutor: class { run = mocks.run; requestSteering = mocks.requestSteering; interruptedReply = mocks.interruptedReply },
@@ -49,9 +49,14 @@ vi.mock('./channel-session.js', async (importOriginal) => ({
 vi.mock('./channel-execution.js', async (importOriginal) => ({
     ...await importOriginal<typeof import('./channel-execution.js')>(),
     buildChannelHistory: () => ({ messages: [{ role: 'user', content: 'history' }] }),
-    materializeChannelInputAudio: async (urls: string[]) => urls,
-    materializeChannelInputImages: async (urls: string[]) => urls,
-    persistChannelUserMessage: mocks.persistUser,
+}))
+vi.mock('../chat/user-turn.js', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../chat/user-turn.js')>(),
+    storeInputMedia: async (_kind: string, urls: string[]) => urls,
+    persistUserTurn: (_db: unknown, _broadcast: unknown, input: unknown) => {
+        mocks.persistUser(input)
+        return { id: 'user-message', createdAt: 1 }
+    },
 }))
 
 vi.mock('../triggers/cron-scheduler.js', () => ({ cancelConversationWait: vi.fn() }))
@@ -60,6 +65,7 @@ import { cancelConversationWait } from '../triggers/cron-scheduler.js'
 import { receiveChannelMessage } from './channel-turn.js'
 import { subscribeChannelHITL } from './channel-session.js'
 import { executionScope, publishToolCalls, publishToolResults } from '../chat/execution-events.js'
+import { cancelExecution, listActiveExecutions } from '../chat/active-executions.js'
 
 const mainScope = executionScope('conversation', 'stream')
 
@@ -70,7 +76,6 @@ function makeState(): ChannelSessionState<string> {
         agentId: 'agent',
         broadcast: vi.fn(),
         allowedAgentIds: [],
-        activeExecutions: new Map(),
         agentOverride: new Map(),
         lastUsedAgent: new Map(),
         conversationTargets: new Map(),
@@ -175,7 +180,7 @@ describe('channel turn', () => {
         expect(state.activeTurns.size).toBe(0)
         expect(mocks.persistAssistant).toHaveBeenCalledOnce()
         expect(state.conversationTargets.get('conversation')).toBe('target')
-        expect(state.activeExecutions.size).toBe(0)
+        expect(listActiveExecutions().length).toBe(0)
         expect(state.conversationSendQueue.size).toBe(0)
         expect(state.targetLocks.size).toBe(0)
     })
@@ -289,7 +294,7 @@ describe('channel turn', () => {
         expect(mocks.persistAssistant).toHaveBeenCalledOnce()
         expect(messages.at(-1)).toContain('saved in Cynosure')
         expect(messages.join('')).not.toContain('Finished')
-        expect(state.activeExecutions.size).toBe(0)
+        expect(listActiveExecutions().length).toBe(0)
         expect(state.conversationSendQueue.size).toBe(0)
     })
 
@@ -300,7 +305,7 @@ describe('channel turn', () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         mocks.run.mockImplementation(async () => {
             await transport.send('Approval needed')
-            state.activeExecutions.values().next().value!.controller.abort()
+            cancelExecution(listActiveExecutions()[0].id)
             throw new DOMException('Cancelled', 'AbortError')
         })
 
@@ -308,7 +313,7 @@ describe('channel turn', () => {
 
         expect(messages).toEqual(['Approval needed', '⏹ Stopped.'])
         expect(state.conversationSendQueue.size).toBe(0)
-        expect(state.activeExecutions.size).toBe(0)
+        expect(listActiveExecutions().length).toBe(0)
         expect(vi.getTimerCount()).toBe(0)
     })
 
@@ -317,7 +322,7 @@ describe('channel turn', () => {
         const { transport, messages } = makeTransport()
         mocks.interruptedReply.mockReturnValue({ content: 'Half an answ', thinking: '', images: [] })
         mocks.run.mockImplementation(async () => {
-            state.activeExecutions.values().next().value!.controller.abort()
+            cancelExecution(listActiveExecutions()[0].id)
             throw new DOMException('Cancelled', 'AbortError')
         })
 
@@ -376,7 +381,7 @@ describe('channel turn', () => {
         await receiveChannelMessage(state, inbound(transport))
 
         expect(messages).toEqual(["⚠️ I couldn't finish this request: provider down"])
-        expect(state.activeExecutions.size).toBe(0)
+        expect(listActiveExecutions().length).toBe(0)
     })
 
     test('shows tool steps on a status card and removes it with the answer', async () => {

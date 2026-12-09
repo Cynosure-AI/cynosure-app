@@ -3,6 +3,7 @@ import { getDb } from './db/database.js'
 import { persistChatEvent } from './core/chat/transcript.js'
 import type { ChatEventDraft } from '@shared/types'
 import { getEventBus } from './core/telemetry/event-bus.js'
+import { RUN_STATE_EVENT } from './core/chat/active-executions.js'
 
 /** Notify all UIs after a batch of tool registrations or removals. */
 export function startToolRegistryUpdates(): () => void {
@@ -49,8 +50,8 @@ const globalEventNames = new Set([
   'mcp-auth-complete',
   'tools:registry-changed',
   // Carries only execution discovery metadata so clients can subscribe to a
-  // remotely-created channel conversation before its scoped stream events.
-  'channel:conversation-state',
+  // conversation a channel or schedule started before its scoped stream events.
+  RUN_STATE_EVENT,
   // Project brief and board changes carry only the project id; any open
   // project view, sidebar, or picker may need them.
   'project:updated',

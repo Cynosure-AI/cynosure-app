@@ -935,6 +935,40 @@ const MIGRATIONS: SchemaMigration[] = [
             );
         `),
     },
+    {
+        version: 48,
+        description: 'Drop stream events of replies older scheduled runs saved without a transcript event',
+        // Opening a chat replays events after its latest saved message. Those
+        // runs saved their final reply without an event, so replay showed the
+        // reply's stream again after the saved reply.
+        up: (db) => db.exec(`
+            WITH legacy_replies AS (
+                SELECT m.conversation_id, MAX(m.created_at) AS replied_at FROM messages m
+                WHERE m.role = 'assistant' AND NOT EXISTS (
+                    SELECT 1 FROM chat_events t WHERE t.conversation_id = m.conversation_id
+                      AND json_extract(t.event_json, '$.type') = 'transcript-item'
+                      AND json_extract(t.event_json, '$.item.id') = m.id
+                )
+                GROUP BY m.conversation_id
+            ),
+            replay_cursors AS (
+                SELECT conversation_id, MAX(sequence) AS cursor FROM chat_events
+                WHERE json_extract(event_json, '$.type') = 'transcript-item'
+                  AND json_extract(event_json, '$.item.type') = 'message'
+                GROUP BY conversation_id
+            )
+            DELETE FROM chat_events
+            WHERE json_extract(event_json, '$.type') IN
+                ('stream-start', 'content-delta', 'media-added', 'stream-reset', 'stream-discard', 'stream-end')
+              AND EXISTS (
+                SELECT 1 FROM legacy_replies l WHERE l.conversation_id = chat_events.conversation_id
+                  AND l.replied_at >= chat_events.created_at
+              )
+              AND chat_events.sequence > COALESCE(
+                (SELECT cursor FROM replay_cursors c WHERE c.conversation_id = chat_events.conversation_id), 0
+              )
+        `),
+    },
 ]
 
 /**

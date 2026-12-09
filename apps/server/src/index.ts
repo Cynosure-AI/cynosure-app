@@ -53,6 +53,7 @@ import { registerModelFavoritesRoutes } from './routes/model-favorites.js'
 import { registerProjectRoutes } from './routes/projects.js'
 import { addClient, broadcast, setClientConversationSubscriptions, startHeartbeat, startToolRegistryUpdates } from './ws.js'
 import { compactAllSettledChatEvents } from './core/chat/transcript.js'
+import { RUN_STATE_EVENT } from './core/chat/active-executions.js'
 import { pauseAllChatQueuesOnStartup } from './core/chat/message-queue.js'
 import { getMcpManager } from './core/tools/mcp/mcp-manager.js'
 import { loadEmbeddingServiceFromDb } from './core/memory/embedding.js'
@@ -585,6 +586,9 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
   const removeChatExecutionStateListener = eventBus.on('chat:event', (data: unknown) => {
     broadcast('chat:event', data)
   })
+  const removeRunStateListener = eventBus.on(RUN_STATE_EVENT, (data: unknown) => {
+    broadcast(RUN_STATE_EVENT, data)
+  })
 
   app.register(registerProviderRoutes, { prefix: '/api/providers' })
   app.register(async (instance) => registerChatRoutes(instance, broadcast), { prefix: '/api/chat' })
@@ -717,6 +721,7 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
       removeMemoryJobUpdatedListener()
       removeKnowledgeResetListener()
       removeChatExecutionStateListener()
+      removeRunStateListener()
       await stopDreamWorker()
       await stopCronScheduler()
       await getChannelManager().stopAll()

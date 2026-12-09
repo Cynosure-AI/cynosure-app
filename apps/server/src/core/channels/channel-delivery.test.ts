@@ -10,6 +10,7 @@ import {
 } from './channel-session.js'
 import { createProject, getProjectForConversation, setConversationProject } from '../projects/project-store.js'
 import { CYNO_AGENT_ID } from '../agent/execution-preset.js'
+import { registerActiveExecution, unregisterActiveExecution } from '../chat/active-executions.js'
 
 let directory: string
 beforeEach(() => {
@@ -31,7 +32,7 @@ function conversation(id: string, agentId: string | null = null): string {
 function state(agentId: string, allowedAgentIds: string[] = [], sessionIdleMs = 0): ChannelSessionState<number> {
     return {
         channelType: 'telegram', channelId: 'tg', agentId, broadcast: vi.fn(), allowedAgentIds,
-        activeExecutions: new Map(), agentOverride: new Map(), lastUsedAgent: new Map(), conversationTargets: new Map(),
+        agentOverride: new Map(), lastUsedAgent: new Map(), conversationTargets: new Map(),
         targetLocks: new Map(), pendingAttachments: new Map(), activeTurns: new Map(), conversationSendQueue: new Map(), sessionIdleMs,
     }
 }
@@ -143,11 +144,12 @@ describe('idle chats', () => {
         const session = state(CYNO_AGENT_ID, [], HOUR)
         const home = resolveHomeConversation(session, 42).conversationId
         userWroteHoursAgo(home, 2)
-        session.activeExecutions.set('exec', {
-            exec: { id: 'exec', channelId: 'tg', agentId: CYNO_AGENT_ID, conversationId: home, model: null, startedAt: 0 },
-            controller: new AbortController(),
-        })
-        expect(resolveHomeConversation(session, 42).conversationId).toBe(home)
+        registerActiveExecution({ id: 'exec', origin: 'channel', channelId: 'tg', agentId: null, conversationId: home, model: null, startedAt: 0 }, new AbortController())
+        try {
+            expect(resolveHomeConversation(session, 42).conversationId).toBe(home)
+        } finally {
+            unregisterActiveExecution('exec')
+        }
 
         const unlimited = state(CYNO_AGENT_ID)
         const kept = resolveHomeConversation(unlimited, 7).conversationId

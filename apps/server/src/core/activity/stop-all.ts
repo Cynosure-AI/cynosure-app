@@ -1,9 +1,7 @@
 import { cancelPostActions, getAllActiveActions } from '../agent/post-execution.js'
-import { cancelChatExecution, listActiveChatExecutions } from '../chat/active-executions.js'
-import { getChannelManager } from '../channels/channel-manager.js'
+import { cancelExecutionsWhere, type ExecutionOrigin } from '../chat/active-executions.js'
 import { cancelAllMemoryIndexJobs } from '../memory/memory-index-jobs.js'
 import { cancelActiveMemoryReembedding } from '../memory/reembedding-operation.js'
-import { getEventBus } from '../telemetry/event-bus.js'
 import { cancelAllCronRuns } from '../triggers/cron-scheduler.js'
 
 export interface StopAllActivityCounts {
@@ -23,17 +21,12 @@ export interface StopAllActivityResult {
 
 /** Cancel current agent work while leaving cron schedules and channel connections enabled. */
 export function stopAllActiveExecutions(): Pick<StopAllActivityCounts, 'chats' | 'cronRuns' | 'channelRuns'> {
-    let chats = 0
-    for (const execution of listActiveChatExecutions()) {
-        getEventBus().emit('hitl:clear-conversation', { conversationId: execution.conversationId })
-        if (cancelChatExecution(execution.id)) chats++
-        cancelPostActions(execution.conversationId)
-    }
-
+    const byOrigin = (origin: ExecutionOrigin) => cancelExecutionsWhere((execution) => execution.origin === origin)
     return {
-        chats,
+        chats: byOrigin('chat'),
+        // A cron job also stops the work around its turn and any runs already queued.
         cronRuns: cancelAllCronRuns(),
-        channelRuns: getChannelManager().cancelAllExecutions(),
+        channelRuns: byOrigin('channel'),
     }
 }
 

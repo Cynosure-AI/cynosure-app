@@ -37,7 +37,6 @@ function makeState(): ChannelSessionState<string> {
         agentId: 'default',
         broadcast: vi.fn(),
         allowedAgentIds: [],
-        activeExecutions: new Map(),
         agentOverride: new Map(),
         lastUsedAgent: new Map(),
         conversationTargets: new Map(),

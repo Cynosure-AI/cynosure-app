@@ -1,6 +1,6 @@
-import type { ChannelProvider, ChannelStatus, ActiveChannelExecution, ActiveChannelExecutionEntry } from '../base.channel.js'
+import type { ChannelProvider, ChannelStatus } from '../base.channel.js'
 import { currentChannelProject, handleChannelCommand, projectSuggestions, runProjectSuggestion, type ChannelCommandStyle } from '../channel-commands.js'
-import { cancelChannelExecution, cancelChannelExecutionsWhere } from '../channel-execution.js'
+import { cancelExecutionsWhere } from '../../chat/active-executions.js'
 import { agentCommandName, getAvailableAgents, parseHITLActionId, resolveChannelHITL, findHomeConversation, resolveHomeConversation, sessionIdleMsFromConfig, subscribeChannelHITL, type ActiveChannelTurn, type BroadcastFn, type ChannelMedia, type ChannelSessionState, type ConversationSendFn } from '../channel-session.js'
 import { receiveChannelMessage, type ChannelTransport } from '../channel-turn.js'
 import { getCynoProfile } from '../../cyno/cyno-profile.js'
@@ -340,7 +340,6 @@ export class TelegramChannel implements ChannelProvider {
     sessionIdleMs: number
     allowedUserIds: ReadonlySet<string>
     readonly channelType = 'telegram'
-    activeExecutions = new Map<string, ActiveChannelExecutionEntry>()
     agentOverride = new Map<number, string>()
     lastUsedAgent = new Map<number, string>()
     pendingHITL = new Map<string, PendingHITL>()
@@ -410,7 +409,7 @@ export class TelegramChannel implements ChannelProvider {
             this.abortController.abort()
             this.abortController = null
         }
-        cancelChannelExecutionsWhere(this.activeExecutions, () => true)
+        cancelExecutionsWhere((execution) => execution.channelId === this.channelId)
         this.conversationTargets.clear()
         this.conversationToUser.clear()
         this.targetLocks.clear()
@@ -423,14 +422,6 @@ export class TelegramChannel implements ChannelProvider {
             error: this.errorMsg,
             username: this.botUsername
         }
-    }
-
-    getActiveExecutions(): ActiveChannelExecution[] {
-        return Array.from(this.activeExecutions.values()).map(v => v.exec)
-    }
-
-    cancelExecution(executionId: string): boolean {
-        return cancelChannelExecution(this.activeExecutions, executionId)
     }
 
     async test(): Promise<{ success: boolean; username?: string; error?: string }> {

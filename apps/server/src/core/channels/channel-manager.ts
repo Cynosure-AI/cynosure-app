@@ -1,4 +1,4 @@
-import type { ChannelConfig, ChannelProvider, ChannelStatus, ChannelType, ActiveChannelExecution } from './base.channel.js'
+import type { ChannelConfig, ChannelProvider, ChannelStatus, ChannelType } from './base.channel.js'
 import { TelegramChannel } from './telegram/telegram.channel.js'
 import { DiscordChannel } from './discord/discord.channel.js'
 import { SlackChannel } from './slack/slack.channel.js'
@@ -77,45 +77,6 @@ class ChannelManager {
         const provider = this.createProvider(channel)
         if (!provider) return { success: false, error: 'Unknown channel type' }
         return provider.test()
-    }
-
-    /** Return all active executions across all channels. */
-    getActiveExecutions(): ActiveChannelExecution[] {
-        const results: ActiveChannelExecution[] = []
-        for (const provider of this.providers.values()) {
-            results.push(...provider.getActiveExecutions())
-        }
-        return results
-    }
-
-    /** Cancel a channel execution by its ID. */
-    cancelExecution(executionId: string): boolean {
-        for (const provider of this.providers.values()) {
-            if (provider.cancelExecution(executionId)) return true
-        }
-        return false
-    }
-
-    /** Cancel active agent executions without disconnecting their channels. */
-    cancelAllExecutions(): number {
-        let cancelled = 0
-        for (const execution of this.getActiveExecutions()) {
-            if (this.cancelExecution(execution.id)) cancelled++
-        }
-        return cancelled
-    }
-
-    /** Cancel channel executions when the UI only knows the conversation ID
-     * (notably during pre-execution, before the stream-start event publishes a stream ID). */
-    cancelExecutionByConversation(conversationId: string): boolean {
-        let cancelled = false
-        for (const provider of this.providers.values()) {
-            for (const execution of provider.getActiveExecutions()) {
-                if (execution.conversationId !== conversationId) continue
-                cancelled = provider.cancelExecution(execution.id) || cancelled
-            }
-        }
-        return cancelled
     }
 
     /** Re-register platform commands on all running channels (e.g. after agent rename). */

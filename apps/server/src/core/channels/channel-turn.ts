@@ -6,7 +6,6 @@
  */
 import { cancelConversationWait } from '../triggers/cron-scheduler.js'
 import { beginChatQueueTurn, enqueueChatMessage } from '../chat/message-queue.js'
-import { nanoid } from 'nanoid'
 import { getDb } from '../../db/database.js'
 import { getGateway } from '../gateway/gateway.js'
 import type { PlannedExecution } from '../agent/pre-execution/execution-planner.js'
@@ -18,17 +17,18 @@ import { resolveRunSettings } from '../agent/run-settings.js'
 import { getToolRegistry } from '../tools/tool-registry.js'
 import { getEventBus } from '../telemetry/event-bus.js'
 import { runConversationTurn, type TurnOutcome } from '../chat/conversation-turn.js'
+import { unregisterActiveExecution, updateActiveExecution } from '../chat/active-executions.js'
+import { persistUserTurn, storeInputMedia, userTurnContent } from '../chat/user-turn.js'
 import type { ChatEventDraft } from '@shared/types'
-import type { ChatMessage, ContentPart } from '../gateway/providers/base.provider.js'
+import type { ChatMessage } from '../gateway/providers/base.provider.js'
 import {
-    beginChannelExecution, buildChannelHistory, channelImageDataUrl, finishChannelExecution,
-    materializeChannelInputAudio, materializeChannelInputImages, persistChannelUserMessage, updateChannelExecution,
+    beginChannelExecution, buildChannelHistory, channelImageDataUrl,
 } from './channel-execution.js'
 import {
     effectiveAgentId, getOrCreateChannelConversation, resolveChannelHITL, resolveContinuedConversation, shellCallDetails, toolCallTarget, toolDisplayName, withTargetLock,
     type ActiveChannelTurn, type BroadcastFn, type ChannelHITLRequest, type ChannelMedia, type ChannelSessionState, type ChannelTargetId,
 } from './channel-session.js'
-import { CYNO_AGENT_ID, isCyno } from '../agent/execution-preset.js'
+import { isCyno } from '../agent/execution-preset.js'
 import { resolveInlineAttachmentTextLimit } from '../chat/attachment-context.js'
 import { CHANNEL_REPLY_PROMPT, renderChannelProgress, splitChannelReply, type ChannelProgressStep } from './channel-presentation.js'
 
@@ -191,14 +191,6 @@ function progressStepLabel(name: string, rawArguments = ''): string | null {
     return short ? `${label} · \`${short.replace(/[`\r\n]/g, ' ').slice(0, 48)}\`` : label
 }
 
-function multimodalContent(text: string, media: ChannelMedia): ContentPart[] {
-    return [
-        { type: 'text', text },
-        ...media.imageDataUrls.map((url): ContentPart => ({ type: 'image_url', image_url: { url } })),
-        ...media.audioDataUrls.map((url): ContentPart => ({ type: 'audio_url', audio_url: { url } })),
-    ]
-}
-
 async function runChannelTurn<K extends ChannelTargetId, H>(
     state: ChannelSessionState<K>,
     message: ChannelInboundMessage<K, H>,
@@ -223,11 +215,10 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
     message.onConversation?.(conversationId)
 
     const startedAt = Date.now()
-    persistChannelUserMessage({
-        broadcast: state.broadcast, conversationId, messageId: nanoid(), content: displayText,
-        images: await materializeChannelInputImages(media.imageDataUrls, conversationId),
-        audio: await materializeChannelInputAudio(media.audioDataUrls, conversationId),
-        createdAt: startedAt,
+    const storedImageUrls = await storeInputMedia('image', media.imageDataUrls, conversationId)
+    const storedAudioUrls = await storeInputMedia('audio', media.audioDataUrls, conversationId)
+    persistUserTurn(getDb(), state.broadcast, {
+        conversationId, content: displayText, images: storedImageUrls, audio: storedAudioUrls, createdAt: startedAt,
     })
 
     const cyno = isCyno(agentId)
@@ -250,13 +241,17 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
     const messages: ChatMessage[] = history.messages
     if (hasAttachments && messages.length > 0) {
         const lastIdx = messages.length - 1
-        messages[lastIdx] = { ...messages[lastIdx], content: multimodalContent(displayText, media) }
+        messages[lastIdx] = { ...messages[lastIdx], content: userTurnContent({
+            text: displayText,
+            images: media.imageDataUrls.map((dataUrl, index) => ({ dataUrl, storedUrl: storedImageUrls[index] })),
+            audio: media.audioDataUrls.map((dataUrl, index) => ({ dataUrl, storedUrl: storedAudioUrls[index] })),
+        }) }
     }
     const identity = agent
-        ? { id: agent.id, name: agent.name, iconUrl: agent.iconUrl || null, model: agent.model || null }
-        : { id: CYNO_AGENT_ID, name: getCynoProfile().name, iconUrl: null, model: cynoConfig!.model || null }
+        ? { name: agent.name, iconUrl: agent.iconUrl || null, model: agent.model || null }
+        : { name: getCynoProfile().name, iconUrl: null, model: cynoConfig!.model || null }
     const { streamId, controller: execAbort } = beginChannelExecution({
-        executions: state.activeExecutions, channelId: state.channelId, agent: identity, conversationId, broadcast: state.broadcast,
+        channelId: state.channelId, agentId: agent?.id ?? null, model: identity.model, conversationId,
     })
     const finishQueueTurn = beginChatQueueTurn(conversationId)
     let queueTurnCompleted = false
@@ -385,7 +380,7 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
             gateway: getGateway(), toolRegistry: getToolRegistry(), settings, agentId: cyno ? null : agentId,
             identity: { name: identity.name, iconUrl: identity.iconUrl }, messages, userText, startedAt, history,
             systemPromptSuffix: CHANNEL_REPLY_PROMPT, steerable: true,
-            onPlanned: (planned) => updateChannelExecution(state.activeExecutions, streamId, { model: planned.responseModel, planningRunId: planned.planningRunId }),
+            onPlanned: (planned) => updateActiveExecution(streamId, { model: planned.responseModel, planningRunId: planned.planningRunId }),
         })
         // From here on, new messages start the next turn instead of steering this one.
         endTurn()
@@ -420,7 +415,7 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
             : `⚠️ I couldn't finish this request: ${errorMsg.slice(0, 300)}`)
     } finally {
         endTurn()
-        finishChannelExecution({ executions: state.activeExecutions, executionId: streamId, conversationId, agentId, broadcast: state.broadcast })
+        unregisterActiveExecution(streamId)
         progressClosed = true
         for (const unsub of unsubs.splice(0)) unsub()
         await sendChain

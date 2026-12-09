@@ -8,13 +8,12 @@ import { getChannelManager } from '../channels/channel-manager.js'
 import { cancelPendingCoalescedTriggers, enqueueCoalescedTrigger } from './trigger-queue.js'
 import { resolveChannelTarget } from './channel-target-resolver.js'
 import { getGateway } from '../gateway/gateway.js'
-import { cancelPostActions, generateTitle } from '../agent/post-execution.js'
-import { getEventBus } from '../telemetry/event-bus.js'
+import { generateTitle } from '../agent/post-execution.js'
 import type { AgentExecutorResult } from '../agent/agent-executor.js'
 import type { ChatRunConfig, ConversationExecutionConfig } from '@shared/types'
 import { parseExecutionConfig, runConfigFromExecutionConfig } from '../chat/run-config.js'
 import { enqueueChatMessage, runNextQueuedMessage, whenChatQueueReady } from '../chat/message-queue.js'
-import { getChatExecutionIdsByConversation } from '../chat/active-executions.js'
+import { cancelExecutionsByConversation, getExecutionIdsByConversation } from '../chat/active-executions.js'
 import { cynoExecutionConfig } from '../cyno/cyno-run.js'
 
 type CronNotificationMode = 'always' | 'conditional'
@@ -392,7 +391,7 @@ async function resumeConversation(job: CronJobData, scheduledAt: number): Promis
     ].join('\n\n')
     // A turn in progress picks the wake-up up when it finishes; an idle conversation runs it now.
     const item = await enqueueChatMessage(conversationId, { content, delivery: 'next', run })
-    if (getChatExecutionIdsByConversation(conversationId).length === 0) {
+    if (getExecutionIdsByConversation(conversationId).length === 0) {
         void runNextQueuedMessage(conversationId, item.id)
     }
 }
@@ -565,16 +564,12 @@ export function triggerCronJobNow(jobId: string): void {
 /** Cancel a running cron execution for a specific job. Returns true if cancelled. */
 export function cancelCronRun(jobId: string): boolean {
     const controller = activeCronAbortControllers.get(jobId)
-    if (controller) {
-        const run = activeCronRuns.get(jobId)
-        if (run?.conversationId) {
-            getEventBus().emit('hitl:clear-conversation', { conversationId: run.conversationId })
-            cancelPostActions(run.conversationId)
-        }
-        controller.abort()
-        return true
-    }
-    return false
+    if (!controller) return false
+    // Its turn stops like any other; the job's own controller ends the work around it.
+    const run = activeCronRuns.get(jobId)
+    if (run?.conversationId) cancelExecutionsByConversation(run.conversationId)
+    controller.abort()
+    return true
 }
 
 /** Cancel running cron work for the conversation opened by that run. */

@@ -450,7 +450,7 @@ onMounted(() => {
         refresh()
       }
     }),
-    api.chat.onChannelConversationState(refresh),
+    api.chat.onRunStateChanged(refresh),
     api.chat.onWaitsChanged(refresh),
     api.agent.onHITLRequest(refresh),
   )

@@ -362,7 +362,7 @@ onMounted(() => {
     api.chat.onEvent((event) => {
       if (event.type === 'transcript-item' && event.item.type === 'message' || event.type === 'title-updated') scheduleRefresh()
     }),
-    api.chat.onChannelConversationState(scheduleRefresh),
+    api.chat.onRunStateChanged(scheduleRefresh),
     api.chat.onWaitsChanged(scheduleRefresh),
     api.agent.onHITLRequest(scheduleRefresh),
   )

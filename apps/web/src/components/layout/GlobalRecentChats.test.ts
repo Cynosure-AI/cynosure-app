@@ -17,7 +17,7 @@ vi.mock('../../api/client', () => ({ api: {
   chat: {
     listConversationsPaginated: mocks.listConversationsPaginated,
     onEvent: () => () => {},
-    onChannelConversationState: () => () => {},
+    onRunStateChanged: () => () => {},
     onWaitsChanged: (cb: () => void) => { mocks.waitsChanged.push(cb); return () => {} },
   },
   agent: { onHITLRequest: () => () => {} },

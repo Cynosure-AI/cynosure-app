@@ -1,12 +1,13 @@
 import { nanoid } from 'nanoid'
 import { getDb } from '../../db/database.js'
 import { getGateway } from '../gateway/gateway.js'
-import { runConversationTurn } from '../chat/conversation-turn.js'
+import { runConversationTurn, type TurnOutcome } from '../chat/conversation-turn.js'
+import { registerActiveExecution, unregisterActiveExecution, updateActiveExecution } from '../chat/active-executions.js'
 import type { AgentExecutorResult } from '../agent/agent-executor.js'
 import { resolveRunSettings } from '../agent/run-settings.js'
 import { getToolRegistry } from '../tools/tool-registry.js'
 import type { AgentData } from '../agents/agent-store.js'
-import { messageContentJson, messageToTranscriptItem, publishChatEvent } from '../chat/transcript.js'
+import { persistUserTurn } from '../chat/user-turn.js'
 import { beginChatQueueTurn } from '../chat/message-queue.js'
 import type { ConversationExecutionConfig } from '@shared/types'
 
@@ -74,37 +75,42 @@ export async function runTriggerExecution(config: TriggerRunConfig): Promise<Tri
     const startMs = Date.now()
     try {
         onConversationCreated?.(conversationId)
-        const triggerMsgId = nanoid()
-        const triggerCreatedAt = Date.now()
-        db.prepare(
-            'INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-        ).run(triggerMsgId, conversationId, 'user', userContent,
-            messageContentJson({ id: triggerMsgId, content: userContent }), triggerCreatedAt)
-        db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(triggerCreatedAt, conversationId)
+        persistUserTurn(db, broadcast, { conversationId, content: userContent })
 
-        publishChatEvent(broadcast, { conversationId, executionId: 'external', payload: {
-            type: 'transcript-item', item: messageToTranscriptItem({
-                id: triggerMsgId, role: 'user', content: userContent, createdAt: triggerCreatedAt,
-            }),
-        } })
-
-        // A job without an agent runs with its saved chat settings or Cyno's profile.
-        const outcome = await runConversationTurn({
-            conversationId,
-            streamId: nanoid(),
-            broadcast,
-            signal,
-            gateway,
-            toolRegistry: getToolRegistry(),
-            settings: resolveRunSettings(agent, executionConfig),
-            agentId: agent?.id ?? null,
-            messages: [{ role: 'user', content: userContent }],
-            userText: userContent,
-            startedAt: startMs,
-            systemPromptSuffix,
-            // Nobody watches a background run live; each round is its own message.
-            streamMode: 'per-round',
-        })
+        // The turn is listed and stoppable like any other; stopping the job stops it too.
+        const streamId = nanoid()
+        const turnAbort = new AbortController()
+        const stopWithJob = () => turnAbort.abort()
+        signal.addEventListener('abort', stopWithJob, { once: true })
+        if (signal.aborted) turnAbort.abort()
+        registerActiveExecution({
+            id: streamId, origin: 'cron', conversationId, agentId: agent?.id ?? null,
+            model: agent?.model || executionConfig?.model || null, startedAt: startMs,
+        }, turnAbort)
+        let outcome: TurnOutcome
+        try {
+            // A job without an agent runs with its saved chat settings or Cyno's profile.
+            outcome = await runConversationTurn({
+                conversationId,
+                streamId,
+                broadcast,
+                signal: turnAbort.signal,
+                gateway,
+                toolRegistry: getToolRegistry(),
+                settings: resolveRunSettings(agent, executionConfig),
+                agentId: agent?.id ?? null,
+                messages: [{ role: 'user', content: userContent }],
+                userText: userContent,
+                startedAt: startMs,
+                systemPromptSuffix,
+                // Nobody watches a background run live; each round is its own message.
+                streamMode: 'per-round',
+                onPlanned: (planned) => updateActiveExecution(streamId, { model: planned.responseModel, planningRunId: planned.planningRunId }),
+            })
+        } finally {
+            signal.removeEventListener('abort', stopWithJob)
+            unregisterActiveExecution(streamId)
+        }
         if (outcome.status === 'cancelled') throw new DOMException('Cancelled', 'AbortError')
         if (outcome.status === 'failed') {
             console.error(`${logPrefix} Error running trigger${agent ? ` for agent ${agent.id}` : ''}:`, outcome.error)

@@ -5,66 +5,95 @@ vi.mock('../agent/planning-state.js', () => ({
     interruptPlanningRun: planningMocks.interrupt,
 }))
 
+import { getEventBus } from '../telemetry/event-bus.js'
 import {
-    cancelChatExecution,
-    cancelChatExecutionByConversation,
-    listActiveChatExecutions,
-    registerActiveChatExecution,
-    unregisterActiveChatExecution,
-    updateActiveChatExecution,
+    RUN_STATE_EVENT,
+    cancelExecution,
+    cancelExecutionsByConversation,
+    listActiveExecutions,
+    registerActiveExecution,
+    unregisterActiveExecution,
+    updateActiveExecution,
 } from './active-executions.js'
 
 describe('active chat execution lifecycle', () => {
     afterEach(() => {
-        for (const execution of listActiveChatExecutions()) unregisterActiveChatExecution(execution.id)
+        for (const execution of listActiveExecutions()) unregisterActiveExecution(execution.id)
+        getEventBus().removeAllListeners()
         vi.clearAllMocks()
     })
 
     test('registers, updates, and unregisters execution metadata', () => {
-        registerActiveChatExecution({
-            id: 'execution', conversationId: 'conversation', agentId: null, model: null, startedAt: 10,
+        registerActiveExecution({
+            origin: 'chat', id: 'execution', conversationId: 'conversation', agentId: null, model: null, startedAt: 10,
         }, new AbortController())
-        updateActiveChatExecution('execution', { model: 'model', planningRunId: 'plan' })
-        updateActiveChatExecution('missing', { model: 'ignored' })
+        updateActiveExecution('execution', { model: 'model', planningRunId: 'plan' })
+        updateActiveExecution('missing', { model: 'ignored' })
 
-        expect(listActiveChatExecutions()).toEqual([expect.objectContaining({
+        expect(listActiveExecutions()).toEqual([expect.objectContaining({
             id: 'execution', model: 'model', planningRunId: 'plan',
         })])
-        unregisterActiveChatExecution('execution')
-        expect(listActiveChatExecutions()).toEqual([])
+        unregisterActiveExecution('execution')
+        expect(listActiveExecutions()).toEqual([])
     })
 
     test('cancels the controller and interrupts its visible planning run', () => {
         const controller = new AbortController()
-        registerActiveChatExecution({
-            id: 'execution', conversationId: 'conversation', agentId: null,
+        registerActiveExecution({
+            origin: 'chat', id: 'execution', conversationId: 'conversation', agentId: null,
             model: 'model', planningRunId: 'plan', startedAt: 10,
         }, controller)
 
-        expect(cancelChatExecution('execution')).toBe(true)
+        expect(cancelExecution('execution')).toBe(true)
         expect(controller.signal.aborted).toBe(true)
         expect(planningMocks.interrupt).toHaveBeenCalledWith('plan', { error: 'Interrupted before completion.' })
-        expect(listActiveChatExecutions()).toEqual([])
-        expect(cancelChatExecution('execution')).toBe(true)
-        unregisterActiveChatExecution('execution')
+        expect(listActiveExecutions()).toEqual([])
+        expect(cancelExecution('execution')).toBe(true)
+        unregisterActiveExecution('execution')
     })
 
     test('finds a running execution by conversation', () => {
         const controller = new AbortController()
         const secondController = new AbortController()
-        registerActiveChatExecution({
-            id: 'execution', conversationId: 'conversation', agentId: null, model: null, startedAt: 10,
+        registerActiveExecution({
+            origin: 'chat', id: 'execution', conversationId: 'conversation', agentId: null, model: null, startedAt: 10,
         }, controller)
-        registerActiveChatExecution({
-            id: 'execution-2', conversationId: 'conversation', agentId: null, model: null, startedAt: 11,
+        registerActiveExecution({
+            origin: 'chat', id: 'execution-2', conversationId: 'conversation', agentId: null, model: null, startedAt: 11,
         }, secondController)
 
-        expect(cancelChatExecutionByConversation('conversation')).toBe(true)
+        expect(cancelExecutionsByConversation('conversation')).toBe(true)
         expect(controller.signal.aborted).toBe(true)
         expect(secondController.signal.aborted).toBe(true)
-        expect(listActiveChatExecutions()).toEqual([])
-        expect(cancelChatExecutionByConversation('missing')).toBe(false)
-        unregisterActiveChatExecution('execution')
-        unregisterActiveChatExecution('execution-2')
+        expect(listActiveExecutions()).toEqual([])
+        expect(cancelExecutionsByConversation('missing')).toBe(false)
+        unregisterActiveExecution('execution')
+        unregisterActiveExecution('execution-2')
+    })
+
+    test("a stop also ends the turn's open approvals, whatever started it", () => {
+        const cleared: string[] = []
+        getEventBus().on('hitl:clear-conversation', (data) => cleared.push((data as { conversationId: string }).conversationId))
+        registerActiveExecution({
+            origin: 'channel', channelId: 'telegram', id: 'channel-turn', conversationId: 'channel-chat', agentId: null, model: null, startedAt: 1,
+        }, new AbortController())
+
+        expect(cancelExecution('channel-turn')).toBe(true)
+        expect(cleared).toEqual(['channel-chat'])
+        unregisterActiveExecution('channel-turn')
+    })
+
+    test('announces runs to every client only when a channel or schedule started them', () => {
+        const announced: unknown[] = []
+        getEventBus().on(RUN_STATE_EVENT, (data) => announced.push(data))
+        registerActiveExecution({ origin: 'chat', id: 'chat-turn', conversationId: 'web', agentId: null, model: null, startedAt: 1 }, new AbortController())
+        registerActiveExecution({ origin: 'cron', id: 'cron-turn', conversationId: 'cron', agentId: 'agent', model: null, startedAt: 1 }, new AbortController())
+        unregisterActiveExecution('chat-turn')
+        unregisterActiveExecution('cron-turn')
+
+        expect(announced).toEqual([
+            { conversationId: 'cron', agentId: 'agent', running: true },
+            { conversationId: 'cron', agentId: 'agent', running: false },
+        ])
     })
 })

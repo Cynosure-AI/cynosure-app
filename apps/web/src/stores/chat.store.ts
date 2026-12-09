@@ -236,9 +236,10 @@ export const useChatStore = defineStore('chat', () => {
     )]
   }
 
-  async function handleChannelConversationState(data: {
+  /** A channel or a schedule started or finished a turn, possibly in a chat this client has not loaded. */
+  async function handleRunStateChanged(data: {
     conversationId: string
-    agentId: string
+    agentId: string | null
     running: boolean
   }): Promise<void> {
     agentStore.setConversationExecutionState(data.conversationId, data.running)
@@ -960,7 +961,7 @@ export const useChatStore = defineStore('chat', () => {
     handleCompactEvent: streaming.handleCompactEvent,
     handleCompactStart: streaming.handleCompactStart,
     handleCompactError: streaming.handleCompactError,
-    handleChannelConversationState,
+    handleRunStateChanged,
     handleChatExecutionState(data: ChatExecutionState): void {
       agentStore.handleChatExecutionState(data)
       if (data.state !== 'running') streaming.clearConversationStreamState(data.conversationId)

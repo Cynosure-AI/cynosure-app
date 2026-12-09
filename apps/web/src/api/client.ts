@@ -264,9 +264,10 @@ export const api = {
       ),
     cancelStream: (streamId: string, conversationId?: string) => post<{ success: boolean; executionIds: string[] }>('/api/chat/cancel', { streamId: streamId || undefined, conversationId: conversationId || undefined }),
     subscribeLiveConversations: (conversationIds: string[]) => subscribeWsConversations(conversationIds),
-    onChannelConversationState: (
-      cb: (data: { conversationId: string; agentId: string; running: boolean }) => void
-    ) => onWsEvent('channel:conversation-state', cb as WsHandler),
+    /** A channel or a schedule started or finished a turn somewhere (agentId is null for Cyno). */
+    onRunStateChanged: (
+      cb: (data: { conversationId: string; agentId: string | null; running: boolean }) => void
+    ) => onWsEvent('conversation:run-state', cb as WsHandler),
     /** A wait was scheduled or ended somewhere; refetch to see which chats are waiting. */
     onWaitsChanged: (cb: () => void) => onWsEvent('cron:waits-changed', cb),
     getPostActions: (conversationId: string) =>

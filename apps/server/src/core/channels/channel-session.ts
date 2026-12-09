@@ -13,7 +13,7 @@ import { CYNO_AGENT_ID, isCyno } from '../agent/execution-preset.js'
 import { getCynoProfile } from '../cyno/cyno-profile.js'
 import { cynoExecutionConfig } from '../cyno/cyno-run.js'
 import { getEventBus } from '../telemetry/event-bus.js'
-import { cancelChannelExecutionsWhere, type ActiveChannelExecutionMap } from './channel-execution.js'
+import { cancelExecutionsWhere, isConversationRunning } from '../chat/active-executions.js'
 import type { ChannelType } from './base.channel.js'
 import type { ToolBehaviorAnnotations } from '../gateway/providers/base.provider.js'
 
@@ -40,7 +40,6 @@ export interface ChannelSessionState<K extends ChannelTargetId> {
     agentId: string
     broadcast: BroadcastFn
     allowedAgentIds: string[]
-    activeExecutions: ActiveChannelExecutionMap
     /** Agent explicitly selected for a target via an agent command. */
     agentOverride: Map<K, string>
     /** Agent most recently used in a target; `new` continues with it. */
@@ -113,10 +112,7 @@ function findActiveConversation(channelKey: string, agentId: string): ActiveConv
 /** The chat has been idle past the channel's limit and no turn of it is still running. */
 function isIdleExpired<K extends ChannelTargetId>(state: ChannelSessionState<K>, conversation: ActiveConversation): boolean {
     if (state.sessionIdleMs <= 0 || Date.now() - conversation.lastActiveAt <= state.sessionIdleMs) return false
-    for (const entry of state.activeExecutions.values()) {
-        if (entry.exec.conversationId === conversation.id) return false
-    }
-    return true
+    return !isConversationRunning(conversation.id)
 }
 
 function archiveConversation<K extends ChannelTargetId>(state: ChannelSessionState<K>, conversationId: string): void {
@@ -208,8 +204,8 @@ export function archiveChannelConversation<K extends ChannelTargetId>(
 
 /** Cancel all running executions whose conversation belongs to the given target. */
 export function cancelExecutionsForTarget<K extends ChannelTargetId>(state: ChannelSessionState<K>, target: K): number {
-    return cancelChannelExecutionsWhere(state.activeExecutions, (entry) =>
-        state.conversationTargets.get(entry.exec.conversationId) === target)
+    return cancelExecutionsWhere((execution) => execution.channelId === state.channelId
+        && state.conversationTargets.get(execution.conversationId) === target)
 }
 
 /** Run `fn` after every earlier turn for the same target has finished. */

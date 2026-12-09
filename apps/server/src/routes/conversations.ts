@@ -27,7 +27,7 @@ import { getProject, setConversationProject } from '../core/projects/project-sto
 import type { ToolBehaviorAnnotations } from '../core/gateway/providers/base.provider.js'
 import type { ShellApprovalDetails } from '../core/agent/hitl-gate.js'
 import { cancelCronRunsByConversation, deleteCronJob, getPendingWait, getWaitJobsForConversation, getWaitResumeTimes, unscheduleCronJob } from '../core/triggers/cron-scheduler.js'
-import { cancelChatExecutionByConversation } from '../core/chat/active-executions.js'
+import { cancelExecutionsByConversation } from '../core/chat/active-executions.js'
 import { pauseChatQueue } from '../core/chat/message-queue.js'
 import { latestMessageEventSequence } from '../core/chat/transcript.js'
 import { cancelPostActions } from '../core/agent/post-execution.js'
@@ -893,7 +893,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
         if (!row?.temporary) return { success: true, discarded: false }
         pauseChatQueue(id)
         getEventBus().emit('hitl:clear-conversation', { conversationId: id })
-        cancelChatExecutionByConversation(id)
+        cancelExecutionsByConversation(id)
         cancelCronRunsByConversation(id)
         cancelPostActions(id)
         // A pending wait would otherwise sit in the schedule until it fires on nothing.

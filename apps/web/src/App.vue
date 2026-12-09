@@ -148,8 +148,8 @@ onMounted(async () => {
 
   // Set up WebSocket event listeners
   cleanups.push(
-    api.chat.onChannelConversationState((data) => {
-      void chatStore.handleChannelConversationState(data)
+    api.chat.onRunStateChanged((data) => {
+      void chatStore.handleRunStateChanged(data)
     }),
     // Agent event listeners
     api.agent.onToolsChanged(() => {
