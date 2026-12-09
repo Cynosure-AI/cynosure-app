@@ -20,7 +20,6 @@ export interface ToolExecStep {
   message?: string
   toolCalls?: ToolCall[]
   results?: ToolResult[]
-  streamingChoosing?: string
   timestamp: number
   updatedAt?: number
   taskId?: string
@@ -549,11 +548,6 @@ const elapsedMs = computed(() => {
   return props.steps.at(-1)!.timestamp - props.steps[0].timestamp
 })
 
-const streamingText = computed(() => {
-  const step = [...props.steps].reverse().find((candidate) => candidate.streamingChoosing && !candidate.toolCalls?.length)
-  return step?.streamingChoosing ? { label: 'Choosing tools…', text: step.streamingChoosing } : null
-})
-
 const maContext = computed(() => {
   for (const step of props.steps) {
     if (step.maCodename) return { codename: step.maCodename, agentName: step.maAgentName }
@@ -728,8 +722,7 @@ const hasDisplayableActivity = computed(() =>
   isTaskContext.value ||
   isRoutingStatus.value ||
   latestToolCalls.value.length > 0 ||
-  results.value.length > 0 ||
-  Boolean(streamingText.value && props.isActive),
+  results.value.length > 0,
 )
 </script>
 
@@ -747,7 +740,6 @@ const hasDisplayableActivity = computed(() =>
         :rows="executionRows"
         :is-active="isActive"
         :status="currentPhase.label"
-        :streaming-text="streamingText?.text"
         @preview-image="lightboxSrc = $event"
       />
       <CollapsibleSection
@@ -872,16 +864,6 @@ const hasDisplayableActivity = computed(() =>
             />
           </button>
         </template>
-
-        <div
-          v-if="streamingText && isActive"
-          class="mt-1.5 ml-3 px-3 py-2 rounded-lg bg-theme-800/50 border border-theme-700/30"
-        >
-          <span class="text-[10px] text-ink-muted font-medium block mb-0.5">{{ streamingText.label }}</span>
-          <p class="text-[11px] text-ink-secondary whitespace-pre-wrap">
-            {{ streamingText.text }}<span class="inline-block w-1.5 h-3 bg-theme-400/60 animate-pulse ml-0.5 align-middle" />
-          </p>
-        </div>
 
         <div
           class="mt-1.5 ml-3 space-y-2"

@@ -34,8 +34,6 @@ interface StreamBuffer {
 export interface ChatStreamingState {
     isStreaming: Ref<boolean>
     currentStreamId: Ref<string | null>
-    streamingContent: Ref<string>
-    streamingThinking: Ref<string>
     lastUsage: Ref<TokenUsage | null>
     subAgentUsage: Ref<TokenUsage | null>
 
@@ -78,8 +76,6 @@ export function useChatStreaming(
 ): ChatStreamingState {
     const isStreaming = ref(false)
     const currentStreamId = ref<string | null>(null)
-    const streamingContent = ref('')
-    const streamingThinking = ref('')
     const lastUsage = ref<TokenUsage | null>(null)
     const subAgentUsage = ref<TokenUsage | null>(null)
     const primaryStreamId = ref<string | null>(null)
@@ -215,8 +211,6 @@ export function useChatStreaming(
             currentStreamId.value = null
             primaryStreamId.value = null
             primaryStreamAgent.value = {}
-            streamingContent.value = ''
-            streamingThinking.value = ''
             for (let i = messages.value.length - 1; i >= 0; i--) {
                 const message = messages.value[i]
                 if (!message.isStreaming) continue
@@ -272,16 +266,12 @@ export function useChatStreaming(
             isStreaming.value = false
             currentStreamId.value = null
             primaryStreamId.value = null
-            streamingContent.value = ''
-            streamingThinking.value = ''
             return
         }
 
         isStreaming.value = true
         currentStreamId.value = buf.streamId
         primaryStreamId.value = buf.streamId
-        streamingContent.value = buf.content
-        streamingThinking.value = buf.thinking
 
         if (conversationId !== activeConversationId.value) return
 
@@ -369,8 +359,6 @@ export function useChatStreaming(
                 }
             }
 
-            streamingContent.value = ''
-            streamingThinking.value = ''
             const reusableMsg = findReusableStreamingPlaceholder()
             if (reusableMsg) {
                 reusableMsg.streamId = data.streamId
@@ -414,11 +402,8 @@ export function useChatStreaming(
         buf.content += data.content
 
         if (data.conversationId === activeConversationId.value) {
-            streamingContent.value += data.content
             const streamMsg = findStreamingMsg(data.streamId)
-            if (streamMsg) {
-                streamMsg.content = streamingContent.value
-            }
+            if (streamMsg) streamMsg.content = buf.content
         }
     }
 
@@ -428,11 +413,8 @@ export function useChatStreaming(
         buf.thinking += data.thinking
 
         if (data.conversationId === activeConversationId.value) {
-            streamingThinking.value += data.thinking
             const streamMsg = findStreamingMsg(data.streamId)
-            if (streamMsg) {
-                streamMsg.thinking = streamingThinking.value
-            }
+            if (streamMsg) streamMsg.thinking = buf.thinking
         }
     }
 
@@ -494,8 +476,6 @@ export function useChatStreaming(
         }
 
         if (data.conversationId === activeConversationId.value) {
-            streamingContent.value = ''
-            streamingThinking.value = ''
             currentStreamId.value = data.streamId
             isStreaming.value = true
             const streamMsg = findStreamingMsg(data.streamId)
@@ -567,8 +547,6 @@ export function useChatStreaming(
             const idx = messages.value.indexOf(streamMsg)
             if (idx !== -1) messages.value.splice(idx, 1)
         }
-        streamingContent.value = ''
-        streamingThinking.value = ''
     }
 
     function handleStreamUsage(data: { conversationId: string; usage: { promptTokens: number; completionTokens: number; totalTokens: number }; scope?: 'main' | 'subagent'; model?: string; contextWindow?: number; contextTokens?: number }): void {
@@ -644,8 +622,6 @@ export function useChatStreaming(
             if (data.contextWindow) {
                 contextWindow.value = data.contextWindow
             }
-            streamingContent.value = ''
-            streamingThinking.value = ''
         }
     }
 
@@ -1026,8 +1002,6 @@ export function useChatStreaming(
     return {
         isStreaming,
         currentStreamId,
-        streamingContent,
-        streamingThinking,
         lastUsage,
         subAgentUsage,
         primaryStreamId,

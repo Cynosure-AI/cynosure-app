@@ -325,6 +325,36 @@ describe('AgentExecutor tool-loop safety', () => {
     warn.mockRestore()
   })
 
+  test('retries an interrupted first round, clearing what it had streamed', async () => {
+    let call = 0
+    const streamComplete = vi.fn(() => (async function* (): AsyncIterable<StreamChunk> {
+      call++
+      if (call === 1) {
+        yield { content: 'partial', done: false }
+        throw new Error('Upstream idle timeout exceeded')
+      }
+      yield { content: 'complete answer', done: true }
+    })())
+    const broadcast = vi.fn()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const executor = new AgentExecutor({
+      gateway: { streamComplete } as unknown as LLMGateway,
+      tools: [], conversationId: 'retry-first', broadcast, model: 'test',
+      saveMessages: false, emitEvents: false,
+    })
+
+    const result = await executor.run([{ role: 'user', content: 'go' }])
+
+    expect(result.content).toBe('complete answer')
+    expect(streamComplete).toHaveBeenCalledTimes(2)
+    const types = broadcast.mock.calls.map(([, draft]) => (draft as { payload: { type: string } }).payload.type)
+    // One stream: the partial text is reset before the retry, and the stream ends once.
+    expect(types.filter(type => type === 'stream-start')).toHaveLength(1)
+    expect(types.indexOf('stream-reset')).toBeGreaterThan(types.indexOf('content-delta'))
+    expect(types.filter(type => type === 'stream-end')).toHaveLength(1)
+    warn.mockRestore()
+  })
+
   test('fails after repeated post-tool stream interruption instead of completing', async () => {
     const execute = vi.fn(async () => ({ success: true, output: 'tool result' }))
     const tool: ToolDefinition = {
@@ -400,7 +430,7 @@ describe('AgentExecutor tool-loop safety', () => {
     expect(budgets).toEqual([21_384])
   })
 
-  test('rejects an initial stream that ends without a terminal event', async () => {
+  test('retries an initial stream that ends without a terminal event once, then rejects', async () => {
     const streamComplete = vi.fn(() => (async function* (): AsyncIterable<StreamChunk> {
       yield { content: 'partial', done: false }
     })())
@@ -412,7 +442,7 @@ describe('AgentExecutor tool-loop safety', () => {
 
     await expect(executor.run([{ role: 'user', content: 'go' }]))
       .rejects.toThrow('before a terminal completion event')
-    expect(streamComplete).toHaveBeenCalledOnce()
+    expect(streamComplete).toHaveBeenCalledTimes(2)
   })
 
   test('validates tool arguments before execution', async () => {

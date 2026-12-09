@@ -40,7 +40,7 @@ import {
 } from '../core/chat/active-executions.js'
 import { withConversationLock } from '../core/chat/conversation-locks.js'
 import { shouldGenerateConversationTitle } from '../core/chat/conversation-title.js'
-import { resolveInlineAttachmentTextLimit } from '../core/chat/attachment-context.js'
+import { resolveContextWindow, resolveInlineAttachmentTextLimit } from '../core/chat/attachment-context.js'
 import { getChatRunSettings, readChatRunSettings, saveChatRunSettings } from '../core/chat/chat-run-settings.js'
 import { attachPreviousGeneratedImageToActiveUser, buildConversationHistory, buildRecentImageFilesHint, insertTurnLocalContext } from '../core/chat/message-history.js'
 import { resolveRunSettings } from '../core/agent/run-settings.js'
@@ -546,21 +546,10 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
           return { streamId, completed: true }
         }
 
-        // Fetch context window size (best-effort, non-blocking for the critical path)
-        let contextWindow: number | undefined
-        try {
-          const modelInfo = resolvedModelInfo || await gateway.getModelInfo(responseModel, providerId)
-          contextWindow = modelInfo.contextLength
-        } catch { /* ignore — context window info is optional */ }
-
-        // If the agent defines a hard max-context-token limit, use the lower of
-        // the model's context window and the agent's cap as the effective window.
-        const agentMaxCtx = settings.maxContextTokens
-        if (agentMaxCtx !== null) {
-          contextWindow = contextWindow
-            ? Math.min(contextWindow, agentMaxCtx)
-            : agentMaxCtx
-        }
+        // The model's window, capped by the agent's own limit.
+        const contextWindow = await resolveContextWindow({
+          gateway, providerId: responseProvider, model: responseModel, maxContextTokens: settings.maxContextTokens,
+        })
 
         // Apply the configured context strategy (compact or trim) to fit the model's context window
         // (without a known window, only a recorded compaction is applied)

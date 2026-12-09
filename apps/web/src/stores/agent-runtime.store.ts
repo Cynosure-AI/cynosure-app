@@ -62,7 +62,6 @@ export interface ExecutionStep {
   iteration: number
   status: string
   message?: string
-  streamingChoosing?: string
   toolCalls?: ToolCallDisplay[]
   results?: { toolCallId?: string; name: string; success?: boolean; output: string; error?: string; images?: string[]; invocationId?: string; structuredContent?: unknown }[]
   resultsAt?: number
@@ -366,12 +365,6 @@ export const useAgentStore = defineStore('agent', () => {
         break
       }
 
-      case 'step:choosing-chunk': {
-        const step = findLastStep(runtimeFor(convId).steps, taskId)
-        if (step) step.streamingChoosing = (step.streamingChoosing || '') + (eventData.chunk as string)
-        break
-      }
-
       case 'step:tools-chosen': {
         const rawCalls = eventData.toolCalls as Array<{
           id?: string
@@ -412,7 +405,8 @@ export const useAgentStore = defineStore('agent', () => {
   function handleChatToolEvent(event: ChatEvent): void {
     const base = { conversationId: event.conversationId, executionId: event.executionId }
     if (event.type === 'execution-step') {
-      handleExecutionUpdate({ event: 'step:status', data: { ...base,
+      // A declined approval marks the step it paused instead of adding one.
+      handleExecutionUpdate({ event: event.status === 'denied' ? 'step:hitl-denied' : 'step:status', data: { ...base,
         taskId: event.taskId, iteration: event.iteration, status: event.status,
         message: event.message, maCodename: event.maCodename, maAgentName: event.maAgentName,
         maInvocationId: event.invocationId, timestamp: event.createdAt, sequence: event.sequence,

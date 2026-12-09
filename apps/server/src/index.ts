@@ -69,20 +69,14 @@ const APP_VERSION = packageJson.version
 const DEFAULT_PORT = 3099
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
+/** Execution events the EventBus carries; each is published to clients as a chat event. */
 const executionEvents = [
   'task:started',
   'task:completed',
   'task:error',
   'step:status',
-  'step:thinking',
-  'step:content',
-  'step:choosing-chunk',
   'step:tools-chosen',
   'step:executed',
-  'step:hitl-denied',
-  'step:error',
-  'error:retry',
-  'agent:delegating'
 ] as const
 
 interface CliOptions {
@@ -593,13 +587,10 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
     const listener = (data: unknown) => {
       const step = data && typeof data === 'object' ? data as Record<string, unknown> : null
       const payload = step && executionUpdateToChatPayload(eventName, step)
-      if (payload && typeof step?.conversationId === 'string') {
-        publishChatEvent(broadcast, { conversationId: step.conversationId,
-          executionId: typeof step.executionId === 'string' ? step.executionId
-            : typeof step.taskId === 'string' ? step.taskId : 'external', payload })
-      } else {
-        broadcast('agent:execution-update', { event: eventName, data })
-      }
+      if (!payload || typeof step?.conversationId !== 'string') return
+      publishChatEvent(broadcast, { conversationId: step.conversationId,
+        executionId: typeof step.executionId === 'string' ? step.executionId
+          : typeof step.taskId === 'string' ? step.taskId : 'external', payload })
     }
     return eventBus.on(eventName, listener)
   })

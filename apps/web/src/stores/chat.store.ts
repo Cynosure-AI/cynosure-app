@@ -606,8 +606,6 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   function resetStreaming(): void {
-    streaming.streamingContent.value = ''
-    streaming.streamingThinking.value = ''
     streaming.isStreaming.value = false
     streaming.currentStreamId.value = null
     streaming.primaryStreamId.value = null
@@ -919,8 +917,6 @@ export const useChatStore = defineStore('chat', () => {
     // Streaming (delegated)
     isStreaming: streaming.isStreaming,
     currentStreamId: streaming.currentStreamId,
-    streamingContent: streaming.streamingContent,
-    streamingThinking: streaming.streamingThinking,
     lastUsage: streaming.lastUsage,
     subAgentUsage: streaming.subAgentUsage,
     contextWindow,

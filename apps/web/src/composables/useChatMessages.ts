@@ -184,8 +184,6 @@ export function useChatMessages(
 
         agentStore.prepareConversationExecution(conversationId)
 
-        streaming.streamingContent.value = ''
-        streaming.streamingThinking.value = ''
         streaming.isStreaming.value = true
         streaming.primaryStreamId.value = msgId
 
@@ -272,8 +270,6 @@ export function useChatMessages(
                     if (idx !== -1) messages.value.splice(idx, 1)
                 }
             }
-            streaming.streamingContent.value = ''
-            streaming.streamingThinking.value = ''
         }
 
     }

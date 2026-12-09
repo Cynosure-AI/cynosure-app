@@ -182,6 +182,34 @@ function assistantTurn(round: { content: string; toolCalls?: ToolCall[] }): Chat
     return { role: 'assistant', content: round.content || '', toolCalls: round.toolCalls }
 }
 
+/** What one model round produced. */
+interface RoundResult {
+    content: string
+    thinking: string
+    images: string[]
+    toolCalls: ToolCall[] | undefined
+    usage: Usage
+    /** Set when the round streamed under its own id ('per-round' mode). */
+    streamId?: string
+}
+
+/** Everything a run accumulates across its model rounds. */
+interface RunState {
+    /** The latest round's reply; earlier rounds' text was shown and saved with their tool calls. */
+    content: string
+    /** Reasoning of every round, in order. */
+    thinking: string
+    lastRoundThinking: string
+    images: string[]
+    pendingToolCalls: ToolCall[] | undefined
+    usage: Usage
+    contextTokens: number
+    /** The stream the run currently writes to. */
+    streamId: string
+    /** Open-plan recoveries since the last tool call. */
+    recoveryAttempts: number
+}
+
 function toolReturnsGeneratedMedia(tool: ToolDefinition): boolean {
     if (tool.execution?.readOnly === true) return false
 
@@ -284,77 +312,43 @@ export class AgentExecutor {
         }
 
         let currentMessages = this.maybeTrimContext([...messages])
-        let fullContent = ''
-        let fullThinking = ''
-        let lastRoundThinking = ''
-        const collectedImages: string[] = []
-        let usage: Usage
-        let contextTokens = this.projectContextTokens(currentMessages)
-        let pendingToolCalls: ToolCall[] | undefined
+        const state: RunState = {
+            content: '', thinking: '', lastRoundThinking: '', images: [], pendingToolCalls: undefined,
+            usage: undefined, contextTokens: this.projectContextTokens(currentMessages),
+            streamId: this._streamId, recoveryAttempts: 0,
+        }
         let toolRounds = 0
-        let openPlanRecoveryAttempts = 0
         let toolRoundContinuations = 0
         let toolRoundLimit = this.config.maxRounds
+        const endFields = () => ({ usage: state.usage, model: this.config.model, contextTokens: state.contextTokens })
 
-        const primaryStreamId = this._streamId
-        let activeStreamId = primaryStreamId
-
-        // --- Phase 1: Initial LLM streaming response ---
-        this.broadcastStreamStart(activeStreamId)
-
-        const initialResult = await this.streamInitialRound(currentMessages, activeStreamId)
-
-        if (initialResult.error) {
-            // Always close the stream before re-throwing so the frontend's
-            // streaming message isn't left open for the next stream to reuse.
-            this.broadcastStreamEnd(activeStreamId, { cancelled: this.config.signal?.aborted })
-            throw initialResult.error
+        // --- Phase 1: the first answer, and any recovery while planned tasks are still open ---
+        this.broadcastStreamStart(state.streamId)
+        try {
+            this.absorbRound(state, currentMessages, await this.streamRound(currentMessages, state.streamId, { first: true }))
+        } catch (err) {
+            // Close the stream before re-throwing so the frontend's streaming
+            // message isn't left open for the next stream to reuse. In
+            // 'per-round' mode the failed attempt already closed its own stream.
+            if (this.config.streamMode === 'single') this.broadcastStreamEnd(state.streamId, { cancelled: this.config.signal?.aborted })
+            throw err
         }
-
-        fullContent = initialResult.content
-        fullThinking = initialResult.thinking
-        lastRoundThinking = initialResult.thinking
-        collectedImages.push(...initialResult.images)
-        pendingToolCalls = initialResult.toolCalls
-        usage = initialResult.usage
-        contextTokens = this.projectContextTokens([...currentMessages, assistantTurn(initialResult)])
-        this.publishContextUsage(conversationId, usage, contextTokens)
-
-        while (!pendingToolCalls?.length && this.hasOpenPlanningItems()) {
-            if (openPlanRecoveryAttempts >= OPEN_PLAN_RECOVERY_MAX_ATTEMPTS) {
-                this.broadcastStreamEnd(activeStreamId, { usage, model: this.config.model, contextTokens })
-                throw new IncompletePlanningRunError()
-            }
-            openPlanRecoveryAttempts++
-            this.emitPlanningContinuation(taskId, 1, openPlanRecoveryAttempts)
-            currentMessages = this.withOpenPlanRecoveryPrompt(currentMessages, fullContent)
-            let recoveryResult: Awaited<ReturnType<AgentExecutor['streamLLMRound']>>
-            try {
-                recoveryResult = await this.streamLLMRound(currentMessages, activeStreamId)
-            } catch (err) {
-                this.broadcastStreamEnd(activeStreamId, { usage, model: this.config.model, contextTokens })
-                throw err
-            }
-            fullContent = recoveryResult.content
-            fullThinking += recoveryResult.thinking
-            lastRoundThinking = recoveryResult.thinking
-            collectedImages.push(...recoveryResult.images)
-            pendingToolCalls = recoveryResult.toolCalls
-            contextTokens = this.projectContextTokens([...currentMessages, assistantTurn(recoveryResult)])
-            usage = accumulateUsage(usage, recoveryResult.usage)
-            if (this.config.streamMode === 'per-round') activeStreamId = recoveryResult.streamId
-            this.publishContextUsage(conversationId, usage, contextTokens)
+        try {
+            currentMessages = await this.recoverOpenPlan(state, currentMessages, taskId, 1)
+        } catch (err) {
+            this.broadcastStreamEnd(state.streamId, endFields())
+            throw err
         }
 
         // No tool calls → done
-        if (!pendingToolCalls?.length) {
-            this.broadcastStreamEnd(activeStreamId, { usage, model: this.config.model, contextTokens })
-            return this.buildResult(fullContent, fullThinking, usage, contextTokens, 0, collectedImages)
+        if (!state.pendingToolCalls?.length) {
+            this.broadcastStreamEnd(state.streamId, endFields())
+            return this.buildResult(state.content, state.thinking, state.usage, state.contextTokens, 0, state.images)
         }
 
         // --- Phase 2: Tool-calling loop ---
         if (this.config.streamMode === 'per-round') {
-            this.broadcastStreamEnd(activeStreamId)
+            this.broadcastStreamEnd(state.streamId)
         }
 
         this.emit('task:started', { taskId, conversationId })
@@ -363,7 +357,7 @@ export class AgentExecutor {
         let loopCompleted = false
 
         try {
-            for (let round = 0; pendingToolCalls?.length; round++) {
+            for (let round = 0; state.pendingToolCalls?.length; round++) {
                 if (this.config.signal?.aborted) break
                 if (round >= toolRoundLimit) {
                     if (toolRoundContinuations >= OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS
@@ -374,21 +368,15 @@ export class AgentExecutor {
                     // Keep pending tool calls and their context: the model has
                     // already chosen how to continue, so no recovery prompt is needed.
                 }
-                if (await this.applyPendingSteering(currentMessages, activeStreamId)) {
-                    const steered = await this.streamLLMRound(currentMessages, activeStreamId)
-                    fullContent = steered.content
-                    fullThinking += steered.thinking
-                    lastRoundThinking = steered.thinking
-                    collectedImages.push(...steered.images)
-                    pendingToolCalls = steered.toolCalls
-                    usage = accumulateUsage(usage, steered.usage)
-                    contextTokens = this.projectContextTokens([...currentMessages, assistantTurn(steered)])
-                    if (!pendingToolCalls?.length) break
+                if (await this.applyPendingSteering(currentMessages, state.streamId)) {
+                    this.absorbRound(state, currentMessages, await this.streamRound(currentMessages, state.streamId))
+                    if (!state.pendingToolCalls?.length) break
                 }
+                const pendingToolCalls: ToolCall[] = state.pendingToolCalls ?? []
                 toolRounds = round + 1
                 // A tool call proves the continuation succeeded. A future
                 // premature stop gets a fresh consecutive-recovery budget.
-                openPlanRecoveryAttempts = 0
+                state.recoveryAttempts = 0
                 const visibleToolCalls = pendingToolCalls.filter((tc) => isVisibleExecutionTool(tc.function.name))
 
                 if (visibleToolCalls.length) {
@@ -399,30 +387,25 @@ export class AgentExecutor {
                     })
                 }
 
-                // HITL approval
+                // HITL approval: a denial gets the model's next answer instead of running the tools.
                 if (hitlGate && visibleToolCalls.length) {
-                    const roundResult = await this.handleHITL(hitlGate, taskId, pendingToolCalls, currentMessages, activeStreamId, round, fullContent, usage)
-                    if (roundResult) {
-                        // HITL was denied — update state and continue to the next round
-                        ; ({ fullContent, lastRoundThinking, pendingToolCalls, usage, contextTokens, activeStreamId } = roundResult)
-                        fullThinking += roundResult.lastRoundThinking
-                        collectedImages.push(...roundResult.images)
-                        this.publishContextUsage(conversationId, usage, contextTokens)
+                    const denied = await this.handleHITL(hitlGate, taskId, pendingToolCalls, currentMessages, state.streamId, round, state.content)
+                    if (denied) {
+                        this.absorbRound(state, currentMessages, denied)
                         continue
                     }
-                    // If roundResult is null, approval was granted — fall through to execution
                 }
 
                 // Save assistant message (thinking + tool calls) before executing tools
                 // so timestamps precede any sub-agent messages produced during execution.
                 if (this.config.saveMessages) {
-                    this.saveAssistantToolCallMessage(conversationId, fullContent, lastRoundThinking, pendingToolCalls, activeStreamId)
+                    this.saveAssistantToolCallMessage(conversationId, state.content, state.lastRoundThinking, pendingToolCalls, state.streamId)
                 }
-                contextTokens = this.projectContextTokens([
+                state.contextTokens = this.projectContextTokens([
                     ...currentMessages,
-                    assistantTurn({ content: fullContent, toolCalls: pendingToolCalls }),
+                    assistantTurn({ content: state.content, toolCalls: pendingToolCalls }),
                 ])
-                this.publishContextUsage(conversationId, usage, contextTokens)
+                this.publishContextUsage(conversationId, state.usage, state.contextTokens)
 
                 if (visibleToolCalls.length) {
                     this.emit('step:status', { taskId, conversationId, iteration: round + 1, status: 'executing', message: `Executing ${visibleToolCalls.length} tool(s)...` })
@@ -432,7 +415,7 @@ export class AgentExecutor {
                 this.config.signal?.throwIfAborted()
 
                 for (const tr of toolResults) {
-                    if (tr.generatedMedia && tr.images?.length) collectedImages.push(...tr.images)
+                    if (tr.generatedMedia && tr.images?.length) state.images.push(...tr.images)
                 }
 
                 const visibleToolResults = toolResults.filter((tr) => isVisibleExecutionTool(tr.name))
@@ -457,7 +440,7 @@ export class AgentExecutor {
                 }
 
                 // Append tool results to context (with multimodal content for LLM vision)
-                currentMessages.push({ role: 'assistant', content: fullContent || '', toolCalls: pendingToolCalls })
+                currentMessages.push({ role: 'assistant', content: state.content || '', toolCalls: pendingToolCalls })
                 for (const tr of toolResults) {
                     currentMessages.push({
                         role: 'tool' as const,
@@ -470,61 +453,60 @@ export class AgentExecutor {
                             : tr.output,
                         toolCallId: tr.toolCallId,
                     })
-                    contextTokens = this.projectContextTokens(currentMessages)
-                    this.publishContextUsage(conversationId, usage, contextTokens)
+                    state.contextTokens = this.projectContextTokens(currentMessages)
+                    this.publishContextUsage(conversationId, state.usage, state.contextTokens)
                 }
 
                 currentMessages = this.maybeTrimContext(currentMessages)
-
-                const roundResult = await this.streamLLMRound(currentMessages, activeStreamId)
-                fullContent = roundResult.content
-                fullThinking += roundResult.thinking
-                lastRoundThinking = roundResult.thinking
-                collectedImages.push(...roundResult.images)
-                pendingToolCalls = roundResult.toolCalls
-                contextTokens = this.projectContextTokens([...currentMessages, assistantTurn(roundResult)])
-                usage = accumulateUsage(usage, roundResult.usage)
-                if (this.config.streamMode === 'per-round') activeStreamId = roundResult.streamId
-
-                this.publishContextUsage(conversationId, usage, contextTokens)
-
-                while (!pendingToolCalls?.length && this.hasOpenPlanningItems()) {
-                    if (openPlanRecoveryAttempts >= OPEN_PLAN_RECOVERY_MAX_ATTEMPTS) {
-                        throw new IncompletePlanningRunError()
-                    }
-                    openPlanRecoveryAttempts++
-                    this.emitPlanningContinuation(taskId, round + 2, openPlanRecoveryAttempts)
-                    currentMessages = this.withOpenPlanRecoveryPrompt(currentMessages, fullContent)
-
-                    const recoveryResult = await this.streamLLMRound(currentMessages, activeStreamId)
-                    fullContent = recoveryResult.content
-                    fullThinking += recoveryResult.thinking
-                    lastRoundThinking = recoveryResult.thinking
-                    collectedImages.push(...recoveryResult.images)
-                    pendingToolCalls = recoveryResult.toolCalls
-                    contextTokens = this.projectContextTokens([...currentMessages, assistantTurn(recoveryResult)])
-                    usage = accumulateUsage(usage, recoveryResult.usage)
-                    if (this.config.streamMode === 'per-round') activeStreamId = recoveryResult.streamId
-                    this.publishContextUsage(conversationId, usage, contextTokens)
-                }
+                this.absorbRound(state, currentMessages, await this.streamRound(currentMessages, state.streamId))
+                currentMessages = await this.recoverOpenPlan(state, currentMessages, taskId, round + 2)
             }
             this.config.signal?.throwIfAborted()
-            if (pendingToolCalls?.length) {
+            if (state.pendingToolCalls?.length) {
                 throw new MaxToolRoundsExceededError(this.config.maxRounds)
             }
             loopCompleted = true
         } finally {
-            this._lastStreamId = activeStreamId
+            this._lastStreamId = state.streamId
             // Guarantee stream-end is always sent even if an error escapes the loop
-            this.broadcastStreamEnd(activeStreamId, {
-                usage, model: this.config.model, contextTokens,
-                images: collectedImages.length ? collectedImages : undefined,
+            this.broadcastStreamEnd(state.streamId, {
+                ...endFields(),
+                images: state.images.length ? state.images : undefined,
                 cancelled: this.config.signal?.aborted,
             })
             if (loopCompleted) this.emit('task:completed', { taskId, conversationId })
         }
 
-        return this.buildResult(fullContent || '(completed)', lastRoundThinking, usage, contextTokens, toolRounds, collectedImages)
+        return this.buildResult(state.content || '(completed)', state.lastRoundThinking, state.usage, state.contextTokens, toolRounds, state.images)
+    }
+
+    /** Take a finished model round into the run's state and report the new context size. */
+    private absorbRound(state: RunState, messages: ChatMessage[], round: RoundResult): void {
+        state.content = round.content
+        state.thinking += round.thinking
+        state.lastRoundThinking = round.thinking
+        state.images.push(...round.images)
+        state.pendingToolCalls = round.toolCalls
+        state.usage = accumulateUsage(state.usage, round.usage)
+        state.contextTokens = this.projectContextTokens([...messages, assistantTurn(round)])
+        if (this.config.streamMode === 'per-round' && round.streamId) state.streamId = round.streamId
+        this.publishContextUsage(this.config.conversationId, state.usage, state.contextTokens)
+    }
+
+    /**
+     * The model stopped calling tools while planned tasks are still open: prompt
+     * it to continue, a bounded number of times in a row. Returns the context
+     * with the recovery prompts added.
+     */
+    private async recoverOpenPlan(state: RunState, messages: ChatMessage[], taskId: string, iteration: number): Promise<ChatMessage[]> {
+        while (!state.pendingToolCalls?.length && this.hasOpenPlanningItems()) {
+            if (state.recoveryAttempts >= OPEN_PLAN_RECOVERY_MAX_ATTEMPTS) throw new IncompletePlanningRunError()
+            state.recoveryAttempts++
+            this.emitPlanningContinuation(taskId, iteration, state.recoveryAttempts)
+            messages = this.withOpenPlanRecoveryPrompt(messages, state.content)
+            this.absorbRound(state, messages, await this.streamRound(messages, state.streamId))
+        }
+        return messages
     }
 
     // -------------------------------------------------------------------------
@@ -700,9 +682,8 @@ export class AgentExecutor {
     }
 
     /**
-     * Handle HITL approval for a round's pending tool calls.
-     * Returns updated round state if approval was denied (so the loop can `continue`),
-     * or `null` if approved (so execution proceeds normally).
+     * Ask for approval of a round's pending tool calls. Returns null when they
+     * are approved; on a denial, tells the model and returns its next round.
      */
     private async handleHITL(
         hitlGate: ReturnType<typeof getHITLGate>,
@@ -712,16 +693,7 @@ export class AgentExecutor {
         activeStreamId: string,
         round: number,
         fullContent: string,
-        usage: Usage,
-    ): Promise<{
-        fullContent: string
-        lastRoundThinking: string
-        pendingToolCalls: ToolCall[] | undefined
-        usage: Usage
-        contextTokens: number
-        activeStreamId: string
-        images: string[]
-    } | null> {
+    ): Promise<RoundResult | null> {
         const { conversationId, signal } = this.config
 
         this.emit('step:status', { taskId, conversationId, iteration: round + 1, status: 'awaiting-approval', message: 'Checking tool approvals...' })
@@ -729,9 +701,9 @@ export class AgentExecutor {
         const approval = await hitlGate.requestApproval(taskId, pendingToolCalls, signal, conversationId, this.config.tools)
         if (approval.approved) return null
 
-        this.emit('step:hitl-denied', { taskId, conversationId, iteration: round + 1, reason: approval.reason })
-
         const reason = approval.reason?.trim()
+        this.emit('step:status', { taskId, conversationId, iteration: round + 1, status: 'denied', message: reason || 'Tool call denied' })
+
         currentMessages.push(
             { role: 'assistant', content: fullContent || '', toolCalls: pendingToolCalls },
             ...pendingToolCalls.map(tc => ({
@@ -749,18 +721,7 @@ export class AgentExecutor {
             }
         )
 
-        const trimmedMessages = this.maybeTrimContext(currentMessages)
-
-        const result = await this.streamLLMRound(trimmedMessages, activeStreamId)
-        return {
-            fullContent: result.content,
-            lastRoundThinking: result.thinking,
-            pendingToolCalls: result.toolCalls,
-            usage: accumulateUsage(usage, result.usage),
-            contextTokens: this.projectContextTokens([...currentMessages, assistantTurn(result)]),
-            activeStreamId: this.config.streamMode === 'per-round' ? result.streamId : activeStreamId,
-            images: result.images,
-        }
+        return this.streamRound(this.maybeTrimContext(currentMessages), activeStreamId)
     }
 
     /**
@@ -797,13 +758,11 @@ export class AgentExecutor {
                     content += chunk.content
                     round.content = content
                     this.emitChat({ type: 'content-delta', streamId, scope: this._scope, block: { type: 'text', text: chunk.content } })
-                    this.emit('step:content', { conversationId, content: chunk.content })
                 }
                 if (chunk.thinking) {
                     thinking += chunk.thinking
                     round.thinking = thinking
                     this.emitChat({ type: 'content-delta', streamId, scope: this._scope, block: { type: 'reasoning', text: chunk.thinking } })
-                    this.emit('step:thinking', { conversationId, thinking: chunk.thinking })
                 }
                 if (chunk.images?.length) {
                     let imageUrls = chunk.images
@@ -868,64 +827,37 @@ export class AgentExecutor {
         return true
     }
 
-    private async streamInitialRound(
-        messages: ChatMessage[],
-        streamId: string,
-    ): Promise<{
-        content: string
-        thinking: string
-        images: string[]
-        toolCalls: ToolCall[] | undefined
-        usage: Usage
-        error?: Error
-    }> {
-        while (true) {
-            await this.applyPendingSteering(messages, streamId)
-            const signal = this.modelSignal()
-            const initialStream = this.createStream(messages, signal)
-            const result = await this.consumeStream(initialStream.stream, streamId, signal)
-            this.modelAbortController = null
-            this.config.signal?.throwIfAborted()
-            if (this.steeringRequested) {
-                await this.applyPendingSteering(messages, streamId)
-                continue
-            }
-            return result
-        }
-    }
-
     /**
-     * Stream a single LLM round and return the result.
-     * In 'single' mode: resets the existing stream and reuses the streamId.
-     * In 'per-round' mode: creates a new streamId.
+     * Stream one model round. In 'single' mode every round writes to the run's
+     * stream, reset first; in 'per-round' mode each round gets its own stream.
+     * The first round writes to the stream run() opened, and run() closes it.
+     * A transport failure is retried once with a fresh request; tools already
+     * executed are not repeated.
      */
-    private async streamLLMRound(
+    private async streamRound(
         messages: ChatMessage[],
         currentStreamId: string,
-    ): Promise<{
-        content: string
-        thinking: string
-        images: string[]
-        toolCalls: ToolCall[] | undefined
-        usage: Usage
-        streamId: string
-    }> {
+        { first = false }: { first?: boolean } = {},
+    ): Promise<RoundResult> {
         let streamId = currentStreamId
         let lastError: Error | undefined
 
         for (let attempt = 1; attempt <= MODEL_ROUND_MAX_ATTEMPTS; attempt++) {
             this.config.signal?.throwIfAborted()
             await this.applyPendingSteering(messages, streamId)
-            if (this.config.streamMode === 'per-round') {
-                streamId = nanoid()
-                this.broadcastStreamStart(streamId)
-            } else {
-                this.emitChat({ type: 'stream-reset', streamId, scope: this._scope })
+            // The first attempt of the first round streams into the stream run() opened.
+            const ownsStream = !first || attempt > 1
+            if (ownsStream) {
+                if (this.config.streamMode === 'per-round') {
+                    streamId = nanoid()
+                    this.broadcastStreamStart(streamId)
+                } else {
+                    this.emitChat({ type: 'stream-reset', streamId, scope: this._scope })
+                }
             }
 
             const signal = this.modelSignal()
-            const nextStream = this.createStream(messages, signal)
-            const result = await this.consumeStream(nextStream.stream, streamId, signal)
+            const result = await this.consumeStream(this.createStream(messages, signal).stream, streamId, signal)
             this.modelAbortController = null
             this.config.signal?.throwIfAborted()
 
@@ -936,9 +868,7 @@ export class AgentExecutor {
             }
 
             if (!result.error) {
-                if (this.config.streamMode === 'per-round') {
-                    this.broadcastStreamEnd(streamId)
-                }
+                if (this.config.streamMode === 'per-round' && !first) this.broadcastStreamEnd(streamId)
                 return {
                     content: result.content,
                     thinking: result.thinking,
@@ -951,26 +881,24 @@ export class AgentExecutor {
 
             lastError = result.error
             const cancelled = this.config.signal?.aborted === true
-            if (this.config.streamMode === 'per-round') {
-                this.broadcastStreamEnd(streamId, { cancelled })
-            }
+            if (this.config.streamMode === 'per-round') this.broadcastStreamEnd(streamId, { cancelled })
             if (cancelled) throw result.error
 
             // Deterministic provider terminal states will not improve if the exact
             // request is repeated. Transport failures may be routed successfully on
-            // one fresh model-only attempt; already-executed tools are not repeated.
+            // one fresh model-only attempt.
             if (result.error instanceof IncompleteModelResponseError) {
                 throw result.error
             }
             if (attempt < MODEL_ROUND_MAX_ATTEMPTS) {
                 console.warn(
-                    `[agent] Model continuation interrupted; retrying (${attempt}/${MODEL_ROUND_MAX_ATTEMPTS - 1}):`,
+                    `[agent] Model round interrupted; retrying (${attempt}/${MODEL_ROUND_MAX_ATTEMPTS - 1}):`,
                     result.error.message,
                 )
             }
         }
 
-        throw lastError ?? new Error('Model continuation failed without an error.')
+        throw lastError ?? new Error('Model round failed without an error.')
     }
 
     /**

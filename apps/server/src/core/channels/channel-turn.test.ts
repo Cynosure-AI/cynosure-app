@@ -209,8 +209,6 @@ describe('channel turn', () => {
         const { transport, messages, log } = makeTransport()
         const edit = vi.spyOn(transport, 'edit')
         mocks.run.mockImplementation(async () => {
-            getEventBus().emit('step:content', { conversationId: 'conversation', content: 'First I will…' })
-            getEventBus().emit('step:content', { conversationId: 'conversation', content: 'Private findings', maCodename: 'researcher' })
             await vi.advanceTimersByTimeAsync(3_000)
             expect(messages).toHaveLength(0)
             await vi.advanceTimersByTimeAsync(13_000)

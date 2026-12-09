@@ -43,8 +43,6 @@ function setup(initialConversationId: string | null = 'conversation') {
   const activeAgentId = ref<string | null>('agent')
   const messages = ref<DisplayMessage[]>([])
   const streaming = {
-    streamingContent: ref('old content'),
-    streamingThinking: ref('old thinking'),
     isStreaming: ref(false),
     currentStreamId: ref<string | null>(null),
     primaryStreamId: ref<string | null>(null),

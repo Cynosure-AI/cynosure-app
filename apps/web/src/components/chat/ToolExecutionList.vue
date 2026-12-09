@@ -21,7 +21,6 @@ const props = defineProps<{
   rows: ExecutionRow[]
   isActive: boolean
   status: string
-  streamingText?: string
 }>()
 const emit = defineEmits<{ previewImage: [src: string] }>()
 
@@ -176,12 +175,6 @@ function isRunning(row: ExecutionRow): boolean {
         </p>
       </div>
     </CollapsibleSection>
-    <p
-      v-if="streamingText && isActive"
-      class="px-3 py-2 text-xs text-ink-secondary whitespace-pre-wrap"
-    >
-      {{ streamingText }}
-    </p>
   </div>
 </template>
 

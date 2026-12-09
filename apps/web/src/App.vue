@@ -131,11 +131,6 @@ function isHITLRequestPayload(data: unknown): data is HITLRequest {
   return Boolean(d && typeof d.taskId === 'string' && Array.isArray(d.toolCalls))
 }
 
-function isExecutionUpdatePayload(data: unknown): data is { event: string; data: Record<string, unknown> } {
-  const d = data as { event?: unknown; data?: unknown } | null
-  return Boolean(d && typeof d.event === 'string' && d.data && typeof d.data === 'object')
-}
-
 onMounted(async () => {
   loadAllStores()
   document.addEventListener('keydown', onGlobalKeydown)
@@ -167,9 +162,6 @@ onMounted(async () => {
       const payload = data as { taskId?: string; conversationId?: string } | null
       agentStore.dismissHITLByTaskId(payload?.taskId)
       agentStore.dismissHITLByConversation(payload?.conversationId)
-    }),
-    api.agent.onExecutionUpdate((data) => {
-      if (isExecutionUpdatePayload(data)) agentStore.handleExecutionUpdate(data)
     }),
     api.agent.onPlanningStateUpdated((data) => {
       agentStore.handlePlanningStateUpdated(data)
