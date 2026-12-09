@@ -311,25 +311,37 @@ export function ensureMemoryFolderPath(db: Database.Database, requestedPath: str
     return db.prepare('SELECT * FROM memory_folders WHERE directory_path = ?').get(directoryPathForRelative(folderPath)) as MemoryFolderDirectoryRow
 }
 
-/** Starter folders created on first launch so new users have a sensible structure. */
+/**
+ * Top-level folder for facts about the user. New installs get it as a starter
+ * folder; older installs keep filing the user under People/<name>.
+ */
+export const USER_MEMORY_FOLDER = 'User'
+
+/** The folder memory tools should file facts about the user in, when this install has one. */
+export function userMemoryFolder(): string | null {
+    return existsSync(join(memoryRootDir(), USER_MEMORY_FOLDER)) ? USER_MEMORY_FOLDER : null
+}
+
+/**
+ * Starter folders created on first launch. Each top-level folder answers one
+ * question, so the agent and the user both know where a memory belongs:
+ * who is it about (User, People), is it finished one day (Projects) or
+ * ongoing (Areas), or is it general knowledge (Topics).
+ */
 const DEFAULT_MEMORY_FOLDER_PATHS = [
-    'Personal',
+    USER_MEMORY_FOLDER,
     'People',
-    'Work',
-    'Hobbies',
-    'Notes',
-    'Ideas',
-    'Travel',
+    'Projects',
+    'Areas',
+    'Topics',
 ] as const
 
 const DEFAULT_MEMORY_FOLDER_DESCRIPTIONS: Record<string, string> = {
-    'Personal': 'Identity, values, health, goals — everything about you',
-    'People': 'Contacts, friends, and family — who they are and what matters to them',
-    'Work': 'Career, projects, and professional knowledge',
-    'Hobbies': 'Interests, games, sports, and creative pursuits',
-    'Notes': 'Scratch thoughts, references, and things worth remembering',
-    'Ideas': 'Innovative concepts and creative solutions',
-    'Travel': 'Trips, places visited, and travel wishlist',
+    [USER_MEMORY_FOLDER]: 'You: identity, preferences, routines, health and goals',
+    'People': 'Family, friends and colleagues, one file per person',
+    'Projects': 'Things with a goal and an end: work projects, side projects, plans and trips',
+    'Areas': 'Ongoing areas of life with no end date: career, health, finances, home, hobbies',
+    'Topics': 'Knowledge and reference: subjects, how-tos, research and ideas',
 }
 
 /**

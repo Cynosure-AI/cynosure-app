@@ -842,7 +842,7 @@ Review file grants and tool approvals before source changes/commands. The board 
 
 **Outcome:** answers grounded in preferences and records.
 
-1. Configure embeddings and folders such as People, Travel, and Home.
+1. Configure embeddings and folders. New installs start with User, People, Projects, Areas and Topics.
 2. Add Markdown with clear titles and dated facts; wait for indexing.
 3. Select those folders for Cyno or a personal-assistant agent and enable automatic memory.
 4. Ask: “Which hotel requirements did we agree on for trips with Alex? Point out anything the notes do not establish.”

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import {
   AGENT_MEMORY_FOLDER_NAME,
   ensureDefaultMemoryFolders,
+  userMemoryFolder,
   ensureMemoryFolderPath,
   isIgnoredMemoryFolderName,
   removeEmptyMemoryFolderFolders,
@@ -142,18 +143,19 @@ describe('memory folder directories', () => {
     const names = db.prepare('SELECT name FROM memory_folders WHERE is_uncategorized != 1 ORDER BY directory_path')
       .all() as { name: string }[]
     expect(names.map(row => row.name)).toEqual([
-      'Hobbies', 'Ideas', 'Notes', 'People', 'Personal', 'Travel', 'Work',
+      'Areas', 'People', 'Projects', 'Topics', 'User',
     ])
-    expect(existsSync(join(memoryRoot, 'Personal'))).toBe(true)
-    expect(existsSync(join(memoryRoot, 'Travel'))).toBe(true)
-    const personal = db.prepare("SELECT description FROM memory_folders WHERE name = 'Personal'").get() as { description: string }
-    expect(personal.description).toContain('Identity')
+    expect(existsSync(join(memoryRoot, 'User'))).toBe(true)
+    expect(existsSync(join(memoryRoot, 'Topics'))).toBe(true)
+    expect(userMemoryFolder()).toBe('User')
+    const user = db.prepare("SELECT description FROM memory_folders WHERE name = 'User'").get() as { description: string }
+    expect(user.description).toContain('identity')
 
     // Existing user folders prevent re-seeding.
     ensureMemoryFolderPath(db, 'Custom')
     ensureDefaultMemoryFolders(db)
     expect(db.prepare("SELECT COUNT(*) FROM memory_folders WHERE name = 'Custom'").pluck().get()).toBe(1)
-    expect(db.prepare("SELECT COUNT(*) FROM memory_folders WHERE name = 'Hobbies'").pluck().get()).toBe(1)
+    expect(db.prepare("SELECT COUNT(*) FROM memory_folders WHERE name = 'Areas'").pluck().get()).toBe(1)
 
     // An empty install with pre-existing directories on disk is also left alone.
     db.prepare('DELETE FROM memory_folders WHERE is_uncategorized != 1').run()
@@ -161,7 +163,8 @@ describe('memory folder directories', () => {
     mkdirSync(join(memoryRoot, 'Existing'), { recursive: true })
     ensureDefaultMemoryFolders(db)
     expect(db.prepare("SELECT COUNT(*) FROM memory_folders WHERE name = 'Existing'").pluck().get()).toBe(0)
-    expect(db.prepare("SELECT COUNT(*) FROM memory_folders WHERE name = 'Work'").pluck().get()).toBe(0)
+    expect(db.prepare("SELECT COUNT(*) FROM memory_folders WHERE name = 'Projects'").pluck().get()).toBe(0)
+    expect(userMemoryFolder()).toBeNull()
 
     db.close()
   })

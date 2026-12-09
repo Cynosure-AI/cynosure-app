@@ -143,7 +143,7 @@ describe('CommandPalette', () => {
     wrapper.unmount()
   })
 
-  it('cycles the scope with Tab and links MCP servers to the filtered settings page', async () => {
+  it('cycles the scope with Tab and links MCP servers to their settings page', async () => {
     const { wrapper, input, text } = await openPalette()
     await vi.waitFor(() => expect(text()).toContain('GitHub'))
 
@@ -152,7 +152,7 @@ describe('CommandPalette', () => {
     expect(text()).not.toContain('Research Assistant')
 
     keydown(input(), 'Enter')
-    await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith({ name: 'settings-mcp', query: { filter: 'GitHub' } }))
+    await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith({ name: 'settings-mcp-server', params: { id: 'mcp-1' } }))
     wrapper.unmount()
   })
 

@@ -79,3 +79,5 @@ export const ELECTRON_SYNCED_KEYS = [
 // ── Artifacts ──────────────────────────────────────────────────────────────────
 /** Width of the artifact panel beside the chat, in pixels. */
 export const SK_ARTIFACT_PANEL_WIDTH = 'cy-artifact-panel-width'
+/** Grid or list layout of the Artifacts gallery. */
+export const SK_ARTIFACT_GALLERY_VIEW = 'cy-artifact-gallery-view'

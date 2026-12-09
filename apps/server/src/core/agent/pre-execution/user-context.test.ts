@@ -28,6 +28,13 @@ describe('user context prompt', () => {
         expect(userMemoryFilingHint('')).toBe('')
     })
 
+    test('files facts about the user in the user folder when the install has one', () => {
+        expect(userMemoryFilingHint('Andi', 'User')).toContain('User/Preferences')
+        expect(userMemoryFilingHint('Andi', 'User')).toContain('about Andi by name')
+        expect(userMemoryFilingHint('Andi', 'User')).not.toContain('People/')
+        expect(userMemoryFilingHint('', 'User')).toContain('belong in User/')
+    })
+
     test('is appended after smart tags resolve so user text stays literal', async () => {
         const [message] = await resolveSystemPromptMessages({
             basePrompt: 'Hello {{userName}}',

@@ -31,6 +31,15 @@ async function loadTaskAttachments(projectId: string, taskId: string): Promise<P
   return files.flatMap((file) => file.status === 'fulfilled' ? [file.value] : [])
 }
 
+/** Place text in the composer of the empty new chat, for the user to review before sending. */
+function storeNewChatDraft(agentId: string | null | undefined, draft: string): void {
+  try {
+    localStorage.setItem(`${SK_CHAT_DRAFT_PREFIX}new:${agentId || 'default'}`, draft)
+  } catch {
+    // Drafts are a convenience; the chat still opens.
+  }
+}
+
 export function useProjectChat() {
   const chatStore = useChatStore()
   const router = useRouter()
@@ -46,15 +55,16 @@ export function useProjectChat() {
     if (agentId !== undefined && agentId !== chatStore.activeAgentId) await chatStore.setActiveAgent(agentId)
     await chatStore.startNewChat({ projectId: project.id })
     chatStore.pendingComposerFiles = await attachments
-    if (options.draft) {
-      try {
-        localStorage.setItem(`${SK_CHAT_DRAFT_PREFIX}new:${chatStore.activeAgentId || 'default'}`, options.draft)
-      } catch {
-        // Drafts are a convenience; the chat still opens in the project.
-      }
-    }
+    if (options.draft) storeNewChatDraft(chatStore.activeAgentId, options.draft)
     await router.push({ name: 'triggers-chat' })
   }
 
-  return { startProjectChat }
+  /** Open an empty chat outside any project with a draft in the composer. */
+  async function startDraftChat(draft: string): Promise<void> {
+    await chatStore.startNewChat()
+    storeNewChatDraft(chatStore.activeAgentId, draft)
+    await router.push({ name: 'triggers-chat' })
+  }
+
+  return { startProjectChat, startDraftChat }
 }

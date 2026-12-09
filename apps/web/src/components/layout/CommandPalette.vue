@@ -198,7 +198,7 @@ function mcpItem(server: McpServerInfo): PaletteItem {
     icon: 'lucide:plug',
     imageUrl: server.icon_url,
     badge,
-    run: () => router.push({ name: 'settings-mcp', query: { filter: server.name } }),
+    run: () => router.push({ name: 'settings-mcp-server', params: { id: server.id } }),
   }
 }
 

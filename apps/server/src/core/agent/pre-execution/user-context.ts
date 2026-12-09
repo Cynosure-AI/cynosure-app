@@ -40,9 +40,17 @@ export function buildUserContextPrompt(
     return sections.join('\n\n')
 }
 
-/** Where memory tools should file facts about the user, so every run and Dream agree on one location. */
-export function userMemoryFilingHint(name: string): string {
+/**
+ * Where memory tools should file facts about the user, so every run and Dream
+ * agree on one location. Installs with a top-level user folder file them there;
+ * older installs keep People/<name>.
+ */
+export function userMemoryFilingHint(name: string, userFolder: string | null = null): string {
     const trimmed = name.trim()
+    if (userFolder) {
+        const named = trimmed ? `; write them about ${trimmed} by name rather than as "the user" or "me"` : ''
+        return `Facts about the user belong in ${userFolder}/, one file per subject such as ${userFolder}/Preferences or ${userFolder}/Health${named}.`
+    }
     return trimmed
         ? `Facts about the user belong in People/${trimmed}; record them under that name rather than as "the user" or "me".`
         : ''

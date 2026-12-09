@@ -16,6 +16,7 @@ import { resolveSystemPromptMessages } from './pre-execution/execution-prompts.j
 import { resolveMemoryContext, isAutoMemoryEnabled, hasExplicitEmptyMemoryScope } from './pre-execution/execution-memory.js'
 import { buildTaskContext } from './pre-execution/task-context.js'
 import { getAssignedMemoryFolders, type MemoryFolderRef } from '../memory/memory-folder-scope.js'
+import { userMemoryFolder } from '../memory/memory-folder-directories.js'
 import type { SubAgentAssignment } from '../agents/agent-store.js'
 import { isCyno, type ExecutionPreset } from './execution-preset.js'
 import type { ChatMessage, RegistryAwareToolDefinition } from '../gateway/providers/base.provider.js'
@@ -31,7 +32,7 @@ import { getPermissionMode } from '../chat/permission-mode.js'
 import { isReadOnlyModeTool } from '../tools/tool-policy.js'
 import { buildMcpInstructionsPrompt } from '../tools/mcp/mcp-instructions.js'
 
-const MEMORY_STEWARDSHIP_PROMPT = `When maintaining memory, treat canonical files as the source of truth and retrieval chunks as search-only indexes. Search before creating, patch matching files instead of duplicating facts or appending change logs, and include enough unchanged context for every patch hunk to resolve uniquely. Use Title Case paths such as People/<Person>, Projects/<Project>, Organizations/<Organization>, or Topics/<Topic>. Keep related information together in coherent files; chunk boundaries are not editing boundaries. Use Uncategorized only when no clear category exists.`
+const MEMORY_STEWARDSHIP_PROMPT = `When maintaining memory, treat canonical files as the source of truth and retrieval chunks as search-only indexes. Search before creating, patch matching files instead of duplicating facts or appending change logs, and include enough unchanged context for every patch hunk to resolve uniquely. Use Title Case paths: People/<Person> for other people, Projects/<Project> for work with a goal and an end, Areas/<Area> for ongoing parts of life such as Health or Finances, Topics/<Topic> for general knowledge and reference, and Organizations/<Organization> for companies and groups. Keep related information together in coherent files; chunk boundaries are not editing boundaries. Use Uncategorized only when no clear category exists.`
 
 type BroadcastFn = (event: string, data: unknown) => void
 
@@ -264,7 +265,7 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         suffix: [
             systemPromptSuffix,
             ...(toolLayer.tools.some(tool => MEMORY_WRITE_TOOL_NAMES.includes((tool.originalName ?? tool.name) as never))
-                ? [MEMORY_STEWARDSHIP_PROMPT, userMemoryFilingHint(userSettings.name)]
+                ? [MEMORY_STEWARDSHIP_PROMPT, userMemoryFilingHint(userSettings.name, userMemoryFolder())]
                 : []),
             toolLayer.tools.some(tool => isConversationHistoryToolName(tool.name)) ? CONVERSATION_HISTORY_PROMPT : '',
             toolLayer.tools.some(tool => isArtifactToolName(tool.originalName ?? tool.name)) ? ARTIFACTS_PROMPT : '',

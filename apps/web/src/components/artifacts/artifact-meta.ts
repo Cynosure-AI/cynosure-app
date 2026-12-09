@@ -1,11 +1,23 @@
 import type { ArtifactToolResultRef, ArtifactType } from '@shared/types'
 
-export const ARTIFACT_TYPE_META: Record<ArtifactType, { label: string; icon: string; codeLanguage: string }> = {
-  react: { label: 'App', icon: 'lucide:app-window', codeLanguage: 'javascript' },
-  html: { label: 'Page', icon: 'lucide:panels-top-left', codeLanguage: 'html' },
-  svg: { label: 'Graphic', icon: 'lucide:shapes', codeLanguage: 'xml' },
-  mermaid: { label: 'Diagram', icon: 'lucide:workflow', codeLanguage: 'text' },
-  markdown: { label: 'Document', icon: 'lucide:file-text', codeLanguage: 'markdown' },
+export interface ArtifactTypeMeta {
+  label: string
+  /** Plural for filters and headings. */
+  plural: string
+  icon: string
+  codeLanguage: string
+  /** Hue that marks the type in the gallery; used tinted, so it reads on light and dark themes. */
+  color: string
+  /** Composer text that asks for a new artifact of this type; the user finishes the sentence. */
+  starter: string
+}
+
+export const ARTIFACT_TYPE_META: Record<ArtifactType, ArtifactTypeMeta> = {
+  markdown: { label: 'Document', plural: 'Documents', icon: 'lucide:file-text', codeLanguage: 'markdown', color: '#3b82f6', starter: 'Write a document artifact about ' },
+  html: { label: 'Page', plural: 'Pages', icon: 'lucide:panels-top-left', codeLanguage: 'html', color: '#f97316', starter: 'Build a web page artifact for ' },
+  react: { label: 'App', plural: 'Apps', icon: 'lucide:app-window', codeLanguage: 'javascript', color: '#8b5cf6', starter: 'Build an interactive app artifact that ' },
+  mermaid: { label: 'Diagram', plural: 'Diagrams', icon: 'lucide:workflow', codeLanguage: 'text', color: '#10b981', starter: 'Draw a diagram artifact of ' },
+  svg: { label: 'Graphic', plural: 'Graphics', icon: 'lucide:shapes', codeLanguage: 'xml', color: '#ec4899', starter: 'Draw an SVG graphic artifact of ' },
 }
 
 /** Types shown in the sandboxed frame; the rest render natively with the app's own Markdown and Mermaid. */

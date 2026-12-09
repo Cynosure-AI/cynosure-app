@@ -147,6 +147,11 @@ const router = createRouter({
       component: () => import('@/views/settings/McpSettingsView.vue')
     },
     {
+      path: '/settings/mcp/:id',
+      name: 'settings-mcp-server',
+      component: () => import('@/views/settings/McpServerDetailView.vue')
+    },
+    {
       path: '/settings/channels',
       name: 'settings-channels',
       redirect: { name: 'settings', query: { category: 'channels' } }

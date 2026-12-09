@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, watch, onMounted, computed } from 'vue'
 import { api } from '../../../api/client'
-import type { McpRegistryServer } from '../../../api/types'
+import type { McpRegistryServer, McpServerInfo } from '../../../api/types'
 import { Icon } from '@iconify/vue'
 import { useMcpServers } from '../../../composables/useMcpServers'
 import { planRemoteHeaders } from './registry-remote-headers'
@@ -345,13 +345,14 @@ function cancelRegistryAdd(): void {
   Object.keys(registryEnv).forEach(k => { registryEnv[k] = '' })
 }
 
-function isInstalled(srv: McpRegistryServer['server']): boolean {
+/** The installed server this registry entry matches, if any. */
+function installedServer(srv: McpRegistryServer['server']): McpServerInfo | undefined {
   const install = getInstallInfo(srv)
-  if (!install) return false
+  if (!install) return undefined
   const urlIdx = install.args.indexOf('--url')
   const identifier = urlIdx >= 0 ? install.args[urlIdx + 1] : install.args[install.args.length - 1]
-  if (urlIdx >= 0) return servers.value.some(s => s.args.some(a => a === identifier))
-  return servers.value.some(s => s.args.some(a => packageIdentifiersMatch(a, identifier)))
+  if (urlIdx >= 0) return servers.value.find(s => s.args.some(a => a === identifier))
+  return servers.value.find(s => s.args.some(a => packageIdentifiersMatch(a, identifier)))
 }
 
 onMounted(() => {
@@ -479,7 +480,6 @@ onMounted(() => {
         v-for="item in visibleRegistryRows"
         :key="item.id"
         class="group flex min-w-0 flex-col rounded-xl border border-theme-800 bg-theme-900/55 p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-theme-700 hover:bg-theme-900 hover:shadow-lg"
-        :class="{ 'opacity-65': isInstalled(item.server) }"
       >
         <div class="flex min-w-0 items-start gap-3">
           <button
@@ -608,13 +608,17 @@ onMounted(() => {
             icon="lucide:github"
             class="h-3.5 w-3.5"
           /></a>
-          <span
-            v-if="isInstalled(item.server)"
-            class="inline-flex items-center gap-1 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-status-success"
-          ><Icon
-            icon="lucide:check"
-            class="h-3.5 w-3.5"
-          /> Installed</span>
+          <RouterLink
+            v-if="installedServer(item.server)"
+            :to="{ name: 'settings-mcp-server', params: { id: installedServer(item.server)!.id } }"
+            class="inline-flex items-center gap-1 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-status-success transition hover:border-emerald-500/40"
+            title="Open this server's settings"
+          >
+            <Icon
+              icon="lucide:check"
+              class="h-3.5 w-3.5"
+            /> Installed · Manage
+          </RouterLink>
           <button
             v-else-if="getInstallInfo(item.server)"
             type="button"

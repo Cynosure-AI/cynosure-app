@@ -8,6 +8,7 @@ import { listActiveInstances } from '../../routes/instances.js'
 import type { BroadcastFn } from '../agent/pre-execution/execution-input.js'
 import type { ToolDefinition } from '../gateway/providers/base.provider.js'
 import { buildMemoryFolderFilter, expandMemoryFolderScope, getAssignedMemoryFolders, getDefaultMemoryFolder, type MemoryFolderRef } from './memory-folder-scope.js'
+import { userMemoryFolder } from './memory-folder-directories.js'
 import { resolveMemoryFolderOverrides } from '../chat/run-config.js'
 import { makeMemorySearchTool, makeMemoryCreateTool, makeMemoryPatchTool, makeMemoryDeleteTool } from '../tools/builtin/memory-tools.js'
 import { buildDreamBatch, getDreamConfig, getDreamRun, type DreamInput, type DreamRun, type DreamChange } from './dream-store.js'
@@ -165,7 +166,7 @@ async function executeReview(run: DreamRun, conversation: Conversation, folders:
     }
     const project = conversation.project_id ? getProject(conversation.project_id) : undefined
     const userName = getUserSettings().name.trim()
-    const systemPrompt = [SYSTEM_PROMPT, ...(userName ? [USER_PROMPT, userMemoryFilingHint(userName)] : []), ...(project ? [PROJECT_PROMPT] : [])].join('\n')
+    const systemPrompt = [SYSTEM_PROMPT, ...(userName ? [USER_PROMPT, userMemoryFilingHint(userName, userMemoryFolder())] : []), ...(project ? [PROJECT_PROMPT] : [])].join('\n')
     const tools = [
         makeMemorySearchTool(scope), makeMemoryCreateTool(scope), makeMemoryPatchTool(scope), makeMemoryDeleteTool(scope),
         ...(project ? [makeProjectBriefTool({ projectId: project.id, conversationId: conversation.id, source: 'dream', broadcast, seenBrief: project.brief })] : []),
