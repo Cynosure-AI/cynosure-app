@@ -479,7 +479,7 @@ onMounted(() => {
       <article
         v-for="item in visibleRegistryRows"
         :key="item.id"
-        class="group flex min-w-0 flex-col rounded-xl border border-theme-800 bg-theme-900/55 p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-theme-700 hover:bg-theme-900 hover:shadow-lg"
+        class="group flex min-w-0 flex-col rounded-xl border border-theme-800 bg-theme-950/55 p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-theme-700 hover:bg-theme-900 hover:shadow-lg"
       >
         <div class="flex min-w-0 items-start gap-3">
           <button

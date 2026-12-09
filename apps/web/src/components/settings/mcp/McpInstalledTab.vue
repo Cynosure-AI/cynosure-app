@@ -76,7 +76,7 @@ function quickAction(server: McpServerInfo): { label: string; run: () => void; p
       <li
         v-for="server in visibleServers"
         :key="server.id"
-        class="mcp-server-card group relative isolate flex min-w-0 items-center gap-3.5 rounded-xl border border-theme-800 bg-theme-900/45 px-4 py-3.5 transition hover:border-theme-600 hover:bg-theme-900/80"
+        class="mcp-server-card group relative isolate flex min-w-0 items-center gap-3.5 rounded-xl border border-theme-800 bg-theme-950/45 px-4 py-3.5 transition hover:border-theme-600 hover:bg-theme-900/80"
         :class="{ 'border-red-500/30': actionError[server.id] }"
       >
         <McpServerIcon :server="server" />
