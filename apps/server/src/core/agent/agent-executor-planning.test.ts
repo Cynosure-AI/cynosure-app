@@ -18,6 +18,7 @@ import { getEventBus } from '../telemetry/event-bus.js'
 import { makePlanningTools } from '../tools/builtin/planning-tools.js'
 import type { LLMGateway } from '../gateway/gateway.js'
 import type { CompletionRequest, StreamChunk, ToolDefinition } from '../gateway/providers/base.provider.js'
+import type { ChatEventDraft } from '@shared/types'
 
 describe('AgentExecutor planning recovery', () => {
   beforeEach(() => {
@@ -66,8 +67,10 @@ describe('AgentExecutor planning recovery', () => {
         isPrimaryExecutor: true,
         ...overrides,
       })
-      const capContinuations = () => events.mock.calls.filter(([event, payload]) =>
-        event === 'step:status' && (payload as { message?: string }).message?.includes('tool-round limit reached'))
+      const capContinuations = () => events.mock.calls.filter(([event, data]) => {
+        const payload = (data as ChatEventDraft | undefined)?.payload
+        return event === 'chat:event' && payload?.type === 'execution-step' && payload.message?.includes('tool-round limit reached')
+      })
       return { run, executor, execute, streamComplete, broadcast, capContinuations }
     }
 

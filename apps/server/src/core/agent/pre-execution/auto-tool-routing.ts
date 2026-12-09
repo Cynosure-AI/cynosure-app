@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid'
-import { getEventBus } from '../../telemetry/event-bus.js'
+import { executionScope, publishExecutionStep } from '../../chat/execution-events.js'
 import { makeSearchAvailableMcpToolsTool, TOOL_SEARCH_TOOL_NAME } from '../../tools/builtin/expand-available-toolset.js'
 import { MCP_CANDIDATE_COUNT, routeTools, routeToolsLexically, shouldRouteTools, type RoutedToolDefinition } from './../tool-router.js'
 import type { LLMGateway } from '../../gateway/gateway.js'
@@ -341,14 +341,7 @@ export function collectAutoIncludedToolNames(
 }
 
 function emitToolRoutingStatus(conversationId: string, taskId: string, status: string, message: string, eventMeta?: Record<string, unknown>): void {
-    getEventBus().emit('step:status', {
-        conversationId,
-        taskId,
-        iteration: 0,
-        status,
-        message,
-        ...eventMeta,
-    })
+    publishExecutionStep(executionScope(conversationId, taskId, eventMeta), { taskId, iteration: 0, status, message })
 }
 
 function emitToolsetRoutingSelection(

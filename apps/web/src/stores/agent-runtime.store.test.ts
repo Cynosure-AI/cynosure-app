@@ -25,14 +25,11 @@ describe('agent runtime hard-stop latch', () => {
     expect(store.isExecuting).toBe(true)
 
     store.stopConversationExecution('conversation', ['old-execution'])
-    store.handleExecutionUpdate({
-      event: 'task:started',
-      data: { conversationId: 'conversation', executionId: 'old-execution', taskId: 'late-task' },
-    })
-    store.handleExecutionUpdate({
-      event: 'step:status',
-      data: { conversationId: 'conversation', executionId: 'old-execution', taskId: 'late-task', iteration: 2, status: 'executing' },
-    })
+    const late = { version: 1 as const, conversationId: 'conversation', executionId: 'old-execution', createdAt: 1 }
+    store.handleExecutionEvent({ ...late, sequence: 1, type: 'transcript-item', item: {
+      type: 'execution-marker', id: 'late-task:started', executionId: 'old-execution', taskId: 'late-task', status: 'started', createdAt: 1,
+    } })
+    store.handleExecutionEvent({ ...late, sequence: 2, type: 'execution-step', taskId: 'late-task', iteration: 2, status: 'executing' })
     store.handleChatExecutionState({
       executionId: 'old-execution',
       conversationId: 'conversation',
@@ -78,14 +75,14 @@ describe('agent runtime hard-stop latch', () => {
     const store = useAgentStore()
     store.setActiveViewConversation('conversation')
     const base = { version: 1 as const, conversationId: 'conversation', executionId: 'task' }
-    const step = (sequence: number, iteration: number) => store.handleChatToolEvent({
+    const step = (sequence: number, iteration: number) => store.handleExecutionEvent({
       ...base, type: 'execution-step', sequence, createdAt: sequence, taskId: 'task',
       iteration, status: 'choosing-tools',
     } as ChatEvent)
     step(10, 1)
     step(20, 2)
     step(10, 1)
-    store.handleChatToolEvent({ ...base, type: 'tool-calls', sequence: 11, createdAt: 11,
+    store.handleExecutionEvent({ ...base, type: 'tool-calls', sequence: 11, createdAt: 11,
       items: [{ type: 'tool-call', id: 'call-1', executionId: 'task', taskId: 'task', iteration: 1,
         callId: 'call-1', name: 'lookup', arguments: '{}', createdAt: 11 }],
     } as ChatEvent)
@@ -98,14 +95,14 @@ describe('agent runtime hard-stop latch', () => {
     const store = useAgentStore()
     store.setActiveViewConversation('conversation')
     const base = { version: 1 as const, conversationId: 'conversation', executionId: 'task' }
-    store.handleChatToolEvent({ ...base, type: 'execution-step', sequence: 1, createdAt: 1, taskId: 'task',
+    store.handleExecutionEvent({ ...base, type: 'execution-step', sequence: 1, createdAt: 1, taskId: 'task',
       iteration: 1, status: 'executing' } as ChatEvent)
-    store.handleChatToolEvent({ ...base, type: 'tool-calls', sequence: 1, createdAt: 1,
+    store.handleExecutionEvent({ ...base, type: 'tool-calls', sequence: 1, createdAt: 1,
       items: [{ type: 'tool-call', id: 'call-1', executionId: 'task', taskId: 'task', iteration: 1,
         callId: 'call-1', name: 'artifact_create', arguments: '{}', createdAt: 1 }],
     } as ChatEvent)
     const artifact = { id: 'a1', version: 1, title: 'Weather', type: 'html' }
-    store.handleChatToolEvent({ ...base, type: 'tool-results', sequence: 2, createdAt: 2,
+    store.handleExecutionEvent({ ...base, type: 'tool-results', sequence: 2, createdAt: 2,
       items: [{ type: 'tool-result', id: 'result:call-1', executionId: 'task', taskId: 'task', iteration: 1,
         callId: 'call-1', name: 'artifact_create', success: true, createdAt: 2,
         content: [{ type: 'text', text: 'Created' }, { type: 'structured', value: { artifact } }] }],
@@ -116,12 +113,12 @@ describe('agent runtime hard-stop latch', () => {
   test('a routing decision reduces to the same visible timeline step', () => {
     const store = useAgentStore()
     store.setActiveViewConversation('conversation')
-    store.handleChatToolEvent({
+    store.handleExecutionEvent({
       version: 1, conversationId: 'conversation', executionId: 'execution',
       sequence: 11, createdAt: 11, type: 'execution-step', taskId: 'router-task',
       iteration: 0, status: 'routing-memory',
     })
-    store.handleChatToolEvent({
+    store.handleExecutionEvent({
       version: 1, conversationId: 'conversation', executionId: 'execution',
       sequence: 12, createdAt: 12, type: 'routing-decision', taskId: 'router-task',
       phase: 'memory-context', entries: [{ name: 'notes.md', details: { type: 'memory' } }],

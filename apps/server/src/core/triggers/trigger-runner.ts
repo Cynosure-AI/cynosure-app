@@ -1,17 +1,13 @@
 import { nanoid } from 'nanoid'
 import { getDb } from '../../db/database.js'
 import { getGateway } from '../gateway/gateway.js'
-import { getEventBus } from '../telemetry/event-bus.js'
-import { AgentExecutor, MAIN_AGENT_MAX_ROUNDS, type AgentExecutorResult } from '../agent/agent-executor.js'
-import { planExecution } from '../agent/pre-execution/execution-planner.js'
+import { runConversationTurn } from '../chat/conversation-turn.js'
+import type { AgentExecutorResult } from '../agent/agent-executor.js'
 import { resolveRunSettings } from '../agent/run-settings.js'
-import { closePlanningRun } from '../agent/planning-state.js'
 import { getToolRegistry } from '../tools/tool-registry.js'
 import type { AgentData } from '../agents/agent-store.js'
-import type { ChatMessage } from '../gateway/providers/base.provider.js'
 import { messageContentJson, messageToTranscriptItem, publishChatEvent } from '../chat/transcript.js'
 import { beginChatQueueTurn } from '../chat/message-queue.js'
-import { persistAssistantTurn } from '../chat/persist-assistant.js'
 import type { ConversationExecutionConfig } from '@shared/types'
 
 type BroadcastFn = (event: string, data: unknown) => void
@@ -75,7 +71,6 @@ export async function runTriggerExecution(config: TriggerRunConfig): Promise<Tri
     // coherent conversation that explains what was attempted.
     const finishQueueTurn = beginChatQueueTurn(conversationId)
     let completed = false
-    let planningRunId: string | undefined
     const startMs = Date.now()
     try {
         onConversationCreated?.(conversationId)
@@ -94,78 +89,29 @@ export async function runTriggerExecution(config: TriggerRunConfig): Promise<Tri
         } })
 
         // A job without an agent runs with its saved chat settings or Cyno's profile.
-        const settings = resolveRunSettings(agent, executionConfig)
-        const planned = await planExecution({
-            resolvedAgent: agent,
+        const outcome = await runConversationTurn({
             conversationId,
+            streamId: nanoid(),
             broadcast,
-            abortSignal: signal,
+            signal,
             gateway,
             toolRegistry: getToolRegistry(),
+            settings: resolveRunSettings(agent, executionConfig),
+            agentId: agent?.id ?? null,
             messages: [{ role: 'user', content: userContent }],
             userText: userContent,
-            run: { ...settings.plan, systemPromptSuffix },
-        })
-        planningRunId = planned.planningRunId
-
-        const persistedExecutionConfig = settings.persistedConfig(planned.responseModel, planned.responseProvider)
-        db.prepare('UPDATE conversations SET execution_config_json = ? WHERE id = ?').run(JSON.stringify(persistedExecutionConfig), conversationId)
-
-        const messages: ChatMessage[] = planned.messages
-        const executor = new AgentExecutor({
-            gateway,
-            tools: planned.tools,
-            conversationId,
-            broadcast,
-            providerId: planned.providerId,
-            model: planned.responseModel,
-            maxRounds: MAIN_AGENT_MAX_ROUNDS,
-            thinkingEnabled: settings.thinkingEnabled,
-            reasoningEffort: settings.reasoningEffort,
+            startedAt: startMs,
+            systemPromptSuffix,
+            // Nobody watches a background run live; each round is its own message.
             streamMode: 'per-round',
-            hitl: settings.hitl,
-            agentId: agent?.id,
-            agentName: agent?.name,
-            agentIconUrl: agent?.iconUrl || null,
-            signal,
-            planningRunId,
-            planningGoal: planned.planningGoal,
-            isPrimaryExecutor: true,
         })
-        const result = await executor.run(messages)
-        signal.throwIfAborted()
-        if (planningRunId) {
-            closePlanningRun(planningRunId, 'completed', { summary: result.content.slice(0, 500) })
+        if (outcome.status === 'cancelled') throw new DOMException('Cancelled', 'AbortError')
+        if (outcome.status === 'failed') {
+            console.error(`${logPrefix} Error running trigger${agent ? ` for agent ${agent.id}` : ''}:`, outcome.error)
+            throw new Error(outcome.error)
         }
-
-        // Publish the saved identity for the final per-round stream as well as
-        // storing it, so history loading and event replay join the same reply.
-        persistAssistantTurn(db, broadcast, {
-            conversationId, streamId: executor.lastStreamId,
-            content: result.content, thinking: result.thinking, images: result.images,
-            provider: planned.providerId, model: planned.responseModel,
-            promptTokens: result.usage?.promptTokens, completionTokens: result.usage?.completionTokens,
-            cacheReadTokens: result.usage?.cacheReadTokens, cacheWriteTokens: result.usage?.cacheWriteTokens,
-            contextTokens: result.contextTokens, startedAt: startMs,
-        })
-
         completed = true
-        return { conversationId, result }
-    } catch (err) {
-        if (planningRunId) {
-            closePlanningRun(
-                planningRunId,
-                (err as Error).name === 'AbortError' ? 'cancelled' : 'error',
-                { error: (err as Error).name === 'AbortError' ? 'Cancelled' : (err as Error).message }
-            )
-        }
-        if ((err as Error).name !== 'AbortError') {
-            console.error(`${logPrefix} Error running trigger${agent ? ` for agent ${agent.id}` : ''}:`, (err as Error).message)
-            try {
-                getEventBus().emit('task:error', { taskId: '', conversationId, error: (err as Error).message })
-            } catch { /* ignore */ }
-        }
-        throw err
+        return { conversationId, result: outcome.result! }
     } finally {
         finishQueueTurn(completed)
     }

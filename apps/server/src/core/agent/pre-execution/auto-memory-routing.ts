@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid'
-import { getEventBus } from '../../telemetry/event-bus.js'
+import { executionScope, publishExecutionStep } from '../../chat/execution-events.js'
 import { getMemoryAggregator, type AggregatedMemory } from '../../memory/memory-aggregator.js'
 import type { LLMGateway } from '../../gateway/gateway.js'
 import type { ChatMessage, ToolDefinition } from '../../gateway/providers/base.provider.js'
@@ -629,25 +629,11 @@ function memoryLabel(chunk: RetrievedChunk): string {
 }
 
 function emitMemoryRoutingStatus(conversationId: string, taskId: string, eventMeta?: Record<string, unknown>): void {
-    getEventBus().emit('step:status', {
-        conversationId,
-        taskId,
-        iteration: 0,
-        status: 'routing-memory',
-        message: 'Preparing memory search...',
-        ...eventMeta,
-    })
+    publishExecutionStep(executionScope(conversationId, taskId, eventMeta), { taskId, iteration: 0, status: 'routing-memory', message: 'Preparing memory search...' })
 }
 
 function emitMemoryCurationStatus(conversationId: string, taskId: string, eventMeta?: Record<string, unknown>): void {
-    getEventBus().emit('step:status', {
-        conversationId,
-        taskId,
-        iteration: 0,
-        status: 'curating-memory',
-        message: 'Curating memory context...',
-        ...eventMeta,
-    })
+    publishExecutionStep(executionScope(conversationId, taskId, eventMeta), { taskId, iteration: 0, status: 'curating-memory', message: 'Curating memory context...' })
 }
 
 function emitMemoryPipelineStatus(
@@ -662,14 +648,7 @@ function emitMemoryPipelineStatus(
         'filtering-memory': 'Filtering weak and duplicate memory matches...',
         'selecting-memory': 'Selecting the highest-ranked memories...',
     }
-    getEventBus().emit('step:status', {
-        conversationId,
-        taskId,
-        iteration: 0,
-        status,
-        message: messages[status],
-        ...eventMeta,
-    })
+    publishExecutionStep(executionScope(conversationId, taskId, eventMeta), { taskId, iteration: 0, status, message: messages[status] })
 }
 
 function emitMemoryRoutingSelection(

@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { describe, expect, test } from 'vitest'
 import { applySchemaMigrations } from '../../db/migrations.js'
-import { contentBlocksToProviderContent, executionUpdateToChatPayload, latestMessageEventSequence, listChatEvents, messageContentBlocks, messageContentJson, messageTextSql, persistChatEvent, pruneSettledStreamDeltas, slimSettledChatEvents, TOOL_CONTENT_PREVIEW_CHARS, toolContentPreview } from './transcript.js'
+import { contentBlocksToProviderContent, latestMessageEventSequence, listChatEvents, messageContentBlocks, messageContentJson, messageTextSql, persistChatEvent, pruneSettledStreamDeltas, slimSettledChatEvents, TOOL_CONTENT_PREVIEW_CHARS, toolContentPreview } from './transcript.js'
 
 describe('canonical chat transcript', () => {
   test('adapts persisted media fields without losing their order within a modality', () => {
@@ -122,39 +122,5 @@ describe('canonical chat transcript', () => {
       { type: 'text', text: 'describe' },
       { type: 'image_url', image_url: { url: 'resolved:/media/a' } },
     ])
-  })
-
-  test('links delegated tool results to calls by stable IDs', () => {
-    const db = new Database(':memory:')
-    applySchemaMigrations(db)
-    db.prepare('INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)').run('c1', 'Chat', 1, 1)
-    const common = { conversationId: 'c1', taskId: 'task1', executionId: 'exec1', iteration: 2, maInvocationId: 'parent' }
-    const calls = executionUpdateToChatPayload('step:tools-chosen', { ...common,
-      toolCalls: [{ id: 'call1', name: 'spawn_subagent', arguments: '{"invocationId":"child"}' }] })
-    const results = executionUpdateToChatPayload('step:executed', { ...common,
-      results: [{ toolCallId: 'call1', success: true, output: 'done', structuredContent: { invocationId: 'child' } }] })
-    expect(calls?.type).toBe('tool-calls')
-    expect(results?.type).toBe('tool-results')
-    if (calls?.type === 'tool-calls' && results?.type === 'tool-results') {
-      expect(calls.items[0]).toMatchObject({ callId: 'call1', invocationId: 'child', parentInvocationId: 'parent' })
-      expect(results.items[0]).toMatchObject({ callId: 'call1', invocationId: 'child', success: true })
-    }
-    db.close()
-  })
-
-  test('records execution status with its original task identity', () => {
-    const db = new Database(':memory:')
-    applySchemaMigrations(db)
-    db.prepare('INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)').run('c1', 'Chat', 1, 1)
-    const step = executionUpdateToChatPayload('step:status', {
-      conversationId: 'c1', executionId: 'exec1', taskId: 'task1', iteration: 2,
-      status: 'executing', maInvocationId: 'child',
-    })
-    expect(step).toMatchObject({ type: 'execution-step', taskId: 'task1', iteration: 2, invocationId: 'child' })
-    const end = executionUpdateToChatPayload('task:completed', {
-      conversationId: 'c1', executionId: 'exec1', taskId: 'task1',
-    })
-    expect(end).toMatchObject({ type: 'transcript-item', item: { type: 'execution-marker', taskId: 'task1', status: 'completed' } })
-    db.close()
   })
 })

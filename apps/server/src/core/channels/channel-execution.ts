@@ -1,19 +1,10 @@
 import { nanoid } from 'nanoid'
 import { getDb } from '../../db/database.js'
 import { messageContentJson, messageToTranscriptItem, publishChatEvent } from '../chat/transcript.js'
-import { persistAssistantTurn } from '../chat/persist-assistant.js'
 import { interruptPlanningRun } from '../agent/planning-state.js'
 import { cancelPostActions } from '../agent/post-execution.js'
-import { applyContextStrategy } from '../agent/context-compactor.js'
 import { getEventBus } from '../telemetry/event-bus.js'
-import { resolveContextWindow } from '../chat/attachment-context.js'
 import { buildConversationHistory, type BuiltChatHistory } from '../chat/message-history.js'
-import type { RunSettings } from '../agent/run-settings.js'
-import type { AgentExecutorResult } from '../agent/agent-executor.js'
-import type { LLMGateway } from '../gateway/gateway.js'
-import type { ChatMessage } from '../gateway/providers/base.provider.js'
-import type { ContextStrategy, ConversationExecutionConfig } from '@shared/types'
-import type { PlannedExecution } from '../agent/pre-execution/execution-planner.js'
 import type { ActiveChannelExecutionEntry } from './base.channel.js'
 import { mediaFileUrlToDataUrl, materializeAudioFiles, materializeImageFiles } from '../media/media-files.js'
 
@@ -39,13 +30,6 @@ export function persistChannelUserMessage(input: {
         type: 'transcript-item', item: messageToTranscriptItem({
             id: messageId, role: 'user', content, imageDataUrls: images, audioDataUrls: audio, createdAt,
         }),
-    } })
-}
-
-export function publishChannelStreamError(broadcast: BroadcastFn, conversationId: string, streamId: string, error: string): void {
-    persistAssistantTurn(getDb(), broadcast, { conversationId, streamId, content: error, isError: true })
-    publishChatEvent(broadcast, { conversationId, executionId: streamId, payload: {
-        type: 'stream-error', streamId, scope: 'main', error,
     } })
 }
 
@@ -165,75 +149,3 @@ export function channelImageDataUrl(source: string): string | null {
     return mediaFileUrlToDataUrl(source)
 }
 
-export async function applyChannelContextLimit(input: {
-    gateway: LLMGateway
-    planned: PlannedExecution
-    settings: Pick<RunSettings, 'maxContextTokens' | 'thinkingEnabled' | 'reasoningEffort'>
-    messages: ChatMessage[]
-    history: BuiltChatHistory
-    conversationId: string
-    broadcast: BroadcastFn
-    signal?: AbortSignal
-}): Promise<{ messages: ChatMessage[]; contextWindow?: number; strategy?: ContextStrategy }> {
-    const contextWindow = await resolveContextWindow({
-        gateway: input.gateway,
-        providerId: input.planned.responseProvider,
-        model: input.planned.responseModel,
-        maxContextTokens: input.settings.maxContextTokens,
-    })
-    // Without a known window, only a recorded compaction is applied.
-    const fitted = await applyContextStrategy({
-        messages: input.messages,
-        historyRows: input.history.historyRows,
-        filteredRows: input.history.filteredRows,
-        contextWindow,
-        tools: input.planned.tools,
-        thinkingEnabled: input.settings.thinkingEnabled,
-        reasoningEffort: input.settings.reasoningEffort,
-        gateway: input.gateway,
-        providerId: input.planned.providerId,
-        responseModel: input.planned.responseModel,
-        conversationId: input.conversationId,
-        db: getDb(),
-        broadcast: input.broadcast,
-        signal: input.signal,
-    })
-    return {
-        messages: fitted.messages,
-        contextWindow,
-        strategy: fitted.strategy,
-    }
-}
-
-/** Record the settings a channel turn ran with. */
-export function persistChannelExecutionConfig(conversationId: string, config: ConversationExecutionConfig): void {
-    getDb().prepare('UPDATE conversations SET execution_config_json = ? WHERE id = ?')
-        .run(JSON.stringify(config), conversationId)
-}
-
-export function persistChannelAssistantMessage(input: {
-    broadcast: BroadcastFn
-    conversationId: string
-    streamId: string
-    /** Null for Cyno. */
-    agentId: string | null
-    planned: PlannedExecution
-    result: AgentExecutorResult
-    startedAt: number
-}): string {
-    const db = getDb()
-    // The shared path also publishes the transcript item, so open clients get the
-    // saved reply and its streamed deltas can be pruned.
-    const { id } = persistAssistantTurn(db, input.broadcast, {
-        conversationId: input.conversationId, streamId: input.streamId,
-        content: input.result.content, thinking: input.result.thinking,
-        images: input.result.images, generatedMedia: input.result.images.length > 0,
-        agentId: input.agentId, provider: input.planned.responseProvider, model: input.planned.responseModel,
-        promptTokens: input.result.usage?.promptTokens, completionTokens: input.result.usage?.completionTokens,
-        cacheReadTokens: input.result.usage?.cacheReadTokens, cacheWriteTokens: input.result.usage?.cacheWriteTokens,
-        contextTokens: input.result.contextTokens, startedAt: input.result.usage ? input.startedAt : undefined,
-    })
-    db.prepare('UPDATE conversations SET last_context_tokens = ? WHERE id = ?')
-        .run(input.result.contextTokens ?? null, input.conversationId)
-    return id
-}

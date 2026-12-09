@@ -79,30 +79,19 @@ export function useChatEvents(): () => void {
     }
     const base = { streamId: 'streamId' in event ? event.streamId : event.executionId, conversationId: event.conversationId }
     switch (event.type) {
-      case 'stream-start': {
-        const data = { ...base, sequence: event.sequence, createdAt: event.createdAt,
+      case 'stream-start':
+        chatStore.handleStreamStart({ ...base, scope: event.scope, sequence: event.sequence, createdAt: event.createdAt,
           agentId: event.agentId, agentName: event.agentName, agentIconUrl: event.agentIconUrl,
-          maInvocationId: event.invocationId, maCodename: event.maCodename, maAgentName: event.maAgentName }
-        if (event.scope === 'subagent') chatStore.handleSubAgentStreamStart(data)
-        else chatStore.handleStreamStart(data)
+          maInvocationId: event.invocationId, maCodename: event.maCodename, maAgentName: event.maAgentName })
         return
-      }
-      case 'content-delta': {
-        if (event.block.type === 'reasoning') {
-          if (event.scope === 'subagent') chatStore.handleSubAgentStreamThinking({ ...base, thinking: event.block.text })
-          else chatStore.handleStreamThinking({ ...base, thinking: event.block.text })
-        } else if (event.scope === 'subagent') chatStore.handleSubAgentStreamChunk({ ...base, content: event.block.text })
-        else chatStore.handleStreamChunk({ ...base, content: event.block.text })
+      case 'content-delta':
+        chatStore.handleStreamDelta({ ...base, scope: event.scope,
+          ...(event.block.type === 'reasoning' ? { thinking: event.block.text } : { content: event.block.text }) })
         return
-      }
       case 'media-added': {
         const images = event.blocks.flatMap((block) => block.type === 'image' ? [block.url] : [])
         const videos = event.blocks.flatMap((block) => block.type === 'video' ? [block.url] : [])
-        if (images.length) {
-          if (event.scope === 'subagent') chatStore.handleSubAgentStreamImages({ ...base, images })
-          else chatStore.handleStreamImages({ ...base, images })
-        }
-        if (videos.length && event.scope === 'main') chatStore.handleStreamVideos({ ...base, videos })
+        if (images.length || videos.length) chatStore.handleStreamDelta({ ...base, scope: event.scope, images, videos })
         return
       }
       case 'stream-reset':
@@ -112,8 +101,8 @@ export function useChatEvents(): () => void {
         if (event.scope === 'main') chatStore.handleStreamDiscard(base)
         return
       case 'stream-end':
-        if (event.scope === 'subagent') chatStore.handleSubAgentStreamEnd({ ...base, cancelled: event.cancelled, model: event.model, usage: event.usage })
-        else chatStore.handleStreamEnd({ ...base, cancelled: event.cancelled, model: event.model, usage: event.usage, contextTokens: event.contextTokens, contextWindow: event.contextWindow, images: event.images })
+        chatStore.handleStreamEnd({ ...base, scope: event.scope, cancelled: event.cancelled, model: event.model, usage: event.usage,
+          contextTokens: event.contextTokens, contextWindow: event.contextWindow, images: event.images })
         return
       case 'stream-error':
         chatStore.handleStreamError({ ...base, error: event.error })
@@ -148,13 +137,7 @@ export function useChatEvents(): () => void {
         return
       case 'transcript-item': {
         if (event.item.type === 'execution-marker') {
-          const marker = event.item
-          const name = marker.status === 'started' ? 'task:started'
-            : marker.status === 'completed' ? 'task:completed' : 'task:error'
-          agentStore.handleExecutionUpdate({ event: name, data: {
-            conversationId: event.conversationId, executionId: event.executionId,
-            taskId: marker.taskId, maCodename: marker.maCodename, error: marker.detail,
-          } })
+          agentStore.handleExecutionEvent(event)
           return
         }
         if (event.item.type !== 'message') return
@@ -168,7 +151,7 @@ export function useChatEvents(): () => void {
       case 'routing-decision':
       case 'tool-calls':
       case 'tool-results':
-        agentStore.handleChatToolEvent(event)
+        agentStore.handleExecutionEvent(event)
         return
     }
   }

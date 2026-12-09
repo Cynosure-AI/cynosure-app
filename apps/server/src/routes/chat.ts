@@ -3,12 +3,9 @@ import { getPendingWait } from '../core/triggers/cron-scheduler.js'
 import type { FastifyInstance } from 'fastify'
 import { getDb } from '../db/database.js'
 import { getGateway } from '../core/gateway/gateway.js'
-import { applyContextStrategy, compactConversationNow, NothingToCompactError } from '../core/agent/context-compactor.js'
+import { compactConversationNow, NothingToCompactError } from '../core/agent/context-compactor.js'
 import { getToolRegistry } from '../core/tools/tool-registry.js'
 import { getEventBus } from '../core/telemetry/event-bus.js'
-import { AgentExecutor, MAIN_AGENT_MAX_ROUNDS } from '../core/agent/agent-executor.js'
-import { planExecution } from '../core/agent/pre-execution/execution-planner.js'
-import { closePlanningRun, interruptPlanningRun } from '../core/agent/planning-state.js'
 import { TOOL_SEARCH_TOOL_NAME } from '../core/tools/builtin/expand-available-toolset.js'
 import { isBuiltInMemoryToolKey } from '../core/tools/built-in-tools.js'
 import { getAgent } from '../core/agents/agent-store.js'
@@ -40,14 +37,16 @@ import {
 } from '../core/chat/active-executions.js'
 import { withConversationLock } from '../core/chat/conversation-locks.js'
 import { shouldGenerateConversationTitle } from '../core/chat/conversation-title.js'
-import { resolveContextWindow, resolveInlineAttachmentTextLimit } from '../core/chat/attachment-context.js'
+import { resolveInlineAttachmentTextLimit } from '../core/chat/attachment-context.js'
 import { getChatRunSettings, readChatRunSettings, saveChatRunSettings } from '../core/chat/chat-run-settings.js'
 import { attachPreviousGeneratedImageToActiveUser, buildConversationHistory, buildRecentImageFilesHint, insertTurnLocalContext } from '../core/chat/message-history.js'
 import { resolveRunSettings } from '../core/agent/run-settings.js'
 import { listChatEvents, messageContentJson, messageToTranscriptItem, publishChatEvent } from '../core/chat/transcript.js'
+import { publishExecutionFailure } from '../core/chat/execution-events.js'
 import { persistAssistantTurn } from '../core/chat/persist-assistant.js'
+import { runConversationTurn } from '../core/chat/conversation-turn.js'
 import { executeImageModel, executeTranscriptionModel, executeVideoModel } from '../core/chat/media-execution.js'
-import type { ChatEventDraft, ChatEventPayload, ChatRunSettings, ChatSendRequest, ContextStrategy, ConversationExecutionConfig } from '@shared/types'
+import type { ChatEventDraft, ChatEventPayload, ChatRunSettings, ChatSendRequest, ConversationExecutionConfig } from '@shared/types'
 import type { ChatQueueRequest } from '@shared/types'
 import {
   beginChatQueueTurn,
@@ -59,10 +58,8 @@ import {
   markQueuedMessagePromoted,
   pauseChatQueue,
   promoteQueuedMessageToSteering,
-  registerChatSteeringHandler,
   replaceQueuedChatMessage,
   runNextQueuedMessage,
-  takeSteeringMessages,
   type QueuedExecutionRequest,
 } from '../core/chat/message-queue.js'
 
@@ -355,15 +352,16 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
         }
       }
 
+      // The conversation's agent (null for Cyno) answers; its settings apply unless the chat overrides them.
       const convRow = db.prepare('SELECT agent_id FROM conversations WHERE id = ?').get(conversationId) as { agent_id: string | null } | undefined
-      const mainAgentId: string | null = convRow?.agent_id || null
+      const agentId: string | null = convRow?.agent_id || null
       const history = buildConversationHistory({
         db,
         conversationId,
-        mainAgentId,
+        mainAgentId: agentId,
         inlineAttachmentTextLimit,
       })
-      const { historyRows, filteredRows } = history
+      const { filteredRows } = history
       let messages: ChatMessage[] = history.messages
 
       // Replace last user message with multimodal version if images/files/audio present
@@ -379,9 +377,6 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
       // duplicating it as a visible/user-owned attachment in conversation data.
       messages = attachPreviousGeneratedImageToActiveUser(filteredRows, messages)
 
-      // Resolve agent for this conversation (used by both MA planning and normal chat)
-      const convCheck = db.prepare('SELECT agent_id, ma_workspace_id FROM conversations WHERE id = ?').get(conversationId) as { agent_id: string | null; ma_workspace_id: string | null } | undefined
-      const agentId: string | null = convCheck?.agent_id || null
       const resolvedAgent = agentId ? getAgent(agentId) : null
       // The chat's session settings take precedence over the agent's; a Cyno chat sends all of them.
       const settings = resolveRunSettings(resolvedAgent, {
@@ -400,116 +395,71 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
       }, toolRegistry)
 
       const usedToolNames = new Set<string>()
-
-      let planned: Awaited<ReturnType<typeof planExecution>>
-      try {
-        planned = await planExecution({
-          resolvedAgent,
-          conversationId,
-          broadcast: executionBroadcast,
-          abortSignal: abortController.signal,
-          gateway,
-          toolRegistry,
-          messages,
-          userText: normalizedContent,
-          eventMeta: { executionId },
-          run: {
-            ...settings.plan,
-            usedToolNames,
-          },
-        })
-      } catch (err) {
-        unregisterActiveChatExecution(executionId)
-        if ((err as Error).name === 'AbortError' || abortController.signal.aborted) {
-          getEventBus().emit('task:error', { conversationId, executionId, error: 'Cancelled' })
-          emitChat({ type: 'stream-end', streamId, scope: 'main', cancelled: true })
-          return { streamId }
-        }
-        throw err
-      }
-
-      const {
-        tools: plannedTools,
-        providerId,
-        responseProvider,
-        responseModel,
-        planningRunId,
-        planningGoal,
-        chatAgentName,
-        chatAgentIconUrl,
-        evidence: preparedEvidence,
-      } = planned
-      updateActiveChatExecution(executionId, { model: responseModel, planningRunId })
-      if (abortController.signal.aborted) {
-        unregisterActiveChatExecution(executionId)
-        if (planningRunId) {
-          interruptPlanningRun(planningRunId, { error: 'Interrupted before completion.' })
-        }
-        getEventBus().emit('task:error', { conversationId, executionId, error: 'Cancelled' })
-        emitChat({ type: 'stream-end', streamId, scope: 'main', cancelled: true })
-        return { streamId }
-      }
-      const tools: RegistryAwareToolDefinition[] = plannedTools
-      let executionConfig: ConversationExecutionConfig | null = null
       let attemptedVideoOutput = false
-      let executor: AgentExecutor | undefined
-      let result: Awaited<ReturnType<AgentExecutor['run']>> | undefined
-      try {
-        messages = planned.messages
-        const turnEvidence = [...preparedEvidence]
+      const outcome = await runConversationTurn({
+        conversationId,
+        streamId,
+        broadcast: executionBroadcast,
+        signal: abortController.signal,
+        gateway,
+        toolRegistry,
+        settings,
+        agentId,
+        messages,
+        userText: normalizedContent,
+        startedAt: now,
+        history,
+        usedToolNames,
+        steerable: true,
+        onPlanned: (planned) => updateActiveChatExecution(executionId, { model: planned.responseModel, planningRunId: planned.planningRunId }),
+        describeError: (error) => attemptedVideoOutput ? `Video generation failed: ${error.message}` : error.message,
+        prepare: async (planned, plannedMessages) => {
+          let turnMessages = plannedMessages
+          const { tools, responseProvider, responseModel } = planned
+          const responseSupportsToolCalls = await gateway.modelSupportsToolCalls(responseModel, responseProvider)
+          abortController.signal.throwIfAborted()
+          // Large attachments and saved outputs are read by ref, even by an agent without other tools.
+          if (responseSupportsToolCalls && listSessionContent(conversationId).length) {
+            tools.push(...makeSessionContentTools(conversationId).filter((tool) => !tools.some((existing) => existing.name === tool.name)))
+          }
+          const recentImagesHint = buildRecentImageFilesHint(filteredRows)
+          if (recentImagesHint) {
+            turnMessages = insertTurnLocalContext(turnMessages, [{
+              role: 'user', content: recentImagesHint, metadata: { contextKind: 'recent-generated-images' },
+            }])
+          }
 
-        const responseSupportsToolCalls = await gateway.modelSupportsToolCalls(responseModel, responseProvider)
-        abortController.signal.throwIfAborted()
-        // Large attachments and saved outputs are read by ref, even by an agent without other tools.
-        if (responseSupportsToolCalls && listSessionContent(conversationId).length) {
-          tools.push(...makeSessionContentTools(conversationId).filter((tool) => !tools.some((existing) => existing.name === tool.name)))
-        }
-        const recentImagesHint = buildRecentImageFilesHint(filteredRows)
-        if (recentImagesHint) {
-          messages = insertTurnLocalContext(messages, [{
-            role: 'user', content: recentImagesHint, metadata: { contextKind: 'recent-generated-images' },
-          }])
-        }
+          const resolvedModelInfo = await gateway.getModelInfo(responseModel, responseProvider).catch(() => null)
+          abortController.signal.throwIfAborted()
+          const isVideoOutputModel = resolvedModelInfo?.outputModalities
+            ?.some((modality) => modality.toLowerCase() === 'video') === true
+          const isImageOutputModel = resolvedModelInfo?.outputModalities
+            ?.some((modality) => modality.toLowerCase() === 'image') === true
+          const isDedicatedImageModel = (isImageOutputModel || !resolvedModelInfo?.outputModalities?.length)
+            && gateway.getProvider(responseProvider)?.config.type === 'openrouter'
+            && await gateway.listImageGenerationModels(responseProvider)
+              .then((models) => models.some((item) => item.id === responseModel)).catch(() => false)
+          const isTranscriptionOutputModel = resolvedModelInfo?.outputModalities
+            ?.some((modality) => modality.toLowerCase() === 'transcription') === true
+          if (!isVideoOutputModel && !isDedicatedImageModel && !isTranscriptionOutputModel) return turnMessages
 
-        // Persist the full session config with RESOLVED model/provider so it can
-        // be restored correctly when navigating back to this conversation.
-        executionConfig = settings.persistedConfig(responseModel, responseProvider)
-        db.prepare('UPDATE conversations SET execution_config_json = ? WHERE id = ?').run(
-          JSON.stringify(executionConfig),
-          conversationId
-        )
-
-        const resolvedModelInfo = await gateway.getModelInfo(responseModel, responseProvider).catch(() => null)
-        abortController.signal.throwIfAborted()
-        const isVideoOutputModel = resolvedModelInfo?.outputModalities
-          ?.some((modality) => modality.toLowerCase() === 'video') === true
-        const isImageOutputModel = resolvedModelInfo?.outputModalities
-          ?.some((modality) => modality.toLowerCase() === 'image') === true
-        const isDedicatedImageModel = (isImageOutputModel || !resolvedModelInfo?.outputModalities?.length)
-          && gateway.getProvider(responseProvider)?.config.type === 'openrouter'
-          && await gateway.listImageGenerationModels(responseProvider)
-            .then((models) => models.some((item) => item.id === responseModel)).catch(() => false)
-        const isTranscriptionOutputModel = resolvedModelInfo?.outputModalities
-          ?.some((modality) => modality.toLowerCase() === 'transcription') === true
-        if (isVideoOutputModel || isDedicatedImageModel || isTranscriptionOutputModel) {
+          // Media models answer in one request, outside the agent loop.
           if (isTranscriptionOutputModel && !providerAudioDataUrls?.length) {
             throw new Error('Transcription models require an attached audio file.')
           }
           attemptedVideoOutput = isVideoOutputModel
           emitChat({ type: 'stream-start', streamId, scope: 'main', agentId: agentId || undefined,
-            agentName: chatAgentName, agentIconUrl: chatAgentIconUrl })
+            agentName: planned.chatAgentName, agentIconUrl: planned.chatAgentIconUrl })
           emitChat({ type: 'content-delta', streamId, scope: 'main', block: { type: 'text',
             text: isVideoOutputModel ? 'Generating video...' : isDedicatedImageModel ? 'Generating image...' : 'Transcribing audio...' } })
 
-          const activeUserContent = [...messages].reverse().find((message) => message.role === 'user')?.content
+          const activeUserContent = [...turnMessages].reverse().find((message) => message.role === 'user')?.content
           const activeUserImages = Array.isArray(activeUserContent)
             ? activeUserContent.flatMap((part) => part.type === 'image_url' ? [part.image_url.url] : [])
             : []
-          const mediaImageDataUrls = activeUserImages.length ? activeUserImages : providerImageDataUrls
-
           const mediaInput = {
             gateway, conversationId, model: responseModel, providerId: responseProvider,
-            prompt: normalizedContent, imageDataUrls: mediaImageDataUrls,
+            prompt: normalizedContent, imageDataUrls: activeUserImages.length ? activeUserImages : providerImageDataUrls,
             audioDataUrls: providerAudioDataUrls, mediaSettings: reqMediaGeneration,
             signal: abortController.signal,
           }
@@ -535,157 +485,37 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
             completionTokens: media.completionTokens || null,
             contextTokens: media.contextTokens || null,
           })
-          if (request.fromQueue) await deliverQueuedChannelReply(conversationId, media.content)
+          return { assistantId: assistant.id, content: media.content }
+        },
+      })
 
-          if (getChatRunSettings(db).generateQuickResponses) {
-            void generateQuickResponses({
-              conversationId, messageId: assistant.id, userMessage: normalizedContent,
-              assistantResponse: media.content, broadcast, providerId: responseProvider,
-            })
-          }
-          return { streamId, completed: true }
-        }
-
-        // The model's window, capped by the agent's own limit.
-        const contextWindow = await resolveContextWindow({
-          gateway, providerId: responseProvider, model: responseModel, maxContextTokens: settings.maxContextTokens,
-        })
-
-        // Apply the configured context strategy (compact or trim) to fit the model's context window
-        // (without a known window, only a recorded compaction is applied)
-        const fitted = await applyContextStrategy({
-          messages,
-          historyRows,
-          filteredRows,
-          contextWindow,
-          tools,
-          thinkingEnabled: settings.thinkingEnabled,
-          reasoningEffort: settings.reasoningEffort,
-          gateway,
-          providerId,
-          responseModel,
-          conversationId,
-          db,
-          broadcast,
-          signal: abortController.signal,
-        })
-        abortController.signal.throwIfAborted()
-        messages = fitted.messages
-        const contextStrategy: ContextStrategy | undefined = fitted.strategy
-
-        executor = new AgentExecutor({
-          gateway,
-          tools,
-          conversationId,
-          broadcast: executionBroadcast,
-          providerId,
-          model: responseModel,
-          hitl: settings.hitl,
-          maxRounds: MAIN_AGENT_MAX_ROUNDS,
-          thinkingEnabled: settings.thinkingEnabled,
-          reasoningEffort: settings.reasoningEffort,
-          streamMode: 'single',
-          signal: abortController.signal,
-          streamId,
-          agentId: agentId || undefined,
-          agentName: chatAgentName,
-          agentIconUrl: chatAgentIconUrl,
-          contextWindow,
-          contextStrategy,
-          planningRunId,
-          planningGoal,
-          isPrimaryExecutor: true,
-          usedToolNames,
-          takeSteeringMessages: () => takeSteeringMessages(conversationId, streamId),
-          eventMeta: { executionId },
-        })
-
-        const activeExecutor = executor
-        const unregisterSteering = registerChatSteeringHandler(conversationId, () => activeExecutor.requestSteering())
-        try {
-          result = await activeExecutor.run(messages)
-        } finally {
-          unregisterSteering()
-        }
-        abortController.signal.throwIfAborted()
-        if (reqAutoToolRouting === true && executionConfig) {
-          persistStickyUsedTools(db, conversationId, executionConfig, tools, usedToolNames, toolRegistry)
-        }
-        if (planningRunId) {
-          closePlanningRun(planningRunId, 'completed', { summary: result.content.slice(0, 500) })
-        }
-
-        const assistant = persistAssistantTurn(db, executionBroadcast, {
-          conversationId, streamId, content: result.content, thinking: result.thinking,
-          images: result.images, generatedMedia: result.images.length > 0,
-          contextEvidence: turnEvidence, agentId, provider: responseProvider, model: responseModel,
-          promptTokens: result.usage?.promptTokens, completionTokens: result.usage?.completionTokens,
-          cacheReadTokens: result.usage?.cacheReadTokens, cacheWriteTokens: result.usage?.cacheWriteTokens,
-          contextTokens: result.contextTokens, startedAt: result.usage ? now : undefined,
-        })
-
-        if (request.fromQueue) await deliverQueuedChannelReply(conversationId, result.content)
-
-        if (getChatRunSettings(db).generateQuickResponses) {
-          void generateQuickResponses({
-            conversationId,
-            messageId: assistant.id,
-            userMessage: normalizedContent,
-            assistantResponse: result.content,
-            broadcast,
-            providerId: responseProvider,
-            model: responseModel,
-          })
-        }
-
-      } catch (err) {
-        if ((err as Error).name === 'AbortError' || abortController.signal.aborted) {
-          if (planningRunId) {
-            interruptPlanningRun(planningRunId, { error: 'Interrupted before completion.' })
-          }
-          // Keep what the user already saw. A run that finished just before the
-          // stop arrived keeps its whole reply; otherwise the round that was
-          // streaming is saved as a stopped reply, so the transcript (and the
-          // next turn's context) matches the screen.
-          const partial = result
-            ? { content: result.content, thinking: result.thinking, images: result.images }
-            : executor?.interruptedReply()
-          if (partial && (partial.content.trim() || partial.thinking.trim() || partial.images.length)) {
-            persistAssistantTurn(db, executionBroadcast, {
-              conversationId, streamId, content: partial.content, thinking: partial.thinking,
-              images: partial.images, generatedMedia: partial.images.length > 0, agentId,
-              provider: responseProvider, model: responseModel, startedAt: now, stopped: !result,
-            })
-          }
-          getEventBus().emit('task:error', { conversationId, executionId, error: 'Cancelled' })
-          emitChat({ type: 'stream-end', streamId, scope: 'main', cancelled: true })
-          return { streamId }
-        }
-        if (planningRunId) {
-          closePlanningRun(planningRunId, 'error', { error: (err as Error).message })
-        }
-        if (reqAutoToolRouting === true && executionConfig) {
-          persistStickyUsedTools(db, conversationId, executionConfig, tools, usedToolNames, toolRegistry)
-        }
-        getEventBus().emit('task:error', { conversationId, error: (err as Error).message })
-        const errorMessage = attemptedVideoOutput
-          ? `Video generation failed: ${(err as Error).message}`
-          : (err as Error).message
-        persistAssistantTurn(db, executionBroadcast, {
-          conversationId, streamId, content: errorMessage, isError: true, agentId,
-          provider: responseProvider, model: responseModel, startedAt: now,
-        })
-        if (request.fromQueue) await deliverQueuedChannelReply(conversationId, errorMessage)
-        emitChat({ type: 'stream-error', streamId, scope: 'main', error: errorMessage })
-        return { streamId }
-      } finally {
-        unregisterActiveChatExecution(executionId)
+      // Tools the router picked and the agent used stay selected for the rest of the chat.
+      if (reqAutoToolRouting === true && outcome.status !== 'cancelled' && outcome.planned) {
+        const { planned } = outcome
+        persistStickyUsedTools(db, conversationId, settings.persistedConfig(planned.responseModel, planned.responseProvider),
+          planned.tools as RegistryAwareToolDefinition[], usedToolNames, toolRegistry)
       }
+      if (outcome.status === 'cancelled') return { streamId }
+      if (request.fromQueue) {
+        await deliverQueuedChannelReply(conversationId, outcome.status === 'completed' ? outcome.reply.content : outcome.error)
+      }
+      if (outcome.status === 'failed') return { streamId }
 
+      if (getChatRunSettings(db).generateQuickResponses) {
+        void generateQuickResponses({
+          conversationId,
+          messageId: outcome.reply.assistantId,
+          userMessage: normalizedContent,
+          assistantResponse: outcome.reply.content,
+          broadcast,
+          providerId: outcome.planned.responseProvider,
+          model: outcome.planned.responseModel,
+        })
+      }
       return { streamId, completed: true }
     }).catch((err: unknown) => {
       if ((err as Error).name === 'AbortError' || abortController.signal.aborted) {
-        getEventBus().emit('task:error', { conversationId, executionId, error: 'Cancelled' })
+        publishExecutionFailure({ conversationId, executionId }, 'Cancelled')
         emitChat({ type: 'stream-end', streamId, scope: 'main', cancelled: true })
         return { streamId }
       }

@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid'
-import { getEventBus } from '../../telemetry/event-bus.js'
+import { executionScope, publishExecutionStep } from '../../chat/execution-events.js'
 import type { LLMGateway } from '../../gateway/gateway.js'
 import type { ChatMessage, ToolDefinition } from '../../gateway/providers/base.provider.js'
 import { emitRoutingDecision, parseCandidateIds, recentConversationBlock, ROUTER_TURN_CHAR_LIMIT, runRoutingPhase, selectRoutingCandidates } from './routing-kernel.js'
@@ -273,14 +273,7 @@ function enabledRequirementInstructions(modes: BuildTaskContextInput['enabledMod
 }
 
 function emitTaskContextStatus(conversationId: string, taskId: string, eventMeta?: Record<string, unknown>): void {
-    getEventBus().emit('step:status', {
-        conversationId,
-        taskId,
-        iteration: 0,
-        status: 'building-task-context',
-        message: 'AI writing retrieval queries',
-        ...eventMeta,
-    })
+    publishExecutionStep(executionScope(conversationId, taskId, eventMeta), { taskId, iteration: 0, status: 'building-task-context', message: 'AI writing retrieval queries' })
 }
 
 function emitTaskContextSelection(

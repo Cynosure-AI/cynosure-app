@@ -31,6 +31,44 @@ interface StreamBuffer {
     persistedMessageId?: string
 }
 
+export type StreamScope = 'main' | 'subagent'
+
+interface StreamIdentity {
+    streamId: string
+    conversationId: string
+    /** The primary stream of a run, or a sub-agent's stream inside it. Defaults to main. */
+    scope?: StreamScope
+}
+
+export interface StreamStart extends StreamIdentity {
+    sequence?: number
+    createdAt?: number
+    agentId?: string
+    agentName?: string
+    agentIconUrl?: string | null
+    maCodename?: string
+    maAgentName?: string
+    maInvocationId?: string
+}
+
+export interface StreamDelta extends StreamIdentity {
+    content?: string
+    thinking?: string
+    images?: string[]
+    videos?: string[]
+}
+
+type Usage = { promptTokens: number; completionTokens: number; totalTokens: number }
+
+export interface StreamEnd extends StreamIdentity {
+    cancelled?: boolean
+    usage?: Usage
+    model?: string
+    contextWindow?: number
+    contextTokens?: number
+    images?: string[]
+}
+
 export interface ChatStreamingState {
     isStreaming: Ref<boolean>
     currentStreamId: Ref<string | null>
@@ -46,21 +84,13 @@ export interface ChatStreamingState {
     restorePrimaryStream(conversationId: string): void
     restoreSubAgentStreams(conversationId: string): void
     finalizeCurrentStreaming(conversationId: string): void
-    handleStreamStart(data: { streamId: string; conversationId: string; sequence?: number; createdAt?: number; agentId?: string; agentName?: string; agentIconUrl?: string | null; maCodename?: string; maAgentName?: string; maInvocationId?: string }): void
-    handleStreamChunk(data: { streamId: string; conversationId: string; content: string }): void
-    handleStreamThinking(data: { streamId: string; conversationId: string; thinking: string }): void
-    handleStreamImages(data: { streamId: string; conversationId: string; images: string[] }): void
-    handleStreamVideos(data: { streamId: string; conversationId: string; videos: string[] }): void
+    handleStreamStart(data: StreamStart): void
+    handleStreamDelta(data: StreamDelta): void
     handleStreamReset(data: { streamId: string; conversationId: string; sequence?: number; createdAt?: number }): void
     handleStreamDiscard(data: { streamId: string; conversationId: string }): void
-    handleStreamUsage(data: { conversationId: string; usage: { promptTokens: number; completionTokens: number; totalTokens: number }; scope?: 'main' | 'subagent'; model?: string; contextWindow?: number; contextTokens?: number }): void
-    handleStreamEnd(data: { streamId: string; conversationId: string; cancelled?: boolean; usage?: { promptTokens: number; completionTokens: number; totalTokens: number }; model?: string; contextWindow?: number; contextTokens?: number; images?: string[] }): void
+    handleStreamUsage(data: { conversationId: string; usage: Usage; scope?: StreamScope; model?: string; contextWindow?: number; contextTokens?: number }): void
+    handleStreamEnd(data: StreamEnd): void
     handleStreamError(data: { streamId: string; conversationId: string; error: string }): void
-    handleSubAgentStreamStart(data: { streamId: string; conversationId: string; sequence?: number; createdAt?: number; agentId?: string; agentName?: string; agentIconUrl?: string | null; maCodename?: string; maAgentName?: string; maInvocationId?: string }): void
-    handleSubAgentStreamChunk(data: { streamId: string; conversationId: string; content: string }): void
-    handleSubAgentStreamThinking(data: { streamId: string; conversationId: string; thinking: string }): void
-    handleSubAgentStreamImages(data: { streamId: string; conversationId: string; images: string[] }): void
-    handleSubAgentStreamEnd(data: { streamId: string; conversationId: string; cancelled?: boolean; model?: string; usage?: { promptTokens: number; completionTokens: number; totalTokens: number } }): void
     handleTitleUpdated(data: { conversationId: string; title: string }): void
     handleNewMessage(data: { conversationId: string; streamId?: string; message: { id: string; conversationId: string; sequence?: number; toolCallIds?: string[]; toolCalls?: MessageToolCall[]; toolCallId?: string; toolSuccess?: boolean; role: string; isError?: boolean; stopped?: boolean; content: string; thinking?: string; createdAt: number; imageDataUrls?: string[]; videoDataUrls?: string[]; audioDataUrls?: string[]; structuredContent?: unknown; fileAttachments?: { name: string; href?: string }[]; agentId?: string; agentName?: string; agentIconUrl?: string | null; maCodename?: string; maAgentName?: string; maInvocationId?: string } }): void
     handleCompactEvent(data: { conversationId: string; messageId: string; summary: string; compactedMessageCount: number; model: string; createdAt: number }): void
@@ -116,6 +146,17 @@ export function useChatStreaming(
         return Boolean(msg.content || msg.thinking || msg.imageDataUrls?.length || msg.videoDataUrls?.length)
     }
 
+    function removeMessage(msg: DisplayMessage): void {
+        const idx = messages.value.indexOf(msg)
+        if (idx !== -1) messages.value.splice(idx, 1)
+    }
+
+    /** Stop a stream's message, dropping it if nothing was ever shown in it. */
+    function settleMessage(msg: DisplayMessage): void {
+        msg.isStreaming = false
+        if (!hasVisibleContent(msg)) removeMessage(msg)
+    }
+
     function pushStreamErrorMessage(error: string): void {
         messages.value.push({
             id: `error_${Date.now()}`,
@@ -147,6 +188,48 @@ export function useChatStreaming(
         ))
     }
 
+    function newBuffer(data: StreamStart): StreamBuffer {
+        return {
+            streamId: data.streamId,
+            conversationId: data.conversationId,
+            content: '',
+            thinking: '',
+            images: [],
+            videos: [],
+            active: true,
+            agentId: data.agentId,
+            agentName: data.agentName,
+            agentIconUrl: data.agentIconUrl,
+            maCodename: data.maCodename,
+            maAgentName: data.maAgentName,
+            maInvocationId: data.maInvocationId,
+            createdAt: data.createdAt ?? Date.now(),
+            sequence: data.sequence,
+        }
+    }
+
+    /** A live message showing everything a stream's buffer holds so far. */
+    function streamMessage(id: string, buf: StreamBuffer): DisplayMessage {
+        return {
+            id,
+            sequence: buf.sequence,
+            role: 'assistant',
+            content: buf.content,
+            streamId: buf.streamId,
+            thinking: buf.thinking || undefined,
+            imageDataUrls: buf.images.length ? [...buf.images] : undefined,
+            videoDataUrls: buf.videos.length ? [...buf.videos] : undefined,
+            agentId: buf.agentId,
+            agentName: buf.agentName,
+            agentIconUrl: buf.agentIconUrl,
+            maCodename: buf.maCodename,
+            maAgentName: buf.maAgentName,
+            maInvocationId: buf.maInvocationId,
+            createdAt: buf.createdAt,
+            isStreaming: true
+        }
+    }
+
     function hydrateMessageFromBuffer(msg: DisplayMessage, buf: StreamBuffer): void {
         msg.streamId = buf.streamId
         msg.content = buf.content
@@ -158,34 +241,37 @@ export function useChatStreaming(
         msg.maAgentName = buf.maAgentName
         msg.maInvocationId = buf.maInvocationId
         msg.isStreaming = true
-        if (buf.images.length) appendUniqueImages(msg, buf.images)
-        if (buf.videos.length) appendUniqueVideos(msg, buf.videos)
+        appendUniqueImages(msg, buf.images)
+        appendUniqueVideos(msg, buf.videos)
+    }
+
+    /** `existing` with the entries of `additions` it lacks appended; `existing` itself when there are none. */
+    function withUnique(existing: string[] | undefined, additions: string[] | undefined): string[] | undefined {
+        if (!additions?.length) return existing
+        const seen = new Set(existing)
+        const next = additions.filter((url) => !seen.has(url) && Boolean(seen.add(url)))
+        return next.length ? [...(existing ?? []), ...next] : existing
     }
 
     function appendUniqueImages(msg: DisplayMessage, images: string[]): void {
-        if (!images.length) return
-        const existing = new Set(msg.imageDataUrls || [])
-        const next = images.filter((url) => {
-            if (existing.has(url)) return false
-            existing.add(url)
-            return true
-        })
-        if (next.length) {
-            msg.imageDataUrls = [...(msg.imageDataUrls || []), ...next]
-        }
+        msg.imageDataUrls = withUnique(msg.imageDataUrls, images)
     }
 
     function appendUniqueVideos(msg: DisplayMessage, videos: string[]): void {
-        if (!videos.length) return
-        const existing = new Set(msg.videoDataUrls || [])
-        const next = videos.filter((url) => {
-            if (existing.has(url)) return false
-            existing.add(url)
-            return true
-        })
-        if (next.length) {
-            msg.videoDataUrls = [...(msg.videoDataUrls || []), ...next]
-        }
+        msg.videoDataUrls = withUnique(msg.videoDataUrls, videos)
+    }
+
+    /** The buffer collecting a stream: one primary stream per conversation, any number of sub-agent streams. */
+    function bufferFor(scope: StreamScope, conversationId: string, streamId: string): StreamBuffer | undefined {
+        if (scope === 'subagent') return subAgentStreamBuffers.get(scopedStreamKey(conversationId, streamId))
+        const buf = streamBuffers.get(conversationId)
+        return buf?.streamId === streamId ? buf : undefined
+    }
+
+    /** The message showing a stream in the visible chat. */
+    function liveMessageFor(scope: StreamScope, conversationId: string, streamId: string): DisplayMessage | undefined {
+        if (conversationId !== activeConversationId.value) return undefined
+        return scope === 'subagent' ? subAgentStreamMsgs.get(scopedStreamKey(conversationId, streamId)) : findStreamingMsg(streamId)
     }
 
     function clearConversationStreamState(conversationId: string): void {
@@ -216,9 +302,7 @@ export function useChatStreaming(
                 if (!message.isStreaming) continue
                 if (streamIds.size && message.streamId && !streamIds.has(message.streamId)) continue
                 message.isStreaming = false
-                if (!message.content && !message.thinking && !message.imageDataUrls?.length && !message.videoDataUrls?.length) {
-                    messages.value.splice(i, 1)
-                }
+                if (!hasVisibleContent(message)) messages.value.splice(i, 1)
             }
         }
     }
@@ -237,24 +321,7 @@ export function useChatStreaming(
                 continue
             }
 
-            const msg: DisplayMessage = {
-                id: `sa_stream_${buf.streamId}`,
-                sequence: buf.sequence,
-                role: 'assistant',
-                content: buf.content,
-                streamId: buf.streamId,
-                thinking: buf.thinking || undefined,
-                imageDataUrls: buf.images.length ? [...buf.images] : undefined,
-                videoDataUrls: buf.videos.length ? [...buf.videos] : undefined,
-                agentId: buf.agentId,
-                agentName: buf.agentName,
-                agentIconUrl: buf.agentIconUrl,
-                maCodename: buf.maCodename,
-                maAgentName: buf.maAgentName,
-                maInvocationId: buf.maInvocationId,
-                createdAt: buf.createdAt,
-                isStreaming: true
-            }
+            const msg = streamMessage(`sa_stream_${buf.streamId}`, buf)
             messages.value.push(msg)
             subAgentStreamMsgs.set(key, msg)
         }
@@ -275,185 +342,92 @@ export function useChatStreaming(
 
         if (conversationId !== activeConversationId.value) return
 
-        const existingStreamMsg = findStreamingMsg(buf.streamId)
-        if (existingStreamMsg) {
-            hydrateMessageFromBuffer(existingStreamMsg, buf)
+        const existingMsg = findStreamingMsg(buf.streamId) ?? findPersistedMatchForBuffer(buf)
+        if (existingMsg) {
+            hydrateMessageFromBuffer(existingMsg, buf)
             return
         }
-
-        const persistedMatch = findPersistedMatchForBuffer(buf)
-        if (persistedMatch) {
-            hydrateMessageFromBuffer(persistedMatch, buf)
-            return
-        }
-
-        const msg: DisplayMessage = {
-            id: `streaming_${buf.streamId}`,
-            sequence: buf.sequence,
-            role: 'assistant',
-            content: buf.content,
-            streamId: buf.streamId,
-            thinking: buf.thinking || undefined,
-            imageDataUrls: buf.images.length ? [...buf.images] : undefined,
-            videoDataUrls: buf.videos.length ? [...buf.videos] : undefined,
-            agentId: buf.agentId,
-            agentName: buf.agentName,
-            agentIconUrl: buf.agentIconUrl,
-            maCodename: buf.maCodename,
-            maAgentName: buf.maAgentName,
-            maInvocationId: buf.maInvocationId,
-            createdAt: buf.createdAt,
-            isStreaming: true
-        }
-        messages.value.push(msg)
+        messages.value.push(streamMessage(`streaming_${buf.streamId}`, buf))
     }
 
     function finalizeCurrentStreaming(conversationId: string): void {
         if (conversationId !== activeConversationId.value) return
         const streamMsg = findStreamingMsg()
-        if (streamMsg && (streamMsg.content || streamMsg.thinking || streamMsg.imageDataUrls?.length || streamMsg.videoDataUrls?.length)) {
+        if (streamMsg && hasVisibleContent(streamMsg)) {
             streamMsg.isStreaming = false
         }
     }
 
-    function handleStreamStart(data: { streamId: string; conversationId: string; sequence?: number; createdAt?: number; agentId?: string; agentName?: string; agentIconUrl?: string | null; maCodename?: string; maAgentName?: string; maInvocationId?: string }): void {
+    function handleStreamStart(data: StreamStart): void {
+        if (data.scope === 'subagent') startSubAgentStream(data)
+        else startPrimaryStream(data)
+    }
+
+    function startPrimaryStream(data: StreamStart): void {
+        const buf = newBuffer(data)
+        streamBuffers.set(data.conversationId, buf)
         // These refs describe the stream in the visible chat only. Background
         // runs are retained in streamBuffers, but must never replace the active
         // conversation's identity (a cron run used to leak its agent here).
-        if (data.conversationId === activeConversationId.value) {
-            primaryStreamId.value = data.streamId
-            primaryStreamAgent.value = { agentId: data.agentId, agentName: data.agentName, agentIconUrl: data.agentIconUrl }
-        }
+        if (data.conversationId !== activeConversationId.value) return
+        primaryStreamId.value = data.streamId
+        primaryStreamAgent.value = { agentId: data.agentId, agentName: data.agentName, agentIconUrl: data.agentIconUrl }
+        currentStreamId.value = data.streamId
+        isStreaming.value = true
 
-        streamBuffers.set(data.conversationId, {
-            streamId: data.streamId,
-            conversationId: data.conversationId,
-            content: '',
-            thinking: '',
-            images: [],
-            videos: [],
-            active: true,
-            agentId: data.agentId,
-            agentName: data.agentName,
-            agentIconUrl: data.agentIconUrl,
-            maCodename: data.maCodename,
-            maAgentName: data.maAgentName,
-            maInvocationId: data.maInvocationId,
-            createdAt: data.createdAt ?? Date.now(),
-            sequence: data.sequence,
-        })
+        // Reset the turn message tracker for the new primary turn
+        currentTurnMsgs.length = 0
 
-        if (data.conversationId === activeConversationId.value) {
-            currentStreamId.value = data.streamId
-            isStreaming.value = true
+        const existingMsg = findStreamingMsg(data.streamId)
+        if (existingMsg) settleMessage(existingMsg)
 
-            // Reset the turn message tracker for the new primary turn
-            currentTurnMsgs.length = 0
-
-            const existingMsg = findStreamingMsg(data.streamId)
-            if (existingMsg) {
-                existingMsg.isStreaming = false
-                if (!existingMsg.content && !existingMsg.thinking && !existingMsg.imageDataUrls?.length && !existingMsg.videoDataUrls?.length) {
-                    const idx = messages.value.indexOf(existingMsg)
-                    if (idx !== -1) messages.value.splice(idx, 1)
-                }
-            }
-
-            const reusableMsg = findReusableStreamingPlaceholder()
-            if (reusableMsg) {
-                reusableMsg.streamId = data.streamId
-                reusableMsg.agentId = data.agentId
-                reusableMsg.agentName = data.agentName
-                reusableMsg.agentIconUrl = data.agentIconUrl
-                reusableMsg.maCodename = data.maCodename
-                reusableMsg.maAgentName = data.maAgentName
-                reusableMsg.maInvocationId = data.maInvocationId
-                reusableMsg.createdAt = data.createdAt ?? Date.now()
-                reusableMsg.sequence = data.sequence
-                currentTurnMsgs.push(reusableMsg)
-            } else {
-                messages.value.push({
-                    id: `streaming_${data.streamId}`,
-                    sequence: data.sequence,
-                    role: 'assistant',
-                    content: '',
-                    streamId: data.streamId,
-                    agentId: data.agentId,
-                    agentName: data.agentName,
-                    agentIconUrl: data.agentIconUrl,
-                    maCodename: data.maCodename,
-                    maAgentName: data.maAgentName,
-                    maInvocationId: data.maInvocationId,
-                    createdAt: data.createdAt ?? Date.now(),
-                    isStreaming: true
-                })
-
-                const streamingMsg = messages.value[messages.value.length - 1]
-                if (streamingMsg && streamingMsg.isStreaming) {
-                    currentTurnMsgs.push(streamingMsg)
-                }
-            }
+        const reusableMsg = findReusableStreamingPlaceholder()
+        if (reusableMsg) {
+            reusableMsg.streamId = data.streamId
+            reusableMsg.agentId = data.agentId
+            reusableMsg.agentName = data.agentName
+            reusableMsg.agentIconUrl = data.agentIconUrl
+            reusableMsg.maCodename = data.maCodename
+            reusableMsg.maAgentName = data.maAgentName
+            reusableMsg.maInvocationId = data.maInvocationId
+            reusableMsg.createdAt = buf.createdAt
+            reusableMsg.sequence = data.sequence
+            currentTurnMsgs.push(reusableMsg)
+        } else {
+            messages.value.push(streamMessage(`streaming_${data.streamId}`, buf))
+            currentTurnMsgs.push(messages.value[messages.value.length - 1])
         }
     }
 
-    function handleStreamChunk(data: { streamId: string; conversationId: string; content: string }): void {
-        const buf = streamBuffers.get(data.conversationId)
-        if (buf?.streamId !== data.streamId) return
-        buf.content += data.content
+    function startSubAgentStream(data: StreamStart): void {
+        const key = scopedStreamKey(data.conversationId, data.streamId)
+        const buf = newBuffer(data)
+        subAgentStreamBuffers.set(key, buf)
+        if (data.conversationId !== activeConversationId.value) return
 
-        if (data.conversationId === activeConversationId.value) {
-            const streamMsg = findStreamingMsg(data.streamId)
-            if (streamMsg) streamMsg.content = buf.content
-        }
+        const existingMsg = subAgentStreamMsgs.get(key)
+        if (existingMsg) settleMessage(existingMsg)
+        const msg = streamMessage(`sa_stream_${data.streamId}`, buf)
+        messages.value.push(msg)
+        subAgentStreamMsgs.set(key, msg)
     }
 
-    function handleStreamThinking(data: { streamId: string; conversationId: string; thinking: string }): void {
-        const buf = streamBuffers.get(data.conversationId)
-        if (buf?.streamId !== data.streamId) return
-        buf.thinking += data.thinking
+    /** Add streamed text, reasoning or media to a stream's buffer and its visible message. */
+    function handleStreamDelta(data: StreamDelta): void {
+        const scope = data.scope ?? 'main'
+        const buf = bufferFor(scope, data.conversationId, data.streamId)
+        if (!buf) return
+        if (data.content) buf.content += data.content
+        if (data.thinking) buf.thinking += data.thinking
+        buf.images = withUnique(buf.images, data.images) ?? []
+        buf.videos = withUnique(buf.videos, data.videos) ?? []
 
-        if (data.conversationId === activeConversationId.value) {
-            const streamMsg = findStreamingMsg(data.streamId)
-            if (streamMsg) streamMsg.thinking = buf.thinking
-        }
-    }
-
-    function handleStreamImages(data: { streamId: string; conversationId: string; images: string[] }): void {
-        const buf = streamBuffers.get(data.conversationId)
-        if (buf?.streamId !== data.streamId) return
-        const existing = new Set(buf.images)
-        for (const image of data.images) {
-            if (!existing.has(image)) {
-                existing.add(image)
-                buf.images.push(image)
-            }
-        }
-
-        if (data.conversationId === activeConversationId.value) {
-            const streamMsg = findStreamingMsg(data.streamId)
-            if (streamMsg) {
-                appendUniqueImages(streamMsg, data.images)
-            }
-        }
-    }
-
-    function handleStreamVideos(data: { streamId: string; conversationId: string; videos: string[] }): void {
-        const buf = streamBuffers.get(data.conversationId)
-        if (buf?.streamId !== data.streamId) return
-        const existing = new Set(buf.videos)
-        for (const video of data.videos) {
-            if (!existing.has(video)) {
-                existing.add(video)
-                buf.videos.push(video)
-            }
-        }
-
-        if (data.conversationId === activeConversationId.value) {
-            const streamMsg = findStreamingMsg(data.streamId)
-            if (streamMsg) {
-                appendUniqueVideos(streamMsg, data.videos)
-            }
-        }
+        const msg = liveMessageFor(scope, data.conversationId, data.streamId)
+        if (!msg) return
+        if (data.content) msg.content = buf.content
+        if (data.thinking) msg.thinking = buf.thinking
+        if (data.images) appendUniqueImages(msg, data.images)
+        if (data.videos) appendUniqueVideos(msg, data.videos)
     }
 
     function handleStreamReset(data: { streamId: string; conversationId: string; sequence?: number; createdAt?: number }): void {
@@ -468,69 +442,30 @@ export function useChatStreaming(
             buf.sequence = data.sequence
             buf.persistedMessageId = undefined
         } else {
-            buf = {
-                streamId: data.streamId, conversationId: data.conversationId, content: '', thinking: '', images: [], videos: [], active: true,
-                createdAt: data.createdAt ?? Date.now(), sequence: data.sequence
-            }
+            buf = newBuffer(data)
             streamBuffers.set(data.conversationId, buf)
         }
 
-        if (data.conversationId === activeConversationId.value) {
-            currentStreamId.value = data.streamId
-            isStreaming.value = true
-            const streamMsg = findStreamingMsg(data.streamId)
-            if (streamMsg) {
-                // Only a temporary, still-empty bubble can carry the next round.
-                // Once a saved message (for example a tool-only round) has been
-                // joined to it, it belongs to that earlier round and must stay put.
-                const belongsToEarlierRound = hasVisibleContent(streamMsg) || !streamMsg.id.startsWith('streaming_')
-                if (belongsToEarlierRound) {
-                    streamMsg.isStreaming = false
-                    const newMsg: DisplayMessage = {
-                        id: `streaming_${Date.now()}`,
-                        role: 'assistant',
-                        content: '',
-                        streamId: data.streamId,
-                        agentId: buf.agentId,
-                        agentName: buf.agentName,
-                        agentIconUrl: buf.agentIconUrl,
-                        maCodename: buf.maCodename,
-                        maAgentName: buf.maAgentName,
-                        maInvocationId: buf.maInvocationId,
-                        createdAt: buf.createdAt,
-                        sequence: buf.sequence,
-                        isStreaming: true
-                    }
-                    messages.value.push(newMsg)
-                    currentTurnMsgs.push(newMsg)
-                } else {
-                    // Update createdAt so unifiedTimeline sorts this message
-                    // after tool-group and sub-agent entries that appeared
-                    // during tool execution (they have earlier timestamps).
-                    streamMsg.content = ''
-                    streamMsg.createdAt = buf.createdAt
-                    streamMsg.sequence = buf.sequence
-                }
-            } else {
-                const newMsg: DisplayMessage = {
-                    id: `streaming_${Date.now()}`,
-                    role: 'assistant',
-                    content: '',
-                    streamId: data.streamId,
-                    agentId: buf.agentId,
-                    agentName: buf.agentName,
-                    agentIconUrl: buf.agentIconUrl,
-                    maCodename: buf.maCodename,
-                    maAgentName: buf.maAgentName,
-                    maInvocationId: buf.maInvocationId,
-                    createdAt: buf.createdAt,
-                    sequence: buf.sequence,
-                    isStreaming: true
-                }
-                messages.value.push(newMsg)
-                currentTurnMsgs.push(newMsg)
-            }
+        if (data.conversationId !== activeConversationId.value) return
+        currentStreamId.value = data.streamId
+        isStreaming.value = true
+        const streamMsg = findStreamingMsg(data.streamId)
+        // Only a temporary, still-empty bubble can carry the next round.
+        // Once a saved message (for example a tool-only round) has been
+        // joined to it, it belongs to that earlier round and must stay put.
+        if (streamMsg && !hasVisibleContent(streamMsg) && streamMsg.id.startsWith('streaming_')) {
+            // Update createdAt so unifiedTimeline sorts this message
+            // after tool-group and sub-agent entries that appeared
+            // during tool execution (they have earlier timestamps).
+            streamMsg.content = ''
+            streamMsg.createdAt = buf.createdAt
+            streamMsg.sequence = buf.sequence
+            return
         }
+        if (streamMsg) streamMsg.isStreaming = false
+        const newMsg = streamMessage(`streaming_${Date.now()}`, buf)
+        messages.value.push(newMsg)
+        currentTurnMsgs.push(newMsg)
     }
 
     function handleStreamDiscard(data: { streamId: string; conversationId: string }): void {
@@ -543,13 +478,10 @@ export function useChatStreaming(
         }
         if (data.conversationId !== activeConversationId.value) return
         const streamMsg = findStreamingMsg(data.streamId)
-        if (streamMsg) {
-            const idx = messages.value.indexOf(streamMsg)
-            if (idx !== -1) messages.value.splice(idx, 1)
-        }
+        if (streamMsg) removeMessage(streamMsg)
     }
 
-    function handleStreamUsage(data: { conversationId: string; usage: { promptTokens: number; completionTokens: number; totalTokens: number }; scope?: 'main' | 'subagent'; model?: string; contextWindow?: number; contextTokens?: number }): void {
+    function handleStreamUsage(data: { conversationId: string; usage: Usage; scope?: StreamScope; model?: string; contextWindow?: number; contextTokens?: number }): void {
         if (data.conversationId !== activeConversationId.value) return
         if (data.scope === 'subagent') {
             subAgentUsage.value = { ...data.usage, model: data.model, contextTokens: data.contextTokens }
@@ -561,260 +493,142 @@ export function useChatStreaming(
         }
     }
 
-    function handleStreamEnd(data: {
-        streamId: string; conversationId: string; cancelled?: boolean
-        usage?: { promptTokens: number; completionTokens: number; totalTokens: number }; model?: string; contextWindow?: number
-        contextTokens?: number; images?: string[]
-    }): void {
+    function handleStreamEnd(data: StreamEnd): void {
+        if (data.scope === 'subagent') endSubAgentStream(data)
+        else endPrimaryStream(data)
+    }
+
+    function endPrimaryStream(data: StreamEnd): void {
         const buf = streamBuffers.get(data.conversationId)
         if (buf && buf.streamId !== data.streamId) return
-        if (buf?.streamId === data.streamId) streamBuffers.delete(data.conversationId)
+        if (buf) streamBuffers.delete(data.conversationId)
+        if (data.conversationId !== activeConversationId.value) return
 
-        if (data.conversationId === activeConversationId.value && data.streamId === primaryStreamId.value) {
+        if (data.streamId === primaryStreamId.value) {
             primaryStreamId.value = null
             primaryStreamAgent.value = {}
         }
+        isStreaming.value = false
+        currentStreamId.value = null
 
-        if (data.conversationId === activeConversationId.value) {
-            isStreaming.value = false
-            currentStreamId.value = null
-
-            const streamMsg = findStreamingMsg(data.streamId)
-            if (streamMsg) {
-                streamMsg.isStreaming = false
-                streamMsg.model = data.model
-                if (data.usage) {
-                    streamMsg.promptTokens = data.usage.promptTokens
-                    streamMsg.completionTokens = data.usage.completionTokens
-                }
-                if (data.contextTokens != null) {
-                    streamMsg.contextTokens = data.contextTokens
-                }
-                if (data.images?.length) {
-                    appendUniqueImages(streamMsg, data.images)
-                }
-                if (data.cancelled && hasVisibleContent(streamMsg)) {
-                    // The server saves the partial reply as stopped; mirror it right away.
-                    streamMsg.stopped = true
-                }
-                if (!hasVisibleContent(streamMsg)) {
-                    // A completed round may contain only tool calls. Those calls
-                    // are rendered in the execution timeline, so the assistant
-                    // placeholder has nothing useful to show. Actual failures
-                    // arrive separately through handleStreamError.
-                    const idx = messages.value.indexOf(streamMsg)
-                    if (idx !== -1) messages.value.splice(idx, 1)
-                }
-            }
-
-            // Back-fill the model on all earlier round messages from this turn
-            // (they were completed via stream-reset without model info).
-            if (data.model) {
-                for (const msg of currentTurnMsgs) {
-                    if (!msg.model) msg.model = data.model
-                }
-            }
-            currentTurnMsgs.length = 0
-
+        const streamMsg = findStreamingMsg(data.streamId)
+        if (streamMsg) {
+            streamMsg.model = data.model
             if (data.usage) {
-                lastUsage.value = { ...data.usage, model: data.model, contextTokens: data.contextTokens }
+                streamMsg.promptTokens = data.usage.promptTokens
+                streamMsg.completionTokens = data.usage.completionTokens
             }
-            if (data.contextWindow) {
-                contextWindow.value = data.contextWindow
+            if (data.contextTokens != null) {
+                streamMsg.contextTokens = data.contextTokens
             }
+            if (data.images?.length) {
+                appendUniqueImages(streamMsg, data.images)
+            }
+            if (data.cancelled && hasVisibleContent(streamMsg)) {
+                // The server saves the partial reply as stopped; mirror it right away.
+                streamMsg.stopped = true
+            }
+            // A completed round may contain only tool calls. Those calls are
+            // rendered in the execution timeline, so an empty placeholder has
+            // nothing to show. Actual failures arrive through handleStreamError.
+            settleMessage(streamMsg)
+        }
+
+        // Back-fill the model on all earlier round messages from this turn
+        // (they were completed via stream-reset without model info).
+        if (data.model) {
+            for (const msg of currentTurnMsgs) {
+                if (!msg.model) msg.model = data.model
+            }
+        }
+        currentTurnMsgs.length = 0
+
+        if (data.usage) {
+            lastUsage.value = { ...data.usage, model: data.model, contextTokens: data.contextTokens }
+        }
+        if (data.contextWindow) {
+            contextWindow.value = data.contextWindow
+        }
+    }
+
+    function endSubAgentStream(data: StreamEnd): void {
+        const key = scopedStreamKey(data.conversationId, data.streamId)
+        subAgentStreamBuffers.delete(key)
+        if (data.conversationId !== activeConversationId.value) return
+
+        const msg = subAgentStreamMsgs.get(key)
+        if (msg) {
+            subAgentStreamMsgs.delete(key)
+            if (data.cancelled) {
+                removeMessage(msg)
+                lastCompletedSubAgentMsgs.delete(key)
+                return
+            }
+            applySubAgentTotals(msg, data)
+            settleMessage(msg)
+            if (hasVisibleContent(msg)) lastCompletedSubAgentMsgs.set(key, msg)
+            return
+        }
+        // The final end from run() carries model and usage, and arrives after
+        // the per-round end has already settled the stream's message.
+        const completedMsg = lastCompletedSubAgentMsgs.get(key)
+        if (completedMsg && (data.model || data.usage)) {
+            applySubAgentTotals(completedMsg, data)
+            lastCompletedSubAgentMsgs.delete(key)
+        }
+    }
+
+    function applySubAgentTotals(msg: DisplayMessage, data: StreamEnd): void {
+        if (data.model) msg.model = data.model
+        if (data.usage) {
+            msg.promptTokens = data.usage.promptTokens
+            msg.completionTokens = data.usage.completionTokens
+            subAgentUsage.value = { ...data.usage, model: data.model }
         }
     }
 
     function handleStreamError(data: { streamId: string; conversationId: string; error: string }): void {
         const buf = streamBuffers.get(data.conversationId)
         if (buf && buf.streamId !== data.streamId) return
-        if (buf?.streamId === data.streamId) streamBuffers.delete(data.conversationId)
+        if (buf) streamBuffers.delete(data.conversationId)
+        if (data.conversationId !== activeConversationId.value) return
 
-        if (data.conversationId === activeConversationId.value && data.streamId === primaryStreamId.value) {
+        if (data.streamId === primaryStreamId.value) {
             primaryStreamId.value = null
             primaryStreamAgent.value = {}
         }
+        isStreaming.value = false
+        currentStreamId.value = null
 
-        if (data.conversationId === activeConversationId.value) {
-            isStreaming.value = false
-            currentStreamId.value = null
-
-            // The server has already stored this error and published it as a
-            // transcript message. Finish the temporary stream without adding
-            // another browser-only error bubble.
-            if (messages.value.some(msg => msg.isError && msg.streamId === data.streamId && msg.content === data.error)) {
-                const pending = findStreamingMsg(data.streamId)
-                if (pending) {
-                    pending.isStreaming = false
-                    if (pending.id.startsWith('streaming_')) messages.value.splice(messages.value.indexOf(pending), 1)
-                }
-                return
+        // The server has already stored this error and published it as a
+        // transcript message. Finish the temporary stream without adding
+        // another browser-only error bubble.
+        if (messages.value.some(msg => msg.isError && msg.streamId === data.streamId && msg.content === data.error)) {
+            const pending = findStreamingMsg(data.streamId)
+            if (pending) {
+                pending.isStreaming = false
+                if (pending.id.startsWith('streaming_')) removeMessage(pending)
             }
+            return
+        }
 
-            const streamMsg = findStreamingMsg(data.streamId)
-            if (streamMsg) {
-                streamMsg.isStreaming = false
-                if (streamMsg.videoDataUrls?.length) {
-                    pushStreamErrorMessage(data.error)
-                } else {
-                    streamMsg.isError = true
-                    streamMsg.content = data.error
-                }
+        const streamMsg = findStreamingMsg(data.streamId)
+        if (streamMsg) {
+            streamMsg.isStreaming = false
+            if (streamMsg.videoDataUrls?.length) {
+                pushStreamErrorMessage(data.error)
             } else {
-                const previousMsg = findMsgByStreamId(data.streamId)
-                if (previousMsg && !hasVisibleContent(previousMsg)) {
-                    previousMsg.isError = true
-                    previousMsg.content = data.error
-                } else {
-                    pushStreamErrorMessage(data.error)
-                }
+                streamMsg.isError = true
+                streamMsg.content = data.error
             }
-        }
-    }
-
-    function handleSubAgentStreamStart(data: { streamId: string; conversationId: string; sequence?: number; createdAt?: number; agentId?: string; agentName?: string; agentIconUrl?: string | null; maCodename?: string; maAgentName?: string; maInvocationId?: string }): void {
-        const key = scopedStreamKey(data.conversationId, data.streamId)
-        subAgentStreamBuffers.set(key, {
-            streamId: data.streamId,
-            conversationId: data.conversationId,
-            content: '',
-            thinking: '',
-            images: [],
-            videos: [],
-            active: true,
-            agentId: data.agentId,
-            agentName: data.agentName,
-            agentIconUrl: data.agentIconUrl,
-            maCodename: data.maCodename,
-            maAgentName: data.maAgentName,
-            maInvocationId: data.maInvocationId,
-            createdAt: data.createdAt ?? Date.now(),
-            sequence: data.sequence,
-        })
-
-        if (data.conversationId !== activeConversationId.value) return
-
-        const existingMsg = subAgentStreamMsgs.get(key)
-        if (existingMsg) {
-            existingMsg.isStreaming = false
-            if (!existingMsg.content && !existingMsg.thinking && !existingMsg.imageDataUrls?.length && !existingMsg.videoDataUrls?.length) {
-                const idx = messages.value.indexOf(existingMsg)
-                if (idx !== -1) messages.value.splice(idx, 1)
-            }
-            subAgentStreamMsgs.delete(key)
-        }
-
-        const msg: DisplayMessage = {
-            id: `sa_stream_${data.streamId}`,
-            sequence: data.sequence,
-            role: 'assistant',
-            content: '',
-            streamId: data.streamId,
-            agentId: data.agentId,
-            agentName: data.agentName,
-            agentIconUrl: data.agentIconUrl,
-            maCodename: data.maCodename,
-            maAgentName: data.maAgentName,
-            maInvocationId: data.maInvocationId,
-            createdAt: data.createdAt ?? Date.now(),
-            isStreaming: true
-        }
-        messages.value.push(msg)
-        subAgentStreamMsgs.set(key, msg)
-    }
-
-    function handleSubAgentStreamChunk(data: { streamId: string; conversationId: string; content: string }): void {
-        const buf = subAgentStreamBuffers.get(scopedStreamKey(data.conversationId, data.streamId))
-        if (buf && buf.conversationId === data.conversationId) {
-            buf.content += data.content
-        }
-
-        if (data.conversationId !== activeConversationId.value) return
-        const msg = subAgentStreamMsgs.get(scopedStreamKey(data.conversationId, data.streamId))
-        if (msg) {
-            msg.content += data.content
-        }
-    }
-
-    function handleSubAgentStreamThinking(data: { streamId: string; conversationId: string; thinking: string }): void {
-        const buf = subAgentStreamBuffers.get(scopedStreamKey(data.conversationId, data.streamId))
-        if (buf && buf.conversationId === data.conversationId) {
-            buf.thinking += data.thinking
-        }
-
-        if (data.conversationId !== activeConversationId.value) return
-        const msg = subAgentStreamMsgs.get(scopedStreamKey(data.conversationId, data.streamId))
-        if (msg) {
-            msg.thinking = (msg.thinking || '') + data.thinking
-        }
-    }
-
-    function handleSubAgentStreamImages(data: { streamId: string; conversationId: string; images: string[] }): void {
-        const buf = subAgentStreamBuffers.get(scopedStreamKey(data.conversationId, data.streamId))
-        if (buf && buf.conversationId === data.conversationId) {
-            const existing = new Set(buf.images)
-            for (const image of data.images) {
-                if (!existing.has(image)) {
-                    existing.add(image)
-                    buf.images.push(image)
-                }
-            }
-        }
-
-        if (data.conversationId !== activeConversationId.value) return
-        const msg = subAgentStreamMsgs.get(scopedStreamKey(data.conversationId, data.streamId))
-        if (msg) {
-            appendUniqueImages(msg, data.images)
-        }
-    }
-
-    function handleSubAgentStreamEnd(data: { streamId: string; conversationId: string; cancelled?: boolean; model?: string; usage?: { promptTokens: number; completionTokens: number; totalTokens: number } }): void {
-        const key = scopedStreamKey(data.conversationId, data.streamId)
-        const buf = subAgentStreamBuffers.get(key)
-        if (buf && buf.conversationId === data.conversationId) {
-            buf.active = false
-            subAgentStreamBuffers.delete(key)
-        }
-
-        if (data.conversationId !== activeConversationId.value) return
-        const msg = subAgentStreamMsgs.get(key)
-        if (msg) {
-            msg.isStreaming = false
-            if (data.cancelled) {
-                const idx = messages.value.indexOf(msg)
-                if (idx !== -1) messages.value.splice(idx, 1)
-                subAgentStreamMsgs.delete(key)
-                lastCompletedSubAgentMsgs.delete(key)
-                return
-            }
-            if (data.model) {
-                msg.model = data.model
-            }
-            if (data.usage) {
-                msg.promptTokens = data.usage.promptTokens
-                msg.completionTokens = data.usage.completionTokens
-                subAgentUsage.value = { ...data.usage, model: data.model }
-            }
-            if (!msg.content && !msg.thinking && !msg.imageDataUrls?.length && !msg.videoDataUrls?.length) {
-                const idx = messages.value.indexOf(msg)
-                if (idx !== -1) messages.value.splice(idx, 1)
+        } else {
+            const previousMsg = findMsgByStreamId(data.streamId)
+            if (previousMsg && !hasVisibleContent(previousMsg)) {
+                previousMsg.isError = true
+                previousMsg.content = data.error
             } else {
-                lastCompletedSubAgentMsgs.set(key, msg)
+                pushStreamErrorMessage(data.error)
             }
-            subAgentStreamMsgs.delete(key)
-        } else if (lastCompletedSubAgentMsgs.has(key) && (data.model || data.usage)) {
-            // Final subagent-stream-end from run() arrives after per-round ends already cleared the stream message.
-            // Apply the model/usage to the last completed sub-agent message.
-            const completedMsg = lastCompletedSubAgentMsgs.get(key)!
-            if (data.model) {
-                completedMsg.model = data.model
-            }
-            if (data.usage) {
-                completedMsg.promptTokens = data.usage.promptTokens
-                completedMsg.completionTokens = data.usage.completionTokens
-                subAgentUsage.value = { ...data.usage, model: data.model }
-            }
-            lastCompletedSubAgentMsgs.delete(key)
         }
     }
 
@@ -1014,20 +828,12 @@ export function useChatStreaming(
         restoreSubAgentStreams,
         finalizeCurrentStreaming,
         handleStreamStart,
-        handleStreamChunk,
-        handleStreamThinking,
-        handleStreamImages,
-        handleStreamVideos,
+        handleStreamDelta,
         handleStreamReset,
         handleStreamDiscard,
         handleStreamUsage,
         handleStreamEnd,
         handleStreamError,
-        handleSubAgentStreamStart,
-        handleSubAgentStreamChunk,
-        handleSubAgentStreamThinking,
-        handleSubAgentStreamImages,
-        handleSubAgentStreamEnd,
         handleTitleUpdated,
         handleNewMessage,
         handleCompactEvent,

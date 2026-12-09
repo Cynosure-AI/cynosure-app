@@ -52,7 +52,7 @@ import { registerCynoRoutes } from './routes/cyno.js'
 import { registerModelFavoritesRoutes } from './routes/model-favorites.js'
 import { registerProjectRoutes } from './routes/projects.js'
 import { addClient, broadcast, setClientConversationSubscriptions, startHeartbeat, startToolRegistryUpdates } from './ws.js'
-import { compactAllSettledChatEvents, executionUpdateToChatPayload, publishChatEvent } from './core/chat/transcript.js'
+import { compactAllSettledChatEvents } from './core/chat/transcript.js'
 import { pauseAllChatQueuesOnStartup } from './core/chat/message-queue.js'
 import { getMcpManager } from './core/tools/mcp/mcp-manager.js'
 import { loadEmbeddingServiceFromDb } from './core/memory/embedding.js'
@@ -68,16 +68,6 @@ const APP_NAME = 'cynosure-server'
 const APP_VERSION = packageJson.version
 const DEFAULT_PORT = 3099
 const __dirname = dirname(fileURLToPath(import.meta.url))
-
-/** Execution events the EventBus carries; each is published to clients as a chat event. */
-const executionEvents = [
-  'task:started',
-  'task:completed',
-  'task:error',
-  'step:status',
-  'step:tools-chosen',
-  'step:executed',
-] as const
 
 interface CliOptions {
   host?: string
@@ -583,17 +573,6 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
     }
   })
 
-  const executionListenerCleanups = executionEvents.map((eventName) => {
-    const listener = (data: unknown) => {
-      const step = data && typeof data === 'object' ? data as Record<string, unknown> : null
-      const payload = step && executionUpdateToChatPayload(eventName, step)
-      if (!payload || typeof step?.conversationId !== 'string') return
-      publishChatEvent(broadcast, { conversationId: step.conversationId,
-        executionId: typeof step.executionId === 'string' ? step.executionId
-          : typeof step.taskId === 'string' ? step.taskId : 'external', payload })
-    }
-    return eventBus.on(eventName, listener)
-  })
   const removePlanningStateListener = eventBus.on('planning:state-updated', (data: unknown) => {
     broadcast('planning:state-updated', data)
   })
@@ -733,9 +712,6 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
       removeHitlResolvedListener()
       removeHitlCancelRequestListener()
       removeHitlClearConversationListener()
-      for (const cleanup of executionListenerCleanups) {
-        cleanup()
-      }
       removePlanningStateListener()
       await stopToolEmbeddingWarmup()
       removeMemoryJobUpdatedListener()

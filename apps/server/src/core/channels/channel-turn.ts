@@ -5,13 +5,11 @@
  * persistence, and title generation — lives here.
  */
 import { cancelConversationWait } from '../triggers/cron-scheduler.js'
-import { beginChatQueueTurn, enqueueChatMessage, registerChatSteeringHandler, takeSteeringMessages } from '../chat/message-queue.js'
+import { beginChatQueueTurn, enqueueChatMessage } from '../chat/message-queue.js'
 import { nanoid } from 'nanoid'
 import { getDb } from '../../db/database.js'
 import { getGateway } from '../gateway/gateway.js'
-import { AgentExecutor, MAIN_AGENT_MAX_ROUNDS } from '../agent/agent-executor.js'
-import { planExecution } from '../agent/pre-execution/execution-planner.js'
-import { closePlanningRun } from '../agent/planning-state.js'
+import type { PlannedExecution } from '../agent/pre-execution/execution-planner.js'
 import { generateTitle } from '../agent/post-execution.js'
 import { getAgent } from '../agents/agent-store.js'
 import { getCynoProfile } from '../cyno/cyno-profile.js'
@@ -19,11 +17,12 @@ import { cynoExecutionConfig } from '../cyno/cyno-run.js'
 import { resolveRunSettings } from '../agent/run-settings.js'
 import { getToolRegistry } from '../tools/tool-registry.js'
 import { getEventBus } from '../telemetry/event-bus.js'
+import { runConversationTurn, type TurnOutcome } from '../chat/conversation-turn.js'
+import type { ChatEventDraft } from '@shared/types'
 import type { ChatMessage, ContentPart } from '../gateway/providers/base.provider.js'
 import {
-    applyChannelContextLimit, beginChannelExecution, buildChannelHistory, channelImageDataUrl, finishChannelExecution,
-    materializeChannelInputAudio, materializeChannelInputImages, persistChannelAssistantMessage,
-    persistChannelExecutionConfig, persistChannelUserMessage, publishChannelStreamError, updateChannelExecution,
+    beginChannelExecution, buildChannelHistory, channelImageDataUrl, finishChannelExecution,
+    materializeChannelInputAudio, materializeChannelInputImages, persistChannelUserMessage, updateChannelExecution,
 } from './channel-execution.js'
 import {
     effectiveAgentId, getOrCreateChannelConversation, resolveChannelHITL, resolveContinuedConversation, shellCallDetails, toolCallTarget, toolDisplayName, withTargetLock,
@@ -248,7 +247,7 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
     })
 
     const history = buildChannelHistory(conversationId, cyno ? null : agentId, inlineAttachmentTextLimit)
-    let messages: ChatMessage[] = history.messages
+    const messages: ChatMessage[] = history.messages
     if (hasAttachments && messages.length > 0) {
         const lastIdx = messages.length - 1
         messages[lastIdx] = { ...messages[lastIdx], content: multimodalContent(displayText, media) }
@@ -259,10 +258,8 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
     const { streamId, controller: execAbort } = beginChannelExecution({
         executions: state.activeExecutions, channelId: state.channelId, agent: identity, conversationId, broadcast: state.broadcast,
     })
-    let planned: Awaited<ReturnType<typeof planExecution>> | undefined
     const finishQueueTurn = beginChatQueueTurn(conversationId)
     let queueTurnCompleted = false
-    let replySaved = false
     let sendChain = Promise.resolve()
     const enqueueSend = (fn: () => Promise<void>): void => {
         sendChain = sendChain.then(fn).catch((err: unknown) => {
@@ -304,28 +301,27 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
         if (!approvals.size) refresh()
     }, PROGRESS_INTERVAL_MS)
     const unsubs: Array<() => void> = [() => clearTimeout(cardTimer), () => clearInterval(progressTimer)]
-    const ownEvent = (data: { conversationId?: string; maCodename?: string }) =>
-        data.conversationId === conversationId && !data.maCodename
-    unsubs.push(eventBus.on('step:tools-chosen', (...args: unknown[]) => {
-        const data = args[0] as { conversationId?: string; maCodename?: string; toolCalls?: Array<{ id?: string; name: string; arguments?: string }> }
-        if (!ownEvent(data)) return
-        let added = false
-        for (const call of data.toolCalls ?? []) {
-            const label = progressStepLabel(call.name, call.arguments)
-            if (label) steps.push({ id: call.id ?? `name:${call.name}`, label, state: 'running' })
-            added ||= Boolean(label)
+    // The main agent's tool calls and results drive the card; a sub-agent's
+    // carry the invocation that spawned it.
+    unsubs.push(eventBus.on('chat:event', (...args: unknown[]) => {
+        const { conversationId: eventConversationId, payload } = args[0] as ChatEventDraft
+        if (eventConversationId !== conversationId) return
+        if (payload.type === 'tool-calls') {
+            let added = false
+            for (const call of payload.items) {
+                if (call.parentInvocationId) continue
+                const label = progressStepLabel(call.name, call.arguments)
+                if (label) steps.push({ id: call.callId, label, state: 'running' })
+                added ||= Boolean(label)
+            }
+            if (added) showProgress()
+        } else if (payload.type === 'tool-results') {
+            for (const result of payload.items) {
+                const step = steps.find(item => item.id === result.callId && item.state === 'running')
+                if (step) step.state = result.success ? 'done' : 'failed'
+            }
+            refresh()
         }
-        if (added) showProgress()
-    }))
-    unsubs.push(eventBus.on('step:executed', (...args: unknown[]) => {
-        const data = args[0] as { conversationId?: string; maCodename?: string; results?: Array<{ toolCallId?: string; name?: string; success?: boolean }> }
-        if (!ownEvent(data)) return
-        for (const result of data.results ?? []) {
-            const id = result.toolCallId ?? `name:${result.name}`
-            const step = steps.find(item => item.id === id && item.state === 'running')
-            if (step) step.state = result.success ? 'done' : 'failed'
-        }
-        refresh()
     }))
     unsubs.push(eventBus.on('hitl:request', (...args: unknown[]) => {
         const data = args[0] as Partial<ChannelHITLRequest> & { taskId: string }
@@ -382,81 +378,47 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
     }
     state.activeTurns.set(target, turn)
     const endTurn = () => { if (state.activeTurns.get(target) === turn) state.activeTurns.delete(target) }
-    let unregisterSteering = () => {}
+    let outcome: TurnOutcome | undefined
     try {
-        planned = await planExecution({
-            resolvedAgent: agent, conversationId, broadcast: state.broadcast, abortSignal: execAbort.signal,
-            gateway: getGateway(), toolRegistry: getToolRegistry(), messages, userText,
-            run: { ...settings.plan, systemPromptSuffix: CHANNEL_REPLY_PROMPT },
+        outcome = await runConversationTurn({
+            conversationId, streamId, broadcast: state.broadcast, signal: execAbort.signal,
+            gateway: getGateway(), toolRegistry: getToolRegistry(), settings, agentId: cyno ? null : agentId,
+            identity: { name: identity.name, iconUrl: identity.iconUrl }, messages, userText, startedAt, history,
+            systemPromptSuffix: CHANNEL_REPLY_PROMPT, steerable: true,
+            onPlanned: (planned) => updateChannelExecution(state.activeExecutions, streamId, { model: planned.responseModel, planningRunId: planned.planningRunId }),
         })
-        updateChannelExecution(state.activeExecutions, streamId, { model: planned.responseModel, planningRunId: planned.planningRunId })
-        if (execAbort.signal.aborted) throw new DOMException('Cancelled', 'AbortError')
-        persistChannelExecutionConfig(conversationId, settings.persistedConfig(planned.responseModel, planned.responseProvider))
-        const context = await applyChannelContextLimit({
-            gateway: getGateway(), planned, settings, messages: planned.messages, history,
-            conversationId, broadcast: state.broadcast, signal: execAbort.signal,
-        })
-        execAbort.signal.throwIfAborted()
-        messages = context.messages
-
-        const executor = new AgentExecutor({
-            gateway: getGateway(), tools: planned.tools, conversationId, broadcast: state.broadcast,
-            providerId: planned.providerId, model: planned.responseModel, hitl: settings.hitl,
-            maxRounds: MAIN_AGENT_MAX_ROUNDS, thinkingEnabled: settings.thinkingEnabled,
-            reasoningEffort: settings.reasoningEffort, streamMode: 'single', signal: execAbort.signal,
-            streamId, agentId: agent?.id, agentName: identity.name,
-            agentIconUrl: identity.iconUrl, planningRunId: planned.planningRunId, planningGoal: planned.planningGoal,
-            contextWindow: context.contextWindow,
-            contextStrategy: context.strategy, isPrimaryExecutor: true,
-            takeSteeringMessages: () => takeSteeringMessages(conversationId, streamId),
-        })
-        unregisterSteering = registerChatSteeringHandler(conversationId, () => executor.requestSteering())
+        // From here on, new messages start the next turn instead of steering this one.
+        endTurn()
+        await closeProgress()
+        if (outcome.status !== 'completed') {
+            if (outcome.status === 'failed') console.error(`${transport.logTag} Agent execution error: ${outcome.error}`)
+            // The outcome goes at the bottom, after any approval prompts.
+            await transport.reply(outcome.status === 'cancelled' ? '⏹ Stopped.' : `⚠️ I couldn't finish this request: ${outcome.error.slice(0, 300)}`)
+            return
+        }
+        maybeGenerateTitle(state.broadcast, conversationId, userText, outcome.reply.content, outcome.planned)
 
         // Channels are linear conversations. Intermediate prose, tool results and
         // sub-agent output stay in Cynosure; only the complete answer is posted here.
-        const result = await executor.run(messages)
-        // From here on, new messages start the next turn instead of steering this one.
-        unregisterSteering()
-        endTurn()
-        if (planned.planningRunId) {
-            closePlanningRun(planned.planningRunId, 'completed', { summary: result.content.slice(0, 500) })
-        }
-        await closeProgress()
-
-        persistChannelAssistantMessage({ broadcast: state.broadcast, conversationId, streamId, agentId: cyno ? null : agentId, planned, result, startedAt })
-        replySaved = true
-        maybeGenerateTitle(state.broadcast, conversationId, userText, result.content, planned)
-
-        const images = (result.images ?? []).flatMap((image, i) => {
+        const images = (outcome.result?.images ?? []).flatMap((image, i) => {
             const dataUrl = channelImageDataUrl(image)
             return dataUrl ? [{ dataUrl, name: `image_${i + 1}` }] : []
         })
         if (images.length) await transport.sendImages(images, null)
-        for (const chunk of splitChannelReply(result.content.trim() || '(no response)', transport.messageLimit)) {
+        for (const chunk of splitChannelReply(outcome.reply.content.trim() || '(no response)', transport.messageLimit)) {
             const handle = await transport.send(chunk)
             if (handle === null) throw new Error('Could not deliver the final reply.')
             message.onFinalReply?.(handle, conversationId)
         }
         queueTurnCompleted = !execAbort.signal.aborted
     } catch (err) {
-        unregisterSteering()
-        endTurn()
-        const aborted = execAbort.signal.aborted
-        if (planned?.planningRunId && !replySaved) {
-            const isAbort = (err as Error).name === 'AbortError'
-            closePlanningRun(planned.planningRunId, isAbort ? 'cancelled' : 'error', { error: isAbort ? 'Cancelled' : (err as Error).message })
-        }
         const errorMsg = (err as Error).message || 'Unknown error'
         console.error(`${transport.logTag} Agent execution error: ${errorMsg}`)
-        getEventBus().emit('task:error', { conversationId, error: aborted ? 'Cancelled' : errorMsg })
-        if (!aborted && !replySaved) publishChannelStreamError(state.broadcast, conversationId, streamId, errorMsg)
         await closeProgress()
-        // The outcome goes at the bottom, after any approval prompts.
-        await transport.reply(aborted ? '⏹ Stopped.' : replySaved
+        await transport.reply(outcome?.status === 'completed'
             ? '⚠️ Your reply was saved in Cynosure, but could not be fully delivered here. Open Cynosure to read it.'
             : `⚠️ I couldn't finish this request: ${errorMsg.slice(0, 300)}`)
     } finally {
-        unregisterSteering()
         endTurn()
         finishChannelExecution({ executions: state.activeExecutions, executionId: streamId, conversationId, agentId, broadcast: state.broadcast })
         progressClosed = true
@@ -475,7 +437,7 @@ function maybeGenerateTitle(
     conversationId: string,
     userText: string,
     assistantResponse: string,
-    planned: Awaited<ReturnType<typeof planExecution>>,
+    planned: PlannedExecution,
 ): void {
     const db = getDb()
     const meta = db.prepare("SELECT json_extract(metadata_json, '$.titleGenerated') as tg FROM conversations WHERE id = ?")

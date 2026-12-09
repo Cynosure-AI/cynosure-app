@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     persistAssistant: vi.fn(),
     enqueueChat: vi.fn(),
     requestSteering: vi.fn(),
+    interruptedReply: vi.fn(),
 }))
 
 vi.mock('../../db/database.js', () => ({
@@ -26,11 +27,13 @@ vi.mock('../cyno/cyno-run.js', () => ({
     cynoExecutionConfig: () => ({ model: 'cyno-model', systemPrompt: 'Cyno prompt', thinkingEnabled: true, reasoningEffort: 'medium' }),
 }))
 vi.mock('../agent/pre-execution/execution-planner.js', () => ({ planExecution: mocks.planExecution }))
-vi.mock('../agent/planning-state.js', () => ({ closePlanningRun: vi.fn() }))
+vi.mock('../agent/planning-state.js', () => ({ closePlanningRun: vi.fn(), interruptPlanningRun: vi.fn() }))
+vi.mock('../agent/context-compactor.js', () => ({ applyContextStrategy: async (input: { messages: unknown[] }) => ({ messages: input.messages }) }))
+vi.mock('../chat/persist-assistant.js', () => ({ persistAssistantTurn: mocks.persistAssistant }))
 vi.mock('../agent/post-execution.js', () => ({ generateTitle: vi.fn(async () => {}) }))
 vi.mock('../agent/agent-executor.js', () => ({
     MAIN_AGENT_MAX_ROUNDS: 10,
-    AgentExecutor: class { run = mocks.run; requestSteering = mocks.requestSteering },
+    AgentExecutor: class { run = mocks.run; requestSteering = mocks.requestSteering; interruptedReply = mocks.interruptedReply },
 }))
 vi.mock('../chat/message-queue.js', async (importOriginal) => ({
     ...await importOriginal<typeof import('../chat/message-queue.js')>(),
@@ -45,22 +48,20 @@ vi.mock('./channel-session.js', async (importOriginal) => ({
 }))
 vi.mock('./channel-execution.js', async (importOriginal) => ({
     ...await importOriginal<typeof import('./channel-execution.js')>(),
-    applyChannelContextLimit: async (input: { messages: unknown[] }) => ({ messages: input.messages }),
     buildChannelHistory: () => ({ messages: [{ role: 'user', content: 'history' }] }),
     materializeChannelInputAudio: async (urls: string[]) => urls,
     materializeChannelInputImages: async (urls: string[]) => urls,
-    persistChannelAssistantMessage: mocks.persistAssistant,
-    persistChannelExecutionConfig: vi.fn(),
     persistChannelUserMessage: mocks.persistUser,
-    publishChannelStreamError: vi.fn(),
 }))
 
 vi.mock('../triggers/cron-scheduler.js', () => ({ cancelConversationWait: vi.fn() }))
 
 import { cancelConversationWait } from '../triggers/cron-scheduler.js'
 import { receiveChannelMessage } from './channel-turn.js'
-import { publishChannelStreamError } from './channel-execution.js'
 import { subscribeChannelHITL } from './channel-session.js'
+import { executionScope, publishToolCalls, publishToolResults } from '../chat/execution-events.js'
+
+const mainScope = executionScope('conversation', 'stream')
 
 function makeState(): ChannelSessionState<string> {
     return {
@@ -121,7 +122,8 @@ describe('channel turn', () => {
             messages: [], tools: [], providerId: 'p', responseProvider: 'p', responseModel: 'm',
         })
         mocks.persistUser.mockReset()
-        mocks.persistAssistant.mockReset()
+        mocks.persistAssistant.mockReset().mockReturnValue({ id: 'saved-reply' })
+        mocks.interruptedReply.mockReset().mockReturnValue(null)
         mocks.enqueueChat.mockReset().mockResolvedValue({})
         mocks.requestSteering.mockReset()
     })
@@ -190,10 +192,10 @@ describe('channel turn', () => {
         const state = makeState()
         const { transport, messages } = makeTransport()
         mocks.run.mockImplementation(async () => {
-            getEventBus().emit('step:executed', {
-                conversationId: 'conversation',
-                results: [{ name: 'search', success: true, imageDataUrls: ['data:image/png;base64,AA'] }, { name: 'fetch', success: false }],
-            })
+            publishToolResults(mainScope, 'task', 1, [
+                { toolCallId: 'r1', name: 'search', success: true, images: ['/media/intermediate.png'] },
+                { toolCallId: 'r2', name: 'fetch', success: false },
+            ])
             return { content: 'done', images: [] }
         })
 
@@ -283,8 +285,8 @@ describe('channel turn', () => {
 
         await receiveChannelMessage(state, inbound(transport))
 
+        // The saved answer stands; no error reply is added to it.
         expect(mocks.persistAssistant).toHaveBeenCalledOnce()
-        expect(publishChannelStreamError).not.toHaveBeenCalled()
         expect(messages.at(-1)).toContain('saved in Cynosure')
         expect(messages.join('')).not.toContain('Finished')
         expect(state.activeExecutions.size).toBe(0)
@@ -308,6 +310,22 @@ describe('channel turn', () => {
         expect(state.conversationSendQueue.size).toBe(0)
         expect(state.activeExecutions.size).toBe(0)
         expect(vi.getTimerCount()).toBe(0)
+    })
+
+    test('a stop keeps the partial reply in Cynosure, as in the app', async () => {
+        const state = makeState()
+        const { transport, messages } = makeTransport()
+        mocks.interruptedReply.mockReturnValue({ content: 'Half an answ', thinking: '', images: [] })
+        mocks.run.mockImplementation(async () => {
+            state.activeExecutions.values().next().value!.controller.abort()
+            throw new DOMException('Cancelled', 'AbortError')
+        })
+
+        await receiveChannelMessage(state, inbound(transport))
+
+        expect(mocks.persistAssistant).toHaveBeenCalledWith(expect.anything(), expect.anything(),
+            expect.objectContaining({ content: 'Half an answ', stopped: true }))
+        expect(messages).toEqual(['⏹ Stopped.'])
     })
 
     test('a reply to a delivered message continues that conversation and reports the final reply', async () => {
@@ -335,7 +353,7 @@ describe('channel turn', () => {
         expect(mocks.planExecution).toHaveBeenCalledWith(expect.objectContaining({
             resolvedAgent: null, run: expect.objectContaining({ systemPrompt: 'Cyno prompt', modelOverride: 'cyno-model' }),
         }))
-        expect(mocks.persistAssistant).toHaveBeenCalledWith(expect.objectContaining({ agentId: null }))
+        expect(mocks.persistAssistant).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ agentId: null }))
         expect(messages).toContain('hi from Cyno')
     })
 
@@ -365,17 +383,18 @@ describe('channel turn', () => {
         const state = makeState()
         const { transport, messages, log } = makeTransport()
         mocks.run.mockImplementation(async () => {
-            getEventBus().emit('step:tools-chosen', { conversationId: 'conversation', toolCalls: [
+            publishToolCalls(mainScope, 'task', 1, [
                 { id: 'c1', name: 'directory_create', arguments: '{"path":"/recipes/53-wurst-topf"}' },
                 { id: 'c2', name: 'Foto.jpg', arguments: '{"type":"attachment-index"}' },
                 { id: 'c3', name: 'shell_execute', arguments: '{"command":"ls","explanation":"List the recipes"}' },
-            ] })
-            getEventBus().emit('step:tools-chosen', { conversationId: 'conversation', maCodename: 'helper', toolCalls: [{ id: 's1', name: 'sub_tool' }] })
+            ])
+            publishToolCalls(executionScope('conversation', 'stream', { maCodename: 'helper', maInvocationId: 'inv-1' }), 'sub', 1,
+                [{ id: 's1', name: 'sub_tool', arguments: '{}' }])
             await vi.waitFor(() => expect(messages[0]).toContain('› Directory create · `53-wurst-topf`'))
             expect(messages[0]).not.toContain('Foto')
             expect(messages[0]).toContain('› 💻 List the recipes')
             expect(messages[0]).not.toContain('Sub tool')
-            getEventBus().emit('step:executed', { conversationId: 'conversation', results: [{ toolCallId: 'c1', success: true }] })
+            publishToolResults(mainScope, 'task', 1, [{ toolCallId: 'c1', name: 'directory_create', success: true }])
             await vi.waitFor(() => expect(messages[0]).toContain('✓ Directory create'))
             return { content: 'Saved the recipe.', images: [] }
         })

@@ -1,6 +1,5 @@
 import { nanoid } from 'nanoid'
 import { getDb } from '../../db/database.js'
-import { getEventBus } from '../telemetry/event-bus.js'
 import { getHITLGate } from './hitl-gate.js'
 import {
     trimMessagesToContextLimit,
@@ -14,6 +13,7 @@ import type { LLMGateway } from '../gateway/gateway.js'
 import { IncompleteModelResponseError, type ChatMessage, type CompletionResponse, type ToolCall, type ToolDefinition, type RegistryAwareToolDefinition, type ToolResult, type ToolResultContent } from '../gateway/providers/base.provider.js'
 import type { ChatEventPayload, ReasoningEffort } from '@shared/types'
 import { messageContentJson, messageToTranscriptItem, publishChatEvent, toolContentPreview } from '../chat/transcript.js'
+import { executionScope, publishExecutionMarker, publishExecutionStep, publishToolCalls, publishToolResults, type ExecutionScope } from '../chat/execution-events.js'
 import {
     mediaFileUrlToDataUrl,
     materializeAudioFiles,
@@ -351,7 +351,7 @@ export class AgentExecutor {
             this.broadcastStreamEnd(state.streamId)
         }
 
-        this.emit('task:started', { taskId, conversationId })
+        this.ifEmitting((scope) => publishExecutionMarker(scope, 'started', { taskId }))
 
         const hitlGate = this.config.hitl ? getHITLGate() : null
         let loopCompleted = false
@@ -380,11 +380,9 @@ export class AgentExecutor {
                 const visibleToolCalls = pendingToolCalls.filter((tc) => isVisibleExecutionTool(tc.function.name))
 
                 if (visibleToolCalls.length) {
-                    this.emit('step:status', { taskId, conversationId, iteration: round + 1, status: 'choosing-tools', message: 'Selecting tools...' })
-                    this.emit('step:tools-chosen', {
-                        taskId, conversationId, iteration: round + 1,
-                        toolCalls: visibleToolCalls.map(tc => ({ id: tc.id, name: tc.function.name, arguments: tc.function.arguments }))
-                    })
+                    this.emitStep(taskId, round + 1, 'choosing-tools', 'Selecting tools...')
+                    this.ifEmitting((scope) => publishToolCalls(scope, taskId, round + 1,
+                        visibleToolCalls.map(tc => ({ id: tc.id, name: tc.function.name, arguments: tc.function.arguments }))))
                 }
 
                 // HITL approval: a denial gets the model's next answer instead of running the tools.
@@ -408,7 +406,7 @@ export class AgentExecutor {
                 this.publishContextUsage(conversationId, state.usage, state.contextTokens)
 
                 if (visibleToolCalls.length) {
-                    this.emit('step:status', { taskId, conversationId, iteration: round + 1, status: 'executing', message: `Executing ${visibleToolCalls.length} tool(s)...` })
+                    this.emitStep(taskId, round + 1, 'executing', `Executing ${visibleToolCalls.length} tool(s)...`)
                 }
 
                 const toolResults = await this.executeToolCalls(pendingToolCalls)
@@ -420,19 +418,15 @@ export class AgentExecutor {
 
                 const visibleToolResults = toolResults.filter((tr) => isVisibleExecutionTool(tr.name))
                 if (visibleToolResults.length) {
-                    this.emit('step:executed', {
-                        taskId, conversationId, iteration: round + 1,
-                        results: visibleToolResults.map(tr => ({
-                            toolCallId: tr.toolCallId,
-                            name: tr.name,
-                            success: tr.success,
-                            output: tr.output,
-                            images: tr.images,
-                            imageDataUrls: tr.imageDataUrls,
-                            audioDataUrls: tr.audioFileUrls || tr.audioDataUrls,
-                            structuredContent: tr.structuredContent,
-                        }))
-                    })
+                    this.ifEmitting((scope) => publishToolResults(scope, taskId, round + 1, visibleToolResults.map(tr => ({
+                        toolCallId: tr.toolCallId,
+                        name: tr.name,
+                        success: tr.success,
+                        output: tr.output,
+                        images: tr.images,
+                        audioDataUrls: tr.audioFileUrls || tr.audioDataUrls,
+                        structuredContent: tr.structuredContent,
+                    }))))
                 }
 
                 if (this.config.saveMessages) {
@@ -474,7 +468,7 @@ export class AgentExecutor {
                 images: state.images.length ? state.images : undefined,
                 cancelled: this.config.signal?.aborted,
             })
-            if (loopCompleted) this.emit('task:completed', { taskId, conversationId })
+            if (loopCompleted) this.ifEmitting((scope) => publishExecutionMarker(scope, 'completed', { taskId }))
         }
 
         return this.buildResult(state.content || '(completed)', state.lastRoundThinking, state.usage, state.contextTokens, toolRounds, state.images)
@@ -524,14 +518,21 @@ export class AgentExecutor {
         return { content, usage, contextTokens, toolRounds, images, thinking, provider: this.config.providerId, model: this.config.model }
     }
 
-    /** Emit an EventBus event if emission is enabled, merging eventMeta if configured. */
-    private emit(event: string, payload: Record<string, unknown>): void {
+    /**
+     * Publish an execution event if emission is enabled. Events belong to the
+     * execution named in eventMeta (a sub-agent shares its parent's), else to
+     * this run's stream.
+     */
+    private ifEmitting(publish: (scope: ExecutionScope) => void): void {
         if (!this.config.emitEvents) return
-        // Once killed, this execution generation may only report its terminal
-        // error. Late tool/model events must never resurrect frontend state.
-        if (this.config.signal?.aborted && event !== 'task:error') return
-        const meta = this.config.eventMeta
-        getEventBus().emit(event, meta ? { ...payload, ...meta } : payload)
+        // Once killed, the caller reports the terminal state. Late tool/model
+        // events must never resurrect frontend state.
+        if (this.config.signal?.aborted) return
+        publish(executionScope(this.config.conversationId, this._streamId, this.config.eventMeta))
+    }
+
+    private emitStep(taskId: string, iteration: number, status: string, message: string): void {
+        this.ifEmitting((scope) => publishExecutionStep(scope, { taskId, iteration, status, message }))
     }
 
     private emitChat(payload: ChatEventPayload): void {
@@ -696,13 +697,13 @@ export class AgentExecutor {
     ): Promise<RoundResult | null> {
         const { conversationId, signal } = this.config
 
-        this.emit('step:status', { taskId, conversationId, iteration: round + 1, status: 'awaiting-approval', message: 'Checking tool approvals...' })
+        this.emitStep(taskId, round + 1, 'awaiting-approval', 'Checking tool approvals...')
 
         const approval = await hitlGate.requestApproval(taskId, pendingToolCalls, signal, conversationId, this.config.tools)
         if (approval.approved) return null
 
         const reason = approval.reason?.trim()
-        this.emit('step:status', { taskId, conversationId, iteration: round + 1, status: 'denied', message: reason || 'Tool call denied' })
+        this.emitStep(taskId, round + 1, 'denied', reason || 'Tool call denied')
 
         currentMessages.push(
             { role: 'assistant', content: fullContent || '', toolCalls: pendingToolCalls },
@@ -1140,15 +1141,9 @@ export class AgentExecutor {
     }
 
     private emitPlanningContinuation(taskId: string, iteration: number, attempt: number, toolLimitReached = false): void {
-        this.emit('step:status', {
-            taskId,
-            conversationId: this.config.conversationId,
-            iteration,
-            status: 'continuing',
-            message: toolLimitReached
-                ? `Open tasks remain — tool-round limit reached, starting continuation round ${attempt}/${OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS}.`
-                : `Open tasks remain — starting continuation round ${attempt}.`,
-        })
+        this.emitStep(taskId, iteration, 'continuing', toolLimitReached
+            ? `Open tasks remain — tool-round limit reached, starting continuation round ${attempt}/${OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS}.`
+            : `Open tasks remain — starting continuation round ${attempt}.`)
     }
 
     private hasOpenPlanningItems({ requireTaskList = false }: { requireTaskList?: boolean } = {}): boolean {

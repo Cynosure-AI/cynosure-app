@@ -55,13 +55,13 @@ describe('chat streaming completion', () => {
 
     // Tool use completes the first round. The reset creates the message that
     // receives the final answer and previously copied the cron agent identity.
-    streaming.handleStreamChunk({
+    streaming.handleStreamDelta({
       streamId: 'chat-stream',
       conversationId: 'chat-conversation',
       content: 'Calling tools',
     })
     streaming.handleStreamReset({ streamId: 'chat-stream', conversationId: 'chat-conversation' })
-    streaming.handleStreamChunk({
+    streaming.handleStreamDelta({
       streamId: 'chat-stream',
       conversationId: 'chat-conversation',
       content: 'Correct conversation output',
@@ -80,13 +80,13 @@ describe('chat streaming completion', () => {
 
     streaming.handleStreamStart({ streamId: 'old-stream', conversationId: 'conversation' })
     streaming.handleStreamStart({ streamId: 'current-stream', conversationId: 'conversation' })
-    streaming.handleStreamChunk({
+    streaming.handleStreamDelta({
       streamId: 'old-stream',
       conversationId: 'conversation',
       content: 'stale',
     })
     streaming.handleStreamEnd({ streamId: 'old-stream', conversationId: 'conversation' })
-    streaming.handleStreamChunk({
+    streaming.handleStreamDelta({
       streamId: 'current-stream',
       conversationId: 'conversation',
       content: 'current',
@@ -134,7 +134,7 @@ describe('chat streaming completion', () => {
     const { messages, streaming } = setup()
 
     streaming.handleStreamStart({ streamId: 'stream', conversationId: 'conversation' })
-    streaming.handleStreamChunk({ streamId: 'stream', conversationId: 'conversation', content: 'Done.' })
+    streaming.handleStreamDelta({ streamId: 'stream', conversationId: 'conversation', content: 'Done.' })
     streaming.handleStreamEnd({
       streamId: 'stream',
       conversationId: 'conversation',
@@ -173,7 +173,7 @@ describe('chat streaming completion', () => {
   test('uses a persisted error message without leaving a duplicate stream placeholder', () => {
     const { messages, streaming } = setup()
     streaming.handleStreamStart({ streamId: 'stream', conversationId: 'conversation' })
-    streaming.handleStreamChunk({ streamId: 'stream', conversationId: 'conversation', content: 'Generating image...' })
+    streaming.handleStreamDelta({ streamId: 'stream', conversationId: 'conversation', content: 'Generating image...' })
     streaming.handleNewMessage({ streamId: 'stream', conversationId: 'conversation', message: {
       id: 'saved-error', conversationId: 'conversation', role: 'assistant',
       content: 'Generated image rejected by content moderation.', isError: true, createdAt: 2,
@@ -195,15 +195,9 @@ describe('persisted streaming message identities', () => {
     const event = { conversationId: 'conversation', streamId: 'stream', sequence: 7 }
     messages.value.push({ id: 'saved-final', role: 'assistant', streamId: 'stream',
       sequence: 10, content: 'Answer', model: 'saved-model', createdAt: 10 })
-    if (scope === 'main') {
-      streaming.handleStreamStart(event)
-      streaming.handleStreamChunk({ ...event, content: 'Answer' })
-      streaming.handleStreamEnd(event)
-    } else {
-      streaming.handleSubAgentStreamStart(event)
-      streaming.handleSubAgentStreamChunk({ ...event, content: 'Answer' })
-      streaming.handleSubAgentStreamEnd(event)
-    }
+    streaming.handleStreamStart({ ...event, scope })
+    streaming.handleStreamDelta({ ...event, scope, content: 'Answer' })
+    streaming.handleStreamEnd({ ...event, scope })
     const saved = { ...event, message: { id: 'saved-final', conversationId: 'conversation',
       role: 'assistant', sequence: 10, content: 'Answer', createdAt: 10 } }
     streaming.handleNewMessage(saved)
@@ -218,7 +212,7 @@ describe('persisted streaming message identities', () => {
     messages.value.push({ id: 'saved-first', role: 'assistant', streamId: 'stream',
       sequence: 3, content: 'Checking tools', createdAt: 3 })
     streaming.handleStreamStart({ ...event, sequence: 7 })
-    streaming.handleStreamChunk({ ...event, content: 'Answer' })
+    streaming.handleStreamDelta({ ...event, content: 'Answer' })
     streaming.handleNewMessage({ ...event, message: { id: 'saved-first', conversationId: 'conversation',
       role: 'assistant', sequence: 3, content: 'Checking tools', createdAt: 3 } })
     expect(messages.value.map(message => message.content)).toEqual(['Checking tools', 'Answer'])
@@ -228,21 +222,15 @@ describe('persisted streaming message identities', () => {
   test.each(['main', 'subagent'] as const)('keeps %s stream tracking when history arrives after the temporary reply', (scope) => {
     const { messages, streaming } = setup()
     const event = { conversationId: 'conversation', streamId: 'stream', sequence: 7 }
-    if (scope === 'main') {
-      streaming.handleStreamStart(event)
-      streaming.handleStreamChunk({ ...event, content: 'Answer' })
-    } else {
-      streaming.handleSubAgentStreamStart(event)
-      streaming.handleSubAgentStreamChunk({ ...event, content: 'Answer' })
-    }
+    streaming.handleStreamStart({ ...event, scope })
+    streaming.handleStreamDelta({ ...event, scope, content: 'Answer' })
     messages.value.push({ id: 'saved-final', role: 'assistant', streamId: 'stream',
       sequence: 10, content: 'Answer', createdAt: 10 })
     streaming.handleNewMessage({ ...event, message: { id: 'saved-final', conversationId: 'conversation',
       role: 'assistant', sequence: 10, content: 'Answer', createdAt: 10 } })
     expect(messages.value).toHaveLength(1)
     expect(messages.value[0].isStreaming).toBe(true)
-    if (scope === 'main') streaming.handleStreamEnd({ ...event, model: 'final-model' })
-    else streaming.handleSubAgentStreamEnd({ ...event, model: 'final-model' })
+    streaming.handleStreamEnd({ ...event, scope, model: 'final-model' })
     expect(messages.value[0]).toMatchObject({ id: 'saved-final', model: 'final-model', isStreaming: false })
   })
 
@@ -278,10 +266,10 @@ describe('persisted streaming message identities', () => {
     const { messages, streaming } = setup()
     const event = { conversationId: 'conversation', streamId: 'stream' }
     streaming.handleStreamStart(event)
-    streaming.handleStreamChunk({ ...event, content: 'Checking tools' })
+    streaming.handleStreamDelta({ ...event, content: 'Checking tools' })
     streaming.handleNewMessage({ ...event, message: { id: 'saved-round', conversationId: 'conversation', role: 'assistant', content: 'Checking tools', toolCallIds: ['call-1'], createdAt: 1 } })
     streaming.handleStreamReset(event)
-    streaming.handleStreamChunk({ ...event, content: 'Answer' })
+    streaming.handleStreamDelta({ ...event, content: 'Answer' })
     streaming.handleStreamEnd(event)
     streaming.handleNewMessage({ ...event, message: { id: 'saved-final', conversationId: 'conversation', role: 'assistant', content: 'Answer', createdAt: 2 } })
     expect(messages.value.map(m => m.id)).toEqual(['saved-round', 'saved-final'])
@@ -296,7 +284,7 @@ describe('persisted streaming message identities', () => {
     // The first round only calls tools, so its saved message has no text.
     streaming.handleNewMessage({ ...event, message: { id: 'saved-round', conversationId: 'conversation', sequence: 11, role: 'assistant', content: '', toolCallIds: ['call-1'], createdAt: 1 } })
     streaming.handleStreamReset({ ...event, sequence: 13 })
-    streaming.handleStreamChunk({ ...event, content: 'Answer' })
+    streaming.handleStreamDelta({ ...event, content: 'Answer' })
     streaming.handleStreamEnd(event)
     streaming.handleNewMessage({ ...event, message: { id: 'saved-final', conversationId: 'conversation', sequence: 15, role: 'assistant', content: 'Answer', createdAt: 2 } })
 
@@ -310,7 +298,7 @@ describe('persisted streaming message identities', () => {
     const { messages, streaming } = setup()
     const event = { conversationId: 'conversation', streamId: 'stream' }
     streaming.handleStreamStart({ ...event, sequence: 10 })
-    streaming.handleStreamChunk({ ...event, content: 'Partial answ' })
+    streaming.handleStreamDelta({ ...event, content: 'Partial answ' })
     streaming.handleStreamEnd({ ...event, cancelled: true })
 
     expect(messages.value).toHaveLength(1)
@@ -324,9 +312,9 @@ describe('persisted streaming message identities', () => {
   test('assigns the saved ID to a completed sub-agent reply', () => {
     const { messages, streaming } = setup()
     const event = { conversationId: 'conversation', streamId: 'sub-stream', agentId: 'sub-agent' }
-    streaming.handleSubAgentStreamStart(event)
-    streaming.handleSubAgentStreamChunk({ ...event, content: 'Sub-agent answer' })
-    streaming.handleSubAgentStreamEnd(event)
+    streaming.handleStreamStart({ ...event, scope: 'subagent' })
+    streaming.handleStreamDelta({ ...event, scope: 'subagent', content: 'Sub-agent answer' })
+    streaming.handleStreamEnd({ ...event, scope: 'subagent' })
     const saved = { ...event, message: { id: 'saved-sub-agent', conversationId: 'conversation', role: 'assistant', content: 'Sub-agent answer', createdAt: 1 } }
     streaming.handleNewMessage(saved)
     streaming.handleNewMessage(saved)
@@ -349,14 +337,14 @@ describe('restoring a running conversation', () => {
     const { activeConversationId, messages, streaming } = setup()
     const event = { conversationId: 'conversation', streamId: 'stream' }
     streaming.handleStreamStart({ ...event, sequence: 1, createdAt: 1 })
-    streaming.handleStreamChunk({ ...event, content: 'First tool round' })
+    streaming.handleStreamDelta({ ...event, content: 'First tool round' })
     streaming.handleNewMessage({ ...event, message: {
       id: 'first', conversationId: 'conversation', role: 'assistant', content: 'First tool round', sequence: 3, createdAt: 3,
     } })
     activeConversationId.value = 'other'
     messages.value = []
     streaming.handleStreamReset({ ...event, sequence: 4, createdAt: 4 })
-    streaming.handleStreamChunk({ ...event, content: 'Second tool round' })
+    streaming.handleStreamDelta({ ...event, content: 'Second tool round' })
     streaming.handleNewMessage({ ...event, message: {
       id: 'second', conversationId: 'conversation', role: 'assistant', content: 'Second tool round', sequence: 6, createdAt: 6,
     } })
@@ -370,7 +358,7 @@ describe('restoring a running conversation', () => {
       ['first', 'First tool round'], ['second', 'Second tool round'],
     ])
     streaming.handleStreamReset({ ...event, sequence: 7, createdAt: 7 })
-    streaming.handleStreamChunk({ ...event, content: 'Final answer' })
+    streaming.handleStreamDelta({ ...event, content: 'Final answer' })
     streaming.handleStreamEnd(event)
     streaming.handleNewMessage({ ...event, message: {
       id: 'final', conversationId: 'conversation', role: 'assistant', content: 'Final answer', sequence: 10, createdAt: 10,
@@ -385,8 +373,8 @@ describe('restoring a running conversation', () => {
     const event = { conversationId: 'conversation', streamId: 'stream' }
     streaming.handleStreamStart({ ...event, sequence: 1, createdAt: 1 })
     streaming.handleStreamReset({ ...event, sequence: 4, createdAt: 4 })
-    if (kind === 'text') streaming.handleStreamChunk({ ...event, content: 'Partial answer' })
-    else streaming.handleStreamThinking({ ...event, thinking: 'Still thinking' })
+    if (kind === 'text') streaming.handleStreamDelta({ ...event, content: 'Partial answer' })
+    else streaming.handleStreamDelta({ ...event, thinking: 'Still thinking' })
     activeConversationId.value = 'conversation'
     messages.value = [{ id: 'first', role: 'assistant', streamId: 'stream', content: 'First tool round', sequence: 3, createdAt: 3 }]
     streaming.restorePrimaryStream('conversation')

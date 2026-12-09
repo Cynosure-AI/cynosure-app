@@ -118,7 +118,6 @@ export const useAgentStore = defineStore('agent', () => {
   const pendingNewConversationStarts = new Set<string>()
   /** The conversation the user is currently viewing — used to filter live events. */
   const activeViewConversationId = ref<string | null>(null)
-  const toolSequenceByStep = new Map<string, number>()
 
   /** Set of conversation IDs currently blocking on a HITL tool-approval request. */
   const awaitingHITLConvIds = ref<Set<string>>(new Set())
@@ -280,35 +279,6 @@ export const useAgentStore = defineStore('agent', () => {
     if (convId && !hitlQueue.value.some(h => h.conversationId === convId)) removeId(awaitingHITLConvIds, convId)
   }
 
-  /** Build an ExecutionStep from a raw WS event payload. */
-  function buildStep(eventData: Record<string, unknown>, taskId?: string): ExecutionStep {
-    return {
-      sequence: typeof eventData.sequence === 'number' ? eventData.sequence : toolSequenceByStep.get(JSON.stringify([
-        eventData.conversationId, taskId || null, eventData.iteration, eventData.maInvocationId || null,
-      ])),
-      iteration: eventData.iteration as number,
-      status: eventData.status as string,
-      message: eventData.message as string,
-      timestamp: typeof eventData.timestamp === 'number' ? eventData.timestamp : Date.now(),
-      taskId: taskId || undefined,
-      maCodename: (eventData.maCodename as string) || undefined,
-      maAgentName: (eventData.maAgentName as string) || undefined,
-      maInvocationId: (eventData.maInvocationId as string) || undefined,
-    }
-  }
-
-  function recordToolSequence(conversationId: string, sequence: number, taskId?: string, iteration?: number, invocationId?: string): void {
-    if (!taskId || iteration === undefined) return
-    const key = JSON.stringify([conversationId, taskId, iteration, invocationId || null])
-    toolSequenceByStep.set(key, sequence)
-    if (toolSequenceByStep.size > 1000) toolSequenceByStep.delete(toolSequenceByStep.keys().next().value!)
-    for (const step of runtimes.get(conversationId)?.steps || []) {
-      if (step.taskId === taskId && step.iteration === iteration && (step.maInvocationId || null) === (invocationId || null)) {
-        step.sequence ??= sequence
-      }
-    }
-  }
-
   /** The last step matching taskId (or the last step with no taskId when taskId is undefined). */
   function findLastStep(steps: ExecutionStep[], taskId: string | undefined): ExecutionStep | undefined {
     for (let i = steps.length - 1; i >= 0; i--) {
@@ -324,121 +294,87 @@ export const useAgentStore = defineStore('agent', () => {
     if (target) Object.assign(target, patch, { updatedAt: Date.now() })
   }
 
-  function handleExecutionUpdate(data: { event: string; data: Record<string, unknown> }): void {
-    const eventData = data.data
-    const taskId = eventData.taskId as string | undefined
-    const convId = eventData.conversationId as string | undefined
-    if (!convId) return
-    const executionId = eventData.executionId as string | undefined
-    if (stoppedConversationIds.has(convId) || (executionId && stoppedExecutionIds.has(executionId))) return
-    const currentExecutionId = executionIdByConversation.get(convId)
-    if (executionId && currentExecutionId && executionId !== currentExecutionId) return
-
+  /** Whether a live event still belongs to a run the UI shows. */
+  function acceptsExecutionEvent(event: ChatEvent): boolean {
+    const { conversationId, executionId } = event
+    if (stoppedConversationIds.has(conversationId) || stoppedExecutionIds.has(executionId)) return false
+    const currentExecutionId = executionIdByConversation.get(conversationId)
+    if (currentExecutionId && executionId !== currentExecutionId) return false
     // While a chat is open, keep events for it and for conversations still running in the background.
     const viewingConvId = activeViewConversationId.value
-    if (viewingConvId && convId !== viewingConvId && !executingConversationIds.value.has(convId)) {
-      return
-    }
+    return !viewingConvId || conversationId === viewingConvId || executingConversationIds.value.has(conversationId)
+  }
 
-    switch (data.event) {
-      case 'task:started':
-        if (!eventData.maCodename) addId(executingConversationIds, convId)
-        break
+  /** Event types that build the step timeline; step restore fetches only these. */
+  const TOOL_EVENT_TYPES = ['execution-step', 'routing-decision', 'tool-calls', 'tool-results'] as const satisfies readonly ChatEvent['type'][]
 
-      case 'task:completed':
-      case 'task:error':
-        // Sub-agent completion doesn't stop overall execution
-        if (eventData.maCodename) break
-        removeId(executingConversationIds, convId)
-        removeId(awaitingHITLConvIds, convId)
-        break
-
-      case 'step:status': {
+  /** Reduce one execution event (a run marker, a step, tool calls or results) into the conversation's runtime. */
+  function handleExecutionEvent(event: ChatEvent): void {
+    if (!acceptsExecutionEvent(event)) return
+    const convId = event.conversationId
+    switch (event.type) {
+      case 'transcript-item': {
+        const marker = event.item
+        // A sub-agent's run starting or ending doesn't change the conversation's.
+        if (marker.type !== 'execution-marker' || marker.maCodename) return
+        if (marker.status === 'started') {
+          addId(executingConversationIds, convId)
+        } else if (marker.status !== 'compacted') {
+          removeId(executingConversationIds, convId)
+          removeId(awaitingHITLConvIds, convId)
+        }
+        return
+      }
+      case 'execution-step': {
         const steps = runtimeFor(convId).steps
-        const step = buildStep(eventData, taskId)
-        if (step.sequence !== undefined && steps.some((existing) => existing.sequence === step.sequence)) break
-        const previousStep = findLastStep(steps, taskId)
+        // A declined approval marks the step it paused instead of adding one.
+        if (event.status === 'denied') {
+          const step = findLastStep(steps, event.taskId)
+          if (step) Object.assign(step, { status: 'denied', updatedAt: Date.now() })
+          return
+        }
+        if (steps.some((existing) => existing.sequence === event.sequence)) return
+        const step: ExecutionStep = {
+          sequence: event.sequence, iteration: event.iteration, status: event.status, message: event.message,
+          timestamp: event.createdAt, taskId: event.taskId || undefined, maCodename: event.maCodename || undefined,
+          maAgentName: event.maAgentName || undefined, maInvocationId: event.invocationId || undefined,
+        }
+        const previousStep = findLastStep(steps, step.taskId)
         if (step.status === 'executing' && previousStep?.iteration === step.iteration && previousStep.toolCalls?.length) {
           step.toolCalls = previousStep.toolCalls
         }
         steps.push(step)
-        break
+        return
       }
-
-      case 'step:tools-chosen': {
-        const rawCalls = eventData.toolCalls as Array<{
-          id?: string
-          function?: { name: string; arguments: string }
-          name?: string
-          arguments?: string
-          annotations?: ToolBehaviorAnnotations
-        }>
-        const mapped: ToolCallDisplay[] = (rawCalls || []).map((tc) => ({
-          id: tc.id,
-          name: tc.function?.name || tc.name || '',
-          arguments: tc.function?.arguments || tc.arguments || '',
-          annotations: tc.annotations,
-        }))
-        patchToolStep(runtimeFor(convId).steps, taskId, eventData.iteration as number | undefined, 'choosing-tools', { toolCalls: mapped })
-        break
-      }
-
-      case 'step:executed':
-        patchToolStep(runtimeFor(convId).steps, taskId, eventData.iteration as number | undefined, 'executing', {
-          results: eventData.results as ExecutionStep['results'],
-          resultsAt: typeof eventData.timestamp === 'number' ? eventData.timestamp : Date.now(),
-          resultsSequence: typeof eventData.sequence === 'number' ? eventData.sequence : undefined,
+      case 'routing-decision':
+        patchToolStep(runtimeFor(convId).steps, event.taskId, 0, 'choosing-tools', {
+          toolCalls: event.entries.map((entry) => ({ name: entry.name, arguments: JSON.stringify(entry.details) })),
         })
-        break
-
-      case 'step:hitl-denied': {
-        const step = findLastStep(runtimeFor(convId).steps, taskId)
-        if (step) Object.assign(step, { status: 'denied', updatedAt: Date.now() })
-        break
+        return
+      case 'tool-calls': {
+        const item = event.items[0]
+        if (!item) return
+        patchToolStep(runtimeFor(convId).steps, item.taskId, item.iteration, 'choosing-tools', {
+          toolCalls: event.items.map((call) => ({ id: call.callId, name: call.name, arguments: call.arguments })),
+        })
+        return
       }
-    }
-  }
-
-  /** Event types handled by handleChatToolEvent; step restore fetches only these. */
-  const TOOL_EVENT_TYPES = ['execution-step', 'routing-decision', 'tool-calls', 'tool-results'] as const satisfies readonly ChatEvent['type'][]
-
-  function handleChatToolEvent(event: ChatEvent): void {
-    const base = { conversationId: event.conversationId, executionId: event.executionId }
-    if (event.type === 'execution-step') {
-      // A declined approval marks the step it paused instead of adding one.
-      handleExecutionUpdate({ event: event.status === 'denied' ? 'step:hitl-denied' : 'step:status', data: { ...base,
-        taskId: event.taskId, iteration: event.iteration, status: event.status,
-        message: event.message, maCodename: event.maCodename, maAgentName: event.maAgentName,
-        maInvocationId: event.invocationId, timestamp: event.createdAt, sequence: event.sequence,
-      } })
-    } else if (event.type === 'routing-decision') {
-      recordToolSequence(event.conversationId, event.sequence, event.taskId, 0, event.parentInvocationId)
-      handleExecutionUpdate({ event: 'step:tools-chosen', data: { ...base,
-        taskId: event.taskId, iteration: 0, maInvocationId: event.parentInvocationId,
-        maCodename: event.maCodename, maAgentName: event.maAgentName,
-        toolCalls: event.entries.map((entry) => ({ name: entry.name, arguments: JSON.stringify(entry.details) })),
-      } })
-    } else if (event.type === 'tool-calls') {
-      const item = event.items[0]
-      if (!item) return
-      recordToolSequence(event.conversationId, event.sequence, item.taskId, item.iteration, item.parentInvocationId)
-      handleExecutionUpdate({ event: 'step:tools-chosen', data: { ...base,
-        taskId: item.taskId, iteration: item.iteration, maInvocationId: item.parentInvocationId,
-        toolCalls: event.items.map((call) => ({ id: call.callId, name: call.name, arguments: call.arguments })),
-      } })
-    } else if (event.type === 'tool-results') {
-      const item = event.items[0]
-      if (!item) return
-      handleExecutionUpdate({ event: 'step:executed', data: { ...base,
-        taskId: item.taskId, iteration: item.iteration, timestamp: event.createdAt, sequence: event.sequence,
-        results: event.items.map((result) => ({
-          toolCallId: result.callId, name: result.name, success: result.success, invocationId: result.invocationId,
-          output: result.content.flatMap((block) => block.type === 'text' ? [block.text] : []).join(''),
-          images: result.content.flatMap((block) => block.type === 'image' ? [block.url] : []),
-          // Artifact tools put their card reference here.
-          structuredContent: result.content.find((block) => block.type === 'structured')?.value,
-        })),
-      } })
+      case 'tool-results': {
+        const item = event.items[0]
+        if (!item) return
+        patchToolStep(runtimeFor(convId).steps, item.taskId, item.iteration, 'executing', {
+          resultsAt: event.createdAt,
+          resultsSequence: event.sequence,
+          results: event.items.map((result) => ({
+            toolCallId: result.callId, name: result.name, success: result.success, invocationId: result.invocationId,
+            output: result.content.flatMap((block) => block.type === 'text' ? [block.text] : []).join(''),
+            images: result.content.flatMap((block) => block.type === 'image' ? [block.url] : []),
+            // Artifact tools put their card reference here.
+            structuredContent: result.content.find((block) => block.type === 'structured')?.value,
+          })),
+        })
+        return
+      }
     }
   }
 
@@ -585,7 +521,7 @@ export const useAgentStore = defineStore('agent', () => {
       for (;;) {
         const page = await api.chat.getEvents(conversationId, after, 1000, TOOL_EVENT_TYPES)
         if (activeViewConversationId.value !== conversationId) return
-        for (const event of page.events) handleChatToolEvent(event)
+        for (const event of page.events) handleExecutionEvent(event)
         if (!page.events.length || page.events.length < 1000 || page.events.at(-1)!.sequence >= page.latestSequence) break
         after = page.events.at(-1)!.sequence
       }
@@ -632,9 +568,7 @@ export const useAgentStore = defineStore('agent', () => {
     dismissHITLByConversation,
     respondHITL,
     awaitingHITLConvIds,
-    handleExecutionUpdate,
-    handleChatToolEvent,
-    recordToolSequence,
+    handleExecutionEvent,
     handlePlanningStateUpdated,
     clearConversationExecution,
     truncateConversationExecution,

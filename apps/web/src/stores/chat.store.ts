@@ -8,7 +8,7 @@ import type { ChatQueueDelivery, MessageToolCall, ContextEvidence, MediaGenerati
 import { useAgentStore } from './agent-runtime.store'
 import { useAgentDefinitionsStore } from './agent-definitions.store'
 import { useProviderStore } from './provider.store'
-import { useChatStreaming } from '../composables/useChatStreaming'
+import { useChatStreaming, type StreamDelta, type StreamEnd, type StreamScope, type StreamStart } from '../composables/useChatStreaming'
 import { useChatMessages } from '../composables/useChatMessages'
 import { useChatAgentConfig } from '../composables/useChatAgentConfig'
 import { resolveEffectiveProviderModel } from '../utils/model-selection'
@@ -152,6 +152,11 @@ export const useChatStore = defineStore('chat', () => {
   // ── Composables ──
 
   const streaming = useChatStreaming(activeConversationId, messages, conversations, contextWindow)
+
+  /** Stopping a run silences its streams; a sub-agent's stream belongs to its parent's run. */
+  function isStreamStopped(data: { conversationId: string; streamId: string; scope?: StreamScope }): boolean {
+    return agentStore.isConversationStopped(data.conversationId, data.scope === 'subagent' ? undefined : data.streamId)
+  }
 
   // Usage belongs to one conversation. Clear it synchronously whenever the
   // active identity changes so an empty/new chat can never render the previous
@@ -925,22 +930,13 @@ export const useChatStore = defineStore('chat', () => {
     modelModalities,
     modelInfoStatus,
     resolvedModelProvider,
-    handleStreamStart(data: Parameters<typeof streaming.handleStreamStart>[0]): void {
-      if (agentStore.isConversationStopped(data.conversationId, data.streamId)) return
+    handleStreamStart(data: StreamStart): void {
+      if (isStreamStopped(data)) return
       streaming.handleStreamStart(data)
-      agentStore.setConversationExecutionState(data.conversationId, true)
+      if (data.scope !== 'subagent') agentStore.setConversationExecutionState(data.conversationId, true)
     },
-    handleStreamChunk(data: Parameters<typeof streaming.handleStreamChunk>[0]): void {
-      if (!agentStore.isConversationStopped(data.conversationId, data.streamId)) streaming.handleStreamChunk(data)
-    },
-    handleStreamThinking(data: Parameters<typeof streaming.handleStreamThinking>[0]): void {
-      if (!agentStore.isConversationStopped(data.conversationId, data.streamId)) streaming.handleStreamThinking(data)
-    },
-    handleStreamImages(data: Parameters<typeof streaming.handleStreamImages>[0]): void {
-      if (!agentStore.isConversationStopped(data.conversationId, data.streamId)) streaming.handleStreamImages(data)
-    },
-    handleStreamVideos(data: Parameters<typeof streaming.handleStreamVideos>[0]): void {
-      if (!agentStore.isConversationStopped(data.conversationId, data.streamId)) streaming.handleStreamVideos(data)
+    handleStreamDelta(data: StreamDelta): void {
+      if (!isStreamStopped(data)) streaming.handleStreamDelta(data)
     },
     handleStreamReset(data: Parameters<typeof streaming.handleStreamReset>[0]): void {
       if (!agentStore.isConversationStopped(data.conversationId, data.streamId)) streaming.handleStreamReset(data)
@@ -952,26 +948,12 @@ export const useChatStore = defineStore('chat', () => {
       if (!agentStore.isConversationStopped(data.conversationId)) streaming.handleStreamUsage(data)
     },
     finalizeCurrentStreaming: streaming.finalizeCurrentStreaming,
-    handleStreamEnd(data: { streamId: string; conversationId: string; cancelled?: boolean; usage?: { promptTokens: number; completionTokens: number; totalTokens: number }; model?: string; contextWindow?: number; contextTokens?: number; images?: string[] }): void {
-      streaming.handleStreamEnd(data)
+    handleStreamEnd(data: StreamEnd): void {
+      // A stopped sub-agent's end is late news; the main stream's end still settles the chat.
+      if (data.scope !== 'subagent' || !isStreamStopped(data)) streaming.handleStreamEnd(data)
     },
     handleStreamError(data: { streamId: string; conversationId: string; error: string }): void {
       streaming.handleStreamError(data)
-    },
-    handleSubAgentStreamStart(data: Parameters<typeof streaming.handleSubAgentStreamStart>[0]): void {
-      if (!agentStore.isConversationStopped(data.conversationId)) streaming.handleSubAgentStreamStart(data)
-    },
-    handleSubAgentStreamChunk(data: Parameters<typeof streaming.handleSubAgentStreamChunk>[0]): void {
-      if (!agentStore.isConversationStopped(data.conversationId)) streaming.handleSubAgentStreamChunk(data)
-    },
-    handleSubAgentStreamThinking(data: Parameters<typeof streaming.handleSubAgentStreamThinking>[0]): void {
-      if (!agentStore.isConversationStopped(data.conversationId)) streaming.handleSubAgentStreamThinking(data)
-    },
-    handleSubAgentStreamImages(data: Parameters<typeof streaming.handleSubAgentStreamImages>[0]): void {
-      if (!agentStore.isConversationStopped(data.conversationId)) streaming.handleSubAgentStreamImages(data)
-    },
-    handleSubAgentStreamEnd(data: Parameters<typeof streaming.handleSubAgentStreamEnd>[0]): void {
-      if (!agentStore.isConversationStopped(data.conversationId)) streaming.handleSubAgentStreamEnd(data)
     },
     handleTitleUpdated: streaming.handleTitleUpdated,
     handleNewMessage: streaming.handleNewMessage,
