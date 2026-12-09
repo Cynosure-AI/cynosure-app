@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
+import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { useChatAgentConfig } from './useChatAgentConfig'
 import { useAgentDefinitionsStore } from '../stores/agent-definitions.store'
@@ -200,6 +201,28 @@ describe('chat agent provider defaults', () => {
 
     config.setSessionModel('glm-5.3', 'openrouter')
     expect(cyno.update).toHaveBeenLastCalledWith({ model: 'glm-5.3', providerId: 'openrouter' })
+  })
+
+  test('the first model pick in a new Cyno chat survives the profile save', async () => {
+    const cyno = useCynoStore()
+    cyno.profile = cynoProfile({ model: 'deepseek-flash', providerId: 'openrouter' })
+    cyno.update = vi.fn().mockImplementation(async (changes: Partial<CynoProfile>) => {
+      await Promise.resolve()
+      cyno.profile = cynoProfile({ ...cyno.profile!, ...changes })
+      return cyno.profile
+    })
+    const config = useChatAgentConfig(ref(null), ref([]), ref([]), vi.fn().mockResolvedValue(undefined))
+    config.syncAgentBaseline()
+
+    config.setSessionModel('claude-haiku', 'openrouter')
+    await flushPromises()
+
+    expect(config.sessionModelOverride.value).toBe('claude-haiku')
+    expect(config.sessionProviderOverride.value).toBe('openrouter')
+
+    config.setSessionModel('glm-5.3', 'openrouter')
+    await flushPromises()
+    expect(config.sessionModelOverride.value).toBe('glm-5.3')
   })
 
   test('allows scheduling tools when a saved agent is active', () => {

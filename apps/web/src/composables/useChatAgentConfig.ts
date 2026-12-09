@@ -557,6 +557,8 @@ export function useChatAgentConfig(
 
         sessionModelOverride.value = model || null
         sessionProviderOverride.value = providerId || null
+        // Keep the chat's preset in step, or the profile refresh after the save below re-applies the old model.
+        captureCynoPreset()
         // The model picked in a Cyno chat stays Cyno's model for later chats and channels.
         const current = profileModel(cyno.profile)
         if (current.model !== sessionModelOverride.value || current.providerId !== sessionProviderOverride.value) {
@@ -574,9 +576,10 @@ export function useChatAgentConfig(
     function syncAgentBaseline(): void {
         if (!activeAgentId.value) {
             const preset = cynoDefaultPreset()
-            cynoSessionPreset.value = clonePreset(preset)
             applyPreset(preset)
             restoreCynoModelSelection()
+            // The chat's preset carries Cyno's model, so a later profile refresh keeps it.
+            cynoSessionPreset.value = currentPreset()
             setAgentBaseline(preset)
             return
         }
