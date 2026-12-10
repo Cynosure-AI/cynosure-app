@@ -43,10 +43,10 @@ let requestId = 0
 
 const typeEntries = Object.entries(ARTIFACT_TYPE_META) as [ArtifactType, (typeof ARTIFACT_TYPE_META)[ArtifactType]][]
 
-const tabs = computed<TabDef<ArtifactType | 'all'>[]>(() => [
-  { value: 'all', label: 'All' },
-  ...typeEntries.map(([value, meta]) => ({ value, label: meta.plural })),
-])
+const tabs: TabDef<ArtifactType | 'all'>[] = [
+  { value: 'all', label: 'All', icon: 'lucide:shapes' },
+  ...typeEntries.map(([value, meta]) => ({ value, label: meta.plural, icon: meta.icon })),
+]
 const hasMore = computed(() => items.value.length < total.value)
 const isFiltered = computed(() => Boolean(searchQuery.value.trim()) || typeFilter.value !== 'all')
 
@@ -134,13 +134,13 @@ function formatDate(ms: number): string {
 
 <template>
   <div class="h-full overflow-y-auto">
-    <div class="mx-auto max-w-6xl px-4 pt-6 pb-10 sm:px-6 md:pt-8 lg:px-8">
-      <header class="page-header flex flex-wrap items-end justify-between gap-3">
+    <header class="page-header z-10 border-b border-theme-800/60 bg-theme-950/95 pt-5 backdrop-blur-sm sm:sticky sm:top-0 md:pt-6">
+      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8">
         <div class="min-w-0">
-          <h1 class="text-3xl font-semibold tracking-tight text-theme-100">
+          <h1 class="text-2xl font-bold text-theme-100">
             Artifacts
           </h1>
-          <p class="mt-1 text-sm text-ink-muted">
+          <p class="mt-1 text-sm leading-relaxed text-ink-muted">
             Apps, pages, diagrams and documents built in your chats.
           </p>
         </div>
@@ -203,18 +203,20 @@ function formatDate(ms: number): string {
             />
           </button>
         </div>
-      </header>
+      </div>
 
       <TabBar
         v-model="typeFilter"
         :tabs="tabs"
-        class="mt-4"
+        class="mx-auto mt-4 max-w-7xl px-4 sm:px-6 lg:px-8"
       />
+    </header>
 
+    <div class="isolate mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <RouterLink
         v-if="projectId"
         :to="{ name: 'artifacts' }"
-        class="mt-4 inline-flex items-center gap-1.5 rounded-full border border-accent-500/50 bg-accent-500/15 px-3 py-1.5 text-xs font-medium text-accent-fg"
+        class="mb-6 inline-flex items-center gap-1.5 rounded-full border border-accent-500/50 bg-accent-500/15 px-3 py-1.5 text-xs font-medium text-accent-fg"
         :aria-label="`Show all artifacts, not only ${projectName}`"
       >
         <Icon
@@ -230,7 +232,6 @@ function formatDate(ms: number): string {
 
       <section
         v-if="!searchQuery"
-        class="mt-6"
         aria-labelledby="artifact-create-heading"
       >
         <h2

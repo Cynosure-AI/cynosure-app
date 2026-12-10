@@ -19,7 +19,7 @@ const conversationId = computed(() => store.details[artifactId.value]?.conversat
 
 <template>
   <div class="flex h-full min-h-0 flex-col">
-    <nav class="flex items-center gap-2 border-b border-theme-800/60 px-3 py-2 text-sm">
+    <nav class="page-header flex items-center gap-2 border-b border-theme-800/60 bg-theme-950/95 px-3 py-2 text-sm backdrop-blur-sm">
       <button
         type="button"
         class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ink-muted hover:bg-theme-800 hover:text-theme-100"
