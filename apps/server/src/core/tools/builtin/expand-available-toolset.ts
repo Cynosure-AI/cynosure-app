@@ -24,7 +24,7 @@ export function makeSearchAvailableMcpToolsTool(
         execution: { readOnly: true },
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         description:
-            'IMPORTANT TOOL: Semantically search MCP capabilities and load additional available tools when the current tools are insufficient or the wrong ones. Use this before saying a capability is unavailable.',
+            'Semantically search MCP capabilities and load additional available tools when the current tools are insufficient or the wrong ones. Use this before saying a capability is unavailable.',
         timeout: 60_000,
         parameters: {
             type: 'object',

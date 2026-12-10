@@ -76,17 +76,31 @@ describe('AgentExecutor planning recovery', () => {
 
     test.each(['single', 'per-round'] as const)('continues past the default cap with open tasks (%s streams)', async (streamMode) => {
       const { run, executor, execute, streamComplete, capContinuations } = setup({ maxRounds: MAIN_AGENT_MAX_ROUNDS, streamMode })
+      const warningRounds = Math.ceil(MAIN_AGENT_MAX_ROUNDS / 5)
+      const maxTurnRounds = MAIN_AGENT_MAX_ROUNDS * (1 + OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS)
       streamComplete.mockImplementation((request) => (async function* (): AsyncIterable<StreamChunk> {
         const call = streamComplete.mock.calls.length
+        const remaining = MAIN_AGENT_MAX_ROUNDS - (call - 1)
+        const budgetMessages = request.messages.filter(({ metadata }) => metadata?.contextKind === 'tool-round-budget')
+        expect(budgetMessages).toHaveLength(remaining > warningRounds ? 0 : 1)
+        if (remaining === warningRounds) {
+          expect(budgetMessages[0].content).toContain(`${remaining} tool rounds remain in the current budget.`)
+          expect(budgetMessages[0].content).toContain(`Up to ${maxTurnRounds - (call - 1)} tool rounds remain in this turn`)
+        }
         if (call === MAIN_AGENT_MAX_ROUNDS + 1) {
           // The pending update must execute in the continuation, with prior results intact.
           expect(request.messages.filter(({ role }) => role === 'tool')).toHaveLength(MAIN_AGENT_MAX_ROUNDS)
+          expect(budgetMessages[0].content).toContain('0 tool rounds remain in the current budget.')
+          expect(budgetMessages[0].content).toContain(`Up to ${maxTurnRounds - MAIN_AGENT_MAX_ROUNDS} tool rounds remain in this turn`)
           yield {
             toolCalls: [{ id: 'finish', type: 'function', function: {
               name: 'todo_update', arguments: '{"tasks":[{"title":"Finish it","status":"completed"}]}',
             } }], done: true,
           }
         } else if (call > MAIN_AGENT_MAX_ROUNDS + 1) {
+          expect(budgetMessages[0].content).toBe(
+            `[Orchestrator tool-round budget]\nContinuation round 1/${OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS}. ${MAIN_AGENT_MAX_ROUNDS - 1} tool rounds remain in the current budget.`,
+          )
           yield { content: 'finished', done: true }
         } else {
           yield { toolCalls: [{ id: `work-${call}`, type: 'function', function: { name: 'work', arguments: '{}' } }], done: true }
@@ -123,6 +137,9 @@ describe('AgentExecutor planning recovery', () => {
         )
         expect(execute).toHaveBeenCalledTimes(1)
         expect(streamComplete).toHaveBeenCalledTimes(2)
+        expect(streamComplete.mock.calls[1][0].messages.at(-1)?.content).toBe(
+          '[Orchestrator tool-round budget]\n0 tool rounds remain in the current budget.',
+        )
         expect(capContinuations()).toHaveLength(0)
         expect(broadcast).toHaveBeenCalledWith('chat:event', expect.objectContaining({
           payload: expect.objectContaining({ type: 'stream-end' }),
@@ -139,11 +156,17 @@ describe('AgentExecutor planning recovery', () => {
         })())
       }
 
-      await expect(executor.run([{ role: 'user', content: 'go' }])).rejects.toBeInstanceOf(MaxToolRoundsExceededError)
       const totalRounds = 2 * (1 + OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS)
+      await expect(executor.run([{ role: 'user', content: 'go' }])).rejects.toMatchObject({
+        name: MaxToolRoundsExceededError.name,
+        message: `Agent exceeded the maximum of ${totalRounds} tool-calling rounds before producing a final response.`,
+      })
       expect(execute).toHaveBeenCalledTimes(totalRounds)
       expect(streamComplete).toHaveBeenCalledTimes(1 + totalRounds * (recoverModel ? 2 : 1))
       expect(capContinuations()).toHaveLength(OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS)
+      expect(streamComplete.mock.lastCall?.[0].messages.at(-1)?.content).toBe(
+        `[Orchestrator tool-round budget]\nContinuation round ${OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS}/${OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS}. 0 tool rounds remain in the current budget.`,
+      )
     })
 
     test('allows the plan to finish on the last permitted continuation round', async () => {
