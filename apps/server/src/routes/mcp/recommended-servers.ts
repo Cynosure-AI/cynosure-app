@@ -62,6 +62,30 @@ function remoteServer(
     })
 }
 
+/** Scopes follow Google's own setup guides, which also create the client ID and secret. */
+function googleServer(name: 'calendar' | 'gmail' | 'drive', title: string, description: string, category: RecommendedCategory, scopes: string[]): RegistryServerEntry {
+    const setupUrl = `https://developers.google.com/workspace/${name}/api/guides/configure-mcp-server`
+    return curated(`google-${name}`, {
+        title,
+        description,
+        publisher: 'Google',
+        category,
+        websiteUrl: setupUrl,
+        icon: `https://www.gstatic.com/images/branding/product/2x/${name}_2020q4_48dp.png`,
+    }, {
+        isRemote: true,
+        remotes: [{
+            type: 'streamable-http',
+            url: `https://${name}mcp.googleapis.com/mcp/v1`,
+            oauthApp: {
+                setupUrl,
+                instructions: 'Google needs you to create your own sign-in first. In its guide, use the quick setup for personal use and choose "Desktop app", then paste the two values here. They work for Gmail, Google Calendar, and Google Drive.',
+                scope: scopes.map(scope => `https://www.googleapis.com/auth/${scope}`).join(' '),
+            },
+        }],
+    })
+}
+
 function npmServer(
     identifier: string,
     info: CuratedInfo,
@@ -111,12 +135,13 @@ function apiKey(name: string, description: string): EnvironmentVariable[] {
  *
  * Remotes with sign-in must accept dynamic client registration from any client:
  * Figma, Vercel and Dropbox advertise it but only admit approved clients, and
- * Google, Slack, HubSpot, Asana and Box do not offer it at all. Calendly rejects
- * our http://127.0.0.1 callback.
+ * Slack, HubSpot, Asana and Box do not offer it at all. Calendly rejects our
+ * http://127.0.0.1 callback. Users can still add these by hand with their own
+ * client ID and secret, which is also what the Google entries ask for.
  */
 export const recommendedServers: RegistryServerEntry[] = [
     // ── All-in-one connectors ─────────────────────────────────────────────
-    // For services whose own MCP server needs a pre-registered OAuth app (Google, Microsoft, Slack, ...).
+    // For services whose own MCP server needs a pre-registered OAuth app (Microsoft, Slack, ...).
     remoteServer('composio', 'https://connect.composio.dev/mcp', {
         title: 'Composio',
         description: 'Sign in once to reach Gmail, Google Calendar, Outlook, Slack, GitHub, and 1,000+ other apps. Composio stores the app logins.',
@@ -133,6 +158,17 @@ export const recommendedServers: RegistryServerEntry[] = [
         websiteUrl: 'https://zapier.com/mcp',
         icon: 'https://zapier.com/favicon.ico',
     }),
+
+    // ── Google Workspace ──────────────────────────────────────────────────
+    googleServer('gmail', 'Gmail', 'Search and read mail, write drafts, and manage labels in your Gmail account.', 'communication', [
+        'gmail.readonly', 'gmail.compose', 'gmail.modify',
+    ]),
+    googleServer('calendar', 'Google Calendar', 'Read your schedule, find free time, and create or change events.', 'productivity', [
+        'calendar.calendarlist.readonly', 'calendar.events.freebusy', 'calendar.events.readonly', 'calendar.events',
+    ]),
+    googleServer('drive', 'Google Drive', 'Search and read your Drive files, and create new ones.', 'files', [
+        'drive.readonly', 'drive.file',
+    ]),
 
     // ── Web search & browsing ──────────────────────────────────────────────
     remoteServer('exa', 'https://mcp.exa.ai/mcp', {

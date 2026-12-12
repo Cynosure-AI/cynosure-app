@@ -2,6 +2,8 @@ import { describe, expect, test, vi } from 'vitest'
 import { AgentExecutor, MaxToolRoundsExceededError } from './agent-executor.js'
 import type { LLMGateway } from '../gateway/gateway.js'
 import { IncompleteModelResponseError, type CompletionRequest, type StreamChunk, type ToolDefinition } from '../gateway/providers/base.provider.js'
+import { getEventBus } from '../telemetry/event-bus.js'
+import type { ChatEventDraft } from '@shared/types'
 
 describe('AgentExecutor cancellation', () => {
   test('passes cancellation to an in-flight tool and stops before another model round', async () => {
@@ -515,6 +517,100 @@ describe('AgentExecutor tool-loop safety', () => {
     expect(events.indexOf('read_b:start')).toBeGreaterThan(events.indexOf('read_a:end'))
     expect(events.indexOf('write:start')).toBeGreaterThan(events.indexOf('read_a:end'))
     expect(events.indexOf('write:start')).toBeGreaterThan(events.indexOf('read_b:end'))
+  })
+
+  describe('sub-agent delegations', () => {
+    /** Runs one round of `calls`; a delegation stays open until its name is passed to `finish`. */
+    function delegationRun(calls: Array<{ id: string; name: string; args?: Record<string, unknown> }>, options: { signal?: AbortSignal } = {}) {
+      const events: string[] = []
+      const open = new Map<string, () => void>()
+      const delegate = (name: string): ToolDefinition => ({
+        name, description: name, parameters: { type: 'object', properties: {} }, timeout: 5_000,
+        execute: async (params) => {
+          const { key } = params as { key: string }
+          events.push(`${key}:start`)
+          await new Promise<void>((resolve) => open.set(key, resolve))
+          events.push(`${key}:end`)
+          return { success: true, output: key }
+        },
+      })
+      const ordinary: ToolDefinition = {
+        name: 'ordinary', description: 'ordinary', parameters: { type: 'object', properties: {} }, timeout: 1_000,
+        execute: async () => { events.push('ordinary'); return { success: true, output: 'ordinary' } },
+      }
+      const requests: CompletionRequest[] = []
+      const streamComplete = vi.fn((request: CompletionRequest) => {
+        requests.push({ ...request, messages: [...request.messages] })
+        return (async function* (): AsyncIterable<StreamChunk> {
+          if (requests.length === 1) {
+            yield { toolCalls: calls.map(({ id, name, args }) => ({ id, type: 'function' as const,
+              function: { name, arguments: JSON.stringify({ key: id, ...args }) } })), done: true }
+          } else yield { content: 'done', done: true }
+        })()
+      })
+      const executor = new AgentExecutor({
+        gateway: { streamComplete } as unknown as LLMGateway,
+        tools: [delegate('spawn_subagent'), delegate('continue_subagent'), ordinary],
+        conversationId: 'delegations', broadcast: vi.fn(), model: 'test',
+        saveMessages: false, emitEvents: true, signal: options.signal,
+      })
+      const published: string[][] = []
+      const unsubscribe = getEventBus().on('chat:event', (...args: unknown[]) => {
+        const { conversationId, payload } = args[0] as ChatEventDraft
+        if (conversationId === 'delegations' && payload.type === 'tool-results') published.push(payload.items.map((item) => item.callId))
+      })
+      const result = executor.run([{ role: 'user', content: 'go' }]).finally(unsubscribe)
+      const finish = async (key: string) => {
+        await vi.waitFor(() => expect(open.has(key)).toBe(true))
+        open.get(key)!()
+        await vi.waitFor(() => expect(events).toContain(`${key}:end`))
+      }
+      return { events, published, requests, result, finish, executor }
+    }
+
+    test('run at the same time, report as they return, and reach the model in call order', async () => {
+      const run = delegationRun([
+        { id: 'a', name: 'spawn_subagent' }, { id: 'b', name: 'spawn_subagent' }, { id: 'c', name: 'ordinary' },
+      ])
+      await vi.waitFor(() => expect(run.events).toEqual(['a:start', 'b:start']))
+
+      await run.finish('b')
+      await vi.waitFor(() => expect(run.published).toEqual([['b']]))
+      expect(run.events).not.toContain('ordinary')
+
+      await run.finish('a')
+      await run.result
+      expect(run.events).toEqual(['a:start', 'b:start', 'b:end', 'a:end', 'ordinary'])
+      expect(run.published).toEqual([['b'], ['a'], ['c']])
+      expect(run.requests[1].messages.filter(({ role }) => role === 'tool').map(({ toolCallId }) => toolCallId)).toEqual(['a', 'b', 'c'])
+    })
+
+    test('continue the same session one after another', async () => {
+      const run = delegationRun([
+        { id: 'a', name: 'continue_subagent', args: { invocationId: 'session-1' } },
+        { id: 'b', name: 'continue_subagent', args: { invocationId: 'session-2' } },
+        { id: 'c', name: 'continue_subagent', args: { invocationId: 'session-1' } },
+      ])
+      await vi.waitFor(() => expect(run.events).toEqual(['a:start', 'b:start']))
+      await run.finish('b')
+      await run.finish('a')
+      await run.finish('c')
+      await run.result
+      expect(run.events).toEqual(['a:start', 'b:start', 'b:end', 'a:end', 'c:start', 'c:end'])
+    })
+
+    test('Stop ends every running delegation and starts nothing after them', async () => {
+      const controller = new AbortController()
+      const run = delegationRun([
+        { id: 'a', name: 'spawn_subagent' }, { id: 'b', name: 'spawn_subagent' }, { id: 'c', name: 'ordinary' },
+      ], { signal: controller.signal })
+      const rejected = expect(run.result).rejects.toThrow()
+      await vi.waitFor(() => expect(run.events).toEqual(['a:start', 'b:start']))
+      controller.abort(new DOMException('Cancelled', 'AbortError'))
+      await rejected
+      expect(run.events).toEqual(['a:start', 'b:start'])
+      expect(run.requests).toHaveLength(1)
+    })
   })
 
   test('does not promote media returned by a read-only viewer into generated output', async () => {

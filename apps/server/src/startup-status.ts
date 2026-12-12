@@ -22,7 +22,7 @@ export function createStartupStatus(app: FastifyInstance) {
   app.addHook('onRequest', async (request, reply) => {
     if (phase === 'ready') return
     const path = request.url.split('?')[0]
-    if (path === '/api/health' || path.startsWith('/api/mcp/oauth/callback/')) return
+    if (path === '/api/health' || /^\/api\/mcp\/oauth\/callback(\/|$)/.test(path)) return
     if (path === '/ws' || path === '/api' || path.startsWith('/api/')) {
       return reply.code(503).header('Retry-After', '1').send({
         error: 'Server is initializing', startupProgress: snapshot(),

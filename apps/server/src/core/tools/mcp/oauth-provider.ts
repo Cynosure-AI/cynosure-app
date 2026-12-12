@@ -2,12 +2,39 @@ import { join } from 'path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync, rmSync, cpSync } from 'fs'
 import { createHash, randomBytes, timingSafeEqual } from 'crypto'
 import { getAppDataDir } from '../../data-dir.js'
-import type { OAuthClientProvider, OAuthDiscoveryState } from '@modelcontextprotocol/sdk/client/auth.js'
+import { usableClientMetadataUrl } from './client-metadata-document.js'
 import type {
+    OAuthClientInformationContext,
     OAuthClientMetadata,
-    OAuthTokens,
-    OAuthClientInformationMixed,
-} from '@modelcontextprotocol/sdk/shared/auth.js'
+    OAuthClientProvider,
+    OAuthDiscoveryState,
+    StoredOAuthClientInformation,
+    StoredOAuthTokens,
+} from '@modelcontextprotocol/client'
+
+/** An OAuth app the user registered with the service themselves. */
+export interface OAuthClientSettings {
+    clientId?: string
+    clientSecret?: string
+    /** Requested instead of whatever the server advertises. */
+    scope?: string
+}
+
+export interface McpOAuthProviderOptions {
+    redirectUrl: string
+    /** Per-server callback address used before all servers shared one. */
+    legacyRedirectUrl?: string
+    onRedirect: (url: string) => void
+    storageKey?: string
+    client?: OAuthClientSettings
+}
+
+/** Tokens remember which user-supplied client they were issued to; undefined for automatic registration. */
+type TokenRecord = StoredOAuthTokens & { cynosure_client_id?: string }
+
+function sameIssuer(a: string, b: string): boolean {
+    return a.replace(/\/+$/, '') === b.replace(/\/+$/, '')
+}
 
 /**
  * File-backed OAuthClientProvider for MCP StreamableHTTP connections.
@@ -18,17 +45,21 @@ import type {
  */
 export class McpOAuthProvider implements OAuthClientProvider {
     private storageDir: string
-    private _tokens?: OAuthTokens
-    private _clientInfo?: OAuthClientInformationMixed
+    private _tokens?: TokenRecord
+    private _clientInfo?: StoredOAuthClientInformation
     private _codeVerifier?: string
-    private _state = randomBytes(32).toString('hex')
+    private _state = ''
+    /** Set by `clientInformation()` when the published client ID file can be used. */
+    clientMetadataUrl?: string
 
+    /** A fresh value per authorization request; only the latest one is accepted. */
     state(): string {
+        this._state = randomBytes(32).toString('hex')
         return this._state
     }
 
-    validateState(state?: string): boolean {
-        if (!state || state.length !== this._state.length) return false
+    validateState(state?: string | null): boolean {
+        if (!this._state || !state || state.length !== this._state.length) return false
         const actual = Buffer.from(state)
         const expected = Buffer.from(this._state)
         return actual.length === expected.length && timingSafeEqual(actual, expected)
@@ -42,12 +73,8 @@ export class McpOAuthProvider implements OAuthClientProvider {
         return `${serverId}|${serverUrl}`
     }
 
-    constructor(
-        serverUrl: string,
-        private _redirectUrl: string,
-        private onRedirect: (url: string) => void,
-        storageKey: string = serverUrl,
-    ) {
+    constructor(serverUrl: string, private options: McpOAuthProviderOptions) {
+        const storageKey = options.storageKey ?? serverUrl
         this.storageDir = McpOAuthProvider.storageDirFor(storageKey)
         // Tokens used to be stored per URL; carry them over so existing sign-ins survive.
         const legacyDir = McpOAuthProvider.storageDirFor(serverUrl)
@@ -64,39 +91,84 @@ export class McpOAuthProvider implements OAuthClientProvider {
     }
 
     get redirectUrl(): string {
-        return this._redirectUrl
+        const { redirectUrl, legacyRedirectUrl } = this.options
+        if (this.options.client?.clientId || !legacyRedirectUrl) return redirectUrl
+        // A client registered by an earlier version only allows the address it registered.
+        const registered = (this._clientInfo as { redirect_uris?: unknown } | undefined)?.redirect_uris
+        const isLegacyClient = Array.isArray(registered) && registered.includes(legacyRedirectUrl) && !registered.includes(redirectUrl)
+        return isLegacyClient ? legacyRedirectUrl : redirectUrl
     }
 
     get clientMetadata(): OAuthClientMetadata {
         return {
             client_name: 'Cynosure',
-            redirect_uris: [this._redirectUrl],
+            redirect_uris: [this.redirectUrl],
             grant_types: ['authorization_code', 'refresh_token'],
             response_types: ['code'],
             token_endpoint_auth_method: 'none',
+            scope: this.options.client?.scope,
         }
     }
 
-    clientInformation(): OAuthClientInformationMixed | undefined {
-        return this._clientInfo
+    /** Client identity in spec order: the user's own app, the saved one, then the published ID file. */
+    async clientInformation(ctx?: OAuthClientInformationContext): Promise<StoredOAuthClientInformation | undefined> {
+        const { clientId, clientSecret } = this.options.client ?? {}
+        if (clientId) {
+            if (ctx) this.bindStaticClient(clientId, ctx.issuer)
+            return { client_id: clientId, ...(clientSecret && { client_secret: clientSecret }), ...(ctx && { issuer: ctx.issuer }) }
+        }
+
+        const saved = this._clientInfo
+        if (saved && (!ctx || !saved.issuer || sameIssuer(saved.issuer, ctx.issuer))) return saved
+        const supportsIdFile = this.discoveryState()?.authorizationServerMetadata?.client_id_metadata_document_supported === true
+        this.clientMetadataUrl = supportsIdFile ? await usableClientMetadataUrl(this.options.redirectUrl) : undefined
+        return undefined
     }
 
-    saveClientInformation(info: OAuthClientInformationMixed): void {
+    /**
+     * Never send the user's client secret to a different authorization server
+     * than the one it was first used with (the MCP server chooses the address).
+     */
+    private bindStaticClient(clientId: string, issuer: string): void {
+        const bound = this.loadJson<{ client_id: string; issuer: string }>('static-client.json')
+        if (bound?.client_id !== clientId) {
+            this.saveJson('static-client.json', { client_id: clientId, issuer })
+        } else if (!sameIssuer(bound.issuer, issuer)) {
+            throw new Error(`This server now signs in through ${issuer} instead of ${bound.issuer}. `
+                + 'Your client ID and secret were not sent. Re-authorize the server if you expected this change.')
+        }
+    }
+
+    saveClientInformation(info: StoredOAuthClientInformation): void {
+        if (this.options.client?.clientId) return
         this._clientInfo = info
         this.saveJson('client-info.json', info)
     }
 
-    tokens(): OAuthTokens | undefined {
+    tokens(): StoredOAuthTokens | undefined {
+        if (!this._tokens || this._tokens.cynosure_client_id !== this.options.client?.clientId) return undefined
         return this._tokens
     }
 
-    saveTokens(tokens: OAuthTokens): void {
-        this._tokens = tokens
-        this.saveJson('tokens.json', tokens)
+    saveTokens(tokens: StoredOAuthTokens): void {
+        this._tokens = { ...tokens, cynosure_client_id: this.options.client?.clientId }
+        this.saveJson('tokens.json', this._tokens)
     }
 
     redirectToAuthorization(authorizationUrl: URL): void {
-        this.onRedirect(authorizationUrl.toString())
+        const url = new URL(authorizationUrl)
+        const { scope } = this.options.client ?? {}
+        if (scope) {
+            // The SDK prefers the server's advertised scopes; the user's choice wins here.
+            const keepsOffline = url.searchParams.get('scope')?.split(' ').includes('offline_access') && !scope.split(' ').includes('offline_access')
+            url.searchParams.set('scope', keepsOffline ? `${scope} offline_access` : scope)
+        }
+        if (url.hostname === 'accounts.google.com') {
+            // Google only issues a refresh token when asked this way.
+            url.searchParams.set('access_type', 'offline')
+            url.searchParams.set('prompt', 'consent')
+        }
+        this.options.onRedirect(url.toString())
     }
 
     saveCodeVerifier(codeVerifier: string): void {

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { onMounted, ref, watch } from 'vue'
+import { api } from '../../../api/client'
 import { envToText, textToEnv, type McpServerFormState, type McpTransport } from './mcp-server-form'
 
 type EnvHint = { name: string; description?: string; required: boolean; sensitive?: boolean }
@@ -15,6 +17,18 @@ const transports: Array<{ value: McpTransport; label: string; description: strin
   { value: 'http', label: 'HTTP (remote)', description: 'Connects to a server by URL' },
   { value: 'sse', label: 'SSE (remote, legacy)', description: 'Older remote protocol; prefer HTTP' },
 ]
+
+/** Address the user registers with the service for their own OAuth app. */
+const redirectUrl = ref('')
+onMounted(async () => {
+  try { redirectUrl.value = (await api.mcp.oauthRedirectUrl()).redirectUrl } catch { /* only a hint */ }
+})
+
+const oauthOpen = ref(false)
+// Opens for a server that uses these settings, and stays as the user left it while typing.
+watch(() => Boolean(form.value.oauthClientId || form.value.oauthScope), (used) => {
+  if (used) oauthOpen.value = true
+}, { immediate: true })
 
 const inputClass = 'w-full bg-theme-900 border border-theme-700 text-theme-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500 placeholder:text-ink-faint'
 
@@ -160,6 +174,65 @@ function setExtraEnvText(text: string): void {
           Values can reference environment variables with <span class="font-mono">${VAR}</span>.
         </p>
       </div>
+      <details
+        class="rounded-lg border border-theme-700 px-3 py-2"
+        :open="oauthOpen"
+        @toggle="oauthOpen = ($event.target as HTMLDetailsElement).open"
+      >
+        <summary class="cursor-pointer text-sm text-ink-secondary">
+          Use your own OAuth app
+        </summary>
+        <div class="mt-3 space-y-3">
+          <p class="text-xs text-ink-muted">
+            Only needed for services that don't let apps register themselves, such as Google, Slack, or HubSpot.
+            Create an OAuth app there<template v-if="redirectUrl">
+              with the redirect URL <code class="select-all break-all font-mono text-theme-300">{{ redirectUrl }}</code>
+            </template>, then enter its details here.
+          </p>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label class="block text-sm text-ink-secondary">
+              <span class="mb-1 block">Client ID</span>
+              <input
+                v-model="form.oauthClientId"
+                name="oauth-client-id"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                :class="inputClass"
+              >
+            </label>
+            <label class="block text-sm text-ink-secondary">
+              <span class="mb-1 block">Client secret</span>
+              <input
+                v-model="form.oauthClientSecret"
+                name="oauth-client-secret"
+                type="password"
+                autocomplete="off"
+                placeholder="If the service gave you one"
+                :class="inputClass"
+              >
+            </label>
+          </div>
+          <p
+            v-if="form.oauthClientSecret.trim() && !form.oauthClientId.trim()"
+            class="text-xs text-status-danger"
+          >
+            A client secret also needs its client ID.
+          </p>
+          <label class="block text-sm text-ink-secondary">
+            <span class="mb-1 block">Scopes (separated by spaces)</span>
+            <input
+              v-model="form.oauthScope"
+              name="oauth-scope"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Leave empty to use what the server asks for"
+              :class="inputClass"
+            >
+          </label>
+        </div>
+      </details>
     </template>
   </div>
 </template>

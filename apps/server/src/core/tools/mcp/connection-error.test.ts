@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { SdkErrorCode, SdkHttpError, SseError } from '@modelcontextprotocol/client'
 import { describeMcpConnectionError, toMcpConnectionError } from './connection-error.js'
 
 function fetchFailed(cause: unknown): TypeError {
@@ -34,8 +34,14 @@ describe('describeMcpConnectionError', () => {
     })
 
     test('adds HTTP status hints for Streamable HTTP errors', () => {
-        const err = new StreamableHTTPError(404, 'Error POSTing to endpoint: Not Found')
-        expect(describeMcpConnectionError(err)).toContain('No MCP endpoint at this URL')
+        const err = new SdkHttpError(SdkErrorCode.ClientHttpNotImplemented, 'Error POSTing to endpoint: Not Found', { status: 404 })
+        const message = describeMcpConnectionError(err)
+        expect(message).toContain('No MCP endpoint at this URL')
+        expect(message).not.toContain('CLIENT_HTTP')
+    })
+
+    test('adds HTTP status hints for SSE errors', () => {
+        expect(describeMcpConnectionError(new SseError(403, 'Forbidden', {} as ConstructorParameters<typeof SseError>[2]))).toContain('Access denied')
     })
 
     test('passes through plain errors unchanged', () => {

@@ -1,10 +1,14 @@
 import type { McpRegistryServer } from '../../../api/types'
+import { OAUTH_CLIENT_ID_ENV, OAUTH_CLIENT_SECRET_ENV } from './mcp-server-form'
 
-type RemoteHeader = NonNullable<NonNullable<McpRegistryServer['server']['remotes']>[number]['headers']>[number]
+type Remote = NonNullable<McpRegistryServer['server']['remotes']>[number]
+type RemoteHeader = NonNullable<Remote['headers']>[number]
 
 export type HeaderInput = {
   /** Key the user's value is collected under. */
   name: string
+  /** Shown instead of `name`, when the name is only an internal key. */
+  label?: string
   description?: string
   required: boolean
   secret: boolean
@@ -37,6 +41,33 @@ function templateVariables(header: RemoteHeader): HeaderInput[] {
     required: declared[name]?.isRequired ?? header.isRequired,
     secret: declared[name]?.isSecret ?? header.isSecret,
   }))
+}
+
+/** Everything a registry remote asks for: its headers and, where needed, the user's own OAuth app. */
+export function planRemoteInputs(remote: Remote): RemoteHeaderPlan {
+  const headers = planRemoteHeaders(remote.headers)
+  if (!remote.oauthApp) return headers
+  const credentials: HeaderInput[] = [
+    { name: OAUTH_CLIENT_ID_ENV, label: 'Client ID', required: true, secret: false },
+    { name: OAUTH_CLIENT_SECRET_ENV, label: 'Client secret', required: true, secret: true },
+  ]
+  return {
+    args: [
+      ...headers.args,
+      `--oauth-client-id-env=${OAUTH_CLIENT_ID_ENV}`,
+      `--oauth-client-secret-env=${OAUTH_CLIENT_SECRET_ENV}`,
+      ...(remote.oauthApp.scope ? [`--oauth-scope=${remote.oauthApp.scope}`] : []),
+    ],
+    inputs: [...headers.inputs, ...credentials],
+    envHints: [...headers.envHints, ...credentials.map(({ name, label, required }) => ({ name, description: label, required }))],
+    buildEnv: values => ({
+      ...headers.buildEnv(values),
+      ...Object.fromEntries(credentials.flatMap(({ name }) => {
+        const value = values[name]?.trim()
+        return value ? [[name, value]] : []
+      })),
+    }),
+  }
 }
 
 /**

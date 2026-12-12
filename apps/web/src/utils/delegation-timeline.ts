@@ -161,7 +161,7 @@ function settleRequests(delegation: DelegationEntry): void {
 
   for (const run of delegation.runs) {
     const request = (run.invocationId ? take((candidate) => candidate.invocationId === run.invocationId) : undefined)
-      ?? (run.openingMessage ? take((candidate) => Boolean(candidate.task) && run.openingMessage!.includes(candidate.task)) : undefined)
+      ?? (run.openingMessage ? take((candidate) => !candidate.invocationId && Boolean(candidate.task) && run.openingMessage!.includes(candidate.task)) : undefined)
       ?? take((candidate) => !candidate.invocationId && candidate.codename === run.codename)
       ?? take((candidate) => !candidate.invocationId)
     if (!request) continue
@@ -212,8 +212,9 @@ export function groupDelegations(timeline: TimelineEntry[]): DisplayTimelineEntr
       continue
     }
     if (entry.type === 'delegation-result' && open?.call) {
-      // The returned results are read from the call itself.
-      open = null
+      // The returned results are read from the call itself. Parallel sub-agents
+      // return one by one, so the card stays open until the last of them has.
+      if (requestsOf(open.call).every((request) => request.result)) open = null
       continue
     }
     // The main agent moving on ends the delegation; its own replies in between do not.

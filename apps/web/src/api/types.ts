@@ -181,6 +181,15 @@ export interface McpServerInfo {
     serverInfo?: { title?: string; description?: string; websiteUrl?: string } | null
 }
 
+export interface McpPrompt {
+    serverId: string
+    serverName: string
+    name: string
+    title: string | null
+    description: string | null
+    arguments: { name: string; description: string | null; required: boolean }[]
+}
+
 export interface McpRegistryServer {
     server: {
         name: string
@@ -220,6 +229,8 @@ export interface McpRegistryServer {
                 value?: string
                 variables?: Record<string, { description?: string; isRequired?: boolean; isSecret?: boolean }>
             }[]
+            /** Curated services that only accept an OAuth app the user created themselves. */
+            oauthApp?: { setupUrl: string; instructions: string; scope?: string }
         }[]
     }
     _meta: {

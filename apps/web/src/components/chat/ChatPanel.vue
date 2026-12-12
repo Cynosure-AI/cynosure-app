@@ -32,7 +32,7 @@ import { chatIntroTimeline } from './chatIntro'
 import { Icon } from '@iconify/vue'
 import { useRoute } from 'vue-router'
 import { buildChatTimeline, type TimelineEntry } from '../../utils/chat-timeline'
-import { groupDelegations, type DelegationEntry, type DisplayTimelineEntry } from '../../utils/delegation-timeline'
+import { groupDelegations, type DelegationEntry, type DisplayTimelineEntry, type SubAgentRun } from '../../utils/delegation-timeline'
 import { fileLinks, type FileLink } from '../../utils/file-links'
 import { getGreeting, getIncognitoGreeting } from '../../utils/greetings'
 import { useCynoStore } from '../../stores/cyno.store'
@@ -374,12 +374,10 @@ const lastToolGroupKey = computed(() => {
     !latest || group.ts >= latest.ts ? group : latest, null)?.key ?? null
 })
 
-/** The sub-agent run doing work right now: it is streaming or owns the active tool step. */
-function liveRunKey(delegation: DelegationEntry): string | null {
-  if (delegation.key !== activeDelegationKey.value) return null
-  return delegation.runs.find(run => run.entries.some(inner =>
-    inner.key === lastToolGroupKey.value || (inner.type === 'message' && inner.msg.isStreaming),
-  ))?.key ?? null
+/** Sub-agents work side by side, so each unreturned run has its own active tool step: its latest. */
+function isActiveRunStep(delegation: DelegationEntry, run: SubAgentRun, key: string): boolean {
+  return delegation.key === activeDelegationKey.value && !run.result
+    && run.entries.filter(inner => inner.type === 'tool-group').at(-1)?.key === key
 }
 
 /** A lone run opens while it works; parallel runs stay compact and report through their rows. */
@@ -864,7 +862,6 @@ onMounted(() => {
           v-if="entry.type === 'delegation'"
           :delegation="entry"
           :is-executing="entry.key === activeDelegationKey"
-          :live-run-key="liveRunKey(entry)"
           :is-call-active="entry.key === activeDelegationKey && entry.call?.key === lastToolGroupKey"
           :is-run-expanded="(key) => isRunExpanded(entry, key)"
           @toggle-run="(key) => toggleRun(entry, key)"
@@ -902,13 +899,13 @@ onMounted(() => {
               <PreTurnContextTimeline
                 v-else-if="inner.type === 'tool-group' && inner.group.iteration === 0"
                 :steps="inner.group.steps"
-                :is-active="entry.key === activeDelegationKey && inner.key === lastToolGroupKey"
+                :is-active="isActiveRunStep(entry, run, inner.key)"
               />
               <ToolExecutionCard
                 v-else-if="inner.type === 'tool-group'"
                 :iteration="inner.group.iteration"
                 :steps="inner.group.steps"
-                :is-active="entry.key === activeDelegationKey && inner.key === lastToolGroupKey"
+                :is-active="isActiveRunStep(entry, run, inner.key)"
                 :delegation-handoff="inner.group.delegationHandoff"
               />
               <div

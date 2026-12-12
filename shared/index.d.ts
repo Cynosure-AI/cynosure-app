@@ -488,6 +488,17 @@ export type ProjectTimelineEntry =
   })
   | (ProjectTimelineBase & { kind: 'chat_started'; origin: string })
 
+/** A question an MCP server asks the user while one of its tools runs. */
+export interface McpElicitation {
+  serverName: string
+  message: string
+  mode: 'form' | 'url'
+  /** Form mode: a flat JSON Schema object describing the fields. */
+  schema?: Record<string, unknown>
+  /** URL mode: the page to open before continuing. */
+  url?: string
+}
+
 /** Public startup diagnostics. Contains display names and timings, never MCP credentials or stderr. */
 export interface McpStartupServer {
   id: string

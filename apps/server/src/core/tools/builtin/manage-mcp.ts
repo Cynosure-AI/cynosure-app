@@ -88,6 +88,8 @@ type RemoteArgs = {
   headerEnv: Map<string, string>
   /** Legacy `--bearer-token-env` arg, kept until an Authorization header replaces it. */
   bearerEnvArg?: string
+  /** `--oauth-*` args (the user's own OAuth app), passed through unchanged. */
+  oauthArgs: string[]
 }
 
 function envSlug(value: string): string {
@@ -126,6 +128,10 @@ function parseRemoteArgs(args: string[], env: Record<string, string>, serverId: 
     url: valueOf('--url') || args.find(arg => /^https?:\/\//.test(arg)) || '',
     headerEnv,
     bearerEnvArg: bearer === '--bearer-token-env' ? `--bearer-token-env=${valueOf('--bearer-token-env')}` : bearer,
+    oauthArgs: ['--oauth-client-id-env', '--oauth-client-secret-env', '--oauth-scope'].flatMap((name) => {
+      const value = valueOf(name)
+      return value ? [`${name}=${value}`] : []
+    }),
   }
 }
 
@@ -135,6 +141,7 @@ function buildRemoteArgs(remote: RemoteArgs): string[] {
     '--url', remote.url,
     ...[...remote.headerEnv].map(([name, envName]) => `--header-env=${name}=${envName}`),
     ...(remote.bearerEnvArg ? [remote.bearerEnvArg] : []),
+    ...remote.oauthArgs,
   ]
 }
 
@@ -278,7 +285,7 @@ export async function manageMcp(input: unknown, signal?: AbortSignal): Promise<T
     // Patch the stored remote config: url/transport replace, headers merge (null removes).
     const remote: RemoteArgs = existing?.command === 'remote'
       ? parseRemoteArgs(storedArgs, env, id)
-      : { transport: 'http', url: '', headerEnv: new Map<string, string>() }
+      : { transport: 'http', url: '', headerEnv: new Map<string, string>(), oauthArgs: [] }
     if (requestedUrl) remote.url = requestedUrl
     if (args.transport) remote.transport = args.transport
     for (const [header, value] of Object.entries(args.headers || {})) {

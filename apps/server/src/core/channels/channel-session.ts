@@ -16,6 +16,7 @@ import { getEventBus } from '../telemetry/event-bus.js'
 import { cancelExecutionsWhere, isConversationRunning } from '../chat/active-executions.js'
 import type { ChannelType } from './base.channel.js'
 import type { ToolBehaviorAnnotations } from '../gateway/providers/base.provider.js'
+import type { McpElicitation } from '@shared/types'
 
 export type BroadcastFn = (event: string, data: unknown) => void
 export type ChannelTargetId = string | number
@@ -232,7 +233,7 @@ export async function withTargetLock<K extends ChannelTargetId>(
 export interface ChannelHITLRequest {
     taskId: string
     conversationId: string
-    toolCalls: { id: string; function: { name: string; arguments: string }; annotations?: ToolBehaviorAnnotations }[]
+    toolCalls: { id: string; function: { name: string; arguments: string }; annotations?: ToolBehaviorAnnotations; elicitation?: McpElicitation }[]
     resolve: (result: { approved: boolean; reason?: string }) => void
 }
 
@@ -325,6 +326,13 @@ export function describeChannelApproval(request: ChannelHITLRequest): string {
     const inline = (value: string, limit: number) => value.replace(/[\r\n`*_<>]/g, ' ').slice(0, limit)
     const code = (value: string, limit: number) => value.replace(/[\r\n`]/g, ' ').slice(0, limit)
     const lines = request.toolCalls.slice(0, 6).map(tc => {
+        if (tc.elicitation) {
+            const { serverName, message, mode, url } = tc.elicitation
+            return [
+                `• **${inline(serverName, 70)}** asks: ${inline(message, 500)}`,
+                mode === 'url' ? `Open this page and finish there, then approve:\n${url}` : 'This needs a typed answer. Reply to it in the Cynosure app; approving here skips the question.',
+            ].join('\n')
+        }
         const title = inline(toolDisplayName(tc.function.name, tc.annotations?.title), 70)
         // A provider title can hide what actually runs; name the tool then.
         const tool = tc.annotations?.title ? ` (\`${code(tc.function.name, 64)}\`)` : ''

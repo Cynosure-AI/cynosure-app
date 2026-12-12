@@ -20,6 +20,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { closeDb, getDb, getDbPath } from './db/database.js'
 import { migrateLegacyMediaDir } from './core/media/media-root.js'
 import { DatabaseVersionError } from './db/migrations.js'
+import type { McpElicitation } from '@shared/types'
 import { type ApprovalResult, type ShellApprovalDetails, getHITLGate } from './core/agent/hitl-gate.js'
 import { setPermissionMode } from './core/chat/permission-mode.js'
 import { getRAGStore } from './core/memory/rag.js'
@@ -448,13 +449,14 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
             return
           }
 
-          const { taskId, approved, reason, approvalType, conversationId, toolNames } = msg.data as {
+          const { taskId, approved, reason, approvalType, conversationId, toolNames, content } = msg.data as {
             taskId: string
             approved: boolean
             reason?: string
             approvalType?: 'once' | 'session' | 'always'
             conversationId?: string
             toolNames?: string[]
+            content?: Record<string, unknown>
           }
           const resolver = pendingHITLResolvers.get(taskId)
           if (!resolver) {
@@ -467,7 +469,7 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
             else getHITLGate().addSessionApproval(conversationId, toolNames)
           }
 
-          resolver({ approved, reason })
+          resolver({ approved, reason, content })
           // Channel approval buttons and progress also follow decisions made in the app.
           getEventBus().emit('hitl:resolved', { taskId, conversationId, approved })
           pendingHITLResolvers.delete(taskId)
@@ -496,12 +498,13 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
         annotations?: ToolBehaviorAnnotations
         fileAccess?: { path: string; folder: string; toolName: string }
         shell?: ShellApprovalDetails
+        elicitation?: McpElicitation
       }>
       resolve: (result: ApprovalResult) => void
     }
 
     pendingHITLResolvers.set(data.taskId, data.resolve)
-    if (data.conversationId && data.toolCalls.some((toolCall) => toolCall.fileAccess)) {
+    if (data.conversationId && data.toolCalls.some((toolCall) => toolCall.fileAccess || toolCall.elicitation)) {
       getHITLGate().trackExternalRequest(data.taskId, data.conversationId)
     }
 
@@ -517,6 +520,7 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
         annotations: tc.annotations,
         fileAccess: tc.fileAccess,
         shell: tc.shell,
+        elicitation: tc.elicitation,
       }))),
       Date.now()
     )
@@ -530,6 +534,7 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
         annotations: toolCall.annotations,
         fileAccess: toolCall.fileAccess,
         shell: toolCall.shell,
+        elicitation: toolCall.elicitation,
       }))
     })
   }

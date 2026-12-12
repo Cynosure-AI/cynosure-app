@@ -1,9 +1,5 @@
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js'
-import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
+import { Client, SSEClientTransport, StreamableHTTPClientTransport, UnauthorizedError, type Tool as McpTool } from '@modelcontextprotocol/client'
 import { McpOAuthProvider } from './oauth-provider.js'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import type { Tool as McpTool } from '@modelcontextprotocol/sdk/types.js'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -72,11 +68,12 @@ describe('McpManager paginated discovery', () => {
   })
 
   test('completes remote OAuth with validated state and original connection headers', async () => {
-    let provider: McpOAuthProvider | undefined
+    let state = ''
     const connect = vi.spyOn(Client.prototype, 'connect')
       .mockImplementationOnce(async (transport) => {
-        provider = (transport as unknown as { _authProvider: McpOAuthProvider })._authProvider
-        provider.redirectToAuthorization(new URL(`https://auth.example.test/authorize?state=${provider.state()}`))
+        const provider = (transport as unknown as { _oauthProvider: McpOAuthProvider })._oauthProvider
+        state = provider.state()
+        provider.redirectToAuthorization(new URL(`https://auth.example.test/authorize?state=${state}`))
         throw new UnauthorizedError()
       })
       .mockResolvedValueOnce()
@@ -91,10 +88,13 @@ describe('McpManager paginated discovery', () => {
       args: ['--url', 'https://example.test/mcp', '--header=X-Tenant: team'], enabled: true,
     })).rejects.toThrow('Authorization required')
     expect(manager.getPendingAuths().oauth).toContain('https://auth.example.test/authorize')
-    await expect(manager.finishHttpAuth('oauth', 'code', 'wrong-state')).rejects.toThrow('Invalid OAuth state')
+    const callback = (value: string) => new URLSearchParams({ code: 'code', state: value })
+    await expect(manager.finishHttpAuth(callback('wrong-state'), 'oauth')).rejects.toThrow('Invalid OAuth state')
+    await expect(manager.finishHttpAuth(callback(state), 'another-server')).rejects.toThrow('No sign-in is waiting')
     expect(exchange).not.toHaveBeenCalled()
-    const tools = await manager.finishHttpAuth('oauth', 'code', provider!.state())
-    expect(exchange).toHaveBeenCalledWith('code')
+    const { serverId, tools } = await manager.finishHttpAuth(callback(state))
+    expect(serverId).toBe('oauth')
+    expect(exchange).toHaveBeenCalledWith(callback(state))
     const resumed = connect.mock.calls[1][0] as unknown as { _requestInit: { headers: Record<string, string> } }
     expect(resumed._requestInit.headers).toEqual({ 'X-Tenant': 'team' })
     expect(tools.map(tool => tool.name)).toEqual(['authorized_tool'])
@@ -102,12 +102,12 @@ describe('McpManager paginated discovery', () => {
     expect(manager.hasPendingHttpAuth('oauth')).toBe(false)
     expect(manager.getPendingAuths()).toEqual({})
     expect(registered).toHaveBeenCalledWith('oauth', tools, expect.objectContaining({ id: 'oauth' }))
-    await expect(manager.finishHttpAuth('oauth', 'code', provider!.state())).rejects.toThrow('No pending HTTP auth')
+    await expect(manager.finishHttpAuth(callback(state))).rejects.toThrow('No sign-in is waiting')
   })
 
   test('disabling a server cancels pending remote OAuth', async () => {
     vi.spyOn(Client.prototype, 'connect').mockImplementationOnce(async (transport) => {
-      const provider = (transport as unknown as { _authProvider: McpOAuthProvider })._authProvider
+      const provider = (transport as unknown as { _oauthProvider: McpOAuthProvider })._oauthProvider
       provider.redirectToAuthorization(new URL('https://auth.example.test/authorize'))
       throw new UnauthorizedError()
     })
@@ -228,25 +228,9 @@ describe('McpManager tool metadata', () => {
     expect(tool.annotations).toBeUndefined()
     expect(tool.execution).toBeUndefined()
   })
-
-  test('tool calls extend their timeout on progress', async () => {
-    const callTool = vi.fn().mockResolvedValue({ content: [{ type: 'text', text: 'done' }] })
-    const manager = new McpManager()
-    const [tool] = (manager as unknown as {
-      buildToolDefinitions: (tools: McpTool[], client: Client, config: McpServerConfig) => ToolDefinition[]
-    }).buildToolDefinitions(
-      [{ name: 'slow', inputSchema: { type: 'object', properties: {} } }],
-      { callTool } as unknown as Client,
-      { id: 's', name: 's', command: 'x', args: [], enabled: true },
-    )
-    await tool.execute({})
-    const options = callTool.mock.calls[0][2]
-    expect(options).toEqual(expect.objectContaining({ resetTimeoutOnProgress: true, onprogress: expect.any(Function) }))
-    expect(tool.timeout).toBeGreaterThan(options.maxTotalTimeout)
-  })
 })
 
-type ParsedRemote = { url: string; headers: Record<string, string>; transport: string } | null
+type ParsedRemote = { url: string; headers: Record<string, string>; transport: string; oauth?: unknown } | null
 
 describe('McpManager remote configuration', () => {
   afterEach(() => {
@@ -273,6 +257,17 @@ describe('McpManager remote configuration', () => {
       url: 'https://site.test/sse',
       transport: 'sse',
       headers: { Authorization: 'Basic secret', 'X-Key': 'k' },
+    })
+  })
+
+  test('reads the user\'s own OAuth app', () => {
+    expect(parse({
+      command: 'remote',
+      args: ['--url', 'https://example.test/mcp', '--oauth-client-id-env=ID', '--oauth-client-secret-env=SECRET', '--oauth-scope=a b'],
+      env: { ID: 'app', SECRET: 'shh' },
+    })).toEqual({
+      url: 'https://example.test/mcp', transport: 'streamable-http', headers: {},
+      oauth: { clientId: 'app', clientSecret: 'shh', scope: 'a b' },
     })
   })
 

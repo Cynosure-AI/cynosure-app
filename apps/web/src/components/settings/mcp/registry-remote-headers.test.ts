@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { planRemoteHeaders } from './registry-remote-headers'
+import { planRemoteHeaders, planRemoteInputs } from './registry-remote-headers'
 
 describe('planRemoteHeaders', () => {
   test('asks for the whole value of a plain header', () => {
@@ -32,5 +32,24 @@ describe('planRemoteHeaders', () => {
 
     expect(plan.inputs).toEqual([expect.objectContaining({ name: 'API_TOKEN', required: false, secret: true })])
     expect(plan.buildEnv({ API_TOKEN: 't' })).toEqual({ MCP_HEADER_AUTHORIZATION: 'Token t' })
+  })
+})
+
+describe('planRemoteInputs', () => {
+  test('asks for the user\'s own OAuth app when the service needs one', () => {
+    const plan = planRemoteInputs({
+      type: 'streamable-http', url: 'https://example.test/mcp',
+      oauthApp: { setupUrl: 'https://example.test/setup', instructions: 'Create an app.', scope: 'a b' },
+    })
+    expect(plan.inputs.map(({ label, required, secret }) => ({ label, required, secret }))).toEqual([
+      { label: 'Client ID', required: true, secret: false },
+      { label: 'Client secret', required: true, secret: true },
+    ])
+    expect(plan.args).toEqual(['--oauth-client-id-env=MCP_OAUTH_CLIENT_ID', '--oauth-client-secret-env=MCP_OAUTH_CLIENT_SECRET', '--oauth-scope=a b'])
+    expect(plan.buildEnv({ MCP_OAUTH_CLIENT_ID: ' id ', MCP_OAUTH_CLIENT_SECRET: 's' })).toEqual({ MCP_OAUTH_CLIENT_ID: 'id', MCP_OAUTH_CLIENT_SECRET: 's' })
+  })
+
+  test('changes nothing for other servers', () => {
+    expect(planRemoteInputs({ type: 'streamable-http', url: 'https://example.test/mcp' })).toMatchObject({ args: [], inputs: [], envHints: [] })
   })
 })

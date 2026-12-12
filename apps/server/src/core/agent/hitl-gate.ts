@@ -32,6 +32,8 @@ export interface ApprovalResult {
   approved: boolean
   denied?: boolean
   reason?: string
+  /** Values the user entered when an MCP server asked a question. */
+  content?: Record<string, unknown>
 }
 
 export class HITLGate {

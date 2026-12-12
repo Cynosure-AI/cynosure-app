@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { configFromForm, emptyServerForm, formFromServer } from './mcp-server-form'
+import { canSubmitServerForm, configFromForm, emptyServerForm, formFromServer } from './mcp-server-form'
 
 describe('mcp-server-form', () => {
   test('round-trips a remote server and keeps existing header env names', () => {
@@ -30,6 +30,23 @@ describe('mcp-server-form', () => {
   test('shows env references for header values that come from the process environment', () => {
     const form = formFromServer({ command: 'remote', args: ['--url', 'https://example.test/mcp', '--header-env=X-Key=GLOBAL_KEY'], env: {} })
     expect(form.headers).toBe('X-Key: ${GLOBAL_KEY}')
+  })
+
+  test('keeps the user\'s own OAuth app out of the args and round-trips it', () => {
+    const form = {
+      ...emptyServerForm(), transport: 'http' as const, url: 'https://example.test/mcp',
+      oauthClientId: ' app ', oauthClientSecret: 'shh', oauthScope: 'mail  calendar ',
+    }
+    const stored = {
+      command: 'remote',
+      args: ['--transport', 'streamable-http', '--url', 'https://example.test/mcp',
+        '--oauth-client-id-env=MCP_OAUTH_CLIENT_ID', '--oauth-client-secret-env=MCP_OAUTH_CLIENT_SECRET', '--oauth-scope=mail calendar'],
+      env: { MCP_OAUTH_CLIENT_ID: 'app', MCP_OAUTH_CLIENT_SECRET: 'shh' },
+    }
+    expect(configFromForm(form)).toEqual(stored)
+    expect(configFromForm(formFromServer(stored))).toEqual(stored)
+    expect(canSubmitServerForm(form)).toBe(true)
+    expect(canSubmitServerForm({ ...form, oauthClientId: '' })).toBe(false)
   })
 
   test('builds stdio configs from command, args and env lines', () => {

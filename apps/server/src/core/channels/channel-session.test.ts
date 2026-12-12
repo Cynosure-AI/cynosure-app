@@ -24,6 +24,13 @@ describe('channel approvals', () => {
         expect(text).toBe('• **Shell execute**\n   Delete the  old  draft\n```\nrm hello.txt\n```')
     })
 
+    test('shows questions from MCP servers', () => {
+        const ask = (elicitation: Record<string, unknown>) => describeChannelApproval(request({ toolCalls: [{ id: 'call',
+            function: { name: 'mcp_question', arguments: '{}' }, elicitation: { serverName: 'Files', message: 'Connect?', ...elicitation } as never }] }))
+        expect(ask({ mode: 'url', url: 'https://example.test/connect' })).toContain('https://example.test/connect')
+        expect(ask({ mode: 'form' })).toContain('Reply to it in the Cynosure app')
+    })
+
     test('handles malformed arguments, provider titles and large batches', () => {
         const calls = Array.from({ length: 9 }, (_, i) => ({ id: String(i),
             function: { name: 'some_tool', arguments: '{invalid' }, annotations: { title: 'Useful action' } }))

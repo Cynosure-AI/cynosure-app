@@ -19,14 +19,12 @@ import {
   type SubAgentRun,
 } from '../../utils/delegation-timeline'
 
-type RunStatus = 'starting' | 'running' | 'queued' | 'finished' | 'returned' | 'failed' | 'awaiting' | 'denied' | 'ended'
+type RunStatus = 'starting' | 'running' | 'returned' | 'failed' | 'awaiting' | 'denied' | 'ended'
 
 const props = defineProps<{
   delegation: DelegationEntry
   /** This delegation belongs to the currently executing work. */
   isExecuting: boolean
-  /** The run whose work is happening right now, if known. */
-  liveRunKey: string | null
   /** The delegation call itself is the active tool step. */
   isCallActive: boolean
   isRunExpanded: (key: string) => boolean
@@ -63,7 +61,7 @@ function iconUrl(run: SubAgentRun): string | null {
 
 /** A sub-agent's face follows its run: busy while it works, downcast when it fails. */
 const RUN_MOODS: Record<RunStatus, AgentMood> = {
-  starting: 'thinking', running: 'thinking', queued: 'sleepy', finished: 'idle', returned: 'happy',
+  starting: 'thinking', running: 'thinking', returned: 'happy',
   failed: 'sad', awaiting: 'surprised', denied: 'unsure', ended: 'idle',
 }
 
@@ -72,35 +70,18 @@ const RUN_MOODS: Record<RunStatus, AgentMood> = {
 /** Approval and denial apply to the whole call. */
 const callStatus = computed(() => props.delegation.call?.group.steps.at(-1)?.status)
 
-/**
- * Tool calls run one after another, so the run doing work right now splits
- * the list: earlier runs have finished and later ones are queued. Results for
- * every run arrive together once the last one returns.
- */
-const liveIndex = computed(() => {
-  const live = runs.value.findIndex((run) => run.key === props.liveRunKey)
-  if (live >= 0) return live
-  for (let index = runs.value.length - 1; index > 0; index--) {
-    if (runs.value[index].entries.length) return index
-  }
-  return 0
-})
-
-const statuses = computed<RunStatus[]>(() => runs.value.map((run, index) => {
+/** Runs work side by side; each has its result as soon as it returns. */
+const statuses = computed<RunStatus[]>(() => runs.value.map((run) => {
   if (run.result) return run.result.success === false ? 'failed' : 'returned'
   if (callStatus.value === 'denied') return 'denied'
   if (!props.isExecuting) return 'ended'
   if (callStatus.value === 'awaiting-approval') return 'awaiting'
-  if (index < liveIndex.value) return 'finished'
-  if (index > liveIndex.value) return 'queued'
   return run.entries.length ? 'running' : 'starting'
 }))
 
 const STATUS_META: Record<RunStatus, { label: string; icon: string; tone: string }> = {
   starting: { label: 'Starting', icon: 'svg-spinners:ring-resize', tone: 'text-accent-fg' },
   running: { label: 'Working', icon: 'svg-spinners:ring-resize', tone: 'text-accent-fg' },
-  queued: { label: 'Queued', icon: 'lucide:clock', tone: 'text-ink-faint' },
-  finished: { label: 'Finished', icon: 'lucide:check', tone: 'text-ink-secondary' },
   returned: { label: 'Returned', icon: 'lucide:circle-check', tone: 'text-status-success' },
   failed: { label: 'Failed', icon: 'lucide:circle-x', tone: 'text-status-danger' },
   awaiting: { label: 'Awaiting approval', icon: 'lucide:shield-question', tone: 'text-status-warning' },
@@ -110,12 +91,12 @@ const STATUS_META: Record<RunStatus, { label: string; icon: string; tone: string
 
 const isLive = (status: RunStatus) => status === 'running' || status === 'starting'
 const anyLive = computed(() => statuses.value.some(isLive))
-const doneCount = computed(() => statuses.value.filter((status) => status === 'returned' || status === 'finished').length)
+const doneCount = computed(() => statuses.value.filter((status) => status === 'returned').length)
 
 const summaryStatus = computed<RunStatus>(() => {
   const all = statuses.value
   if (all.some(isLive)) return 'running'
-  for (const status of ['awaiting', 'denied', 'failed', 'queued', 'ended'] as const) {
+  for (const status of ['awaiting', 'denied', 'failed', 'ended'] as const) {
     if (all.includes(status)) return status
   }
   return 'returned'
@@ -176,8 +157,6 @@ function activity(run: SubAgentRun, status: RunStatus): string {
     case 'running':
     case 'starting':
       return liveActivity(run)
-    case 'queued':
-      return firstLine(run.openingMessage ?? '') || 'Waiting for its turn'
     case 'awaiting':
       return 'Waiting for your approval to delegate'
     case 'denied':
@@ -451,7 +430,7 @@ function toggleRun(key: string): void {
                 v-if="!run.entries.length"
                 class="px-4 pb-1 text-xs text-ink-muted"
               >
-                {{ statuses[index] === 'queued' ? 'Starts after the sub-agents before it finish.' : 'No activity recorded.' }}
+                No activity recorded.
               </p>
             </div>
           </Transition>

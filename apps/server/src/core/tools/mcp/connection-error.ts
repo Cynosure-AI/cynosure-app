@@ -7,6 +7,8 @@
  * ever sees "fetch failed".
  */
 
+import { SdkError } from '@modelcontextprotocol/client'
+
 const TLS_SELF_SIGNED_CODES = new Set([
     'SELF_SIGNED_CERT_IN_CHAIN',
     'DEPTH_ZERO_SELF_SIGNED_CERT',
@@ -41,7 +43,7 @@ const HTTP_STATUS_HINTS: Record<number, string> = {
     405: 'The server does not accept Streamable HTTP POST at this URL. It may be an SSE-only server or the wrong path.',
 }
 
-type ErrorLike = { message?: unknown; code?: unknown; cause?: unknown }
+type ErrorLike = { message?: unknown; code?: unknown; status?: unknown; cause?: unknown }
 
 function asErrorLike(value: unknown): ErrorLike | null {
     return value && typeof value === 'object' ? value as ErrorLike : null
@@ -60,9 +62,12 @@ function collectChain(err: unknown): { messages: string[]; codes: string[]; http
             break
         }
         if (typeof e.message === 'string' && e.message) messages.push(e.message)
-        if (typeof e.code === 'string') codes.push(e.code)
-        // StreamableHTTPError carries the HTTP status as a numeric code.
-        if (typeof e.code === 'number' && e.code >= 400 && httpStatus === undefined) httpStatus = e.code
+        // The MCP SDK's own codes (CLIENT_HTTP_FORBIDDEN, ...) only repeat its messages.
+        if (typeof e.code === 'string' && !(current instanceof SdkError)) codes.push(e.code)
+        // Streamable HTTP errors carry the HTTP status as `status`, SSE errors as a numeric code.
+        for (const status of [e.status, e.code]) {
+            if (typeof status === 'number' && status >= 400) httpStatus ??= status
+        }
         // AggregateError (e.g. happy-eyeballs IPv4+IPv6 failures) hides codes in `errors`.
         const nested = (current as { errors?: unknown }).errors
         if (Array.isArray(nested)) {

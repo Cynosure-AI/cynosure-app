@@ -1,13 +1,24 @@
 import { broadcast } from '../../../ws.js'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js'
-import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
-import { ToolListChangedNotificationSchema, type Tool as McpTool } from '@modelcontextprotocol/sdk/types.js'
+import {
+    auth,
+    Client,
+    ProtocolError,
+    SdkError,
+    SdkErrorCode,
+    SSEClientTransport,
+    StreamableHTTPClientTransport,
+    UnauthorizedError,
+    type Prompt,
+    type Tool as McpTool,
+    type VersionNegotiationMode,
+} from '@modelcontextprotocol/client'
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import type { ToolDefinition, ToolResult } from '../../gateway/providers/base.provider.js'
-import { McpOAuthProvider } from './oauth-provider.js'
+import { McpOAuthProvider, type OAuthClientSettings } from './oauth-provider.js'
 import { normalizeMcpToolResult } from './mcp-result.js'
+import { buildResourceTools } from './mcp-resources.js'
+import { listPrompts, renderPrompt } from './mcp-prompts.js'
+import { callMcpTool, enableElicitation, TOOL_MAX_TIMEOUT_MS } from './mcp-tool-call.js'
 import { describeMcpConnectionError, toMcpConnectionError } from './connection-error.js'
 import { existsSync, readdirSync, unlinkSync, rmSync } from 'fs'
 import { join } from 'path'
@@ -42,6 +53,7 @@ interface McpConnection {
     /** Config exactly as stored, used to reconnect after an unexpected close. */
     sourceConfig: McpServerConfig
     tools: ToolDefinition[]
+    prompts: Prompt[]
     slug: string
     serverInfo?: { title?: string; description?: string; websiteUrl?: string; icons?: Array<{ src: string; mimeType?: string }> }
     /** Server-provided usage instructions from the initialize result, capped in length. */
@@ -59,9 +71,8 @@ interface PendingAuthConnection {
     connectPromise: Promise<void>
 }
 
-/** Pending remote OAuth flow — the client is waiting for an authorization callback. */
+/** Remote sign-in waiting for the browser to return to the callback address. */
 interface PendingHttpAuth {
-    client: Client
     provider: McpOAuthProvider
     config: McpServerConfig
     remote: ParsedRemoteConfig
@@ -84,12 +95,11 @@ const STANDARD_TIMEOUT_MS = 60 * 1000
 /** Automatic reconnect after an unexpected close: 1s, 2s, 4s, 8s, 16s. */
 const RECONNECT_MAX_ATTEMPTS = 5
 const RECONNECT_BASE_DELAY_MS = 1000
-/**
- * Tool calls time out after MCP_TOOL_TIMEOUT ms without a response or progress
- * notification, and never run longer than MCP_TOOL_MAX_TIMEOUT ms in total.
- */
-const TOOL_IDLE_TIMEOUT_MS = Number(process.env.MCP_TOOL_TIMEOUT) || 60 * 1000
-const TOOL_MAX_TIMEOUT_MS = Math.max(Number(process.env.MCP_TOOL_MAX_TIMEOUT) || 10 * 60 * 1000, TOOL_IDLE_TIMEOUT_MS)
+/** How long a remote server may take to answer which protocol version it speaks. */
+const VERSION_PROBE_TIMEOUT_MS = 10 * 1000
+const AUTH_REQUIRED_MESSAGE = 'Authorization required — use the Authorize button to connect.'
+/** Protocol revision without an initialize handshake; some local servers speak nothing else. */
+const MODERN_PROTOCOL: VersionNegotiationMode = { pin: '2026-07-28' }
 const REMOTE_COMMAND = 'remote'
 const SMITHERY_RETIRED_MESSAGE = 'Smithery shut down its hosted MCP servers on October 31, 2026, so this server can no longer connect. '
     + 'Remove it and install a replacement from the Recommended list in the MCP directory.'
@@ -109,6 +119,8 @@ type ParsedRemoteConfig = {
     url: string
     headers: Record<string, string>
     transport: RemoteTransportKind
+    /** OAuth app credentials the user entered for this server. */
+    oauth?: OAuthClientSettings
 }
 
 /**
@@ -142,6 +154,11 @@ export class McpManager {
         this.serverBaseUrl = url
     }
 
+    /** Where sign-in pages send the browser back to; users register it for their own OAuth apps. */
+    getOAuthRedirectUrl(): string {
+        return `${this.serverBaseUrl}/api/mcp/oauth/callback`
+    }
+
     /** Sanitise a server name into a valid function-name segment */
     private sanitiseName(name: string): string {
         return name
@@ -166,7 +183,7 @@ export class McpManager {
             } catch (err) {
                 // Auth-related errors should not fallback to stdio
                 if (err instanceof UnauthorizedError ||
-                    (err as Error).message?.includes('Authorization required')) {
+                    (err as Error).message === AUTH_REQUIRED_MESSAGE) {
                     throw err
                 }
                 // Non-auth error — fall back to stdio transport for wrapper commands only.
@@ -178,6 +195,17 @@ export class McpManager {
         return this.connectStdio(config)
     }
 
+    private createClient(config: McpServerConfig, mode: VersionNegotiationMode): Client {
+        const refresh = { autoRefresh: false, onChanged: () => { void this.refreshTools(config.id, client) } }
+        const client: Client = new Client({ name: 'cynosure', version: '1.0.2-beta.1' }, {
+            capabilities: { elicitation: { form: {}, url: {} } },
+            versionNegotiation: { mode, probe: { timeoutMs: VERSION_PROBE_TIMEOUT_MS } },
+            listChanged: { tools: refresh, prompts: refresh, resources: refresh },
+        })
+        enableElicitation(client, config.name)
+        return client
+    }
+
     private createRemoteTransport(remote: ParsedRemoteConfig, provider: McpOAuthProvider): RemoteTransport {
         const options = {
             authProvider: provider,
@@ -185,88 +213,125 @@ export class McpManager {
         }
         return remote.transport === 'sse'
             ? new SSEClientTransport(new URL(remote.url), options)
-            : new StreamableHTTPClientTransport(new URL(remote.url), options)
-    }
-
-    /** Connect using a remote transport (Streamable HTTP or legacy SSE) with OAuth support. */
-    private async connectHttp(config: McpServerConfig, remote: ParsedRemoteConfig): Promise<ToolDefinition[]> {
-        const callbackUrl = `${this.serverBaseUrl}/api/mcp/oauth/callback/${encodeURIComponent(config.id)}`
-        let authUrl: string | null = null
-
-        // Tokens are stored per server, so two entries for the same URL can use different accounts.
-        const provider = new McpOAuthProvider(remote.url, callbackUrl, (url) => {
-            authUrl = url
-            this.pendingAuths.set(config.id, url)
-            broadcast('mcp-auth-needed', {
-                serverId: config.id,
-                serverName: config.name,
-                authUrl: url
+            : new StreamableHTTPClientTransport(new URL(remote.url), {
+                ...options,
+                // Asking again cannot widen a scope the user fixed.
+                onInsufficientScope: remote.oauth?.scope ? 'throw' : 'reauthorize',
             })
-        }, McpOAuthProvider.serverStorageKey(config.id, remote.url))
-
-        const client = new Client({ name: 'cynosure', version: '1.0.2-beta.1' })
-        const transport = this.createRemoteTransport(remote, provider)
-
-        try {
-            await client.connect(transport)
-        } catch (err) {
-            if (err instanceof UnauthorizedError || authUrl) {
-                // OAuth is required — store pending auth and wait for callback
-                console.warn(`MCP server "${config.name}" requires OAuth authorization (${remote.transport} transport).`)
-                const expiry = setTimeout(() => { void this.expirePendingHttpAuth(config.id, client) }, HTTP_AUTH_WAIT_TIMEOUT_MS)
-                expiry.unref?.()
-                this.pendingHttpAuths.set(config.id, { client, provider, config, remote, expiry })
-                throw new Error('Authorization required — use the Authorize button to connect.')
-            }
-            try { await transport.close() } catch { /* ignore */ }
-            throw toMcpConnectionError(err)
-        }
-
-        return this.publishConnection(config, client, transport, { isHttp: true, oauthProvider: provider })
     }
 
-    /** Drop a remote OAuth flow the user never completed. */
-    private async expirePendingHttpAuth(serverId: string, client: Client): Promise<void> {
-        const pending = this.pendingHttpAuths.get(serverId)
-        if (!pending || pending.client !== client) return
-        this.pendingHttpAuths.delete(serverId)
-        this.pendingAuths.delete(serverId)
-        try { await client.close() } catch { /* never connected */ }
-        broadcast('mcp-server-status', { serverId, connected: false })
+    private createOAuthProvider(config: McpServerConfig, remote: ParsedRemoteConfig): McpOAuthProvider {
+        const redirectUrl = this.getOAuthRedirectUrl()
+        const provider: McpOAuthProvider = new McpOAuthProvider(remote.url, {
+            redirectUrl,
+            legacyRedirectUrl: `${redirectUrl}/${encodeURIComponent(config.id)}`,
+            // Tokens are stored per server, so two entries for the same URL can use different accounts.
+            storageKey: McpOAuthProvider.serverStorageKey(config.id, remote.url),
+            client: remote.oauth,
+            onRedirect: (url) => this.awaitHttpAuth(config, remote, provider, url),
+        })
+        return provider
     }
 
-    /**
-     * Complete a remote OAuth flow after the user authorized in the browser.
-     * Called from the OAuth callback route with the authorization code.
-     */
-    async finishHttpAuth(serverId: string, code: string, state?: string): Promise<ToolDefinition[]> {
+    /** Remember a sign-in the user has to finish in the browser; a newer one replaces it. */
+    private awaitHttpAuth(config: McpServerConfig, remote: ParsedRemoteConfig, provider: McpOAuthProvider, authUrl: string): void {
+        console.warn(`MCP server "${config.name}" requires OAuth authorization (${remote.transport} transport).`)
+        this.dropPendingHttpAuth(config.id)
+        const expiry = setTimeout(() => {
+            this.dropPendingHttpAuth(config.id)
+            broadcast('mcp-server-status', { serverId: config.id, connected: this.isConnected(config.id) })
+        }, HTTP_AUTH_WAIT_TIMEOUT_MS)
+        expiry.unref?.()
+        this.pendingHttpAuths.set(config.id, { provider, config, remote, expiry })
+        this.pendingAuths.set(config.id, authUrl)
+        broadcast('mcp-auth-needed', { serverId: config.id, serverName: config.name, authUrl })
+    }
+
+    private dropPendingHttpAuth(serverId: string): void {
         const pending = this.pendingHttpAuths.get(serverId)
-        if (!pending) throw new Error('No pending HTTP auth for this server')
-        if (!pending.provider.validateState(state)) throw new Error('Invalid OAuth state')
-
-        // Create a fresh transport with the same provider (which holds the code verifier)
-        const transport = this.createRemoteTransport(pending.remote, pending.provider)
-
-        // Exchange the authorization code for tokens
-        await transport.finishAuth(code)
-        // Now connect — the provider has valid tokens
-        try {
-            await pending.client.connect(transport)
-        } catch (err) {
-            throw toMcpConnectionError(err)
-        }
-
+        if (!pending) return
         clearTimeout(pending.expiry)
         this.pendingHttpAuths.delete(serverId)
         this.pendingAuths.delete(serverId)
+    }
 
-        const tools = await this.publishConnection(pending.config, pending.client, transport, { isHttp: true, oauthProvider: pending.provider })
-        const displayConfig = this.connections.get(serverId)?.config ?? pending.config
+    /** Connect using a remote transport (Streamable HTTP or legacy SSE) with OAuth support. */
+    private async connectHttp(
+        config: McpServerConfig,
+        remote: ParsedRemoteConfig,
+        provider = this.createOAuthProvider(config, remote),
+    ): Promise<ToolDefinition[]> {
+        this.dropPendingHttpAuth(config.id)
+        // Servers such as Google's answer without a sign-in and only refuse the actual
+        // tool calls. Entered credentials mean the user wants to sign in, so start there.
+        if (remote.oauth?.clientId && !provider.tokens()) {
+            let result: Awaited<ReturnType<typeof auth>>
+            try {
+                result = await auth(provider, { serverUrl: remote.url })
+            } catch (err) {
+                throw toMcpConnectionError(err)
+            }
+            if (result === 'REDIRECT') throw new Error(AUTH_REQUIRED_MESSAGE)
+        }
 
-        this.onToolsChangedCallback?.(serverId, tools, displayConfig)
-        broadcast('mcp-auth-complete', { serverId, serverName: displayConfig.name, toolCount: tools.length })
+        // Newer servers have no initialize handshake; ask first, and fall back for
+        // servers that mishandle the question instead of rejecting it properly.
+        const modes: VersionNegotiationMode[] = remote.transport === 'sse' ? ['legacy'] : ['auto', 'legacy']
+        for (const mode of modes) {
+            const client = this.createClient(config, mode)
+            const transport = this.createRemoteTransport(remote, provider)
+            try {
+                await client.connect(transport)
+            } catch (err) {
+                try { await transport.close() } catch { /* ignore */ }
+                if (err instanceof UnauthorizedError || this.pendingHttpAuths.has(config.id)) throw new Error(AUTH_REQUIRED_MESSAGE)
+                const retry = mode === 'auto' && err instanceof SdkError && err.code !== SdkErrorCode.ClientHttpAuthentication
+                if (retry) continue
+                throw toMcpConnectionError(err)
+            }
+            return this.publishConnection(config, client, transport, { isHttp: true, oauthProvider: provider })
+        }
+        throw new Error('unreachable')
+    }
 
-        return tools
+    /**
+     * Complete a remote sign-in with the query the browser brought back to the
+     * callback address. `serverId` is only known on the older per-server address;
+     * otherwise the one-time state identifies the server.
+     */
+    async finishHttpAuth(params: URLSearchParams, serverId?: string): Promise<{ serverId: string; tools: ToolDefinition[] }> {
+        const candidates = [...this.pendingHttpAuths].filter(([id]) => serverId === undefined || id === serverId)
+        if (!candidates.length) throw new Error('No sign-in is waiting for this callback. Start it again from Cynosure.')
+        const match = candidates.find(([, { provider }]) => provider.validateState(params.get('state')))
+        if (!match) throw new Error('Invalid OAuth state')
+        const [id, { provider, config, remote }] = match
+
+        // Exchange the authorization code; the provider holds the code verifier.
+        await this.createRemoteTransport(remote, provider).finishAuth(params)
+        // The code is spent, so whatever happens next needs a new sign-in or a reconnect.
+        this.dropPendingHttpAuth(id)
+
+        const generation = this.lifecycleGeneration.get(id) ?? 0
+        const replaced = this.connections.get(id)
+        await this.teardown(id)
+        let tools: ToolDefinition[]
+        try {
+            tools = await this.connectHttp(config, remote, provider)
+        } catch (err) {
+            // A sign-in renewed mid-session closed the old connection; its tools are gone.
+            if (replaced) this.onToolsChangedCallback?.(id, null, replaced.config)
+            throw err
+        }
+        if ((this.lifecycleGeneration.get(id) ?? 0) !== generation) {
+            await this.teardown(id)
+            throw new Error('The server was disabled during sign-in.')
+        }
+        const displayConfig = this.connections.get(id)?.config ?? config
+
+        this.onToolsChangedCallback?.(id, tools, displayConfig)
+        broadcast('mcp-auth-complete', { serverId: id, serverName: displayConfig.name, toolCount: tools.length })
+
+        return { serverId: id, tools }
     }
 
     /** Whether a server has a pending HTTP OAuth flow. */
@@ -274,8 +339,19 @@ export class McpManager {
         return this.pendingHttpAuths.has(serverId)
     }
 
-    /** Connect using stdio transport (child process). */
+    /** Connect a local server, retrying in the newer protocol if it refuses the classic handshake. */
     private async connectStdio(config: McpServerConfig): Promise<ToolDefinition[]> {
+        try {
+            return await this.startStdio(config, 'legacy')
+        } catch (err) {
+            if (!((err as Error).cause instanceof ProtocolError)) throw err
+            // When both fail, the first answer is the one that explains the problem.
+            return this.startStdio(config, MODERN_PROTOCOL).catch(() => { throw err })
+        }
+    }
+
+    /** Start the child process and connect to it. */
+    private async startStdio(config: McpServerConfig, mode: VersionNegotiationMode): Promise<ToolDefinition[]> {
         // Spawn the MCP process from the user home directory so npm/npx doesn't
         // inherit workspace-level .npmrc, pnpm config, or package.json settings
         // that can interfere with on-demand package installation.
@@ -323,10 +399,7 @@ export class McpManager {
             })
         }
 
-        const client = new Client({
-            name: 'cynosure',
-            version: '1.0.2-beta.1'
-        })
+        const client = this.createClient(config, mode)
 
         // Race between: successful connect, auth detection (instant), or 60s timeout.
         // When auth is detected via stderr, authNotice rejects immediately so the
@@ -345,7 +418,7 @@ export class McpManager {
                 console.warn(`MCP server "${config.name}" requires authorization. Keeping process alive for OAuth callback.`)
                 this.pendingAuthConnections.set(config.id, { client, transport, config, connectPromise })
                 this.awaitPendingAuth(config.id)
-                throw new Error('Authorization required — use the Authorize button to connect.')
+                throw new Error(AUTH_REQUIRED_MESSAGE)
             }
             console.error(`Failed to connect to MCP server ${config.name}:`, e)
             try { await transport.close() } catch { }
@@ -353,7 +426,7 @@ export class McpManager {
                 ? ` Process output: ${stderrBuffer.trim().slice(0, 500)}`
                 : ''
             const base = e instanceof Error ? e : new Error(String(e))
-            throw new Error(`${base.message}${stderrHint}`)
+            throw new Error(`${base.message}${stderrHint}`, { cause: e })
         }
 
         return this.publishConnection(config, client, transport)
@@ -374,27 +447,43 @@ export class McpManager {
         const serverInfo = ver ? { title: ver.title, description: ver.description, websiteUrl: ver.websiteUrl, icons: ver.icons as Array<{ src: string; mimeType?: string }> | undefined } : undefined
         const displayConfig = { ...config, name: serverInfo?.title || config.name }
         const instructions = capInstructions(client.getInstructions())
-        const mcpTools = await this.listAllTools(client)
+        const { tools, prompts } = await this.loadCatalogue(client, displayConfig, true)
         const slug = this.sanitiseName(displayConfig.name)
-        const tools = this.buildToolDefinitions(mcpTools, client, displayConfig)
 
-        this.connections.set(config.id, { client, transport, config: displayConfig, sourceConfig: config, tools, slug, serverInfo, instructions, ...extras })
+        this.connections.set(config.id, { client, transport, config: displayConfig, sourceConfig: config, tools, prompts, slug, serverInfo, instructions, ...extras })
 
-        client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
-            void this.refreshTools(config.id, client)
-        })
         client.onclose = () => this.handleUnexpectedClose(config.id, client)
         return tools
     }
 
-    /** Re-discover tools after the server sent `notifications/tools/list_changed`. */
+    /** Everything the server offers: its tools, resource access as tools, and prompts. */
+    private async loadCatalogue(client: Client, config: McpServerConfig, initial: boolean): Promise<{ tools: ToolDefinition[]; prompts: Prompt[] }> {
+        const tools = this.buildToolDefinitions(await this.listAllTools(client, initial), client, config)
+        // Extras on top of the tools: a server that fails to list them is still usable.
+        const optional = async <T>(what: string, load: Promise<T[]>): Promise<T[]> => {
+            try {
+                return await load
+            } catch (err) {
+                console.warn(`Failed to list ${what} of MCP server "${config.name}":`, describeMcpConnectionError(err))
+                return []
+            }
+        }
+        const [resourceTools, prompts] = await Promise.all([
+            optional('resources', buildResourceTools(client, config.name)),
+            optional('prompts', listPrompts(client)),
+        ])
+        const taken = new Set(tools.map(tool => tool.name))
+        return { tools: [...tools, ...resourceTools.filter(tool => !taken.has(tool.name))], prompts }
+    }
+
+    /** Re-discover tools, resources and prompts after the server reported a change. */
     private async refreshTools(serverId: string, client: Client): Promise<void> {
         const conn = this.connections.get(serverId)
         if (!conn || conn.client !== client) return
         try {
-            const mcpTools = await this.listAllTools(client, false)
+            const catalogue = await this.loadCatalogue(client, conn.config, false)
             if (this.connections.get(serverId)?.client !== client) return
-            conn.tools = this.buildToolDefinitions(mcpTools, client, conn.config)
+            Object.assign(conn, catalogue)
             this.onToolsChangedCallback?.(serverId, conn.tools, conn.config)
             broadcast('mcp-server-status', { serverId, connected: true, toolCount: conn.tools.length })
         } catch (err) {
@@ -451,14 +540,15 @@ export class McpManager {
      * Fetch the complete catalogue before publishing a connection to consumers.
      * During initial discovery a failure closes the client so it does not leak.
      */
-    private async listAllTools(client: Client, closeOnError = true): Promise<McpTool[]> {
+    private async listAllTools(client: Client, initial = true): Promise<McpTool[]> {
         const tools = new Map<string, McpTool>()
         const seenCursors = new Set<string>()
         let cursor: string | undefined
         try {
             do {
+                // A server may allow its list to be cached; a change notification means ask again.
                 const page = cursor === undefined
-                    ? await client.listTools()
+                    ? await (initial ? client.listTools() : client.listTools(undefined, { cacheMode: 'refresh' }))
                     : await client.listTools({ cursor })
                 for (const tool of page.tools) tools.set(tool.name, tool)
                 cursor = page.nextCursor
@@ -469,7 +559,7 @@ export class McpManager {
             } while (cursor !== undefined)
         } catch (error) {
             // Discovery failed before the connection was stored; do not leak it.
-            if (closeOnError) {
+            if (initial) {
                 try { await client.close() } catch { /* preserve the discovery error */ }
             }
             throw error
@@ -481,7 +571,7 @@ export class McpManager {
     private buildToolDefinitions(
         mcpTools: McpTool[],
         client: Client,
-        _config: McpServerConfig
+        config: McpServerConfig
     ): ToolDefinition[] {
         return mcpTools.map((t) => ({
             name: t.name,
@@ -491,7 +581,7 @@ export class McpManager {
             outputSchema: t.outputSchema as Record<string, unknown> | undefined,
             icons: t.icons,
             providerMetadata: t._meta,
-            // The SDK enforces the idle/total limits below; keep the executor's
+            // callMcpTool enforces idle and total limits; keep the executor's
             // hard timeout just above them so the MCP error message wins.
             timeout: TOOL_MAX_TIMEOUT_MS + 5000,
             annotations: t.annotations,
@@ -503,18 +593,10 @@ export class McpManager {
                 : { execution: { readOnly: t.annotations.readOnlyHint === true } }),
             execute: async (params: unknown, signal?: AbortSignal): Promise<ToolResult> => {
                 try {
-                    const result = await client.callTool({
+                    const result = await callMcpTool(client, config.name, {
                         name: t.name,
-                        arguments: (params as Record<string, unknown>) || {}
-                    }, undefined, {
-                        signal,
-                        timeout: TOOL_IDLE_TIMEOUT_MS,
-                        maxTotalTimeout: TOOL_MAX_TIMEOUT_MS,
-                        // Long-running tools keep the call alive by sending progress.
-                        // Supplying onprogress makes the SDK request progress updates.
-                        resetTimeoutOnProgress: true,
-                        onprogress: () => { /* only used to extend the timeout */ },
-                    })
+                        arguments: (params as Record<string, unknown>) || {},
+                    }, signal)
                     const normalized = normalizeMcpToolResult(result)
 
                     // Rewrite local file paths in tool text output to API URLs
@@ -536,7 +618,9 @@ export class McpManager {
                     return {
                         success: false,
                         output: '',
-                        error: describeMcpConnectionError(err)
+                        error: err instanceof UnauthorizedError
+                            ? `${config.name} needs to be authorized again. Ask the user to sign in with the Authorize button.`
+                            : describeMcpConnectionError(err)
                     }
                 }
             }
@@ -559,12 +643,7 @@ export class McpManager {
 
         // Cancel any pending OAuth connection first (stdio or HTTP)
         await this.cancelPendingAuth(serverId)
-        const pendingHttp = this.pendingHttpAuths.get(serverId)
-        if (pendingHttp) {
-            clearTimeout(pendingHttp.expiry)
-            this.pendingHttpAuths.delete(serverId)
-            try { await pendingHttp.client.close() } catch { /* never connected */ }
-        }
+        this.dropPendingHttpAuth(serverId)
         this.pendingAuths.delete(serverId)
 
         const conn = this.connections.get(serverId)
@@ -617,6 +696,24 @@ export class McpManager {
 
     getInstructions(serverId: string): string | undefined {
         return this.connections.get(serverId)?.instructions
+    }
+
+    /** Prompts offered by connected servers. */
+    getPrompts(): Array<{ serverId: string; serverName: string; prompts: Prompt[] }> {
+        return [...this.connections.values()]
+            .filter(conn => conn.prompts.length)
+            .map(({ config, prompts }) => ({ serverId: config.id, serverName: config.name, prompts }))
+    }
+
+    /** Fill in a server's prompt and return it as text. */
+    async renderPrompt(serverId: string, name: string, args: Record<string, string>): Promise<string> {
+        const conn = this.connections.get(serverId)
+        if (!conn) throw new Error('Server is not connected')
+        try {
+            return await renderPrompt(conn.client, name, args)
+        } catch (err) {
+            throw toMcpConnectionError(err)
+        }
     }
 
     getConnectedIds(): string[] {
@@ -773,7 +870,19 @@ export class McpManager {
         const transportArg = McpManager.getArgValue(config.args, '--transport') || ''
         const transport: RemoteTransportKind = transportArg.startsWith('sse') ? 'sse' : 'streamable-http'
 
-        return { url: expandEnvRefs(rawUrl, env), headers, transport }
+        const envArg = (name: string) => lookup(McpManager.getArgValue(config.args, name) || '') || undefined
+        const oauth: OAuthClientSettings = {
+            clientId: envArg('--oauth-client-id-env'),
+            clientSecret: envArg('--oauth-client-secret-env'),
+            scope: McpManager.getArgValue(config.args, '--oauth-scope')?.trim() || undefined,
+        }
+
+        return {
+            url: expandEnvRefs(rawUrl, env),
+            headers,
+            transport,
+            ...((oauth.clientId || oauth.scope) && { oauth }),
+        }
     }
 
     /** Server env with `${VAR}` references in its values expanded against the process env. */

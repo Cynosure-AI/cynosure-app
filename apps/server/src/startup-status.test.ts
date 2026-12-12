@@ -15,6 +15,7 @@ describe('startup readiness', () => {
       reply.code(startup.ready ? 200 : 503).send({ startupProgress: startup.snapshot() }))
     app.get('/', async () => 'Web UI')
     app.post('/api/settings', write)
+    app.get('/api/mcp/oauth/callback', async () => 'signed in')
     app.get('/ws', { websocket: true }, socket => socket.close())
     try {
       startup.stage('mcp', 'Connecting MCP servers…')
@@ -24,6 +25,8 @@ describe('startup readiness', () => {
       expect(health.json().startupProgress.phase).toBe('mcp')
       const blocked = await app.inject({ method: 'POST', url: '/api/settings?value=1' })
       expect(blocked.statusCode).toBe(503)
+      // A browser returning from a sign-in cannot retry.
+      expect((await app.inject('/api/mcp/oauth/callback?code=1&state=2')).body).toBe('signed in')
       expect(blocked.headers['retry-after']).toBe('1')
       expect(write).not.toHaveBeenCalled()
       const upgrade = () => app.inject({ url: '/ws', headers: {

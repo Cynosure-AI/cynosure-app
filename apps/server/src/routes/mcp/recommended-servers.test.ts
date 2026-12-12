@@ -6,7 +6,7 @@ type RecommendedServer = {
     title?: string
     repository?: { url?: string; source?: string }
     icons?: { src?: string }[]
-    remotes?: { type: string; url: string; headers?: { name: string; value?: string }[] }[]
+    remotes?: { type: string; url: string; headers?: { name: string; value?: string }[]; oauthApp?: { setupUrl: string; scope?: string } }[]
     packages?: { registryType?: string; identifier?: string; transport?: { type?: string } }[]
 }
 
@@ -65,6 +65,18 @@ describe('recommended MCP servers', () => {
                 category: expect.stringMatching(/^(productivity|development|files|web|media|ai|communication|utilities)$/),
                 publisher: expect.any(String),
             })
+        }
+    })
+
+    it('asks for the user\'s own app on every Google server', () => {
+        const google = servers.filter((server) => server.name.startsWith('google-'))
+        expect(google.map((server) => server.remotes?.[0].url)).toEqual([
+            'https://gmailmcp.googleapis.com/mcp/v1', 'https://calendarmcp.googleapis.com/mcp/v1', 'https://drivemcp.googleapis.com/mcp/v1',
+        ])
+        for (const server of google) {
+            const app = server.remotes?.[0].oauthApp
+            expect(app?.setupUrl).toMatch(/^https:\/\/developers\.google\.com\//)
+            expect(app?.scope?.split(' ').every((scope) => scope.startsWith('https://www.googleapis.com/auth/'))).toBe(true)
         }
     })
 

@@ -191,6 +191,12 @@ export function buildChatTimeline(messages: DisplayMessage[], executionSteps: Ex
     return null
   }
 
+  function codenameOf(entry: TimelineEntry): string | undefined {
+    if (entry.type === 'tool-group') return entry.group.steps[0]?.maCodename
+    if (entry.type === 'message' || entry.type === 'saved-tool-result') return entry.msg.maCodename
+    return undefined
+  }
+
   type Delegation = { invocationId: string | null; codename: string | null; content: string; continued: boolean }
 
   function delegationsFrom(entry: TimelineEntry): Delegation[] {
@@ -261,6 +267,7 @@ export function buildChatTimeline(messages: DisplayMessage[], executionSteps: Ex
   function groupSubAgentEntriesForTurn(turnEntries: TimelineEntry[]): TimelineEntry[] {
     const result: TimelineEntry[] = []
     const pendingDelegations: Delegation[] = []
+    const startedGroupIds = new Set<string>()
     let currentGroup: Extract<TimelineEntry, { type: 'sub-agent-group' }> | null = null
     let currentGroupId: string | null = null
     for (const entry of turnEntries) {
@@ -277,11 +284,15 @@ export function buildChatTimeline(messages: DisplayMessage[], executionSteps: Ex
       } else {
         // A different invocation is a chronological boundary, even when the
         // previous invocation has more activity later in the same turn.
-        const exactIndex = pendingDelegations.findIndex(candidate =>
-          candidate.invocationId === groupId || candidate.codename === groupId
-        )
-        const fallbackIndex = pendingDelegations.findIndex(candidate => !candidate.invocationId)
-        const matchedIndex = exactIndex >= 0 ? exactIndex : fallbackIndex
+        let matchedIndex = pendingDelegations.findIndex(candidate => candidate.invocationId === groupId)
+        // A spawn's invocation ID is known once it returns. Until then, pair a
+        // new invocation with the first open spawn of the same agent.
+        if (matchedIndex < 0 && !startedGroupIds.has(groupId)) {
+          const codename = codenameOf(entry) ?? groupId
+          matchedIndex = pendingDelegations.findIndex(candidate => !candidate.invocationId && candidate.codename === codename)
+          if (matchedIndex < 0) matchedIndex = pendingDelegations.findIndex(candidate => !candidate.invocationId)
+        }
+        startedGroupIds.add(groupId)
         const delegation = matchedIndex >= 0 ? pendingDelegations.splice(matchedIndex, 1)[0] : null
         const group = buildSubAgentGroup(groupId, [entry], delegation)
         currentGroup = group

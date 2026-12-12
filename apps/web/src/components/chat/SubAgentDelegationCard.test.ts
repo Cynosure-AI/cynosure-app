@@ -27,12 +27,11 @@ const run = (key: string, extra: Partial<SubAgentRun> = {}): SubAgentRun => ({
 
 const delegation = (runs: SubAgentRun[]): DelegationEntry => ({ type: 'delegation', key: 'dl', ts: 0, call: null, runs })
 
-function mountCard(entry: DelegationEntry, props: { isExecuting?: boolean; liveRunKey?: string | null; expanded?: string[] } = {}) {
+function mountCard(entry: DelegationEntry, props: { isExecuting?: boolean; expanded?: string[] } = {}) {
   return mount(SubAgentDelegationCard, {
     props: {
       delegation: entry,
       isExecuting: props.isExecuting ?? false,
-      liveRunKey: props.liveRunKey ?? null,
       isCallActive: false,
       isRunExpanded: (key: string) => (props.expanded ?? []).includes(key),
     },
@@ -46,22 +45,25 @@ describe('SubAgentDelegationCard', () => {
     setActivePinia(createPinia())
   })
 
-  test('shows sequential runs as finished, working and queued around the live one', () => {
+  test('shows every unreturned run as working, whatever its position', () => {
     const wrapper = mountCard(delegation([
-      run('alpha', { entries: [message('Found three candidates', 1)] }),
+      run('alpha', { entries: [message('Searching the archive', 1)] }),
+      run('delta', { entries: [message('Draft', 1)], result: { name: 'spawn_subagent', success: true, output: 'Found three candidates' } }),
       run('beta', { entries: [message('', 2, { isStreaming: true, thinking: 'Hmm' })] }),
       run('gamma'),
-    ]), { isExecuting: true, liveRunKey: 'beta' })
+    ]), { isExecuting: true })
 
     const rows = wrapper.findAll('[role="button"]')
-    expect(rows).toHaveLength(3)
-    expect(rows[0].text()).toContain('Finished')
-    expect(rows[0].text()).toContain('Found three candidates')
-    expect(rows[1].text()).toContain('Working')
-    expect(rows[1].text()).toContain('Thinking…')
-    expect(rows[2].text()).toContain('Queued')
-    expect(wrapper.text()).toContain('Delegated to 3 sub-agents')
-    expect(wrapper.text()).toContain('1/3 done')
+    expect(rows).toHaveLength(4)
+    expect(rows[0].text()).toContain('Working')
+    expect(rows[0].text()).toContain('Searching the archive')
+    expect(rows[1].text()).toContain('Returned')
+    expect(rows[1].text()).toContain('Found three candidates')
+    expect(rows[2].text()).toContain('Working')
+    expect(rows[2].text()).toContain('Thinking…')
+    expect(rows[3].text()).toContain('Starting')
+    expect(wrapper.text()).toContain('Delegated to 4 sub-agents')
+    expect(wrapper.text()).toContain('1/4 done')
   })
 
   test('summarizes returned and failed results and marks continued sessions', () => {
@@ -81,11 +83,11 @@ describe('SubAgentDelegationCard', () => {
   test('removes the working indicator when an unfinished delegation ends', async () => {
     const wrapper = mountCard(delegation([
       run('interrupted', { entries: [message('Searching', 1)] }),
-    ]), { isExecuting: true, liveRunKey: 'interrupted' })
+    ]), { isExecuting: true })
     expect(wrapper.text()).toContain('Working')
     expect(wrapper.find('.run-avatar--live').exists()).toBe(true)
 
-    await wrapper.setProps({ isExecuting: false, liveRunKey: null })
+    await wrapper.setProps({ isExecuting: false })
     expect(wrapper.text()).toContain('Ended')
     expect(wrapper.text()).not.toContain('Working')
     expect(wrapper.find('.run-avatar--live').exists()).toBe(false)

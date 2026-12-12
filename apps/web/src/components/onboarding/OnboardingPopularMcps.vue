@@ -135,6 +135,10 @@
           <p class="text-xs text-ink-secondary font-medium">
             Configuration Required
           </p>
+          <McpOAuthAppNote
+            v-if="mcp.oauthApp"
+            :app="mcp.oauthApp"
+          />
           <div
             v-for="envVar in mcp.envVars"
             :key="envVar.name"
@@ -205,7 +209,8 @@ import { Icon } from '@iconify/vue'
 import { api } from '../../api/client'
 import type { McpRegistryServer } from '../../api/types'
 import { useMcpServers } from '../../composables/useMcpServers'
-import { planRemoteHeaders } from '../settings/mcp/registry-remote-headers'
+import { planRemoteInputs } from '../settings/mcp/registry-remote-headers'
+import McpOAuthAppNote from '../settings/mcp/McpOAuthAppNote.vue'
 import OnboardingStepHeader from './OnboardingStepHeader.vue'
 
 const { servers, loadServers } = useMcpServers()
@@ -249,6 +254,8 @@ interface McpOption {
   buildEnv?: (values: Record<string, string | undefined>) => Record<string, string>
   /** Hints for the stored env when it differs from the input fields. */
   envHints?: { name: string; description?: string; required: boolean; sensitive?: boolean }[]
+  /** Shown above the fields when the service needs the user's own OAuth app. */
+  oauthApp?: { setupUrl: string; instructions: string }
   installId?: string // substring to check if already installed
 }
 
@@ -292,7 +299,7 @@ function getInstallOption(entry: McpRegistryServer): McpOption | null {
   const srv = entry.server
   const remote = srv.remotes?.find(r => /^https?:\/\//.test(r.url) && (r.type === 'streamable-http' || r.type === 'http'))
   if (remote) {
-    const headers = planRemoteHeaders(remote.headers)
+    const plan = planRemoteInputs(remote)
     return {
       id: slugify(srv.name),
       name: getDisplayName(srv),
@@ -304,15 +311,16 @@ function getInstallOption(entry: McpRegistryServer): McpOption | null {
       badgeClass: 'bg-accent-500/20 text-accent-fg',
       command: 'remote',
       origin: 'recommended:remote',
-      args: ['--transport', 'streamable-http', '--url', remote.url, ...headers.args],
+      args: ['--transport', 'streamable-http', '--url', remote.url, ...plan.args],
       argEnvNames: new Set(),
-      envVars: headers.inputs.map(input => ({
-        name: input.name, label: input.name,
-        placeholder: input.description || input.name, required: input.required,
+      envVars: plan.inputs.map(input => ({
+        name: input.name, label: input.label || input.name,
+        placeholder: input.description || input.label || input.name, required: input.required,
         secret: input.secret, description: input.description,
       })),
-      buildEnv: headers.buildEnv,
-      envHints: headers.envHints.length ? headers.envHints.map(hint => ({ ...hint, sensitive: true })) : undefined,
+      buildEnv: plan.buildEnv,
+      envHints: plan.envHints.length ? plan.envHints.map(hint => ({ ...hint, sensitive: true })) : undefined,
+      oauthApp: remote.oauthApp,
       installId: remote.url,
     }
   }

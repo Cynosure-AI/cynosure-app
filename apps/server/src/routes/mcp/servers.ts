@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { getDb } from '../../db/database.js'
 import { getMcpManager, McpManager, type McpServerConfig } from '../../core/tools/mcp/mcp-manager.js'
 import { getToolRegistry, type ToolNamespace } from '../../core/tools/tool-registry.js'
@@ -502,59 +502,98 @@ export async function registerMcpServerRoutes(app: FastifyInstance): Promise<voi
         }
     })
 
-    // GET /api/mcp/oauth/callback/:serverId — OAuth redirect callback for HTTP transport
-    app.get<{ Params: { serverId: string }; Querystring: { code?: string; error?: string; state?: string } }>(
-        '/oauth/callback/:serverId',
+    // GET /api/mcp/prompts — prompts offered by connected servers (slash commands)
+    app.get('/prompts', async () => {
+        const rows = getDb().prepare('SELECT * FROM mcp_servers').all() as McpServerRow[]
+        const names = new Map(rows.map((row) => [row.id, effectiveName(row)]))
+        return getMcpManager().getPrompts().flatMap(({ serverId, serverName, prompts }) =>
+            prompts.map((prompt) => ({
+                serverId,
+                serverName: names.get(serverId) || serverName,
+                name: prompt.name,
+                title: prompt.title || null,
+                description: prompt.description || null,
+                arguments: (prompt.arguments || []).map((arg) => ({
+                    name: arg.name, description: arg.description || null, required: arg.required === true,
+                })),
+            })))
+    })
+
+    // POST /api/mcp/servers/:id/prompts/render — fill in a prompt and return its text
+    app.post<{ Params: { id: string }; Body: { name?: string; arguments?: Record<string, string> } }>(
+        '/servers/:id/prompts/render',
         async (req, reply) => {
-            const { serverId } = req.params
-            const { code, error: oauthError, state } = req.query
-
-            if (oauthError) {
-                return reply.type('text/html').send(renderOAuthCallbackPage({
-                    title: 'Authorization Failed',
-                    message: 'Cynosure could not complete authorization for this MCP server.',
-                    detail: `Error: ${oauthError}`,
-                    variant: 'error',
-                }))
-            }
-
-            if (!code) {
-                return reply.status(400).type('text/html').send(renderOAuthCallbackPage({
-                    title: 'Missing Authorization Code',
-                    message: 'No authorization code was provided in the callback.',
-                    variant: 'warning',
-                }))
-            }
-
-            const manager = getMcpManager()
-            const registry = getToolRegistry()
-
+            const { name, arguments: args } = req.body ?? {}
+            if (!name) return reply.status(400).send({ error: 'name is required' })
+            if (!getMcpManager().isConnected(req.params.id)) return reply.status(409).send({ error: 'Server is not connected' })
             try {
-                const tools = await manager.finishHttpAuth(serverId, code, state)
-                // Tools were auto-registered via the auth-complete callback,
-                // but register explicitly in case the callback wasn't set up
-                const db = getDb()
-                const row = db.prepare('SELECT * FROM mcp_servers WHERE id = ?').get(serverId) as McpServerRow | undefined
-                if (row) {
-                    const originalName = syncOriginalNameFromServerInfo(serverId, row.original_name || effectiveName(row))
-                    const ns = buildMcpNamespace(serverId, row.custom_name?.trim() || originalName, manager)
-                    registerMcpTools(tools, ns, registry)
-                }
-
-                return reply.type('text/html').send(renderOAuthCallbackPage({
-                    title: 'Authorization Complete',
-                    message: `${tools.length} tool(s) connected successfully. You can return to Cynosure.`,
-                    variant: 'success',
-                    autoClose: true,
-                }))
+                return { text: await getMcpManager().renderPrompt(req.params.id, name, args ?? {}) }
             } catch (err) {
-                return reply.status(500).type('text/html').send(renderOAuthCallbackPage({
-                    title: 'Connection Failed',
-                    message: 'Cynosure received the callback, but could not connect the MCP server.',
-                    detail: (err as Error).message || 'Unknown error',
-                    variant: 'error',
-                }))
+                return reply.status(502).send({ error: (err as Error).message })
             }
         }
     )
+
+    // GET /api/mcp/oauth/redirect-url — the address to register for the user's own OAuth app
+    app.get('/oauth/redirect-url', async () => ({ redirectUrl: getMcpManager().getOAuthRedirectUrl() }))
+
+    /** Where the browser returns after signing in to a remote server. */
+    const handleOAuthCallback = async (req: FastifyRequest, reply: FastifyReply, pendingServerId?: string) => {
+        const params = new URL(req.url, 'http://localhost').searchParams
+        const oauthError = params.get('error')
+
+        if (oauthError) {
+            return reply.type('text/html').send(renderOAuthCallbackPage({
+                title: 'Authorization Failed',
+                message: 'Cynosure could not complete authorization for this MCP server.',
+                detail: `Error: ${oauthError}`,
+                variant: 'error',
+            }))
+        }
+
+        if (!params.get('code')) {
+            return reply.status(400).type('text/html').send(renderOAuthCallbackPage({
+                title: 'Missing Authorization Code',
+                message: 'No authorization code was provided in the callback.',
+                variant: 'warning',
+            }))
+        }
+
+        const manager = getMcpManager()
+        const registry = getToolRegistry()
+
+        try {
+            const { serverId, tools } = await manager.finishHttpAuth(params, pendingServerId)
+            // Tools were auto-registered via the auth-complete callback,
+            // but register explicitly in case the callback wasn't set up
+            const db = getDb()
+            const row = db.prepare('SELECT * FROM mcp_servers WHERE id = ?').get(serverId) as McpServerRow | undefined
+            if (row) {
+                const originalName = syncOriginalNameFromServerInfo(serverId, row.original_name || effectiveName(row))
+                const ns = buildMcpNamespace(serverId, row.custom_name?.trim() || originalName, manager)
+                registerMcpTools(tools, ns, registry)
+            }
+
+            return reply.type('text/html').send(renderOAuthCallbackPage({
+                title: 'Authorization Complete',
+                message: `${tools.length} tool(s) connected successfully. You can return to Cynosure.`,
+                variant: 'success',
+                autoClose: true,
+            }))
+        } catch (err) {
+            return reply.status(500).type('text/html').send(renderOAuthCallbackPage({
+                title: 'Connection Failed',
+                message: 'Cynosure received the callback, but could not connect the MCP server.',
+                detail: (err as Error).message || 'Unknown error',
+                variant: 'error',
+            }))
+        }
+    }
+
+    // GET /api/mcp/oauth/callback — OAuth redirect address shared by all remote servers
+    app.get('/oauth/callback', (req, reply) => handleOAuthCallback(req, reply))
+
+    // GET /api/mcp/oauth/callback/:serverId — still used by servers registered before the shared address
+    app.get<{ Params: { serverId: string } }>('/oauth/callback/:serverId', (req, reply) =>
+        handleOAuthCallback(req, reply, req.params.serverId))
 }

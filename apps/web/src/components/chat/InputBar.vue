@@ -153,6 +153,7 @@ const { commands: slashCommands, prepare: prepareSlashCommands } = useSlashComma
   browseMemories: () => openMemoryFiles(),
   chooseModel: () => { showModelSelector.value = true },
   editSystemPrompt: () => { showSystemPrompt.value = true },
+  insertText,
 })
 const slashMenuId = 'chat-slash-commands'
 const slashMenuRef = ref<InstanceType<typeof SlashCommandMenu> | null>(null)
@@ -200,6 +201,18 @@ function replaceActiveCommand(replacement: string): void {
   nextTick(() => {
     textareaRef.value?.focus()
     textareaRef.value?.setSelectionRange(caret, caret)
+  })
+}
+
+/** Insert a server prompt at the cursor so it can be reviewed before sending. */
+function insertText(text: string): void {
+  const at = composerCaret.value < 0 ? inputText.value.length : composerCaret.value
+  inputText.value = inputText.value.slice(0, at) + text + inputText.value.slice(at)
+  composerCaret.value = at + text.length
+  persistDraft(draftStorageKey.value, inputText.value)
+  nextTick(() => {
+    textareaRef.value?.focus()
+    textareaRef.value?.setSelectionRange(at + text.length, at + text.length)
   })
 }
 

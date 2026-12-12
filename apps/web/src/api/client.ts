@@ -1,6 +1,6 @@
 import { BASE_URL, get, post, put, patch, del, onWsEvent, sendWsMessage, subscribeWsConversations } from './http'
 import type {
-  ConversationSearchConfig, DreamConfig, LLMProviderConfig, McpServerInfo, McpRegistryResponse, MemoryRerankerConfig,
+  ConversationSearchConfig, DreamConfig, LLMProviderConfig, McpServerInfo, McpPrompt, McpRegistryResponse, MemoryRerankerConfig,
   AgentDefinition, MemoryFolder, MemoryFileStatus, MemoryFileSearchResult, MemoryIndexJob, MemoryDocumentChunks, RuntimeLimits,
   AgentInstance, ActivityItem, ActivityKind, ActivityTotalsByKind, StopAllActivityResult, ConversationUpload, CronJob, ChannelDefinition, ChannelType,
   MetricsSummary, PlanningState,
@@ -16,7 +16,7 @@ import type {
   UserProfile,
 } from './types'
 import type { WsHandler } from './http'
-import type { ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationExecutionConfig, ConversationMessagesResponse, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto } from '@shared/types'
+import type { ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationExecutionConfig, ConversationMessagesResponse, McpElicitation, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto } from '@shared/types'
 
 export interface ConversationRow {
   id: string
@@ -195,7 +195,7 @@ export const api = {
       get<{ events: ChatEvent[]; latestSequence: number }>(`/api/chat/conversations/${encodeURIComponent(conversationId)}/events?after=${after}&limit=${limit}${types?.length ? `&types=${types.join(',')}` : ''}`),
     onEvent: (cb: (event: ChatEvent) => void) => onWsEvent('chat:event', cb as WsHandler),
     getPendingHITL: (conversationId: string) =>
-      get<{ taskId: string; toolCalls: { name: string; arguments: string; fileAccess?: { path: string; folder: string; toolName: string }; shell?: { command: string; explanation?: string; cwd?: string; readOnly: boolean; reasons: string[] } }[] }[]>(
+      get<{ taskId: string; toolCalls: { name: string; arguments: string; fileAccess?: { path: string; folder: string; toolName: string }; shell?: { command: string; explanation?: string; cwd?: string; readOnly: boolean; reasons: string[] }; elicitation?: McpElicitation }[] }[]>(
         `/api/chat/conversations/${encodeURIComponent(conversationId)}/hitl`
       ),
     getPlanningState: (conversationId: string) =>
@@ -282,8 +282,8 @@ export const api = {
       onWsEvent('agent:hitl-request', cb),
     onHITLResolved: (cb: (data: unknown) => void) =>
       onWsEvent('agent:hitl-resolved', cb),
-    respondHITL: (taskId: string, approved: boolean, reason?: string, approvalType?: 'once' | 'session' | 'always', conversationId?: string, toolNames?: string[]) => {
-      sendWsMessage('hitl:response', { taskId, approved, reason, approvalType, conversationId, toolNames })
+    respondHITL: (taskId: string, approved: boolean, reason?: string, approvalType?: 'once' | 'session' | 'always', conversationId?: string, toolNames?: string[], content?: Record<string, unknown>) => {
+      sendWsMessage('hitl:response', { taskId, approved, reason, approvalType, conversationId, toolNames, content })
       return Promise.resolve()
     },
     getToolApprovals: () =>
@@ -492,6 +492,12 @@ export const api = {
       post<{ connected: boolean; toolCount?: number; error?: string }>(`/api/mcp/servers/${encodeURIComponent(id)}/reconnect`),
     reauthServer: (id: string) =>
       post<{ connected: boolean; authRequired?: boolean; toolCount?: number; error?: string; clearedTokenFiles?: number }>(`/api/mcp/servers/${encodeURIComponent(id)}/reauth`),
+    oauthRedirectUrl: () =>
+      get<{ redirectUrl: string }>('/api/mcp/oauth/redirect-url'),
+    listPrompts: () =>
+      get<McpPrompt[]>('/api/mcp/prompts'),
+    renderPrompt: (serverId: string, name: string, args: Record<string, string>) =>
+      post<{ text: string }>(`/api/mcp/servers/${encodeURIComponent(serverId)}/prompts/render`, { name, arguments: args }),
     searchRegistry: (opts?: { search?: string; cursor?: string; limit?: number; registry?: string; signal?: AbortSignal }) => {
       const params = new URLSearchParams()
       if (opts?.search) params.set('search', opts.search)

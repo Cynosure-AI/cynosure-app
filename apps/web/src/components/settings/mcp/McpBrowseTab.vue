@@ -4,7 +4,8 @@ import { api } from '../../../api/client'
 import type { McpRegistryServer, McpServerInfo } from '../../../api/types'
 import { Icon } from '@iconify/vue'
 import { useMcpServers } from '../../../composables/useMcpServers'
-import { planRemoteHeaders } from './registry-remote-headers'
+import { planRemoteInputs } from './registry-remote-headers'
+import McpOAuthAppNote from './McpOAuthAppNote.vue'
 
 const emit = defineEmits<{
   goToInstalled: []
@@ -33,7 +34,9 @@ type InstallInfo = {
   command: string
   args: string[]
   /** Fields the user fills in before installing. */
-  envVars: { name: string; description?: string; required: boolean; secret: boolean }[]
+  envVars: { name: string; label?: string; description?: string; required: boolean; secret: boolean }[]
+  /** Shown above the fields when the service needs the user's own OAuth app. */
+  oauthApp?: { setupUrl: string; instructions: string }
   /** Env vars stored on the server config, shown later in the installed list. */
   envHints: { name: string; description?: string; required: boolean }[]
   buildEnv: (values: Record<string, string | undefined>) => Record<string, string>
@@ -183,14 +186,15 @@ function getInstallInfo(srv: McpRegistryServer['server']): InstallInfo | null {
   const remote = remotes.find(r => r.type === 'streamable-http' || r.type === 'http')
     || remotes.find(r => r.type === 'sse')
   if (remote) {
-    const headers = planRemoteHeaders(remote.headers)
+    const plan = planRemoteInputs(remote)
     return {
       kind: 'remote',
       command: 'remote',
-      args: ['--transport', remote.type === 'sse' ? 'sse' : 'streamable-http', '--url', remote.url, ...headers.args],
-      envVars: headers.inputs,
-      envHints: headers.envHints,
-      buildEnv: headers.buildEnv,
+      args: ['--transport', remote.type === 'sse' ? 'sse' : 'streamable-http', '--url', remote.url, ...plan.args],
+      envVars: plan.inputs,
+      envHints: plan.envHints,
+      buildEnv: plan.buildEnv,
+      oauthApp: remote.oauthApp,
     }
   }
 
@@ -554,18 +558,22 @@ onMounted(() => {
           <p class="text-xs font-medium text-theme-300">
             Configure before installing
           </p>
+          <McpOAuthAppNote
+            v-if="getInstallInfo(item.server)!.oauthApp"
+            :app="getInstallInfo(item.server)!.oauthApp!"
+          />
           <div
             v-for="ev in getInstallInfo(item.server)!.envVars"
             :key="ev.name"
           >
-            <label class="mb-1 block text-[11px] text-ink-secondary">{{ ev.name }} <span
+            <label class="mb-1 block text-[11px] text-ink-secondary">{{ ev.label || ev.name }} <span
               v-if="ev.required"
               class="text-status-danger"
             >*</span></label>
             <input
               v-model="registryEnv[ev.name]"
               :type="ev.secret ? 'password' : 'text'"
-              :placeholder="ev.description || ev.name"
+              :placeholder="ev.description || ev.label || ev.name"
               class="w-full rounded-lg border border-theme-700 bg-theme-950 px-2.5 py-2 text-xs text-theme-200 outline-none placeholder:text-ink-faint focus:border-accent-500/60"
             >
           </div>
@@ -769,7 +777,7 @@ onMounted(() => {
                 class="flex flex-col gap-1 bg-theme-800/50 p-3 rounded-lg border border-theme-800"
               >
                 <div class="flex items-center gap-2">
-                  <span class="font-mono text-theme-200">{{ env.name }}</span>
+                  <span class="font-mono text-theme-200">{{ env.label || env.name }}</span>
                   <span
                     v-if="env.required"
                     class="text-[10px] uppercase bg-red-900/30 text-status-danger px-1.5 py-0.5 rounded"

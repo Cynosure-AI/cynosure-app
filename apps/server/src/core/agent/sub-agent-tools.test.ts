@@ -63,6 +63,8 @@ vi.mock('./agent-executor.js', () => ({
 }))
 
 import { buildSubAgentTools } from './sub-agent-tools.js'
+import { getEventBus } from '../telemetry/event-bus.js'
+import type { ChatEventDraft } from '@shared/types'
 
 describe('sub-agent execution', () => {
     beforeEach(() => {
@@ -255,6 +257,26 @@ describe('sub-agent execution', () => {
             response: 'Completed work',
         })
         expect(result.output).toContain(`Sub-agent invocation ID: ${(result.structuredContent as { invocationId: string }).invocationId}`)
+    })
+
+    test('announces parallel runs in call order before preparing them', async () => {
+        const [tool] = buildSubAgentTools({
+            subAgents: [{ agentId: 'worker' }],
+            conversationId: 'conversation',
+            broadcast: vi.fn(),
+        })
+        const announced: Array<string | undefined> = []
+        const unsubscribe = getEventBus().on('chat:event', (...args: unknown[]) => {
+            const { payload } = args[0] as ChatEventDraft
+            if (payload.type === 'execution-step') announced.push(payload.invocationId)
+        })
+
+        const runs = ['First', 'Second'].map((instructions) => tool.execute({ internalName: 'worker', instructions }))
+        expect(announced).toHaveLength(2)
+        const results = await Promise.all(runs)
+        unsubscribe()
+
+        expect(results.map((result) => (result.structuredContent as { invocationId: string }).invocationId)).toEqual(announced)
     })
 
     test('continues only the durable private session transcript', async () => {

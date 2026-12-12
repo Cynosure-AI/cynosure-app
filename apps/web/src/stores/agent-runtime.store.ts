@@ -1,7 +1,7 @@
 import { defineStore, acceptHMRUpdate } from 'pinia'
 import { computed, reactive, ref, type Ref } from 'vue'
 import { api } from '../api/client'
-import type { ChatEvent } from '@shared/types'
+import type { ChatEvent, McpElicitation } from '@shared/types'
 import type { ChatExecutionState, PlanningState } from '../api/types'
 import { isAutoManagedBuiltInToolName, isBuiltInNamespaceId } from '../utils/internal-tools'
 
@@ -40,6 +40,8 @@ export interface ToolCallDisplay {
   fileAccess?: { path: string; folder: string; toolName: string }
   /** Server review of a shell_execute call. */
   shell?: ShellApprovalDisplay
+  /** A question from an MCP server instead of a tool approval. */
+  elicitation?: McpElicitation
 }
 
 export interface ShellApprovalDisplay {
@@ -259,7 +261,7 @@ export const useAgentStore = defineStore('agent', () => {
     removeId(awaitingHITLConvIds, conversationId)
   }
 
-  async function respondHITL(approved: boolean, reason?: string, approvalType?: 'once' | 'session' | 'always', overrideToolNames?: string[]): Promise<void> {
+  async function respondHITL(approved: boolean, reason?: string, approvalType?: 'once' | 'session' | 'always', overrideToolNames?: string[], content?: Record<string, unknown>): Promise<void> {
     if (!pendingHITL.value) return
     const toolNames = overrideToolNames || [...new Set(pendingHITL.value.toolCalls.map(tc => tc.name))]
     const convId = pendingHITL.value.conversationId
@@ -270,7 +272,8 @@ export const useAgentStore = defineStore('agent', () => {
       reason,
       approvalType,
       convId,
-      toolNames
+      toolNames,
+      content
     )
     // Remove this specific request from the queue
     hitlQueue.value = hitlQueue.value.filter(h => h.taskId !== taskId)
@@ -291,7 +294,12 @@ export const useAgentStore = defineStore('agent', () => {
     preferredStatus: string, patch: Partial<ExecutionStep>): void {
     const candidates = steps.filter((step) => step.taskId === taskId && step.iteration === iteration)
     const target = [...candidates].reverse().find((step) => step.status === preferredStatus) ?? candidates.at(-1)
-    if (target) Object.assign(target, patch, { updatedAt: Date.now() })
+    if (!target) return
+    // Parallel sub-agents report one by one, so a round's results can arrive in several events.
+    const earlierResults = patch.results && target.results?.filter((earlier) =>
+      !patch.results!.some((result) => result.toolCallId === earlier.toolCallId))
+    Object.assign(target, patch, { updatedAt: Date.now() })
+    if (earlierResults?.length) target.results = [...earlierResults, ...patch.results!]
   }
 
   /** Whether a live event still belongs to a run the UI shows. */

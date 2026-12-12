@@ -18,9 +18,25 @@ All notable changes to Cynosure are documented in this file.
 - Artifacts run sandboxed at an opaque origin with a CSP that allows only a CDN
   allowlist. Schema migration `v47`; artifacts are part of the Conversations
   backup module.
+- **MCP sign-in with your own OAuth app:** the server form has Client ID, Client
+  secret and Scopes fields for services that do not accept automatic
+  registration. Gmail, Google Calendar and Google Drive are now under
+  **Discover** and use them.
+- **MCP public ID file:** services that support it can recognize Cynosure by a
+  published file instead of registering each installation.
+- **MCP questions:** a server can ask for input while a tool runs, as a form or
+  a link in the chat.
+- **MCP resources and prompts:** resources are readable through `list_resources`
+  and `read_resource`; prompts are in the composer's `/` menu.
 
 ### Changed
 
+- MCP connections support the 2026-07-28 protocol and fall back to earlier
+  versions. All servers now share one OAuth redirect URL,
+  `/api/mcp/oauth/callback`; existing sign-ins keep working.
+- Sub-agents called in the same response now run at the same time instead of one
+  after another. Each row of the delegation card shows its own live status and
+  result.
 - The media library's code no longer uses the name "artifact": `core/artifacts`
   is now `core/media`, `<data>/artifacts` moves to `<data>/media` on first
   start, migration `v46` rewrites stored paths and renames the content-block key

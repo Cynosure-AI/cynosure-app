@@ -1,12 +1,15 @@
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { ReasoningEffort } from '@shared/types'
+import { api } from '../api/client'
+import type { McpPrompt } from '../api/types'
 import { useChatStore } from '../stores/chat.store'
 import { useAgentStore } from '../stores/agent-runtime.store'
 import { useAgentDefinitionsStore } from '../stores/agent-definitions.store'
 import { useProjectsStore } from '../stores/projects.store'
 import { useMcpServers } from './useMcpServers'
 import { memoryFolderSelectionInfo } from '../utils/memory-folder-selection'
+import { mcpPromptCommands } from '../utils/mcp-prompts'
 import { agentAvatarSrc } from '../utils/avatar'
 import { getToolNamespaceIcon } from '../utils/tool-namespace-icons'
 import { groupSelectableTools, toolGroupSelectionState, withToolGroup, type ToolGroup } from '../utils/tool-groups'
@@ -26,6 +29,8 @@ export interface SlashCommandActions {
   browseMemories: () => void
   chooseModel: () => void
   editSystemPrompt: () => void
+  /** Put text in the draft where the command was. */
+  insertText: (text: string) => void
 }
 
 const REASONING_LEVELS: Array<{ value: ReasoningEffort | 'off'; label: string; description: string }> = [
@@ -70,11 +75,21 @@ export function useSlashCommands(actions: SlashCommandActions) {
   const { servers, loadServers } = useMcpServers()
   const router = useRouter()
 
+  const mcpPrompts = ref<McpPrompt[]>([])
+
+  async function insertPrompt(prompt: McpPrompt, args: Record<string, string>): Promise<SlashResult> {
+    const { text } = await api.mcp.renderPrompt(prompt.serverId, prompt.name, args)
+    if (!text) return `${prompt.title || prompt.name} is empty`
+    actions.insertText(text)
+  }
+
   /** Load the lists that argument suggestions draw from. Safe to call repeatedly. */
   function prepare(): void {
     if (!agentDefs.loaded) void agentDefs.load().catch(() => undefined)
     if (!chatStore.memoryFolders.length) void chatStore.loadMemoryFolders()
     if (!servers.value.length) void loadServers().catch(() => undefined)
+    // Servers come and go, so this list is fetched every time.
+    void api.mcp.listPrompts().then((prompts) => { mcpPrompts.value = prompts }).catch(() => undefined)
     void projectsStore.ensureLoaded().catch(() => undefined)
   }
 
@@ -433,6 +448,8 @@ export function useSlashCommands(actions: SlashCommandActions) {
         args: toggleArgs(state, on => setToolGroup(group, on)),
       })
     }
+
+    list.push(...mcpPromptCommands(mcpPrompts.value, insertPrompt))
 
     return list
   })

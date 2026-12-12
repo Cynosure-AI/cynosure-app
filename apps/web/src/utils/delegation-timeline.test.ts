@@ -108,6 +108,43 @@ describe('groupDelegations', () => {
     ])
   })
 
+  it('pairs live runs with their own agent when a later call starts first', () => {
+    const timeline = shape([
+      message('b1', 2, { maInvocationId: 'inv-b', maCodename: 'beta' }),
+      message('a1', 3, { maInvocationId: 'inv-a', maCodename: 'alpha' }),
+      message('b2', 4, { maInvocationId: 'inv-b', maCodename: 'beta' }),
+    ], [
+      step(1, { taskId: 'parent', toolCalls: [
+        { id: 'call-a', name: 'spawn_subagent', arguments: '{"internalName":"alpha","instructions":"First"}' },
+        { id: 'call-b', name: 'spawn_subagent', arguments: '{"internalName":"beta","instructions":"Second"}' },
+      ] }),
+    ])
+
+    expect(delegations(timeline)[0].runs.map((run) => [run.codename, run.openingMessage])).toEqual([
+      ['beta', 'Second'], ['alpha', 'First'],
+    ])
+  })
+
+  it('keeps one card while a sub-agent works on after another has returned', () => {
+    const timeline = shape([
+      message('a1', 2, { maInvocationId: 'inv-a', maCodename: 'worker' }),
+      message('b1', 3, { maInvocationId: 'inv-b', maCodename: 'worker' }),
+      message('a2', 6, { maInvocationId: 'inv-a', maCodename: 'worker' }),
+    ], [
+      step(1, { taskId: 'parent', resultsAt: 5, toolCalls: [
+        { id: 'call-a', name: 'spawn_subagent', arguments: '{"internalName":"worker","instructions":"Check"}' },
+        { id: 'call-b', name: 'spawn_subagent', arguments: '{"internalName":"worker","instructions":"Check twice"}' },
+      ], results: [
+        { toolCallId: 'call-b', name: 'spawn_subagent', success: true, output: 'Done', invocationId: 'inv-b' },
+      ] }),
+    ])
+
+    expect(kinds(timeline)).toEqual(['delegation'])
+    expect(delegations(timeline)[0].runs.map((run) => [run.invocationId, run.openingMessage, run.result?.success, run.entries.length])).toEqual([
+      ['inv-a', 'Check', undefined, 2], ['inv-b', 'Check twice', true, 1],
+    ])
+  })
+
   it('wraps sub-agent activity without a recorded call in the same card', () => {
     const timeline = shape([message('orphan', 2, { maInvocationId: 'inv', maCodename: 'worker' })], [])
     expect(kinds(timeline)).toEqual(['delegation'])

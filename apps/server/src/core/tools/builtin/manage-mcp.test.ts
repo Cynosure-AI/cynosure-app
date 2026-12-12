@@ -140,6 +140,16 @@ describe('manage_mcp', () => {
     expect(JSON.parse(row().env_json)).toEqual({ [`${prefix}_X_TENANT`]: 'team' })
   })
 
+  test('keeps the user\'s own OAuth app when the remote config is patched', async () => {
+    const oauth = ['--oauth-client-id-env=ID', '--oauth-client-secret-env=SECRET', '--oauth-scope=a b']
+    const installed = JSON.parse((await manageMcp({
+      name: 'Mail', command: 'remote', args: ['--url', 'https://mail.test/mcp', ...oauth], env: { ID: 'app', SECRET: 'shh' }, enabled: false,
+    })).output)
+    const patched = await manageMcp({ serverId: installed.serverId, headers: { 'X-Tenant': 'team' }, enabled: false })
+    expect(JSON.parse(patched.output).args.slice(-3)).toEqual(oauth)
+    expect(patched.output).not.toContain('shh')
+  })
+
   test('rejects remote fields mixed with stdio fields or without a url', async () => {
     expect((await manageMcp({ command: 'npx', url: 'https://x.test/mcp', enabled: false })).success).toBe(false)
     await manageMcp({ name: 'Local', command: 'node', args: ['a.js'], enabled: false })

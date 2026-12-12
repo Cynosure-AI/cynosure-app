@@ -5,6 +5,7 @@ import { useChatStore } from '../../stores/chat.store'
 import { Icon } from '@iconify/vue'
 import RichContent from '../shared/RichContent.vue'
 import ClampedContent from '../shared/ClampedContent.vue'
+import McpQuestion from './McpQuestion.vue'
 import ToolNamespaceIcon from '../chat/ToolNamespaceIcon.vue'
 import { useToolPresentation } from '../../composables/useToolPresentation'
 
@@ -16,6 +17,7 @@ const showReasonInput = ref(false)
 const showApproveDropdown = ref(false)
 const fileAccessCall = computed(() => agentStore.pendingHITL?.toolCalls.find(tc => tc.fileAccess))
 const fileAccess = computed(() => fileAccessCall.value?.fileAccess)
+const question = computed(() => agentStore.pendingHITL?.toolCalls.find(tc => tc.elicitation)?.elicitation)
 type ToolEffect = 'destructive' | 'write' | 'read' | 'unknown'
 
 function toolEffect(toolCall: ToolCallDisplay): ToolEffect {
@@ -118,7 +120,7 @@ function resetState(): void {
             Action Required
           </div>
           <p class="hitl-card-description mt-0.5 text-xs text-ink-muted">
-            {{ fileAccess ? 'Allow this folder for AI file tools?' : 'Review the requested tool actions before allowing them to run.' }}
+            {{ question ? `${question.serverName} needs your input to continue.` : fileAccess ? 'Allow this folder for AI file tools?' : 'Review the requested tool actions before allowing them to run.' }}
           </p>
         </div>
         <div class="flex items-center gap-2">
@@ -138,7 +140,17 @@ function resetState(): void {
         </div>
       </div>
 
-      <div class="hitl-card-body divide-y divide-theme-700/40">
+      <McpQuestion
+        v-if="question"
+        :key="agentStore.pendingHITL.taskId"
+        :elicitation="question"
+        @answer="content => agentStore.respondHITL(true, undefined, 'once', undefined, content)"
+        @decline="agentStore.respondHITL(false)"
+      />
+      <div
+        v-else
+        class="hitl-card-body divide-y divide-theme-700/40"
+      >
         <div
           v-if="fileAccess"
           class="space-y-2 px-4 py-3 text-sm text-theme-200"
@@ -265,7 +277,7 @@ function resetState(): void {
 
       <Transition name="slide-down">
         <div
-          v-if="showReasonInput && !fileAccess"
+          v-if="showReasonInput && !fileAccess && !question"
           class="px-4 pb-3"
         >
           <input
@@ -280,7 +292,10 @@ function resetState(): void {
         </div>
       </Transition>
 
-      <div class="hitl-card-footer flex items-center justify-end gap-2 px-4 py-2.5 border-t border-theme-700/50 bg-theme-800/80">
+      <div
+        v-if="!question"
+        class="hitl-card-footer flex items-center justify-end gap-2 px-4 py-2.5 border-t border-theme-700/50 bg-theme-800/80"
+      >
         <template v-if="fileAccess">
           <button
             class="rounded-lg border border-theme-600 px-4 py-1.5 text-xs font-semibold text-theme-300 hover:bg-theme-700"

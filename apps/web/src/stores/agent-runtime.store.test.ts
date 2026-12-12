@@ -110,6 +110,24 @@ describe('agent runtime hard-stop latch', () => {
     expect(store.executionSteps.find((step) => step.results?.length)?.results?.[0].structuredContent).toEqual({ artifact })
   })
 
+  test('adds up results that arrive one by one within a tool round', () => {
+    const store = useAgentStore()
+    store.setActiveViewConversation('conversation')
+    const base = { version: 1 as const, conversationId: 'conversation', executionId: 'task' }
+    store.handleExecutionEvent({ ...base, type: 'execution-step', sequence: 1, createdAt: 1, taskId: 'task',
+      iteration: 1, status: 'executing' } as ChatEvent)
+    const returned = (callId: string, sequence: number, text: string) => store.handleExecutionEvent({
+      ...base, type: 'tool-results', sequence, createdAt: sequence,
+      items: [{ type: 'tool-result', id: `result:${callId}`, executionId: 'task', taskId: 'task', iteration: 1,
+        callId, name: 'spawn_subagent', success: true, createdAt: sequence, content: [{ type: 'text', text }] }],
+    } as ChatEvent)
+    returned('b', 2, 'B')
+    returned('a', 3, 'A')
+    returned('a', 4, 'A again')
+    expect(store.executionSteps[0].results?.map(({ toolCallId, output }) => [toolCallId, output])).toEqual([['b', 'B'], ['a', 'A again']])
+    expect(store.executionSteps[0].resultsAt).toBe(4)
+  })
+
   test('a routing decision reduces to the same visible timeline step', () => {
     const store = useAgentStore()
     store.setActiveViewConversation('conversation')

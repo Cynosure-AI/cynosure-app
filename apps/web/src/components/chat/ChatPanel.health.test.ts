@@ -61,7 +61,6 @@ describe('chat greeting health warning', () => {
     const wrapper = mountPanel()
     const card = () => wrapper.getComponent(SubAgentDelegationCard)
     expect(card().props('isExecuting')).toBe(true)
-    expect(card().props('liveRunKey')).not.toBeNull()
 
     reactive(mocks.runtime).isExecuting = false
     await wrapper.vm.$nextTick()
@@ -71,7 +70,6 @@ describe('chat greeting health warning', () => {
     reactive(mocks.runtime).isExecuting = true
     await wrapper.vm.$nextTick()
     expect(card().props('isExecuting')).toBe(false)
-    expect(card().props('liveRunKey')).toBeNull()
     expect(card().props('isCallActive')).toBe(false)
   })
 

@@ -391,6 +391,21 @@ A local command and runtime must exist on the server machine. Electron does not 
 
 The manager expands `${VAR}` and `${VAR:-default}` references using configured/server environment values. It supports reconnecting and reauthorization. Connected tools enter the registry; disabling/disconnecting a server changes the available catalog.
 
+Remote servers are contacted with the 2026-07-28 protocol first and with the earlier protocol if they do not support it. Local commands start with the earlier protocol and switch when the server only speaks the new one.
+
+**Signing in.** Most hosted services only need a browser sign-in. Cynosure identifies itself with the first of these that applies:
+
+1. your own OAuth app, if you entered one;
+2. the registration saved from an earlier sign-in;
+3. Cynosure's [public ID file](https://cynosure-ai.github.io/oauth/client-metadata.json), if the service supports such files and the file lists this installation's redirect URL (port 3099 on `127.0.0.1`);
+4. automatic registration with the service.
+
+**Your own OAuth app.** Google, Slack, HubSpot and some others do not accept apps that register themselves. Create an OAuth app at the service, then enter its **Client ID**, **Client secret** and, if needed, **Scopes** under **Use your own OAuth app** in the server form. The form shows the redirect URL to register. The Gmail, Google Calendar and Google Drive entries under **Discover** ask for the same values and link to Google's setup guide; one Google OAuth app works for all three.
+
+**Questions from a server.** A server can ask for input while one of its tools runs. The question appears in the chat as a form, or as a link to open, and you can answer, decline or cancel. Full Access does not answer it for you, and the idle timeout pauses while it is open. If Cynosure cannot tell which chat a question belongs to, it cancels the question.
+
+**Resources and prompts.** A server that offers resources gets two extra read-only tools, `list_resources` and `read_resource`. Prompts appear in the composer's `/` menu as `/<server>:<prompt>`; text after the command fills the prompt's arguments, and the result is placed in the composer for you to review and send.
+
 ### 8.3 Namespaces and routing
 
 A namespace identifies a capability group, such as `builtin:files` or `mcp:<serverId>`. Stable keys have this shape:
@@ -475,6 +490,8 @@ sequenceDiagram
 The delegate does **not** automatically receive the parent transcript. Supply relevant facts, filenames, prior results, and constraints. `attachmentIndex` is one-based and orders attachments newest-message-first; omit it unless needed.
 
 Continuation is durable transcript replay in another executor, not resumption of an interrupted process. It is scoped to the same parent conversation and requires the agent to remain assigned and available.
+
+Sub-agents the parent calls in the same response run **at the same time**, and the parent continues once all of them have returned. Follow-ups to the same session run one after another. A message you send meanwhile is picked up after the running sub-agents return; Stop ends them all immediately.
 
 Each delegation has a **five-minute** execution timeout and at most **30** tool-use rounds. Nested sub-agent tools are disabled in the delegate. It shares project context and conversation permissions while resolving its own tools/model/memory.
 
@@ -929,6 +946,7 @@ Client preferences include appearance and voice behavior. Electron mirrors UI pr
 | `CYNOSURE_WS_PROXY_TARGET` | Vite WebSocket destination; otherwise derived from API target |
 | `MCP_TOOL_TIMEOUT` | Idle MCP call timeout in milliseconds; default `60000` |
 | `MCP_TOOL_MAX_TIMEOUT` | Total timeout; default `600000`, never below idle timeout |
+| `CYNOSURE_OAUTH_CLIENT_METADATA_URL` | Address of the public ID file used for MCP sign-in; `off` disables it |
 | `CYNOSURE_UPDATE_URL` | Electron generic update-feed directory URL |
 | `XDG_CONFIG_HOME` | Linux/Unix config base if no Cynosure override |
 
@@ -1360,8 +1378,12 @@ apps/server/src/core/tools/builtin/manage-mcp.ts
 apps/server/src/core/tools/builtin/notification.ts
 apps/server/src/core/tools/builtin/channel-notification.ts
 apps/server/src/core/tools/builtin/expand-available-toolset.ts
+apps/server/src/core/tools/mcp/client-metadata-document.ts
 apps/server/src/core/tools/mcp/mcp-manager.ts
+apps/server/src/core/tools/mcp/mcp-prompts.ts
+apps/server/src/core/tools/mcp/mcp-resources.ts
 apps/server/src/core/tools/mcp/mcp-result.ts
+apps/server/src/core/tools/mcp/mcp-tool-call.ts
 apps/server/src/core/gateway/gateway.ts
 apps/server/src/core/gateway/providers/base.provider.ts
 apps/server/src/core/gateway/providers/openai.provider.ts

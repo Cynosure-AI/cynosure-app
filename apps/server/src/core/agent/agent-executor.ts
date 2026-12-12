@@ -19,7 +19,7 @@ import {
     materializeAudioFiles,
     materializeImageFiles,
 } from '../media/media-files.js'
-import { isVisibleExecutionTool } from '../tools/tool-policy.js'
+import { isSubAgentDelegationTool, isVisibleExecutionTool } from '../tools/tool-policy.js'
 import { getPlanningState } from './planning-state.js'
 import { validateToolArguments } from '../tools/tool-argument-validator.js'
 import { preflightFileToolAccess, runInFileAccessScope } from '../tools/builtin/file-access-policy.js'
@@ -211,6 +211,16 @@ interface RunState {
     toolRounds: number
     toolRoundLimit: number
     toolRoundContinuations: number
+}
+
+/** The sub-agent session a delegation call continues, if any. */
+function continuedSessionId(tc: ToolCall): string | undefined {
+    try {
+        const { invocationId } = JSON.parse(tc.function.arguments) as { invocationId?: unknown }
+        return typeof invocationId === 'string' ? invocationId : undefined
+    } catch {
+        return undefined // The call itself reports invalid arguments.
+    }
 }
 
 function toolReturnsGeneratedMedia(tool: ToolDefinition): boolean {
@@ -410,16 +420,10 @@ export class AgentExecutor {
                     this.emitStep(taskId, round + 1, 'executing', `Executing ${visibleToolCalls.length} tool(s)...`)
                 }
 
-                const toolResults = await this.executeToolCalls(pendingToolCalls)
-                this.config.signal?.throwIfAborted()
-
-                for (const tr of toolResults) {
-                    if (tr.generatedMedia && tr.images?.length) state.images.push(...tr.images)
-                }
-
-                const visibleToolResults = toolResults.filter((tr) => isVisibleExecutionTool(tr.name))
-                if (visibleToolResults.length) {
-                    this.ifEmitting((scope) => publishToolResults(scope, taskId, round + 1, visibleToolResults.map(tr => ({
+                const publishResults = (results: ToolCallResult[]) => {
+                    const visible = results.filter((tr) => isVisibleExecutionTool(tr.name))
+                    if (!visible.length) return
+                    this.ifEmitting((scope) => publishToolResults(scope, taskId, round + 1, visible.map(tr => ({
                         toolCallId: tr.toolCallId,
                         name: tr.name,
                         success: tr.success,
@@ -429,6 +433,19 @@ export class AgentExecutor {
                         structuredContent: tr.structuredContent,
                     }))))
                 }
+                // Sub-agents report as each one returns; everything else once the round is done.
+                const reported = new Set<ToolCallResult>()
+                const toolResults = await this.executeToolCalls(pendingToolCalls, (result) => {
+                    reported.add(result)
+                    publishResults([result])
+                })
+                this.config.signal?.throwIfAborted()
+
+                for (const tr of toolResults) {
+                    if (tr.generatedMedia && tr.images?.length) state.images.push(...tr.images)
+                }
+
+                publishResults(toolResults.filter((tr) => !reported.has(tr)))
 
                 if (this.config.saveMessages) {
                     this.saveToolResultMessages(conversationId, toolResults)
@@ -944,27 +961,41 @@ export class AgentExecutor {
         })
     }
 
-    /** Execute tool calls strictly in model order.
+    /** Execute tool calls in model order; neighbouring sub-agent delegations run at the same time.
      *
      * A conversational Stop is an ultimate kill switch. Starting a concurrent
      * read batch made later calls impossible to prevent once the batch had been
      * launched. Sequential dispatch gives the abort signal a hard gate before
-     * every individual external action.
+     * every individual external action. Delegations keep that gate when they
+     * overlap: a sub-agent acts only through its own executor, which checks the
+     * same signal before each of its calls.
      */
-    private async executeToolCalls(toolCalls: ToolCall[]): Promise<ToolCallResult[]> {
+    private async executeToolCalls(
+        toolCalls: ToolCall[],
+        onDelegationResult: (result: ToolCallResult) => void,
+    ): Promise<ToolCallResult[]> {
         const results: ToolCallResult[] = []
-        for (let index = 0; index < toolCalls.length; index++) {
-            const tc = toolCalls[index]
+        for (let index = 0; index < toolCalls.length;) {
             this.config.signal?.throwIfAborted()
-            if (isVisibleExecutionTool(tc.function.name)) {
-                this.config.usedToolNames?.add(tc.function.name)
+            const batch = this.nextToolCallBatch(toolCalls, index)
+            index += batch.length
+            // Wait for every call to settle, so none is still running when a Stop unwinds the turn.
+            const settled = await Promise.allSettled(batch.map(async (tc) => {
+                if (isVisibleExecutionTool(tc.function.name)) {
+                    this.config.usedToolNames?.add(tc.function.name)
+                }
+                const result = await this.limitResultOutput(await this.executeSingleToolCall(tc))
+                if (result.success && this.isWaitToolCall(tc)) this.waitScheduled = true
+                if (isSubAgentDelegationTool(tc.function.name)) onDelegationResult(result)
+                return result
+            }))
+            for (const outcome of settled) {
+                if (outcome.status === 'rejected') throw outcome.reason
+                results.push(outcome.value)
             }
-            const result = await this.limitResultOutput(await this.executeSingleToolCall(tc))
-            if (result.success && this.isWaitToolCall(tc)) this.waitScheduled = true
-            results.push(result)
             this.config.signal?.throwIfAborted()
             if (this.steeringRequested) {
-                for (const skipped of toolCalls.slice(index + 1)) {
+                for (const skipped of toolCalls.slice(index)) {
                     results.push({
                         toolCallId: skipped.id,
                         name: skipped.function.name,
@@ -976,6 +1007,21 @@ export class AgentExecutor {
             }
         }
         return results
+    }
+
+    /** The calls to run next: one ordinary call, or a run of delegations to different sub-agent sessions. */
+    private nextToolCallBatch(toolCalls: ToolCall[], start: number): ToolCall[] {
+        const batch: ToolCall[] = []
+        const continuedSessions = new Set<string>()
+        for (const tc of toolCalls.slice(start)) {
+            if (!isSubAgentDelegationTool(tc.function.name)) break
+            // Follow-ups to one session build on each other's saved transcript.
+            const sessionId = continuedSessionId(tc)
+            if (sessionId && continuedSessions.has(sessionId)) break
+            if (sessionId) continuedSessions.add(sessionId)
+            batch.push(tc)
+        }
+        return batch.length ? batch : [toolCalls[start]]
     }
 
     private async executeSingleToolCall(tc: ToolCall): Promise<ToolCallResult> {

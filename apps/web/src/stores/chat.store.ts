@@ -669,10 +669,10 @@ export const useChatStore = defineStore('chat', () => {
     }
     if (mode !== 'full') return
     // Full access also answers the tool requests this chat is waiting on.
-    // Folder access cards still need their own answer.
+    // Folder access cards and questions from MCP servers still need their own answer.
     while (
       agentStore.pendingHITL?.conversationId === conversationId
-      && !agentStore.pendingHITL.toolCalls.some((toolCall) => toolCall.fileAccess)
+      && !agentStore.pendingHITL.toolCalls.some((toolCall) => toolCall.fileAccess || toolCall.elicitation)
     ) {
       await agentStore.respondHITL(true, undefined, 'session', ['*'])
     }

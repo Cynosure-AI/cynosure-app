@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import type { McpElicitation } from '@shared/types'
 import HITLDialog from './HITLDialog.vue'
 import { useAgentStore } from '../../stores/agent-runtime.store'
 
@@ -62,6 +63,59 @@ describe('HITLDialog', () => {
     expect(wrapper.text()).toContain('draft')
     await wrapper.findAll('button').find(button => button.text() === 'Allow folder and run')!.trigger('click')
     expect(response).toHaveBeenCalledWith(true, undefined, 'once')
+  })
+
+  function showQuestion(elicitation: McpElicitation) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const agent = useAgentStore()
+    const respond = vi.spyOn(agent, 'respondHITL').mockResolvedValue()
+    agent.handleHITLRequest({ taskId: 'question', toolCalls: [{ name: 'mcp_question', arguments: '{}', elicitation }] })
+    const wrapper = mount(HITLDialog, { global: { plugins: [pinia], stubs: { Icon: true } } })
+    const button = (label: string) => wrapper.findAll('button').find(item => item.text() === label)!
+    return { wrapper, respond, button }
+  }
+
+  test('asks a server\'s question as a form and sends typed values', async () => {
+    const { wrapper, respond } = showQuestion({
+      serverName: 'Calendar', message: 'Which slot?', mode: 'form',
+      schema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', title: 'Title' },
+          minutes: { type: 'integer', minimum: 15 },
+          room: { type: 'string', enum: ['a', 'b'], enumNames: ['Room A', 'Room B'] },
+          notify: { type: 'boolean', default: true },
+        },
+        required: ['title', 'minutes'],
+      },
+    })
+    expect(wrapper.text()).toContain('Calendar needs your input')
+    expect(wrapper.text()).toContain('Which slot?')
+    expect(wrapper.text()).not.toContain('Allow')
+
+    await wrapper.get('form').trigger('submit')
+    expect(respond).not.toHaveBeenCalled()
+    expect(wrapper.findAll('[role="alert"]').map(item => item.text())).toEqual(['Required', 'Required'])
+
+    await wrapper.get('[name="title"]').setValue(' Standup ')
+    await wrapper.get('[name="minutes"]').setValue('10')
+    expect(wrapper.get('[role="alert"]').text()).toBe('At least 15')
+    await wrapper.get('[name="minutes"]').setValue('30')
+    await wrapper.get('[name="room"]').setValue('b')
+    await wrapper.get('form').trigger('submit')
+    expect(respond).toHaveBeenCalledWith(true, undefined, 'once', undefined, { title: 'Standup', minutes: 30, room: 'b', notify: true })
+  })
+
+  test('only continues after the requested page was opened', async () => {
+    const { wrapper, respond, button } = showQuestion({ serverName: 'Files', message: 'Connect your account', mode: 'url', url: 'https://example.test/connect' })
+    expect(wrapper.get('a').attributes()).toMatchObject({ href: 'https://example.test/connect', rel: 'noopener noreferrer' })
+    expect(button('Continue').attributes('disabled')).toBeDefined()
+    await wrapper.get('a').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    expect(respond).toHaveBeenCalledWith(true, undefined, 'once', undefined, undefined)
+    await button('Decline').trigger('click')
+    expect(respond).toHaveBeenLastCalledWith(false)
   })
 
   test('shows shell commands in the regular tool approval card', async () => {

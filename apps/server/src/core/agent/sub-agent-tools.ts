@@ -4,6 +4,7 @@ import { getAgent, type SubAgentAssignment } from '../agents/agent-store.js'
 import { readFileAttachmentText } from '../media/file-attachments.js'
 import { mediaFileUrlToDataUrl, extractFilePathFromFileUrl } from '../media/media-files.js'
 import { messageContentJson, messageToTranscriptItem, publishChatEvent } from '../chat/transcript.js'
+import { executionScope, publishExecutionStep } from '../chat/execution-events.js'
 import { assembleExecutionMessages } from '../chat/message-history.js'
 import { getGateway } from '../gateway/gateway.js'
 import type { ChatMessage, ContentPart, ToolDefinition, ToolResult } from '../gateway/providers/base.provider.js'
@@ -202,6 +203,11 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
             maAgentName: agentData.name,
             maInvocationId: invocationId,
         }
+        // Announce the run before any async work. Parallel runs thereby appear in
+        // call order, which is how the chat pairs them with their calls until they return.
+        publishExecutionStep(executionScope(conversationId, invocationId, eventMeta), {
+            taskId: nanoid(), iteration: 0, status: 'starting-subagent', message: 'Starting sub-agent...',
+        })
 
         const toolPolicy = resolveExecutionToolPolicy({
             selectedToolKeys: [],
@@ -328,7 +334,7 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
         name: 'spawn_subagent',
         execution: { readOnly: false },
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-        description: `Spawn one of the configured sub-agents by internal name. Available agents: ${nameList}. The sub-agent has no memory of prior conversation — provide everything it needs.`,
+        description: `Spawn one of the configured sub-agents by internal name. Available agents: ${nameList}. The sub-agent has no memory of prior conversation — provide everything it needs. Several sub-agents called in the same response run at the same time.`,
         parameters: {
             type: 'object',
             properties: {
@@ -446,7 +452,8 @@ export function buildSubAgentPrompt(subAgents: SubAgentAssignment[]): string {
         '\n## Sub-Agents',
         'You have sub-agents you can delegate tasks to. Start a session with `spawn_subagent`, then use the returned `invocationId` with `continue_subagent` for follow-up work in the same private session.',
         'Each sub-agent is specialized — delegate tasks that match their description rather than trying to do everything yourself.',
-        'Sub-agents do not automatically see the parent conversation. Pass relevant background through `context`; continued sessions remember their own prior exchanges.\n',
+        'Sub-agents do not automatically see the parent conversation. Pass relevant background through `context`; continued sessions remember their own prior exchanges.',
+        'Sub-agents called in the same response run at the same time. Delegate independent tasks together to save time. When one task needs another\'s result, or both would change the same files or data, wait for the first to return before delegating the second.\n',
     ]
 
     for (const sa of subAgents) {

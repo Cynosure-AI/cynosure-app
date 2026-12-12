@@ -5,7 +5,9 @@
  * `--transport <streamable-http|sse> --url <url> --header-env=<Name>=<ENV>`.
  * Header values live in `env`, so secrets never appear in the args that the
  * server list displays. Values may reference `${VAR}` from the server's
- * environment; the backend expands them when connecting.
+ * environment; the backend expands them when connecting. The user's own OAuth app
+ * is stored the same way: `--oauth-client-id-env=<ENV>`,
+ * `--oauth-client-secret-env=<ENV>` and `--oauth-scope=<scopes>`.
  */
 
 export type McpTransport = 'stdio' | 'http' | 'sse'
@@ -19,6 +21,9 @@ export interface McpServerFormState {
   headers: string
   /** Lower-cased header name → env var holding its value (kept stable across edits). */
   headerEnvNames: Record<string, string>
+  oauthClientId: string
+  oauthClientSecret: string
+  oauthScope: string
 }
 
 export interface McpServerConfigPayload {
@@ -28,9 +33,14 @@ export interface McpServerConfigPayload {
 }
 
 export const REMOTE_COMMAND = 'remote'
+export const OAUTH_CLIENT_ID_ENV = 'MCP_OAUTH_CLIENT_ID'
+export const OAUTH_CLIENT_SECRET_ENV = 'MCP_OAUTH_CLIENT_SECRET'
 
 export function emptyServerForm(): McpServerFormState {
-  return { transport: 'stdio', command: '', args: '', env: '', url: '', headers: '', headerEnvNames: {} }
+  return {
+    transport: 'stdio', command: '', args: '', env: '', url: '', headers: '', headerEnvNames: {},
+    oauthClientId: '', oauthClientSecret: '', oauthScope: '',
+  }
 }
 
 export function envToText(env: Record<string, string>): string {
@@ -102,7 +112,16 @@ export function formFromServer(server: McpServerConfigPayload): McpServerFormSta
 
   const url = argValue(args, '--url') || args.find(arg => /^https?:\/\//.test(arg)) || ''
   const transport = (argValue(args, '--transport') || '').startsWith('sse') ? 'sse' : 'http'
-  return { ...emptyServerForm(), transport, url, headers: headerLines.join('\n'), headerEnvNames }
+  const envValue = (arg: string) => {
+    const envName = argValue(args, arg)
+    return envName ? env[envName] ?? `\${${envName}}` : ''
+  }
+  return {
+    ...emptyServerForm(), transport, url, headers: headerLines.join('\n'), headerEnvNames,
+    oauthClientId: envValue('--oauth-client-id-env'),
+    oauthClientSecret: envValue('--oauth-client-secret-env'),
+    oauthScope: argValue(args, '--oauth-scope') || '',
+  }
 }
 
 function envSlug(value: string): string {
@@ -129,11 +148,23 @@ export function configFromForm(form: McpServerFormState, serverName = ''): McpSe
     args.push(`--header-env=${name}=${envName}`)
     env[envName] = value
   }
+  const clientId = form.oauthClientId.trim()
+  const clientSecret = form.oauthClientSecret.trim()
+  if (clientId) {
+    args.push(`--oauth-client-id-env=${OAUTH_CLIENT_ID_ENV}`)
+    env[OAUTH_CLIENT_ID_ENV] = clientId
+    if (clientSecret) {
+      args.push(`--oauth-client-secret-env=${OAUTH_CLIENT_SECRET_ENV}`)
+      env[OAUTH_CLIENT_SECRET_ENV] = clientSecret
+    }
+  }
+  const scope = form.oauthScope.trim().split(/\s+/).filter(Boolean).join(' ')
+  if (scope) args.push(`--oauth-scope=${scope}`)
   return { command: REMOTE_COMMAND, args, env }
 }
 
 export function canSubmitServerForm(form: McpServerFormState): boolean {
-  return form.transport === 'stdio'
-    ? !!form.command.trim()
-    : /^https?:\/\/\S+$/.test(form.url.trim())
+  if (form.transport === 'stdio') return !!form.command.trim()
+  const secretWithoutId = !!form.oauthClientSecret.trim() && !form.oauthClientId.trim()
+  return /^https?:\/\/\S+$/.test(form.url.trim()) && !secretWithoutId
 }
