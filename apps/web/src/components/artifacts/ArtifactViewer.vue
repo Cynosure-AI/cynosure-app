@@ -213,17 +213,22 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
         </p>
       </div>
 
-      <CustomSelect
+      <!-- The select fills its container, so the wrapper sets its width. -->
+      <div
         v-if="detail && detail.versions.length > 1"
-        :model-value="String(shownVersion ?? '')"
-        :groups="versionGroups"
-        size="sm"
-        dropdown-width="min-w-40"
-        align="right"
-        :selected-label="`v${shownVersion}`"
-        class="w-20 shrink-0"
-        @update:model-value="selectVersion"
-      />
+        class="w-24 shrink-0"
+      >
+        <CustomSelect
+          :model-value="String(shownVersion ?? '')"
+          :groups="versionGroups"
+          size="sm"
+          dropdown-width="min-w-40"
+          align="right"
+          :show-selected-tag="false"
+          :selected-label="`v${shownVersion}`"
+          @update:model-value="selectVersion"
+        />
+      </div>
       <span
         v-else-if="shownVersion"
         class="shrink-0 rounded-md bg-theme-800 px-2 py-1 text-[11px] text-ink-muted"
