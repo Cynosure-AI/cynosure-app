@@ -284,7 +284,6 @@ function getIcon(srv: McpRegistryServer['server']): Pick<McpOption, 'icon' | 'ic
 }
 
 function getBadge(pkgType: string): Pick<McpOption, 'badge' | 'badgeClass'> {
-  if (pkgType === 'smithery') return { badge: 'Smithery', badgeClass: 'bg-accent-500/20 text-accent-fg' }
   if (pkgType === 'pypi') return { badge: 'PyPI', badgeClass: 'bg-indigo-500/20 text-indigo-300' }
   return { badge: 'npm', badgeClass: 'bg-theme-600/60 text-theme-300' }
 }
@@ -317,29 +316,27 @@ function getInstallOption(entry: McpRegistryServer): McpOption | null {
       installId: remote.url,
     }
   }
-  const pkg = srv.packages?.find(p => p.transport?.type === 'stdio' || p.registryType === 'smithery')
+  const pkg = srv.packages?.find(p => p.transport?.type === 'stdio')
   if (!pkg) return null
 
   const packageArgs = (pkg.arguments || []).map(arg => arg.fromEnv ? `\${${arg.fromEnv}}` : (arg.value || '')).filter(Boolean)
   const argEnvNames = new Set((pkg.arguments || []).map(arg => arg.fromEnv).filter((name): name is string => Boolean(name)))
   const pkgType = pkg.registryType
   const command = pkgType === 'pypi' ? 'uvx' : 'npx'
-  const args = pkgType === 'smithery'
-    ? ['-y', '@smithery/cli@latest', 'run', pkg.identifier, ...packageArgs]
-    : pkgType === 'pypi'
-      ? [pkg.identifier, ...packageArgs]
-      : ['-y', pkg.identifier, ...packageArgs]
+  const args = pkgType === 'pypi'
+    ? [pkg.identifier, ...packageArgs]
+    : ['-y', pkg.identifier, ...packageArgs]
 
   return {
     id: slugify(srv.name),
     name: getDisplayName(srv),
     description: srv.description || 'Recommended MCP server.',
-    packageId: pkgType === 'smithery' ? `${pkg.identifier} (Smithery)` : pkg.identifier,
+    packageId: pkg.identifier,
     ...getIcon(srv),
     iconUrl: srv.icons?.[0]?.src,
     ...getBadge(pkgType),
     command,
-    origin: pkgType === 'smithery' ? 'smithery.ai' : pkgType,
+    origin: pkgType,
     args,
     argEnvNames,
     envVars: (pkg.environmentVariables || []).map(v => ({

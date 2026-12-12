@@ -108,8 +108,32 @@ function apiKey(name: string, description: string): EnvironmentVariable[] {
  * a selection of Cynosure's own servers. Prefer hosted remotes (no local runtime needed) and npm packages; avoid
  * anything that needs Python/uv or duplicates a built-in tool (files, shell,
  * memory, notifications).
+ *
+ * Remotes with sign-in must accept dynamic client registration from any client:
+ * Figma, Vercel and Dropbox advertise it but only admit approved clients, and
+ * Google, Slack, HubSpot, Asana and Box do not offer it at all. Calendly rejects
+ * our http://127.0.0.1 callback.
  */
 export const recommendedServers: RegistryServerEntry[] = [
+    // ── All-in-one connectors ─────────────────────────────────────────────
+    // For services whose own MCP server needs a pre-registered OAuth app (Google, Microsoft, Slack, ...).
+    remoteServer('composio', 'https://connect.composio.dev/mcp', {
+        title: 'Composio',
+        description: 'Sign in once to reach Gmail, Google Calendar, Outlook, Slack, GitHub, and 1,000+ other apps. Composio stores the app logins.',
+        publisher: 'Composio',
+        category: 'productivity',
+        websiteUrl: 'https://docs.composio.dev/docs/composio-connect',
+        icon: 'https://github.com/ComposioHQ.png',
+    }),
+    remoteServer('zapier', 'https://mcp.zapier.com/api/mcp/mcp', {
+        title: 'Zapier',
+        description: 'Connect Gmail, Google Calendar, Slack, Sheets, and 8,000+ other apps through Zapier actions.',
+        publisher: 'Zapier',
+        category: 'productivity',
+        websiteUrl: 'https://zapier.com/mcp',
+        icon: 'https://zapier.com/favicon.ico',
+    }),
+
     // ── Web search & browsing ──────────────────────────────────────────────
     remoteServer('exa', 'https://mcp.exa.ai/mcp', {
         title: 'Exa Search',
@@ -167,14 +191,6 @@ export const recommendedServers: RegistryServerEntry[] = [
         repositoryUrl: 'https://github.com/makenotion/notion-mcp-server',
         icon: 'https://www.notion.so/images/favicon.ico',
     }),
-    remoteServer('zapier', 'https://mcp.zapier.com/api/mcp/mcp', {
-        title: 'Zapier',
-        description: 'Connect Gmail, Google Calendar, Slack, Sheets, and 8,000+ other apps through Zapier actions.',
-        publisher: 'Zapier',
-        category: 'productivity',
-        websiteUrl: 'https://zapier.com/mcp',
-        icon: 'https://zapier.com/favicon.ico',
-    }),
     remoteServer('atlassian', 'https://mcp.atlassian.com/v1/mcp', {
         title: 'Atlassian (Jira & Confluence)',
         description: 'Search and manage Jira issues and Confluence pages from your Atlassian Cloud site.',
@@ -201,6 +217,62 @@ export const recommendedServers: RegistryServerEntry[] = [
         repositoryUrl: 'https://github.com/stripe/agent-toolkit',
         icon: 'https://stripe.com/favicon.ico',
     }),
+    remoteServer('airtable', 'https://mcp.airtable.com/mcp', {
+        title: 'Airtable',
+        description: 'Search, read, and update records, tables, and bases in Airtable.',
+        publisher: 'Airtable',
+        category: 'productivity',
+        websiteUrl: 'https://airtable.com',
+        icon: 'https://github.com/Airtable.png',
+    }),
+    remoteServer('clickup', 'https://mcp.clickup.com/mcp', {
+        title: 'ClickUp',
+        description: 'Manage ClickUp tasks, lists, docs, and comments.',
+        publisher: 'ClickUp',
+        category: 'productivity',
+        websiteUrl: 'https://clickup.com',
+        icon: 'https://github.com/clickup.png',
+    }),
+    remoteServer('monday', 'https://mcp.monday.com/mcp', {
+        title: 'monday.com',
+        description: 'Read and update monday.com boards, items, and project status.',
+        publisher: 'monday.com',
+        category: 'productivity',
+        websiteUrl: 'https://monday.com',
+        icon: 'https://github.com/mondaycom.png',
+    }),
+    remoteServer('todoist', 'https://ai.todoist.net/mcp', {
+        title: 'Todoist',
+        description: 'Find, add, and complete Todoist tasks and organize projects.',
+        publisher: 'Doist',
+        category: 'productivity',
+        websiteUrl: 'https://todoist.com',
+        icon: 'https://github.com/Doist.png',
+    }),
+    remoteServer('paypal', 'https://mcp.paypal.com/mcp', {
+        title: 'PayPal',
+        description: 'Create invoices and payment links and look up PayPal transactions.',
+        publisher: 'PayPal',
+        category: 'productivity',
+        websiteUrl: 'https://developer.paypal.com',
+        icon: 'https://github.com/paypal.png',
+    }),
+    remoteServer('square', 'https://mcp.squareup.com/mcp', {
+        title: 'Square',
+        description: 'Work with Square payments, orders, customers, and catalog items.',
+        publisher: 'Square',
+        category: 'productivity',
+        websiteUrl: 'https://developer.squareup.com',
+        icon: 'https://github.com/square.png',
+    }),
+    remoteServer('intercom', 'https://mcp.intercom.com/mcp', {
+        title: 'Intercom',
+        description: 'Search and analyze Intercom customer conversations and contacts.',
+        publisher: 'Intercom',
+        category: 'communication',
+        websiteUrl: 'https://www.intercom.com',
+        icon: 'https://github.com/intercom.png',
+    }),
 
     // ── Media & design ────────────────────────────────────────────────────
     remoteServer('canva', 'https://mcp.canva.com/mcp', {
@@ -210,6 +282,30 @@ export const recommendedServers: RegistryServerEntry[] = [
         category: 'media',
         websiteUrl: 'https://www.canva.dev/docs/mcp/',
         icon: 'https://github.com/canva.png',
+    }),
+    remoteServer('miro', 'https://mcp.miro.com/', {
+        title: 'Miro',
+        description: 'Read Miro boards and create diagrams and content on them.',
+        publisher: 'Miro',
+        category: 'media',
+        websiteUrl: 'https://miro.com',
+        icon: 'https://github.com/miroapp.png',
+    }),
+    remoteServer('webflow', 'https://mcp.webflow.com/mcp', {
+        title: 'Webflow',
+        description: 'Manage Webflow sites, pages, and CMS content.',
+        publisher: 'Webflow',
+        category: 'web',
+        websiteUrl: 'https://webflow.com',
+        icon: 'https://github.com/webflow.png',
+    }),
+    remoteServer('wix', 'https://mcp.wix.com/mcp', {
+        title: 'Wix',
+        description: 'Build and manage Wix sites and their business data.',
+        publisher: 'Wix',
+        category: 'web',
+        websiteUrl: 'https://www.wix.com',
+        icon: 'https://github.com/wix.png',
     }),
 
     // ── Development ───────────────────────────────────────────────────────
@@ -268,6 +364,62 @@ export const recommendedServers: RegistryServerEntry[] = [
         websiteUrl: 'https://docs.sentry.io/product/sentry-mcp/',
         repositoryUrl: 'https://github.com/getsentry/sentry-mcp',
         icon: 'https://github.com/getsentry.png',
+    }),
+    remoteServer('gitlab', 'https://gitlab.com/api/v4/mcp', {
+        title: 'GitLab',
+        description: 'Work with GitLab.com projects, issues, merge requests, and pipelines.',
+        publisher: 'GitLab',
+        category: 'development',
+        websiteUrl: 'https://docs.gitlab.com/user/gitlab_duo/model_context_protocol/mcp_server/',
+        icon: 'https://github.com/gitlabhq.png',
+    }),
+    remoteServer('cloudflare', 'https://mcp.cloudflare.com/mcp', {
+        title: 'Cloudflare',
+        description: 'Manage Workers, DNS, storage, and other resources in your Cloudflare account.',
+        publisher: 'Cloudflare',
+        category: 'development',
+        websiteUrl: 'https://developers.cloudflare.com/agents/model-context-protocol/',
+        icon: 'https://github.com/cloudflare.png',
+    }),
+    remoteServer('supabase', 'https://mcp.supabase.com/mcp', {
+        title: 'Supabase',
+        description: 'Query databases and manage Supabase projects, migrations, and functions.',
+        publisher: 'Supabase',
+        category: 'development',
+        websiteUrl: 'https://supabase.com/docs/guides/getting-started/mcp',
+        icon: 'https://github.com/supabase.png',
+    }),
+    remoteServer('netlify', 'https://netlify-mcp.netlify.app/mcp', {
+        title: 'Netlify',
+        description: 'Create, deploy, and configure Netlify sites.',
+        publisher: 'Netlify',
+        category: 'development',
+        websiteUrl: 'https://www.netlify.com',
+        icon: 'https://github.com/netlify.png',
+    }),
+    remoteServer('neon', 'https://mcp.neon.tech/mcp', {
+        title: 'Neon',
+        description: 'Manage Neon Postgres projects and branches and run SQL.',
+        publisher: 'Neon',
+        category: 'development',
+        websiteUrl: 'https://neon.tech',
+        icon: 'https://github.com/neondatabase.png',
+    }),
+    remoteServer('posthog', 'https://mcp.posthog.com/mcp', {
+        title: 'PostHog',
+        description: 'Query product analytics, feature flags, experiments, and errors in PostHog.',
+        publisher: 'PostHog',
+        category: 'development',
+        websiteUrl: 'https://posthog.com',
+        icon: 'https://github.com/PostHog.png',
+    }),
+    remoteServer('microsoft-learn', 'https://learn.microsoft.com/api/mcp', {
+        title: 'Microsoft Learn',
+        description: 'Search official Microsoft and Azure documentation. No sign-in needed.',
+        publisher: 'Microsoft',
+        category: 'development',
+        websiteUrl: 'https://learn.microsoft.com/training/support/mcp',
+        icon: 'https://github.com/MicrosoftDocs.png',
     }),
 
     // ── AI ────────────────────────────────────────────────────────────────

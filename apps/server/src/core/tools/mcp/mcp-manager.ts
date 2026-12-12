@@ -91,6 +91,8 @@ const RECONNECT_BASE_DELAY_MS = 1000
 const TOOL_IDLE_TIMEOUT_MS = Number(process.env.MCP_TOOL_TIMEOUT) || 60 * 1000
 const TOOL_MAX_TIMEOUT_MS = Math.max(Number(process.env.MCP_TOOL_MAX_TIMEOUT) || 10 * 60 * 1000, TOOL_IDLE_TIMEOUT_MS)
 const REMOTE_COMMAND = 'remote'
+const SMITHERY_RETIRED_MESSAGE = 'Smithery shut down its hosted MCP servers on October 31, 2026, so this server can no longer connect. '
+    + 'Remove it and install a replacement from the Recommended list in the MCP directory.'
 
 /** Upper bound for server instructions so one verbose server cannot flood every system prompt. */
 export const MAX_MCP_INSTRUCTIONS_CHARS = 4000
@@ -153,6 +155,8 @@ export class McpManager {
     async connect(config: McpServerConfig): Promise<ToolDefinition[]> {
         // Tear down any existing connection for this server
         await this.teardown(config.id)
+
+        if (McpManager.isRetiredSmitheryConfig(config)) throw new Error(SMITHERY_RETIRED_MESSAGE)
 
         // Use a remote transport for remote servers (manual remote, registry remotes, mcp-remote, Smithery)
         const remote = this.parseRemoteConfig(config)
@@ -707,6 +711,13 @@ export class McpManager {
             }
         }
         return null
+    }
+
+    /** Whether a config depends on Smithery's discontinued proxy (`*.run.tools`, also used by its CLI). */
+    static isRetiredSmitheryConfig(config: Pick<McpServerConfig, 'command' | 'args'>): boolean {
+        if (!McpManager.isRemoteConfig(config)) return false
+        const url = McpManager.extractRemoteUrl(config.args)
+        return !!url && URL.canParse(url) && new URL(url).hostname.endsWith('.run.tools')
     }
 
     /** Whether a config describes a remote server rather than a local command. */

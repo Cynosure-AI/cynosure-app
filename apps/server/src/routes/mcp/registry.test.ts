@@ -65,28 +65,6 @@ describe('MCP registry pagination', () => {
         }
     })
 
-    test('requests 12 entries per Smithery page', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-            servers: [],
-            pagination: { currentPage: 1, pageSize: 12, totalPages: 1, totalCount: 0 },
-        })))
-        vi.stubGlobal('fetch', fetchMock)
-
-        const app = Fastify()
-        await app.register(registerMcpRegistryRoutes, { prefix: '/api/mcp' })
-        try {
-            const response = await app.inject({
-                method: 'GET',
-                url: '/api/mcp/registry?registry=smithery&limit=12',
-            })
-
-            expect(response.statusCode).toBe(200)
-            expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('pageSize=12'))
-        } finally {
-            await app.close()
-        }
-    })
-
     test('serves the curated recommended list with metadata', async () => {
         const app = Fastify()
         await app.register(registerMcpRegistryRoutes, { prefix: '/api/mcp' })
@@ -110,7 +88,7 @@ describe('MCP registry pagination', () => {
             ]))
 
             const byPublisher = await app.inject({ method: 'GET', url: '/api/mcp/registry?registry=recommended&search=microsoft' })
-            expect(byPublisher.json().servers.map((entry: { server: { name: string } }) => entry.server.name)).toEqual(['@playwright/mcp'])
+            expect(byPublisher.json().servers.map((entry: { server: { name: string } }) => entry.server.name)).toEqual(['@playwright/mcp', 'microsoft-learn'])
 
             const search = await app.inject({ method: 'GET', url: '/api/mcp/registry?registry=recommended&search=exa' })
             expect(search.json().servers.map((entry: { server: { name: string } }) => entry.server.name)).toContain('exa')

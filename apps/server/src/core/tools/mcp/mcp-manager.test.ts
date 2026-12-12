@@ -369,3 +369,27 @@ describe('McpManager connection lifecycle', () => {
     await manager.disconnectAll()
   })
 })
+
+describe('McpManager retired Smithery servers', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  test.each([
+    ['remote URL', 'remote', ['--transport', 'streamable-http', '--url', 'https://googlecalendar.run.tools']],
+    ['mcp-remote wrapper', 'npx', ['-y', 'mcp-remote', 'https://context7-mcp--upstash.run.tools']],
+    ['Smithery CLI', 'npx', ['-y', '@smithery/cli@latest', 'run', 'gmail']],
+  ])('explains the shutdown without connecting: %s', async (_label, command, args) => {
+    const connect = vi.spyOn(Client.prototype, 'connect')
+    const manager = new McpManager()
+    manager.setServerBaseUrl('http://localhost:3099')
+    await expect(manager.connect({ id: 's', name: 'S', command, args, enabled: true })).rejects.toThrow(/Smithery shut down/)
+    expect(connect).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['remote', ['--url', 'https://run.tools.example.com/mcp']],
+    ['remote', ['--url', 'https://mcp.linear.app/mcp']],
+    ['npx', ['-y', 'some-server', '--api-base', 'https://x.run.tools']],
+  ])('leaves other servers alone: %s %j', (command, args) => {
+    expect(McpManager.isRetiredSmitheryConfig({ command, args })).toBe(false)
+  })
+})

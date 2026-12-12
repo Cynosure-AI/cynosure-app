@@ -14,7 +14,7 @@ const { servers, actionError, isLoading, setLoading, authInProgress, refreshAll 
 
 const registryServers = ref<McpRegistryServer[]>([])
 const registrySearch = ref('')
-const registrySource = ref<'recommended' | 'official' | 'smithery'>('recommended')
+const registrySource = ref<'recommended' | 'official'>('recommended')
 const selectedRegistryServer = ref<McpRegistryServer | null>(null)
 const registryPage = ref(1)
 const registryPageCursors = ref<Array<string | undefined>>([undefined])
@@ -49,7 +49,7 @@ const registryHasPrevious = computed(() => registryPage.value > 1)
 const registryHasNext = computed(() => Boolean(registryNextCursor.value))
 
 type RegistrySource = {
-  id: 'recommended' | 'official' | 'smithery'
+  id: 'recommended' | 'official'
   label: string
   detail: string
   icon: string
@@ -59,7 +59,6 @@ type RegistrySource = {
 const registrySources: RegistrySource[] = [
   { id: 'recommended', label: 'Recommended', detail: 'Popular picks from trusted vendors', icon: 'lucide:star', badge: 'Curated' },
   { id: 'official', label: 'Official', detail: 'MCP Registry', icon: 'lucide:badge-check' },
-  { id: 'smithery', label: 'Smithery', detail: 'smithery.ai', icon: 'lucide:sparkles' },
 ]
 
 const categories = [
@@ -122,7 +121,7 @@ async function loadRegistry(page = 1, cursor?: string): Promise<void> {
     const data = await api.mcp.searchRegistry({
       search: registrySearch.value || undefined,
       cursor,
-      limit: registrySource.value === 'smithery' ? 12 : 20,
+      limit: 20,
       registry: registrySource.value,
       signal,
     })
@@ -195,7 +194,7 @@ function getInstallInfo(srv: McpRegistryServer['server']): InstallInfo | null {
     }
   }
 
-  const pkg = srv.packages?.find(p => p.transport?.type === 'stdio' || p.registryType === 'smithery')
+  const pkg = srv.packages?.find(p => p.transport?.type === 'stdio')
   if (pkg) {
     const packageArgs = (pkg.arguments || []).map(arg => arg.fromEnv ? `\${${arg.fromEnv}}` : (arg.value || '')).filter(Boolean)
     const argEnvNames = new Set((pkg.arguments || []).map(arg => arg.fromEnv).filter((name): name is string => Boolean(name)))
@@ -213,7 +212,6 @@ function getInstallInfo(srv: McpRegistryServer['server']): InstallInfo | null {
         envVars.filter(v => values[v.name] && !argEnvNames.has(v.name)).map(v => [v.name, values[v.name]!]),
       ),
     }
-    if (pkg.registryType === 'smithery') return { ...local, command: 'npx', args: ['-y', '@smithery/cli@latest', 'run', pkg.identifier, ...packageArgs] }
     if (pkg.registryType === 'npm') return { ...local, command: 'npx', args: ['-y', pkg.identifier, ...packageArgs] }
     if (pkg.registryType === 'pypi') return { ...local, command: 'uvx', args: [pkg.identifier, ...packageArgs] }
   }
@@ -223,11 +221,10 @@ function getInstallInfo(srv: McpRegistryServer['server']): InstallInfo | null {
 function getTypeTags(srv: McpRegistryServer['server']): string[] {
   const tags = new Set<string>()
   const install = getInstallInfo(srv)
-  const pkg = srv.packages?.find(p => p.transport?.type === 'stdio' || p.registryType === 'smithery')
+  const pkg = srv.packages?.find(p => p.transport?.type === 'stdio')
 
   if (install?.kind === 'remote') tags.add('remote')
-  if (pkg?.registryType === 'smithery') tags.add('smithery')
-  else if (pkg?.registryType === 'npm') tags.add('npm')
+  if (pkg?.registryType === 'npm') tags.add('npm')
   else if (pkg?.registryType === 'pypi') tags.add('pypi')
   else if (install?.command === 'npx') tags.add('npm')
   else if (install?.command === 'uvx') tags.add('pypi')
@@ -263,8 +260,7 @@ function getPublisher(entry: McpRegistryServer): string {
   const curatedPublisher = entry._meta?.['ai.cynosure/recommended']?.publisher
   if (curatedPublisher) return curatedPublisher
   if (registrySource.value === 'recommended') return 'Recommended'
-  if (registrySource.value === 'official') return 'Official registry'
-  return 'Smithery'
+  return 'Official registry'
 }
 
 function selectSource(source: RegistrySource['id']): void {
@@ -308,7 +304,7 @@ async function addFromRegistry(srv: McpRegistryServer): Promise<void> {
     const pkgType = srv.server.packages?.[0]?.registryType || 'unknown'
     const originLabel = install.kind === 'remote'
       ? `${registrySource.value}:remote`
-      : (pkgType === 'smithery' ? 'smithery.ai' : (pkgType === 'npm' ? 'npm' : (pkgType === 'pypi' ? 'pypi' : 'mcp-official')))
+      : (pkgType === 'npm' ? 'npm' : (pkgType === 'pypi' ? 'pypi' : 'mcp-official'))
     const iconUrl = srv.server.icons?.[0]?.src || undefined
 
     const result = await api.mcp.addServer({
@@ -366,7 +362,7 @@ onMounted(() => {
     aria-label="MCP server marketplace"
   >
     <div
-      class="grid grid-cols-2 gap-2 lg:grid-cols-4"
+      class="grid grid-cols-2 gap-2"
       role="tablist"
       aria-label="Registry source"
     >
