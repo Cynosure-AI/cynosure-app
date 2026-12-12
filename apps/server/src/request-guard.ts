@@ -1,0 +1,85 @@
+import { isIP } from 'node:net'
+import fastifyCors from '@fastify/cors'
+import type { FastifyInstance } from 'fastify'
+
+/** Page origin of the packaged desktop app. Websites cannot use the app: scheme. */
+const DESKTOP_ORIGIN = 'app://cynosure'
+
+interface RequestGuardOptions {
+  listenHost: string
+  allowedOrigins: string[]
+}
+
+/** Parse CYNOSURE_ALLOWED_ORIGINS, a comma-separated list such as `https://pi.example.ts.net`. */
+export function parseAllowedOrigins(value: string | undefined): string[] {
+  return (value ?? '').split(',').map((entry) => entry.trim()).filter(Boolean).map((entry) => {
+    const url = parseUrl(entry)
+    if (!url || !/^https?:$/.test(url.protocol) || url.pathname !== '/' || url.search || url.hash || url.username) {
+      throw new Error(`Invalid CYNOSURE_ALLOWED_ORIGINS entry '${entry}'. Expected an address such as https://cynosure.example.com.`)
+    }
+    return url.origin
+  })
+}
+
+function parseUrl(value: string): URL | null {
+  try {
+    return new URL(value)
+  } catch {
+    return null
+  }
+}
+
+function isLoopback(hostname: string): boolean {
+  return hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '[::1]' || /^127\./.test(hostname) && isIP(hostname) === 4
+}
+
+/**
+ * Keep websites from using the server through the visitor's browser. There is no
+ * login, so reaching the API or WebSocket is enough to run shell commands.
+ *
+ * CORS alone only hides responses: form posts and WebSocket connections still
+ * go through. Both are refused here unless they come from a trusted page. The Host
+ * check stops DNS rebinding, where a website points its own name at this server
+ * to look same-origin; IP addresses cannot be abused that way.
+ *
+ * Requests without an Origin (navigation, CLI tools) pass: this is not a login.
+ */
+export async function registerRequestGuard(app: FastifyInstance, options: RequestGuardOptions): Promise<void> {
+  const allowedOrigins = new Set([DESKTOP_ORIGIN, ...options.allowedOrigins])
+  const allowedHosts = new Set(options.allowedOrigins.map((origin) => new URL(origin).host))
+  const listenHost = options.listenHost.toLowerCase()
+
+  const isTrustedHost = (host: URL): boolean =>
+    isLoopback(host.hostname)
+    || isIP(host.hostname.replace(/^\[|\]$/g, '')) !== 0
+    || host.hostname === listenHost
+    || allowedHosts.has(host.host)
+
+  const isTrustedOrigin = (origin: string, host: URL | null): boolean => {
+    if (allowedOrigins.has(origin)) return true
+    const url = parseUrl(origin)
+    if (!url || !/^https?:$/.test(url.protocol)) return false
+    return isLoopback(url.hostname) || url.host === host?.host
+  }
+
+  app.addHook('onRequest', async (request, reply) => {
+    const { host: hostHeader, origin } = request.headers
+    const host = hostHeader ? parseUrl(`http://${hostHeader}`) : null
+
+    if (hostHeader && (!host || !isTrustedHost(host))) {
+      return reply.code(403).send({
+        error: 'Forbidden',
+        message: `Cynosure does not accept requests for '${hostHeader}'. To use this address, add its full origin (for example https://${hostHeader}) to CYNOSURE_ALLOWED_ORIGINS and restart the server.`,
+      })
+    }
+    if (origin && !isTrustedOrigin(origin, host)) {
+      return reply.code(403).send({
+        error: 'Forbidden',
+        message: `Cynosure does not accept requests from '${origin}'. If you trust this page, add its origin to CYNOSURE_ALLOWED_ORIGINS and restart the server.`,
+      })
+    }
+  })
+
+  // Only trusted origins get past the hook above, so reflecting them is safe.
+  await app.register(fastifyCors, { origin: true, methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] })
+}

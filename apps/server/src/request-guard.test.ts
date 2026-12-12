@@ -1,0 +1,83 @@
+import Fastify, { type FastifyInstance } from 'fastify'
+import fastifyWebsocket from '@fastify/websocket'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { parseAllowedOrigins, registerRequestGuard } from './request-guard.js'
+
+const REMOTE = 'https://pi.example.ts.net'
+let app: FastifyInstance
+const write = vi.fn(() => ({ saved: true }))
+
+beforeEach(async () => {
+  write.mockClear()
+  app = Fastify()
+  await registerRequestGuard(app, { listenHost: 'cyno-box', allowedOrigins: [REMOTE] })
+  await app.register(fastifyWebsocket)
+  app.post('/api/settings', write)
+  app.register(async (instance) => {
+    instance.get('/ws', { websocket: true }, (socket) => socket.close())
+  })
+  await app.ready()
+})
+afterEach(() => app.close())
+
+const post = (host: string, origin?: string) => app.inject({
+  method: 'POST', url: '/api/settings', headers: { host, ...(origin ? { origin } : {}) },
+})
+
+describe('request guard', () => {
+  test.each([
+    ['no origin (CLI)', '127.0.0.1:3099', undefined],
+    ['same origin', 'localhost:3099', 'http://localhost:3099'],
+    ['Vite dev server', 'localhost:3099', 'http://localhost:5173'],
+    ['IPv6 loopback', '[::1]:3099', 'http://[::1]:3099'],
+    ['desktop app', '127.0.0.1:3099', 'app://cynosure'],
+    ['LAN address', '192.168.1.5:3099', 'http://192.168.1.5:3099'],
+    ['configured listen host', 'cyno-box:3099', 'http://cyno-box:3099'],
+    ['allowed remote address', 'pi.example.ts.net', REMOTE],
+    ['proxy that rewrites Host', '127.0.0.1:3099', REMOTE],
+  ])('accepts %s', async (_name, host, origin) => {
+    expect((await post(host, origin)).statusCode).toBe(200)
+  })
+
+  test.each([
+    ['another website', '127.0.0.1:3099', 'https://evil.example'],
+    ['a sandboxed page', '127.0.0.1:3099', 'null'],
+    ['DNS rebinding', 'evil.example:3099', 'http://evil.example:3099'],
+    ['rebinding without an origin', 'evil.example:3099', undefined],
+    ['a loopback lookalike', '127.0.0.1:3099', 'http://127.0.0.1.evil.example'],
+    ['another device on the LAN', '192.168.1.5:3099', 'http://192.168.1.6:3099'],
+  ])('rejects %s before the route runs', async (_name, host, origin) => {
+    const response = await post(host, origin)
+    expect(response.statusCode).toBe(403)
+    expect(response.headers['access-control-allow-origin']).toBeUndefined()
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  test('answers preflights only for trusted origins', async () => {
+    const preflight = (origin: string) => app.inject({
+      method: 'OPTIONS', url: '/api/settings',
+      headers: { host: '127.0.0.1:3099', origin, 'access-control-request-method': 'PUT' },
+    })
+    const trusted = await preflight(REMOTE)
+    expect(trusted.headers['access-control-allow-origin']).toBe(REMOTE)
+    expect(trusted.headers['access-control-allow-methods']).toContain('PUT')
+    expect((await preflight('https://evil.example')).statusCode).toBe(403)
+  })
+
+  test('guards WebSocket upgrades', async () => {
+    await expect(app.injectWS('/ws', { headers: { host: '127.0.0.1:3099', origin: 'https://evil.example' } })).rejects.toThrow('403')
+    const socket = await app.injectWS('/ws', { headers: { host: '127.0.0.1:3099', origin: 'http://localhost:5173' } })
+    socket.terminate()
+  })
+})
+
+describe('parseAllowedOrigins', () => {
+  test('normalizes a comma-separated list', () => {
+    expect(parseAllowedOrigins(' https://Pi.example.ts.net/ , http://pi.local:3099')).toEqual([REMOTE, 'http://pi.local:3099'])
+    expect(parseAllowedOrigins(undefined)).toEqual([])
+  })
+
+  test.each(['pi.example.ts.net', '*', 'https://pi.example/path', 'app://other'])('rejects %s', (value) => {
+    expect(() => parseAllowedOrigins(value)).toThrow('CYNOSURE_ALLOWED_ORIGINS')
+  })
+})

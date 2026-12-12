@@ -941,9 +941,10 @@ Client preferences include appearance and voice behavior. Electron mirrors UI pr
 
 | Setting | Meaning |
 | --- | --- |
-| `--host`, `HOST` | Bind host; default `0.0.0.0` |
+| `--host`, `HOST` | Bind host; default `127.0.0.1` (this computer only) |
 | `--port`, `PORT` | Server port; default `3099` |
 | `--data-dir`, `CYNOSURE_DATA_DIR` | Override root; persistent data is in its `data/` child |
+| `CYNOSURE_ALLOWED_ORIGINS` | Extra browser addresses to accept, comma-separated, e.g. `https://my-pc.my-tailnet.ts.net` |
 | `CYNOSURE_WEB_DIST` | Built web directory containing `index.html` |
 | `CYNOSURE_API_PROXY_TARGET` | Vite API destination; default `http://localhost:3099` |
 | `CYNOSURE_WS_PROXY_TARGET` | Vite WebSocket destination; otherwise derived from API target |
@@ -971,7 +972,18 @@ HOST=127.0.0.1 PORT=4000 pnpm dev:server
 CYNOSURE_API_PROXY_TARGET=http://localhost:4000 pnpm dev:web
 ```
 
-The server defaults to all interfaces and registers CORS without an application login layer in startup. Provider APIs include credentials. Use a trusted host/network or provide external access controls for broader deployment; no built-in multi-user authentication setup is established here.
+**Network access.** The server listens on `127.0.0.1` by default, so only this computer can reach it. There is no login: anyone who can connect can read provider credentials and run shell commands as the server's user. Set `HOST=0.0.0.0` only on a network you trust, and never expose the port to the internet.
+
+Browser requests and WebSocket connections are accepted from the server's own address, loopback pages (such as the Vite dev server), and the desktop app. Other websites get `403`. To open Cynosure by a name instead of an IP address, add that address to `CYNOSURE_ALLOWED_ORIGINS`. This protects against websites in your browser; it is not a login.
+
+**From other devices.** A private network such as Tailscale keeps the server on `127.0.0.1`. After `pnpm build`:
+
+```bash
+tailscale serve --bg 3099
+CYNOSURE_ALLOWED_ORIGINS=https://my-pc.my-tailnet.ts.net node apps/server/dist/index.js
+```
+
+Use the address that `tailscale serve` prints. Do not use `tailscale funnel`, which makes it public. Complete MCP sign-ins on the server machine, because their callback goes to `127.0.0.1`.
 
 ### 19.3 Data location
 

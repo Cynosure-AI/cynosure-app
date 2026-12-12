@@ -3,7 +3,6 @@ import { startDreamWorker } from './core/memory/dream-worker.js'
 
 import 'dotenv/config'
 import Fastify from 'fastify'
-import fastifyCors from '@fastify/cors'
 import fastifyWebsocket from '@fastify/websocket'
 import fastifySwagger from '@fastify/swagger'
 import fastifySwaggerUi from '@fastify/swagger-ui'
@@ -65,10 +64,13 @@ import { getChannelManager } from './core/channels/channel-manager.js'
 import { ensurePricingLoaded } from './core/model-dev-fetcher.js'
 import { pruneCatalogCache } from './core/catalog-cache.js'
 import { createStartupStatus } from './startup-status.js'
+import { parseAllowedOrigins, registerRequestGuard } from './request-guard.js'
 
 const APP_NAME = 'cynosure-server'
 const APP_VERSION = packageJson.version
 const DEFAULT_PORT = 3099
+// There is no login, so other devices only get access when the user asks for it.
+const DEFAULT_HOST = '127.0.0.1'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
 interface CliOptions {
@@ -200,7 +202,7 @@ Usage:
 Options:
   -h, --help             Show this help text
   -v, --version          Show the CLI version
-  --host <host>          Bind to a specific host (default: env HOST or all interfaces)
+  --host <host>          Bind to a specific host (default: env HOST or ${DEFAULT_HOST})
   --port <port>          Bind to a specific port (default: env PORT or ${DEFAULT_PORT})
   --data-dir <path>      Override CYNOSURE_DATA_DIR for SQLite, LanceDB, and logs
 
@@ -347,11 +349,12 @@ function describeStartupError(error: unknown): StartupError {
 async function startStartupErrorServer(
   options: StartServerOptions,
   listenHost: string,
+  allowedOrigins: string[],
   startupError: StartupError
 ): Promise<RunningServer> {
   const startedAt = new Date().toISOString()
   const app = Fastify()
-  await app.register(fastifyCors)
+  await registerRequestGuard(app, { listenHost, allowedOrigins })
 
   app.get('/api/health', async (_request, reply) => {
     return reply.status(503).send({
@@ -377,7 +380,8 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
     process.env.CYNOSURE_DATA_DIR = options.dataDir
   }
 
-  const listenHost = options.host || '0.0.0.0'
+  const listenHost = options.host || DEFAULT_HOST
+  const allowedOrigins = parseAllowedOrigins(process.env.CYNOSURE_ALLOWED_ORIGINS)
   // Fail before opening the database, starting watchers, or spawning configured
   // MCP/channel processes when this server can never acquire its listen port.
   await assertPortAvailable(options.port, listenHost)
@@ -399,14 +403,13 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
     getDb()
   } catch (error) {
     console.error('Failed to open the database:', error)
-    return startStartupErrorServer(options, listenHost, describeStartupError(error))
+    return startStartupErrorServer(options, listenHost, allowedOrigins, describeStartupError(error))
   }
 
   const startedAt = new Date().toISOString()
   const app = Fastify({ bodyLimit: 50 * 1024 * 1024 })
+  await registerRequestGuard(app, { listenHost, allowedOrigins })
   const startup = createStartupStatus(app)
-
-  await app.register(fastifyCors)
   await app.register(fastifyWebsocket)
 
   // Swagger API documentation

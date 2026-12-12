@@ -32,6 +32,11 @@ All notable changes to Cynosure are documented in this file.
 
 ### Changed
 
+- **The server listens on `127.0.0.1` by default** instead of all interfaces.
+  Set `HOST=0.0.0.0` to allow other devices on your network again.
+- **Other websites can no longer call the API or WebSocket** from your browser.
+  To open Cynosure by a hostname (Tailscale, reverse proxy, `.local`), add the
+  address to the new `CYNOSURE_ALLOWED_ORIGINS`.
 - MCP connections support the 2026-07-28 protocol and fall back to earlier
   versions. All servers now share one OAuth redirect URL,
   `/api/mcp/oauth/callback`; existing sign-ins keep working.
