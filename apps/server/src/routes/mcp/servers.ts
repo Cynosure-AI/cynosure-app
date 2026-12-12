@@ -576,7 +576,9 @@ export async function registerMcpServerRoutes(app: FastifyInstance): Promise<voi
 
             return reply.type('text/html').send(renderOAuthCallbackPage({
                 title: 'Authorization Complete',
-                message: `${tools.length} tool(s) connected successfully. You can return to Cynosure.`,
+                message: tools.length === 0
+                    ? 'The MCP server connected successfully.'
+                    : `${tools.length} MCP ${tools.length === 1 ? 'tool is' : 'tools are'} ready to use.`,
                 variant: 'success',
                 autoClose: true,
             }))
