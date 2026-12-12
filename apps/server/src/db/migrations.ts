@@ -969,6 +969,16 @@ const MIGRATIONS: SchemaMigration[] = [
               )
         `),
     },
+    {
+        version: 49,
+        description: 'Keep reply reasoning for later turns and drop todo lists that never got a task',
+        up: (db) => {
+            const columns = new Set((db.pragma('table_info(messages)') as Array<{ name: string }>).map((column) => column.name))
+            if (!columns.has('reasoning_json')) db.exec('ALTER TABLE messages ADD COLUMN reasoning_json TEXT')
+            // Runs that ended early left these behind as "running".
+            db.exec("DELETE FROM run_plans WHERE items_json = '[]'")
+        },
+    },
 ]
 
 /**

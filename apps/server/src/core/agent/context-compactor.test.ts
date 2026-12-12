@@ -55,6 +55,33 @@ describe('compact context replay', () => {
         expect(result.messages.at(-1)?.content).toEqual(activeContent)
     })
 
+    test('answers interrupted tool calls and keeps attachments in the replayed rows', async () => {
+        const marker = row('compact', 'system', `${COMPACT_EVENT_PREFIX}${JSON.stringify({
+            summary: 'Earlier facts', compactedMessageCount: 1, model: 'summary-model',
+            compactedThroughMessageId: 'old-user', compactedThroughCreatedAt: 10,
+        })}`, 15)
+        const call = { id: 'cut-off', type: 'function' as const, function: { name: 'lookup', arguments: '{}' } }
+        const withAttachment = 'read this\n[Attached file: notes.txt]\nthe notes'
+        const filteredRows = [
+            row('old-user', 'user', 'old request', 10),
+            { ...row('file', 'user', 'read this', 20), message: { role: 'user' as const, content: withAttachment } },
+            { ...row('interrupted', 'assistant', '', 30), tool_calls_json: JSON.stringify([call]) },
+            row('active-user', 'user', 'go on', 40),
+        ]
+
+        const result = await applyCompactStrategy({
+            messages: [{ role: 'system', content: 'instructions' }, { role: 'user', content: 'go on' }],
+            historyRows: [...filteredRows, marker], filteredRows,
+            contextWindow: 10_000, requestedOutputTokens: 100, thinkingEnabled: false,
+            tools: [], gateway: {} as LLMGateway, providerId: undefined, responseModel: 'main-model',
+            conversationId: 'conversation', db: database(), broadcast: vi.fn(),
+        })
+
+        expect(result.messages.slice(2).map(({ role }) => role)).toEqual(['user', 'assistant', 'tool', 'user'])
+        expect(result.messages[2].content).toBe(withAttachment)
+        expect(result.messages[4]).toMatchObject({ toolCallId: 'cut-off', content: expect.stringContaining('interrupted') })
+    })
+
     test('propagates cancellation and does not persist a compact marker', async () => {
         const db = database()
         const controller = new AbortController()

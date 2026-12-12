@@ -10,6 +10,7 @@ import { resolveChannelTarget } from './channel-target-resolver.js'
 import { getGateway } from '../gateway/gateway.js'
 import { generateTitle } from '../agent/post-execution.js'
 import type { AgentExecutorResult } from '../agent/agent-executor.js'
+import { completeReply, EMPTY_REPLY } from '../agent/agent-reply.js'
 import type { ChatRunConfig, ConversationExecutionConfig } from '@shared/types'
 import { parseExecutionConfig, runConfigFromExecutionConfig } from '../chat/run-config.js'
 import { enqueueChatMessage, runNextQueuedMessage, whenChatQueueReady } from '../chat/message-queue.js'
@@ -271,8 +272,7 @@ export function composeCronNotificationBody(intermediateSegments: string[], fina
     const segments = intermediateSegments
         .map((segment) => segment.trim())
         .filter((segment) => segment.length >= MIN_INTERMEDIATE_SEGMENT_CHARS && segment !== final)
-    // '(completed)' is the executor's placeholder for a run whose last round had no text.
-    if (final && (final !== '(completed)' || segments.length === 0)) segments.push(final)
+    if (final && (final !== EMPTY_REPLY || segments.length === 0)) segments.push(final)
     return segments.join('\n\n')
 }
 
@@ -459,7 +459,7 @@ async function runCronJob(jobId: string, opts?: { force?: boolean; scheduledAt?:
         generateTitle({
             conversationId,
             userMessage: titleSource,
-            assistantResponse: result.content,
+            assistantResponse: completeReply(result),
             broadcast,
             providerId: result.provider || undefined,
             model: result.model || undefined,
@@ -479,7 +479,7 @@ async function runCronJob(jobId: string, opts?: { force?: boolean; scheduledAt?:
                     const target = resolveChannelTarget(job.outputChannelId)
                     if (target) {
                         const label = job.name?.trim() || 'Cron job'
-                        const body = composeCronNotificationBody(getIntermediateAssistantSegments(conversationId), result.content)
+                        const body = composeCronNotificationBody(getIntermediateAssistantSegments(conversationId), completeReply(result))
                         await getChannelManager().deliver(job.outputChannelId, target, `**${label}:**\n${body}`, { sourceConversationId: conversationId })
                     } else {
                         console.warn(`[cron] Job "${job.name || job.id}" (${job.id}) did not send output notification because channel "${job.outputChannelId}" has no known target`)

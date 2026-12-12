@@ -201,7 +201,7 @@ describe('AgentExecutor steering', () => {
         })
         return
       }
-      expect(request.messages.at(-1)).toEqual({ role: 'user', content: 'change direction' })
+      expect(request.messages.at(-1)).toMatchObject({ role: 'user', content: 'change direction' })
       yield { content: 'steered answer', done: true }
     })())
     const broadcast = vi.fn()

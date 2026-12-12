@@ -10,6 +10,7 @@ export const PLANNING_SYSTEM_PROMPT = [
   'For multi-step work, use `todo_update` to show a concise task list and keep it current.',
   'Each call sends the entire current list in `tasks`; it replaces the previous list. Include finished tasks with status `completed`, the current task with `in_progress`, and future tasks with `pending`. Send `tasks: []` to clear the list.',
   'Create the list before using other tools when it helps track progress. Update it as work changes and finish all applicable tasks before the final answer.',
+  'Send an update in the same response as your next tool call, not in a response of its own.',
   'For simple one-step answers, skip the todo list.',
 ].join('\n')
 

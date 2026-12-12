@@ -43,6 +43,24 @@ All notable changes to Cynosure are documented in this file.
   `artifactId` to `mediaId`, `POST /api/chat/artifacts/resolve` is now
   `/api/chat/media/resolve`, and the activity kind `artifact` is now `media`
   (the old value is still accepted). Old file links and backups keep working.
+- An open todo list no longer fails an ordinary chat: the reply is kept, and the
+  model is reminded once, with the open tasks named. `/goal` still has to finish
+  its list.
+- The model's reasoning is sent back between tool rounds and on later turns
+  (OpenRouter, Requesty, OpenAI, xAI, Anthropic). Schema migration `v49` stores
+  it with each reply and removes todo lists that never got a task.
+- At the tool-round limit the model answers with what it has instead of ending
+  in an error, and a reply that reaches the output limit is kept and marked.
+
+### Fixed
+
+- Trimming a long run could drop the original request after a follow-up or a
+  denied tool call.
+- After a compaction, interrupted tool calls were replayed without a result, and
+  attachments of earlier messages were missing.
+- Anthropic and Gemini ignored the thinking settings and Stop. Newer Claude
+  models also rejected the automatic tool and memory selection.
+- Tool calls without arguments failed on some models.
 
 ## [Unreleased] — Memory System 3.0
 

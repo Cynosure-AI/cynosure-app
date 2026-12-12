@@ -26,9 +26,9 @@ import {
     buildRecentImageFilesHint,
     insertTurnLocalUntrustedContext,
     assembleExecutionMessages,
-    repairInterruptedToolRounds,
     type ChatHistoryRow,
 } from './message-history.js'
+import { repairInterruptedToolRounds } from './tool-round-repair.js'
 
 function row(overrides: Partial<ChatHistoryRow>): ChatHistoryRow {
     return {

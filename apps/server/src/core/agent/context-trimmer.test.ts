@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { LLMGateway } from '../gateway/gateway.js'
-import type { CompletionRequest, StreamChunk, ToolDefinition } from '../gateway/providers/base.provider.js'
+import type { ChatMessage, CompletionRequest, StreamChunk, ToolDefinition } from '../gateway/providers/base.provider.js'
 import { AgentExecutor } from './agent-executor.js'
 import {
     calculateContextBudget,
@@ -121,6 +121,43 @@ describe('central context budget', () => {
             safetyMargin: 100,
         })
         expect(estimateTotalTokens(trimmed.filter(message => message.role !== 'system'))).toBeLessThanOrEqual(budget.availableHistory)
+    })
+})
+
+describe('the active request while trimming', () => {
+    const round = (id: string, size: number): ChatMessage[] => [
+        { role: 'assistant', content: '', toolCalls: [{ id, type: 'function', function: { name: 'lookup', arguments: JSON.stringify({ query: 'q'.repeat(size) }) } }] },
+        { role: 'tool', toolCallId: id, content: 'r'.repeat(size) },
+    ]
+    const request: ChatMessage = { role: 'user', content: 'the original request' }
+    const trim = (messages: ChatMessage[], strategy: 'sliding-window' | 'truncate-middle') => trimMessagesToContextLimit(
+        [{ role: 'system', content: 'instructions' }, ...messages], 4_000,
+        { strategy, requestedOutputTokens: 500, thinkingEnabled: false, safetyMargin: 0 },
+    )
+
+    test.each(['sliding-window', 'truncate-middle'] as const)('survives a harness prompt and steering (%s)', (strategy) => {
+        const steering: ChatMessage = { role: 'user', content: 'also check the tests', metadata: { followUp: 'steering' } }
+        const prompt: ChatMessage = { role: 'user', content: 'continue', metadata: { followUp: 'orchestrator' } }
+        const kept = trim([
+            { role: 'user', content: 'x'.repeat(8_000) }, { role: 'assistant', content: 'earlier answer' },
+            request, ...round('a', 4_000), steering, ...round('b', 4_000), prompt, ...round('c', 1_000),
+        ], strategy)
+
+        expect(kept.some((message) => String(message.content).includes('the original request'))).toBe(true)
+        expect(kept).toContainEqual(steering)
+        expect(kept.at(-1)).toMatchObject({ role: 'tool', toolCallId: 'c' })
+        // Dropped rounds go as a whole: every result keeps its call.
+        const calls = kept.flatMap((message) => message.toolCalls ?? []).map(({ id }) => id)
+        expect(kept.filter(({ role }) => role === 'tool').map(({ toolCallId }) => toolCallId)).toEqual(calls)
+        // 500 tokens are reserved; 'truncate-middle' adds a short note about the omission.
+        expect(estimateTotalTokens(kept.slice(1))).toBeLessThan(3_550)
+    })
+
+    test('drops the oldest rounds when shortening tool results is not enough', () => {
+        const kept = trim([request, ...round('a', 6_000), ...round('b', 6_000), ...round('c', 6_000)], 'sliding-window')
+
+        expect(kept[1]).toEqual(request)
+        expect(kept.flatMap((message) => message.toolCalls ?? []).map(({ id }) => id)).toEqual(['c'])
     })
 })
 

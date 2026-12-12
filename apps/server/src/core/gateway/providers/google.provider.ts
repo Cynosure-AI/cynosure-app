@@ -1,5 +1,10 @@
 import {
+  FunctionCallingConfigMode,
   GoogleGenAI,
+  ThinkingLevel,
+  type FunctionCall,
+  type GenerateContentConfig,
+  type ThinkingConfig,
   type Content,
   type Part,
   type FunctionDeclaration
@@ -13,26 +18,81 @@ import {
   type StreamChunk,
   type ChatMessage,
   type ContentPart,
+  type ToolCall,
   type ToolDefinition,
   type ModelInfo,
   type ModelListType
 } from './base.provider.js'
+import { toolArgumentsObject } from './reasoning-replay.js'
 import { ensurePricingLoaded, modelSupportsOutputModality } from '../../model-dev-fetcher.js'
 
 /** Gemini usage; promptTokenCount already includes cachedContentTokenCount. */
 function toCompletionUsage(usage: {
   promptTokenCount?: number
   candidatesTokenCount?: number
+  thoughtsTokenCount?: number
   totalTokenCount?: number
   cachedContentTokenCount?: number
 } | undefined): CompletionResponse['usage'] {
   const cacheReadTokens = usage?.cachedContentTokenCount ?? 0
   return {
     promptTokens: usage?.promptTokenCount || 0,
-    completionTokens: usage?.candidatesTokenCount || 0,
+    // Thinking is billed as output but counted beside the answer.
+    completionTokens: (usage?.candidatesTokenCount || 0) + (usage?.thoughtsTokenCount || 0),
     totalTokens: usage?.totalTokenCount || 0,
     ...(cacheReadTokens ? { cacheReadTokens } : {}),
   }
+}
+
+type Effort = NonNullable<CompletionRequest['reasoningEffort']>
+
+/** Thinking budgets for Gemini 2.5, which takes a token count. Pro alone goes above 24,576. */
+const THINKING_BUDGETS: Record<Effort, number> = {
+  minimal: 1_024, low: 2_048, medium: 8_192, high: 16_384, xhigh: 24_576, max: 32_768,
+}
+
+/**
+ * Thinking settings in the form the model takes; sending the wrong one is a
+ * 400. Gemini 3 and later use a level, 2.5 a token budget, older models none.
+ * Pro models cannot switch thinking off, so "off" asks for the least.
+ */
+export function geminiThinkingConfig(model: string, enabled: boolean, effort: Effort = 'medium'): ThinkingConfig | undefined {
+  const match = /gemini-(\d+)(?:\.(\d+))?/.exec(model.toLowerCase())
+  if (!match) return undefined
+  const [major, minor] = [Number(match[1]), Number(match[2] ?? 0)]
+  const pro = /(?:^|-)pro(?:-|$)/.test(model.toLowerCase())
+
+  if (major >= 3) {
+    if (!enabled) return { thinkingLevel: pro ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL }
+    const level = effort === 'minimal' ? (pro ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL)
+      : effort === 'low' ? ThinkingLevel.LOW
+        // The first Gemini 3 Pro knows only low and high.
+        : effort === 'medium' && !(pro && major === 3 && minor === 0) ? ThinkingLevel.MEDIUM
+          : ThinkingLevel.HIGH
+    return { thinkingLevel: level, includeThoughts: true }
+  }
+  if (major === 2 && minor >= 5) {
+    if (!enabled) return { thinkingBudget: pro ? 128 : 0 }
+    return { thinkingBudget: Math.min(THINKING_BUDGETS[effort], pro ? 32_768 : 24_576), includeThoughts: true }
+  }
+  return undefined
+}
+
+/** Marks call ids made up here for models that send none; Gemini never sees them. */
+const LOCAL_CALL_ID = /^call_\d+_[a-z0-9]+$/
+
+function toToolCall(call: FunctionCall, thoughtSignature: string | undefined): ToolCall {
+  return {
+    id: call.id || `call_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
+    type: 'function',
+    function: { name: call.name || '', arguments: JSON.stringify(call.args ?? {}) },
+    thoughtSignature: thoughtSignature || undefined
+  }
+}
+
+/** The id Gemini gave a call, to repeat on the call and its result. */
+function providerCallId(id: string | undefined): { id?: string } {
+  return id && !LOCAL_CALL_ID.test(id) ? { id } : {}
 }
 
 export class GoogleProvider extends BaseLLMProvider {
@@ -50,6 +110,7 @@ export class GoogleProvider extends BaseLLMProvider {
   ): { systemInstruction?: string; contents: Content[] } {
     let systemInstruction: string | undefined
     const contents: Content[] = []
+    const toolNames = new Map<string, string>()
 
     for (const msg of messages) {
       if (msg.role === 'system') {
@@ -63,7 +124,8 @@ export class GoogleProvider extends BaseLLMProvider {
         const toolParts: Part[] = [
           {
             functionResponse: {
-              name: msg.toolCallId || 'unknown',
+              ...providerCallId(msg.toolCallId),
+              name: toolNames.get(msg.toolCallId || '') || 'unknown',
               response: { result: typeof msg.content === 'string' ? msg.content : this.getTextContent(msg.content) }
             }
           }
@@ -82,7 +144,10 @@ export class GoogleProvider extends BaseLLMProvider {
             }
           }
         }
-        contents.push({ role: 'user', parts: toolParts })
+        // Parallel calls need all their results in one turn.
+        const previous = contents.at(-1)
+        if (previous?.role === 'user' && previous.parts?.[0]?.functionResponse) previous.parts.push(...toolParts)
+        else contents.push({ role: 'user', parts: toolParts })
         continue
       }
 
@@ -91,10 +156,12 @@ export class GoogleProvider extends BaseLLMProvider {
         const text = typeof msg.content === 'string' ? msg.content : this.getTextContent(msg.content)
         if (text) parts.push({ text })
         for (const tc of msg.toolCalls) {
+          toolNames.set(tc.id, tc.function.name)
           const fcPart: Part = {
             functionCall: {
+              ...providerCallId(tc.id),
               name: tc.function.name,
-              args: JSON.parse(tc.function.arguments || '{}')
+              args: toolArgumentsObject(tc.function.arguments)
             }
           }
           if (tc.thoughtSignature) {
@@ -172,30 +239,37 @@ export class GoogleProvider extends BaseLLMProvider {
     return /(?:^|[-/])image(?:-|$)|image-preview/.test(model.toLowerCase())
   }
 
+  private async buildConfig(
+    request: CompletionRequest,
+    model: string,
+    systemInstruction: string | undefined,
+  ): Promise<GenerateContentConfig> {
+    const config: GenerateContentConfig = {
+      systemInstruction,
+      maxOutputTokens: request.maxTokens,
+      tools: request.tools?.length ? [{ functionDeclarations: this.formatTools(request.tools) }] : undefined,
+      abortSignal: request.signal
+    }
+    if (request.temperature != null) config.temperature = request.temperature
+    // Image models have thinking rules of their own; they keep their defaults.
+    if (await this.supportsImageOutput(model)) config.responseModalities = ['TEXT', 'IMAGE']
+    else config.thinkingConfig = geminiThinkingConfig(model, request.thinkingEnabled !== false, request.reasoningEffort)
+    if (request.toolChoice) {
+      config.toolConfig = {
+        functionCallingConfig: request.toolChoice.type === 'none'
+          ? { mode: FunctionCallingConfigMode.NONE }
+          : { mode: FunctionCallingConfigMode.ANY, allowedFunctionNames: [request.toolChoice.name] }
+      }
+    }
+    return config
+  }
+
   async complete(request: CompletionRequest): Promise<CompletionResponse> {
     const start = Date.now()
     const { systemInstruction, contents } = this.formatMessages(request.messages)
     const model = request.model || this.config.defaultModel
 
-    const config: Record<string, unknown> = {
-      systemInstruction,
-      maxOutputTokens: request.maxTokens,
-      tools: request.tools?.length
-        ? [{ functionDeclarations: this.formatTools(request.tools) }]
-        : undefined
-    }
-    if (request.temperature != null) config.temperature = request.temperature
-    if (await this.supportsImageOutput(model)) {
-      config.responseModalities = ['TEXT', 'IMAGE']
-    }
-    if (request.toolChoice) {
-      config.toolConfig = {
-        functionCallingConfig: {
-          mode: 'ANY',
-          allowedFunctionNames: [request.toolChoice.name]
-        }
-      }
-    }
+    const config = await this.buildConfig(request, model, systemInstruction)
 
     const response = await this.client.models.generateContent({
       model,
@@ -208,13 +282,14 @@ export class GoogleProvider extends BaseLLMProvider {
     }
 
     let content = ''
+    let thinking = ''
     const toolCalls: CompletionResponse['toolCalls'] = []
     const images: string[] = []
 
     for (const candidate of response.candidates || []) {
       for (const part of candidate.content?.parts || []) {
         if (part.thought && part.text) {
-          // thought text — skip for content
+          thinking += part.text
           continue
         }
         if (part.text) {
@@ -224,15 +299,7 @@ export class GoogleProvider extends BaseLLMProvider {
           images.push(`data:${part.inlineData.mimeType};base64,${part.inlineData.data}`)
         }
         if (part.functionCall) {
-          toolCalls.push({
-            id: `call_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
-            type: 'function',
-            function: {
-              name: part.functionCall.name || '',
-              arguments: JSON.stringify(part.functionCall.args)
-            },
-            thoughtSignature: part.thoughtSignature || undefined
-          })
+          toolCalls.push(toToolCall(part.functionCall, part.thoughtSignature))
         }
       }
     }
@@ -241,6 +308,7 @@ export class GoogleProvider extends BaseLLMProvider {
     return {
       id: `google_${Date.now()}`,
       content,
+      thinking: thinking || undefined,
       toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
       images: images.length > 0 ? images : undefined,
       usage: toCompletionUsage(usage),
@@ -256,30 +324,12 @@ export class GoogleProvider extends BaseLLMProvider {
     const { systemInstruction, contents } = this.formatMessages(request.messages)
     const model = request.model || this.config.defaultModel
 
-    const streamConfig: Record<string, unknown> = {
-      systemInstruction,
-      maxOutputTokens: request.maxTokens,
-      tools: request.tools?.length
-        ? [{ functionDeclarations: this.formatTools(request.tools) }]
-        : undefined
-    }
-    if (request.temperature != null) streamConfig.temperature = request.temperature
-    if (await this.supportsImageOutput(model)) {
-      streamConfig.responseModalities = ['TEXT', 'IMAGE']
-    }
-    if (request.toolChoice) {
-      streamConfig.toolConfig = {
-        functionCallingConfig: {
-          mode: 'ANY',
-          allowedFunctionNames: [request.toolChoice.name]
-        }
-      }
-    }
+    const config = await this.buildConfig(request, model, systemInstruction)
 
     const stream = await this.client.models.generateContentStream({
       model,
       contents,
-      config: streamConfig
+      config
     })
 
     const toolCalls: CompletionResponse['toolCalls'] = []
@@ -304,15 +354,7 @@ export class GoogleProvider extends BaseLLMProvider {
           yield { images: [dataUrl], done: false }
         }
         if (part.functionCall) {
-          toolCalls.push({
-            id: `call_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
-            type: 'function',
-            function: {
-              name: part.functionCall.name || '',
-              arguments: JSON.stringify(part.functionCall.args)
-            },
-            thoughtSignature: part.thoughtSignature || undefined
-          })
+          toolCalls.push(toToolCall(part.functionCall, part.thoughtSignature))
         }
       }
 
@@ -321,6 +363,8 @@ export class GoogleProvider extends BaseLLMProvider {
       }
     }
 
+    // Report the usage first: a reply cut off at a limit was still paid for.
+    if (lastUsage) yield { usage: lastUsage, done: false }
     this.assertCompleteFinishReason(finishReason)
 
     yield {

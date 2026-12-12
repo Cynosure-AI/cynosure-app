@@ -315,6 +315,7 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
             })
             const response = [
                 result.content?.trim(),
+                result.limitReached === 'tool-rounds' ? '[The sub-agent used all its tool rounds. This is what it had until then.]' : '',
                 imageLines.length
                     ? `Sub-agent produced ${imageLines.length} image${imageLines.length === 1 ? '' : 's'}:\n${imageLines.join('\n')}`
                     : '',

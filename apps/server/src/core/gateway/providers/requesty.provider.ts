@@ -8,7 +8,7 @@ import type {
     TranscriptionResponse,
     VideoGenerationModelInfo
 } from './base.provider.js'
-import { OpenRouterProvider } from './openrouter.provider.js'
+import { OpenRouterProvider, type ReasoningCollector } from './openrouter.provider.js'
 
 const MODEL_CACHE_TTL_MS = 10 * 60 * 1000
 
@@ -64,6 +64,18 @@ export class RequestyProvider extends OpenRouterProvider {
                 ? 'min'
                 : request.reasoningEffort ?? 'medium'
         params.reasoning_effort = effort
+    }
+
+    /**
+     * Requesty converts this one field to each provider's own format.
+     * https://docs.requesty.ai/features/reasoning
+     */
+    protected override createReasoningCollector(): ReasoningCollector {
+        let signature = ''
+        return {
+            add: (delta) => { if (typeof delta.reasoning_signature === 'string') signature += delta.reasoning_signature },
+            fields: () => signature ? { reasoning_signature: signature } : undefined,
+        }
     }
 
     // Requesty image-capable chat models select image output from the model

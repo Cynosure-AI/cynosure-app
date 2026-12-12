@@ -233,6 +233,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
                 agent_id: string | null
                 memory_sources_json: string | null
                 content_blocks_json: string | null
+                reasoning_json: string | null
                 context_tokens: number | null
                 generated_media: number
                 stopped: number
@@ -245,9 +246,9 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
                 INSERT INTO messages (
                     id, conversation_id, role, content, tool_calls_json, tool_call_id,
                     provider, model, prompt_tokens, completion_tokens, latency_ms,
-                    content_blocks_json, agent_id, memory_sources_json,
+                    content_blocks_json, reasoning_json, agent_id, memory_sources_json,
                     context_tokens, generated_media, is_error, stopped, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `)
 
             for (const row of messageRows) {
@@ -269,6 +270,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
                     row.completion_tokens,
                     row.latency_ms,
                     JSON.stringify(blocks),
+                    row.reasoning_json,
                     row.agent_id,
                     row.memory_sources_json,
                     row.context_tokens,

@@ -71,7 +71,3 @@ export function isEditModeTool(
   }
   return tool.annotations?.readOnlyHint === false && tool.annotations.destructiveHint === false
 }
-
-export function isVisibleExecutionTool(toolName: string): boolean {
-  return Boolean(toolName)
-}

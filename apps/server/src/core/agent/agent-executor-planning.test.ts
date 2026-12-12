@@ -10,9 +10,9 @@ import {
   AgentExecutor,
   MAIN_AGENT_MAX_ROUNDS,
   MaxToolRoundsExceededError,
-  OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS,
   type AgentExecutorConfig,
 } from './agent-executor.js'
+import { OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS } from './execution/open-plan.js'
 import { applyTodoUpdate, createPlanningRun, getPlanningState } from './planning-state.js'
 import { getEventBus } from '../telemetry/event-bus.js'
 import { makePlanningTools } from '../tools/builtin/planning-tools.js'
@@ -117,7 +117,7 @@ describe('AgentExecutor planning recovery', () => {
     })
 
     test.each(['completed', 'blocked', 'cancelled', 'empty', 'missing', 'empty-goal', 'non-primary'] as const)(
-      'preserves the cap error for a %s plan', async (plan) => {
+      'answers once more without tools at the cap, and fails if that stays empty, for a %s plan', async (plan) => {
         const { run, executor, execute, streamComplete, broadcast, capContinuations } = setup({
           ...(plan === 'missing' ? { planningRunId: undefined } : {}),
           ...(plan === 'empty-goal' ? { planningGoal: true } : {}),
@@ -136,10 +136,11 @@ describe('AgentExecutor planning recovery', () => {
           'Agent exceeded the maximum of 1 tool-calling rounds before producing a final response.',
         )
         expect(execute).toHaveBeenCalledTimes(1)
-        expect(streamComplete).toHaveBeenCalledTimes(2)
+        expect(streamComplete).toHaveBeenCalledTimes(3)
         expect(streamComplete.mock.calls[1][0].messages.at(-1)?.content).toBe(
           '[Orchestrator tool-round budget]\n0 tool rounds remain in the current budget.',
         )
+        expect(streamComplete.mock.calls[2][0].toolChoice).toEqual({ type: 'none' })
         expect(capContinuations()).toHaveLength(0)
         expect(broadcast).toHaveBeenCalledWith('chat:event', expect.objectContaining({
           payload: expect.objectContaining({ type: 'stream-end' }),
@@ -148,7 +149,7 @@ describe('AgentExecutor planning recovery', () => {
     )
 
     test.each([false, true])('never refreshes the cap continuation bound after tool work (model recovery: %s)', async (recoverModel) => {
-      const { executor, execute, streamComplete, capContinuations } = setup({ maxRounds: 2 })
+      const { executor, execute, streamComplete, capContinuations } = setup({ maxRounds: 2, planningGoal: recoverModel })
       if (recoverModel) {
         streamComplete.mockImplementation(() => (async function* (): AsyncIterable<StreamChunk> {
           if (streamComplete.mock.calls.length % 2 === 0) yield { content: 'stopped early', done: true }
@@ -157,14 +158,20 @@ describe('AgentExecutor planning recovery', () => {
       }
 
       const totalRounds = 2 * (1 + OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS)
-      await expect(executor.run([{ role: 'user', content: 'go' }])).rejects.toMatchObject({
-        name: MaxToolRoundsExceededError.name,
-        message: `Agent exceeded the maximum of ${totalRounds} tool-calling rounds before producing a final response.`,
-      })
+      const run = executor.run([{ role: 'user', content: 'go' }])
+      // The last call may not use tools: a model that answers ends the run, one that only wanted more tools fails it.
+      if (recoverModel) {
+        await expect(run).resolves.toMatchObject({ content: 'stopped early', limitReached: 'tool-rounds', toolRounds: totalRounds })
+      } else {
+        await expect(run).rejects.toMatchObject({
+          name: MaxToolRoundsExceededError.name,
+          message: `Agent exceeded the maximum of ${totalRounds} tool-calling rounds before producing a final response.`,
+        })
+      }
       expect(execute).toHaveBeenCalledTimes(totalRounds)
-      expect(streamComplete).toHaveBeenCalledTimes(1 + totalRounds * (recoverModel ? 2 : 1))
+      expect(streamComplete).toHaveBeenCalledTimes(2 + totalRounds * (recoverModel ? 2 : 1))
       expect(capContinuations()).toHaveLength(OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS)
-      expect(streamComplete.mock.lastCall?.[0].messages.at(-1)?.content).toBe(
+      expect(streamComplete.mock.calls.at(-2)?.[0].messages.at(-1)?.content).toBe(
         `[Orchestrator tool-round budget]\nContinuation round ${OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS}/${OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS}. 0 tool rounds remain in the current budget.`,
       )
     })
@@ -189,7 +196,7 @@ describe('AgentExecutor planning recovery', () => {
     })
   })
 
-  test('allows more than one consecutive continuation before the plan resumes', async () => {
+  test('prompts a goal more than once in a row before the plan resumes', async () => {
     const run = createPlanningRun('planning-retries', 'Finish the task')
     applyTodoUpdate(run.runId, { tasks: [{ title: 'Finish it', status: 'in_progress' }] })
     let call = 0
@@ -217,6 +224,7 @@ describe('AgentExecutor planning recovery', () => {
       saveMessages: false,
       emitEvents: false,
       planningRunId: run.runId,
+      planningGoal: true,
       isPrimaryExecutor: true,
     })
 
@@ -321,7 +329,7 @@ describe('AgentExecutor planning recovery', () => {
     expect(getPlanningState(run.runId)?.items[0].status).toBe('in_progress')
   })
 
-  test('refreshes the continuation budget after resumed tool work', async () => {
+  test('refreshes the continuation budget of a goal after resumed tool work', async () => {
     const run = createPlanningRun('planning-reset', 'Finish both tasks')
     applyTodoUpdate(run.runId, { tasks: [{ title: 'Look up data' }, { title: 'Close the plan' }] })
     const lookup: ToolDefinition = {
@@ -361,6 +369,7 @@ describe('AgentExecutor planning recovery', () => {
       saveMessages: false,
       emitEvents: false,
       planningRunId: run.runId,
+      planningGoal: true,
       isPrimaryExecutor: true,
     })
 

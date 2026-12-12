@@ -166,6 +166,18 @@ describe('visible planning state', () => {
     expect(replacement.objective).toBe('Recovered')
   })
 
+  test('leaves no empty run behind when a turn stops or ends abruptly', () => {
+    const count = () => (dbHolder.current.prepare('SELECT COUNT(*) AS n FROM run_plans').get() as { n: number }).n
+    const stopped = createPlanningRun('conversation-empty', 'Stopped')
+    expect(interruptPlanningRun(stopped.runId)).toBeNull()
+    expect(count()).toBe(0)
+
+    const leftover = createPlanningRun('conversation-empty', 'Crashed')
+    const next = resumeOrCreatePlanningRun('conversation-empty', 'Next')
+    expect(next.runId).not.toBe(leftover.runId)
+    expect(count()).toBe(1)
+  })
+
   test('a goal replaces the running plan with a fresh one', () => {
     const previous = createPlanningRun('conversation', 'Old work')
     applyTodoUpdate(previous.runId, { tasks: [{ title: 'Old task', status: 'in_progress' }] })

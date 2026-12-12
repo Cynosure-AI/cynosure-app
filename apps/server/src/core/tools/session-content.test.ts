@@ -5,8 +5,7 @@ import * as path from 'node:path'
 import { closeDb, getDb } from '../../db/database.js'
 import { getAppDataDir } from '../data-dir.js'
 import { TOOL_OUTPUT_LIMITS } from '../runtime-limits.js'
-import { AgentExecutor } from '../agent/agent-executor.js'
-import type { LLMGateway } from '../gateway/gateway.js'
+import { ToolRunner } from '../agent/execution/tool-runner.js'
 import type { ToolCall, ToolDefinition } from '../gateway/providers/base.provider.js'
 import { assignAttachmentSessionRefs, listConversationFileAttachments } from '../media/attachment-store.js'
 import type { FileAttachment } from '../media/file-attachments.js'
@@ -226,9 +225,9 @@ describe('executor output limit', () => {
             execute: async () => ({ success: true, output }),
         }
         const offered = [bigTool]
-        const executor = new AgentExecutor({ gateway: {} as LLMGateway, tools: offered, conversationId: CONVERSATION, broadcast: () => undefined })
+        const runner = new ToolRunner({ tools: offered, conversationId: CONVERSATION }, { requested: false })
         const call: ToolCall = { id: 'big', type: 'function', function: { name: 'big_tool', arguments: '{}' } }
-        const [result] = await (executor as unknown as { executeToolCalls: (calls: ToolCall[]) => Promise<{ output: string; success: boolean }[]> }).executeToolCalls([call])
+        const [result] = await runner.run([call], () => undefined)
 
         expect(result.success).toBe(true)
         expect(result.output).toContain('Saved in full as out-1')

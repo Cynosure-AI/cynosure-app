@@ -9,10 +9,13 @@ import {
   type ChatMessage,
   type ContentPart,
   type ToolCall,
+  type ReasoningReplayPart,
   type ModelInfo,
   type ModelListType,
   isEmbeddingModelId
 } from './base.provider.js'
+import { assistantTurnParts, reasoningReplay } from './reasoning-replay.js'
+import { separateThinkTags, ThinkTagStream } from './think-tags.js'
 import { ensurePricingLoaded, modelSupportsOutputModality } from '../../model-dev-fetcher.js'
 
 interface ResponsesUsage {
@@ -31,6 +34,39 @@ function toCompletionUsage(usage: ResponsesUsage | undefined): CompletionRespons
     totalTokens: usage?.total_tokens || 0,
     ...(cacheReadTokens ? { cacheReadTokens } : {}),
   }
+}
+
+interface ResponsesOutputItem {
+  type: string
+  id?: string
+  status?: string
+  call_id?: string
+  name?: string
+  arguments?: string
+  result?: string | null
+  encrypted_content?: string | null
+  content?: Array<{ type: string; text?: string }>
+}
+
+/** The order of a round's output, with its reasoning items kept as they came. */
+function replayParts(items: ResponsesOutputItem[]): ReasoningReplayPart[] {
+  return items.flatMap((item, index): ReasoningReplayPart[] => {
+    if (item.type === 'function_call' && item.call_id) return [{ type: 'tool_call', id: item.call_id }]
+    if (item.type === 'message') {
+      const length = (item.content ?? []).reduce((sum, part) => sum + (part.type === 'output_text' ? part.text?.length ?? 0 : 0), 0)
+      return length ? [{ type: 'text', length }] : []
+    }
+    // A reasoning item is only valid directly before the output it led to,
+    // and other output (such as a generated image) is not sent back.
+    const next = items[index + 1]?.type
+    if (item.type === 'reasoning' && item.encrypted_content && (next === 'message' || next === 'function_call' || next === 'reasoning')) {
+      // `status` is output-only; the API rejects it on input.
+      const value = { ...item }
+      delete value.status
+      return [{ type: 'reasoning', value }]
+    }
+    return []
+  })
 }
 
 export class OpenAIProvider extends BaseLLMProvider {
@@ -60,20 +96,12 @@ export class OpenAIProvider extends BaseLLMProvider {
     })
   }
 
-  /** Extract <think>...</think> blocks from content (Qwen, DeepSeek, etc.) */
-  protected separateThinking(content: string): { text: string; thinking: string } {
-    const thinkRegex = /<think>([\s\S]*?)<\/think>/g
-    let thinking = ''
-    let text = content
-    let match: RegExpExecArray | null
-    while ((match = thinkRegex.exec(content)) !== null) {
-      thinking += match[1].trim() + '\n'
-    }
-    if (thinking) {
-      text = content.replace(thinkRegex, '').trim()
-      thinking = thinking.trim()
-    }
-    return { text, thinking }
+  /**
+   * Nothing is stored on the server, so reasoning comes back encrypted and is
+   * sent again with the turn it belongs to. Only OpenAI and xAI document this.
+   */
+  private get replaysReasoning(): boolean {
+    return this.config.type === 'openai' || this.config.type === 'grok'
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -82,7 +110,8 @@ export class OpenAIProvider extends BaseLLMProvider {
 
   /** Convert internal ChatMessage[] → Responses API input format */
   private formatMessagesForResponses(
-    messages: ChatMessage[]
+    messages: ChatMessage[],
+    replayTarget: { provider: string; model: string } | null
   ): { instructions: string | undefined; input: unknown[] } {
     let instructions: string | undefined
     const input: unknown[] = []
@@ -121,20 +150,20 @@ export class OpenAIProvider extends BaseLLMProvider {
         continue
       }
 
-      if (msg.role === 'assistant' && msg.toolCalls?.length) {
-        const text = typeof msg.content === 'string'
-          ? msg.content
-          : this.getTextContent(msg.content)
-        if (text) {
-          input.push({ role: 'assistant', content: text })
-        }
-        for (const tc of msg.toolCalls) {
-          input.push({
-            type: 'function_call',
-            call_id: tc.id,
-            name: tc.function.name,
-            arguments: tc.function.arguments
-          })
+      if (msg.role === 'assistant' && (msg.toolCalls?.length || msg.reasoning)) {
+        for (const part of assistantTurnParts(msg, replayTarget)) {
+          if (part.type === 'reasoning') {
+            input.push(part.value)
+          } else if (part.type === 'text') {
+            input.push({ role: 'assistant', content: part.text })
+          } else {
+            input.push({
+              type: 'function_call',
+              call_id: part.call.id,
+              name: part.call.function.name,
+              arguments: part.call.function.arguments
+            })
+          }
         }
         continue
       }
@@ -212,9 +241,10 @@ export class OpenAIProvider extends BaseLLMProvider {
 
   protected async completeViaResponses(request: CompletionRequest): Promise<CompletionResponse> {
     const start = Date.now()
-    const { instructions, input } = this.formatMessagesForResponses(request.messages)
-
     const model = request.model || this.config.defaultModel
+    const replaysReasoning = this.replaysReasoning && request.thinkingEnabled === true
+    const { instructions, input } = this.formatMessagesForResponses(
+      request.messages, replaysReasoning ? { provider: this.config.id, model } : null)
     const supportsImageGeneration = await this.supportsResponsesImageGeneration(model)
     const params: Record<string, unknown> = {
       model,
@@ -229,7 +259,7 @@ export class OpenAIProvider extends BaseLLMProvider {
     const tools = this.formatToolsForResponses(supportsImageGeneration, request.tools)
     if (tools) params.tools = tools
     if (request.toolChoice) {
-      params.tool_choice = {
+      params.tool_choice = request.toolChoice.type === 'none' ? 'none' : {
         type: 'function',
         name: request.toolChoice.name
       }
@@ -283,7 +313,7 @@ export class OpenAIProvider extends BaseLLMProvider {
       }
     }
 
-    const { text, thinking } = this.separateThinking(content)
+    const { text, thinking } = separateThinkTags(content)
 
     return {
       id: response.id,
@@ -299,9 +329,10 @@ export class OpenAIProvider extends BaseLLMProvider {
   }
 
   protected async *streamCompleteViaResponses(request: CompletionRequest): AsyncIterable<StreamChunk> {
-    const { instructions, input } = this.formatMessagesForResponses(request.messages)
-
     const model = request.model || this.config.defaultModel
+    const replaysReasoning = this.replaysReasoning && request.thinkingEnabled === true
+    const { instructions, input } = this.formatMessagesForResponses(
+      request.messages, replaysReasoning ? { provider: this.config.id, model } : null)
     const supportsImageGeneration = await this.supportsResponsesImageGeneration(model)
     const params: Record<string, unknown> = {
       model,
@@ -315,7 +346,7 @@ export class OpenAIProvider extends BaseLLMProvider {
     const tools = this.formatToolsForResponses(supportsImageGeneration, request.tools)
     if (tools) params.tools = tools
     if (request.toolChoice) {
-      params.tool_choice = {
+      params.tool_choice = request.toolChoice.type === 'none' ? 'none' : {
         type: 'function',
         name: request.toolChoice.name
       }
@@ -326,13 +357,14 @@ export class OpenAIProvider extends BaseLLMProvider {
         summary: 'auto'
       }
     }
+    if (replaysReasoning) params.include = ['reasoning.encrypted_content']
 
     const stream = (this.client.responses as unknown as {
       stream(params: unknown, opts?: unknown): AsyncIterable<{
         type: string
         delta?: string
         item_id?: string
-        item?: { type: string; call_id?: string; name?: string; arguments?: string; result?: string | null; id?: string }
+        item?: ResponsesOutputItem
         response?: {
           status?: 'completed' | 'failed' | 'in_progress' | 'cancelled' | 'queued' | 'incomplete'
           usage?: ResponsesUsage
@@ -345,60 +377,15 @@ export class OpenAIProvider extends BaseLLMProvider {
     }).stream(params, { signal: request.signal })
 
     const completedToolCalls: ToolCall[] = []
-
-    // State machine for streaming <think> tag extraction
-    let insideThink = false
-    let tagBuffer = ''
+    const outputItems: ResponsesOutputItem[] = []
+    const thinkTags = new ThinkTagStream()
 
     for await (const event of stream) {
       switch (event.type) {
         case 'response.output_text.delta': {
-          // Parse for <think> tags (same logic as Completions path)
-          let raw = tagBuffer + (event.delta || '')
-          tagBuffer = ''
-          let contentOut = ''
-          let thinkingOut = ''
-
-          while (raw.length > 0) {
-            if (insideThink) {
-              const closeIdx = raw.indexOf('</think>')
-              if (closeIdx !== -1) {
-                thinkingOut += raw.slice(0, closeIdx)
-                raw = raw.slice(closeIdx + 8)
-                insideThink = false
-              } else {
-                const partialClose = this.findPartialTag(raw, '</think>')
-                if (partialClose > 0) {
-                  thinkingOut += raw.slice(0, raw.length - partialClose)
-                  tagBuffer = raw.slice(raw.length - partialClose)
-                  raw = ''
-                } else {
-                  thinkingOut += raw
-                  raw = ''
-                }
-              }
-            } else {
-              const openIdx = raw.indexOf('<think>')
-              if (openIdx !== -1) {
-                contentOut += raw.slice(0, openIdx)
-                raw = raw.slice(openIdx + 7)
-                insideThink = true
-              } else {
-                const partialOpen = this.findPartialTag(raw, '<think>')
-                if (partialOpen > 0) {
-                  contentOut += raw.slice(0, raw.length - partialOpen)
-                  tagBuffer = raw.slice(raw.length - partialOpen)
-                  raw = ''
-                } else {
-                  contentOut += raw
-                  raw = ''
-                }
-              }
-            }
-          }
-
-          if (thinkingOut) yield { thinking: thinkingOut, done: false }
-          if (contentOut) yield { content: contentOut, done: false }
+          const { text, thinking } = thinkTags.push(event.delta || '')
+          if (thinking) yield { thinking, done: false }
+          if (text) yield { content: text, done: false }
           break
         }
 
@@ -411,6 +398,7 @@ export class OpenAIProvider extends BaseLLMProvider {
         case 'response.output_item.done': {
           const item = event.item
           if (!item) break
+          outputItems.push(item)
           if (item.type === 'function_call' && item.call_id) {
             completedToolCalls.push({
               id: item.call_id,
@@ -427,20 +415,17 @@ export class OpenAIProvider extends BaseLLMProvider {
         }
 
         case 'response.completed': {
-          // Flush remaining tag buffer
-          if (tagBuffer) {
-            if (insideThink) {
-              yield { thinking: tagBuffer, done: false }
-            } else {
-              yield { content: tagBuffer, done: false }
-            }
-            tagBuffer = ''
-          }
+          const { text, thinking } = thinkTags.flush()
+          if (thinking) yield { thinking, done: false }
+          if (text) yield { content: text, done: false }
 
           const usage = event.response?.usage
           yield {
             done: true,
             toolCalls: completedToolCalls.length > 0 ? completedToolCalls : undefined,
+            reasoning: replaysReasoning
+              ? reasoningReplay(this.config.id, model, replayParts(outputItems))
+              : undefined,
             usage: usage ? toCompletionUsage(usage) : undefined
           }
           break
@@ -452,6 +437,7 @@ export class OpenAIProvider extends BaseLLMProvider {
         }
 
         case 'response.incomplete': {
+          if (event.response?.usage) yield { usage: toCompletionUsage(event.response.usage), done: false }
           const reason = event.response?.incomplete_details?.reason || 'incomplete'
           throw new IncompleteModelResponseError(reason, event.response?.error?.message)
         }
@@ -510,13 +496,5 @@ export class OpenAIProvider extends BaseLLMProvider {
     } catch {
       return { id: modelId }
     }
-  }
-
-  /** Returns length of partial tag match at end of text, or 0 if none */
-  private findPartialTag(text: string, tag: string): number {
-    for (let len = Math.min(tag.length - 1, text.length); len > 0; len--) {
-      if (text.endsWith(tag.slice(0, len))) return len
-    }
-    return 0
   }
 }

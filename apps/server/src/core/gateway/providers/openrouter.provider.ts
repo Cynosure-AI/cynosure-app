@@ -24,6 +24,8 @@ import {
     type VideoGenerationModelInfo,
     type VideoGenerationRequest
 } from './base.provider.js'
+import { assistantTurnParts, reasoningReplay } from './reasoning-replay.js'
+import { separateThinkTags, ThinkTagStream } from './think-tags.js'
 import { ensurePricingLoaded, getModelOutputModalities, modelSupportsOutputModality } from '../../model-dev-fetcher.js'
 
 const MODEL_CACHE_TTL_MS = 10 * 60 * 1000
@@ -141,6 +143,45 @@ function lastIndexWhere(messages: ChatMessage[], predicate: (message: ChatMessag
     return -1
 }
 
+/** Gathers a streamed reply's reasoning into the fields its assistant message must carry. */
+export interface ReasoningCollector {
+    add(delta: Record<string, unknown>): void
+    fields(): Record<string, unknown> | undefined
+}
+
+/**
+ * OpenRouter takes reasoning back as the unmodified `reasoning_details`
+ * sequence, or as plain `reasoning` text when a model sends no details.
+ * https://openrouter.ai/docs/guides/best-practices/reasoning-tokens
+ */
+class OpenRouterReasoningCollector implements ReasoningCollector {
+    private readonly details: Array<Record<string, unknown>> = []
+    private text = ''
+
+    add(delta: Record<string, unknown>): void {
+        if (typeof delta.reasoning === 'string') this.text += delta.reasoning
+        if (!Array.isArray(delta.reasoning_details)) return
+        for (const detail of delta.reasoning_details as Array<Record<string, unknown>>) {
+            const last = this.details.at(-1)
+            // Text and summaries stream in pieces of one block; encrypted blocks arrive whole.
+            const field = detail.type === 'reasoning.text' ? 'text' : detail.type === 'reasoning.summary' ? 'summary' : null
+            if (!field || !last || last.type !== detail.type || last.index !== detail.index) {
+                this.details.push({ ...detail })
+                continue
+            }
+            for (const [key, value] of Object.entries(detail)) {
+                if (key === field) last[key] = `${last[key] ?? ''}${value ?? ''}`
+                else if (value != null) last[key] = value
+            }
+        }
+    }
+
+    fields(): Record<string, unknown> | undefined {
+        if (this.details.length) return { reasoning_details: this.details }
+        return this.text ? { reasoning: this.text } : undefined
+    }
+}
+
 export class OpenRouterProvider extends BaseLLMProvider {
     readonly config: LLMProviderConfig
     protected client: OpenAI
@@ -176,20 +217,12 @@ export class OpenRouterProvider extends BaseLLMProvider {
         })
     }
 
-    /** Extract <think>...</think> blocks from content (Qwen, DeepSeek, etc.) */
-    private separateThinking(content: string): { text: string; thinking: string } {
-        const thinkRegex = /<think>([\s\S]*?)<\/think>/g
-        let thinking = ''
-        let text = content
-        let match: RegExpExecArray | null
-        while ((match = thinkRegex.exec(content)) !== null) {
-            thinking += match[1].trim() + '\n'
-        }
-        if (thinking) {
-            text = content.replace(thinkRegex, '').trim()
-            thinking = thinking.trim()
-        }
-        return { text, thinking }
+    /**
+     * Collects the fields of a reply that carry its reasoning, to send back on
+     * the assistant message. Only for gateways that document the round trip.
+     */
+    protected createReasoningCollector(): ReasoningCollector | null {
+        return this.config.type === 'openrouter' ? new OpenRouterReasoningCollector() : null
     }
 
     private async fetchModels(): Promise<OpenRouterModel[]> {
@@ -645,10 +678,15 @@ export class OpenRouterProvider extends BaseLLMProvider {
         throw new IncompleteModelResponseError(reason || 'missing_finish_reason')
     }
 
+    private replayTarget(request: CompletionRequest, model: string): { provider: string; model: string } | null {
+        return request.thinkingEnabled === false ? null : { provider: this.config.id, model }
+    }
+
     /** Convert internal messages to OpenAI Chat Completions format */
     private formatMessages(
         messages: ChatMessage[],
-        cacheBreakpoints: ReadonlySet<number> = new Set()
+        cacheBreakpoints: ReadonlySet<number>,
+        replayTarget: { provider: string; model: string } | null
     ): OpenAI.Chat.ChatCompletionMessageParam[] {
         return messages.flatMap((msg, index): OpenAI.Chat.ChatCompletionMessageParam[] => {
             const cacheBreakpoint = cacheBreakpoints.has(index)
@@ -710,6 +748,9 @@ export class OpenRouterProvider extends BaseLLMProvider {
                         }
                     }))
                 }
+                for (const part of assistantTurnParts(msg, replayTarget)) {
+                    if (part.type === 'reasoning') Object.assign(result, part.value)
+                }
                 return [result]
             }
 
@@ -754,7 +795,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
         const start = Date.now()
         const model = request.model || this.config.defaultModel
         const cachePlan = this.planPromptCache(request.messages, model)
-        const messages = this.formatMessages(request.messages, cachePlan.breakpoints)
+        const messages = this.formatMessages(request.messages, cachePlan.breakpoints, this.replayTarget(request, model))
 
         const params: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming & Record<string, unknown> = {
             model,
@@ -775,7 +816,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
             params.tools = this.formatToolsForProvider(request.tools) as unknown as OpenAI.Chat.ChatCompletionTool[]
         }
         if (request.toolChoice) {
-            params.tool_choice = {
+            params.tool_choice = request.toolChoice.type === 'none' ? 'none' : {
                 type: 'function',
                 function: { name: request.toolChoice.name }
             }
@@ -792,7 +833,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
                 response = await this.client.chat.completions.create(params as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming, {
                     signal: request.signal
                 })
-            } else if (!request.toolChoice && request.tools?.length && this.isToolSupportRoutingError(err)) {
+            } else if (request.toolChoice?.type !== 'function' && request.tools?.length && this.isToolSupportRoutingError(err)) {
                 delete params.tools
                 delete params.tool_choice
                 response = await this.client.chat.completions.create(params as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming, {
@@ -807,7 +848,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
         this.assertCompleteFinishReason(choice?.finish_reason)
         const msg = choice?.message as unknown as Record<string, unknown> | undefined
         const rawContent = (msg?.content as string) || ''
-        const { text, thinking: tagThinking } = this.separateThinking(rawContent)
+        const { text, thinking: tagThinking } = separateThinkTags(rawContent)
         const images = this.extractImageUrls(msg)
 
         // Extract native reasoning from OpenRouter response (reasoning field or reasoning_details)
@@ -838,7 +879,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
             type: 'function' as const,
             function: {
                 name: tc.function.name,
-                arguments: tc.function.arguments
+                arguments: tc.function.arguments || '{}'
             }
         }))
 
@@ -860,7 +901,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
     ): AsyncIterable<StreamChunk> {
         const model = request.model || this.config.defaultModel
         const cachePlan = this.planPromptCache(request.messages, model)
-        const messages = this.formatMessages(request.messages, cachePlan.breakpoints)
+        const messages = this.formatMessages(request.messages, cachePlan.breakpoints, this.replayTarget(request, model))
 
         const params: OpenAI.Chat.ChatCompletionCreateParamsStreaming & Record<string, unknown> = {
             model,
@@ -883,7 +924,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
             params.tools = this.formatToolsForProvider(request.tools) as unknown as OpenAI.Chat.ChatCompletionTool[]
         }
         if (request.toolChoice) {
-            params.tool_choice = {
+            params.tool_choice = request.toolChoice.type === 'none' ? 'none' : {
                 type: 'function',
                 function: { name: request.toolChoice.name }
             }
@@ -900,7 +941,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
                 stream = await this.client.chat.completions.create(params as OpenAI.Chat.ChatCompletionCreateParamsStreaming, {
                     signal: request.signal
                 })
-            } else if (!request.toolChoice && request.tools?.length && this.isToolSupportRoutingError(err)) {
+            } else if (request.toolChoice?.type !== 'function' && request.tools?.length && this.isToolSupportRoutingError(err)) {
                 delete params.tools
                 delete params.tool_choice
                 stream = await this.client.chat.completions.create(params as OpenAI.Chat.ChatCompletionCreateParamsStreaming, {
@@ -916,9 +957,8 @@ export class OpenRouterProvider extends BaseLLMProvider {
             { id: string; name: string; arguments: string }
         >()
 
-        // State machine for streaming <think> tag extraction
-        let insideThink = false
-        let tagBuffer = ''
+        const thinkTags = new ThinkTagStream()
+        const reasoning = this.createReasoningCollector()
         // When a model provides native reasoning fields, skip <think> tag
         // parsing to avoid yielding thinking tokens twice.
         let nativeReasoningDetected = false
@@ -964,6 +1004,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
             // OpenRouter sends the same text in BOTH delta.reasoning AND delta.reasoning_details,
             // so we only consume delta.reasoning to avoid doubling.
             const deltaAny = delta as Record<string, unknown> | undefined
+            if (deltaAny) reasoning?.add(deltaAny)
             if (deltaAny?.reasoning_content && typeof deltaAny.reasoning_content === 'string') {
                 nativeReasoningDetected = true
                 yield { thinking: deltaAny.reasoning_content, done: false }
@@ -986,51 +1027,9 @@ export class OpenRouterProvider extends BaseLLMProvider {
             // Handle content deltas with <think> tag parsing
             // Skip tag parsing when native reasoning is active to avoid doubling.
             if (delta?.content && !nativeReasoningDetected) {
-                let raw = tagBuffer + delta.content
-                tagBuffer = ''
-                let contentOut = ''
-                let thinkingOut = ''
-
-                while (raw.length > 0) {
-                    if (insideThink) {
-                        const closeIdx = raw.indexOf('</think>')
-                        if (closeIdx !== -1) {
-                            thinkingOut += raw.slice(0, closeIdx)
-                            raw = raw.slice(closeIdx + 8)
-                            insideThink = false
-                        } else {
-                            const partialClose = this.findPartialTag(raw, '</think>')
-                            if (partialClose > 0) {
-                                thinkingOut += raw.slice(0, raw.length - partialClose)
-                                tagBuffer = raw.slice(raw.length - partialClose)
-                                raw = ''
-                            } else {
-                                thinkingOut += raw
-                                raw = ''
-                            }
-                        }
-                    } else {
-                        const openIdx = raw.indexOf('<think>')
-                        if (openIdx !== -1) {
-                            contentOut += raw.slice(0, openIdx)
-                            raw = raw.slice(openIdx + 7)
-                            insideThink = true
-                        } else {
-                            const partialOpen = this.findPartialTag(raw, '<think>')
-                            if (partialOpen > 0) {
-                                contentOut += raw.slice(0, raw.length - partialOpen)
-                                tagBuffer = raw.slice(raw.length - partialOpen)
-                                raw = ''
-                            } else {
-                                contentOut += raw
-                                raw = ''
-                            }
-                        }
-                    }
-                }
-
-                if (thinkingOut) yield { thinking: thinkingOut, done: false }
-                if (contentOut) yield { content: contentOut, done: false }
+                const { text, thinking } = thinkTags.push(delta.content)
+                if (thinking) yield { thinking, done: false }
+                if (text) yield { content: text, done: false }
             } else if (delta?.content && nativeReasoningDetected) {
                 // Native reasoning is handling thinking — pass content through directly
                 yield { content: delta.content, done: false }
@@ -1046,32 +1045,30 @@ export class OpenRouterProvider extends BaseLLMProvider {
             if (finishReason) {
                 finished = true
                 terminalFinishReason = finishReason
-                // Flush remaining tag buffer
-                if (tagBuffer) {
-                    if (insideThink) {
-                        yield { thinking: tagBuffer, done: false }
-                    } else {
-                        yield { content: tagBuffer, done: false }
-                    }
-                    tagBuffer = ''
-                }
+                const { text, thinking } = thinkTags.flush()
+                if (thinking) yield { thinking, done: false }
+                if (text) yield { content: text, done: false }
             }
         }
 
         // Yield done after the stream ends so we capture usage from post-finish chunks
         if (finished) {
+            // Report the usage first: a reply cut off at a limit was still paid for.
+            if (finishedUsage) yield { usage: finishedUsage, done: false }
             this.assertCompleteFinishReason(terminalFinishReason)
             const completedToolCalls: ToolCall[] = Array.from(
                 toolCallAccumulator.values()
             ).map((tc) => ({
                 id: tc.id,
                 type: 'function' as const,
-                function: { name: tc.name, arguments: tc.arguments }
+                function: { name: tc.name, arguments: tc.arguments || '{}' }
             }))
+            const reasoningFields = reasoning?.fields()
 
             yield {
                 done: true,
                 toolCalls: completedToolCalls.length > 0 ? completedToolCalls : undefined,
+                reasoning: reasoningFields && reasoningReplay(this.config.id, model, [{ type: 'reasoning', value: reasoningFields }]),
                 usage: finishedUsage
             }
         } else {
@@ -1224,14 +1221,6 @@ export class OpenRouterProvider extends BaseLLMProvider {
         } catch {
             return false
         }
-    }
-
-    /** Returns length of partial tag match at end of text, or 0 if none */
-    private findPartialTag(text: string, tag: string): number {
-        for (let len = Math.min(tag.length - 1, text.length); len > 0; len--) {
-            if (text.endsWith(tag.slice(0, len))) return len
-        }
-        return 0
     }
 
     /**

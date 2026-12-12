@@ -71,6 +71,11 @@ export function createPlanningRun(conversationId: string, objective: string): Pl
 export function resumeOrCreatePlanningRun(conversationId: string, objective: string): PlanningState {
   const latest = getLatestPlanningState(conversationId)
   if (!latest || latest.items.length === 0) {
+    // A running list that never got a task is a leftover of a turn that ended abruptly.
+    if (latest?.status === 'running') {
+      deletePlanningRun(latest.runId)
+      return resumeOrCreatePlanningRun(conversationId, objective)
+    }
     return createPlanningRun(conversationId, objective)
   }
 
@@ -187,7 +192,10 @@ export function interruptPlanningRun(
 ): PlanningState | null {
   const current = getPlanningState(runId)
   if (!current || current.status !== 'running') return current
-  if (!current.items.length) return current
+  if (!current.items.length) {
+    deletePlanningRun(runId)
+    return null
+  }
 
   const now = Date.now()
   const state: PlanningState = {

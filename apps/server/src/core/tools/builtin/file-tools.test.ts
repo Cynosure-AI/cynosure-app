@@ -11,8 +11,7 @@ import { toFileUrl } from '../../media/media-files.js';
 import { getAppDataDir } from '../../data-dir.js';
 import { addFileAccessRoot, listFileAccessRoots, preflightFileToolAccess, removeFileAccessRoot, runInFileAccessScope } from './file-access-policy.js';
 import { getEventBus } from '../../telemetry/event-bus.js';
-import { AgentExecutor } from '../../agent/agent-executor.js';
-import type { LLMGateway } from '../../gateway/gateway.js';
+import { ToolRunner } from '../../agent/execution/tool-runner.js';
 import type { ToolCall } from '../../gateway/providers/base.provider.js';
 import { validateToolArguments } from '../tool-argument-validator.js';
 
@@ -316,13 +315,13 @@ describe('native file tools', () => {
         await fs.writeFile(target, 'read after approval');
         const tool = { ...makeFileTools().find(candidate => candidate.name === 'file_read')!, timeout: 100,
             namespaceId: 'builtin:files', originalName: 'file_read' };
-        const executor = new AgentExecutor({ gateway: {} as LLMGateway, tools: [tool], conversationId: 'test', broadcast: () => undefined });
+        const runner = new ToolRunner({ tools: [tool], conversationId: 'test' }, { requested: false });
         const unsubscribe = getEventBus().on('hitl:request', (event) => {
             setTimeout(() => (event as { resolve: (result: { approved: boolean }) => void }).resolve({ approved: true }), 150);
         });
         try {
             const call: ToolCall = { id: 'read', type: 'function', function: { name: 'file_read', arguments: JSON.stringify({ path: target }) } };
-            const result = await (executor as unknown as { executeSingleToolCall: (call: ToolCall) => Promise<{ success: boolean; output: string }> }).executeSingleToolCall(call);
+            const [result] = await runner.run([call], () => undefined);
             expect(result.success, result.output).toBe(true);
             expect(result.output).toBe('1\tread after approval');
         } finally {

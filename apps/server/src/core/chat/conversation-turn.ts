@@ -7,6 +7,7 @@
  */
 import { getDb } from '../../db/database.js'
 import { AgentExecutor, MAIN_AGENT_MAX_ROUNDS, type AgentExecutorResult } from '../agent/agent-executor.js'
+import { completeReply } from '../agent/agent-reply.js'
 import { applyContextStrategy } from '../agent/context-compactor.js'
 import { closePlanningRun, interruptPlanningRun } from '../agent/planning-state.js'
 import { planExecution, type PlannedExecution } from '../agent/pre-execution/execution-planner.js'
@@ -62,7 +63,9 @@ export interface ConversationTurn {
 }
 
 export interface TurnReply {
+  /** The turn's last saved message. */
   assistantId: string
+  /** Everything the turn replied, including messages saved before the last one. */
   content: string
 }
 
@@ -168,14 +171,14 @@ export async function runConversationTurn(turn: ConversationTurn): Promise<TurnO
     }
 
     const assistant = persistAssistantTurn(db, broadcast, {
-      conversationId, streamId: replyStreamId(), content: result.content, thinking: result.thinking,
+      conversationId, streamId: replyStreamId(), content: result.content, thinking: result.thinking, reasoning: result.reasoning,
       images: result.images, generatedMedia: result.images.length > 0, contextEvidence: planned.evidence,
       agentId: turn.agentId, provider: planned.responseProvider, model: planned.responseModel,
       promptTokens: result.usage?.promptTokens, completionTokens: result.usage?.completionTokens,
       cacheReadTokens: result.usage?.cacheReadTokens, cacheWriteTokens: result.usage?.cacheWriteTokens,
       contextTokens: result.contextTokens, startedAt: result.usage ? turn.startedAt : undefined,
     })
-    return { status: 'completed', planned, reply: { assistantId: assistant.id, content: result.content }, result }
+    return { status: 'completed', planned, reply: { assistantId: assistant.id, content: completeReply(result) }, result }
   } catch (err) {
     const error = err as Error
     if (error.name === 'AbortError' || signal.aborted) {

@@ -10,6 +10,7 @@ import { getChatRunSettings } from '../chat/chat-run-settings.js'
 import type { LLMGateway } from '../gateway/gateway.js'
 import type { ChatMessage, ContentPart, ToolDefinition } from '../gateway/providers/base.provider.js'
 import type { ContextStrategy, ReasoningEffort } from '@shared/types'
+import { repairInterruptedToolRounds } from '../chat/tool-round-repair.js'
 import { messageContentJson, publishChatEvent } from '../chat/transcript.js'
 
 type BroadcastFn = (event: string, data: unknown) => void
@@ -38,6 +39,8 @@ export interface CompactHistoryRow {
     tool_calls_json: string | null
     tool_call_id: string | null
     created_at: number
+    /** The row as the history builder prepared it for the model, with its attachments. */
+    message?: ChatMessage
 }
 
 export interface CompactStrategyInput {
@@ -238,12 +241,12 @@ export function replayCompactedHistory({ messages, historyRows, filteredRows }: 
     const rowsAfterCompact = boundaryIndex >= 0
         ? filteredRows.slice(boundaryIndex + 1)
         : filteredRows.filter(r => r.created_at > replayBoundary)
-    const msgsAfterCompact: ChatMessage[] = rowsAfterCompact.map(r => ({
+    const msgsAfterCompact = repairInterruptedToolRounds(rowsAfterCompact.map((r): ChatMessage => r.message ?? ({
         role: r.role as ChatMessage['role'],
         content: r.content,
         toolCalls: r.tool_calls_json ? (() => { try { return JSON.parse(r.tool_calls_json!) } catch { return undefined } })() : undefined,
         toolCallId: r.tool_call_id || undefined,
-    }))
+    })))
 
     const summaryNote = `\n\n---\n[Earlier conversation — ${lastCompactEvent.compactedMessageCount} messages summarized by ${lastCompactEvent.model}]\n${lastCompactEvent.summary}`
     // Raw rows cannot reproduce turn-local retrieval evidence or a hydrated

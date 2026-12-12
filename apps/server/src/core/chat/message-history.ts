@@ -5,8 +5,9 @@ import { listConversationFileAttachmentsByMessage } from '../media/attachment-st
 import { formatFileAttachmentForModel } from '../tools/session-content.js'
 import { mediaAttachmentLabel } from '../media/attachment-export.js'
 import type { FileAttachment } from '../media/file-attachments.js'
-import { isTurnLocalContextMessage, type ChatMessage, type ContentPart, type ToolCall } from '../gateway/providers/base.provider.js'
+import { isTurnLocalContextMessage, type ChatMessage, type ContentPart, type ReasoningReplay, type ToolCall } from '../gateway/providers/base.provider.js'
 import type { ContentBlock } from '@shared/types'
+import { repairInterruptedToolRounds } from './tool-round-repair.js'
 import { contentBlocksToProviderContent, messageTextSql } from './transcript.js'
 
 export interface ChatHistoryRow {
@@ -19,7 +20,10 @@ export interface ChatHistoryRow {
     tool_call_id: string | null
     agent_id: string | null
     content_blocks_json: string | null
+    reasoning_json?: string | null
     created_at: number
+    /** The row as it is sent to the model, with its attachments. Set on the rows kept for the model. */
+    message?: ChatMessage
 }
 
 export interface BuiltChatHistory {
@@ -196,37 +200,6 @@ export function assembleExecutionMessages(contextMessages: ChatMessage[], histor
     )
 }
 
-/** Close interrupted tool rounds before replaying history to a provider. */
-export function repairInterruptedToolRounds(messages: ChatMessage[]): ChatMessage[] {
-    const result: ChatMessage[] = []
-    const pending = new Set<string>()
-    const closeRound = () => {
-        for (const toolCallId of pending) {
-            result.push({
-                role: 'tool',
-                toolCallId,
-                content: 'Tool execution was interrupted before a result was recorded. No result is available.',
-            })
-        }
-        pending.clear()
-    }
-    for (const message of messages) {
-        if (message.role === 'tool') {
-            // Orphaned, duplicate, and late results cannot be replayed as tool messages.
-            if (!message.toolCallId || !pending.delete(message.toolCallId)) continue
-            result.push(message)
-            continue
-        }
-        closeRound()
-        result.push(message)
-        if (message.role === 'assistant') {
-            for (const call of message.toolCalls ?? []) pending.add(call.id)
-        }
-    }
-    closeRound()
-    return result
-}
-
 export function buildConversationHistory(input: {
     db: Database.Database
     conversationId: string
@@ -236,7 +209,7 @@ export function buildConversationHistory(input: {
     const { db, conversationId, mainAgentId, inlineAttachmentTextLimit } = input
     const historyRows = db
         .prepare(
-            `SELECT id, role, is_error, stopped, ${messageTextSql()} AS content, tool_calls_json, tool_call_id, agent_id, content_blocks_json, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at ASC`
+            `SELECT id, role, is_error, stopped, ${messageTextSql()} AS content, tool_calls_json, tool_call_id, agent_id, content_blocks_json, reasoning_json, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at ASC`
         )
         .all(conversationId) as ChatHistoryRow[]
     const attachmentsByMessage = listConversationFileAttachmentsByMessage(db, conversationId)
@@ -271,12 +244,17 @@ export function buildConversationHistory(input: {
         return true
     })
 
-    const messages = filteredRows.map((row) => ({
-        role: row.role as ChatMessage['role'],
-        content: buildHistoryContent(row, inlineAttachmentTextLimit, attachmentsByMessage.get(row.id) || []),
-        toolCalls: parseToolCalls(row.tool_calls_json),
-        toolCallId: row.tool_call_id || undefined
-    }))
+    const messages = filteredRows.map((row) => {
+        const reasoning = parseReasoning(row.reasoning_json)
+        row.message = {
+            role: row.role as ChatMessage['role'],
+            content: buildHistoryContent(row, inlineAttachmentTextLimit, attachmentsByMessage.get(row.id) || []),
+            toolCalls: parseToolCalls(row.tool_calls_json),
+            toolCallId: row.tool_call_id || undefined,
+            ...(reasoning ? { reasoning } : {}),
+        }
+        return row.message
+    })
 
     return { historyRows, filteredRows, messages: leadWithUserTurn(repairInterruptedToolRounds(messages)) }
 }
@@ -348,6 +326,15 @@ function parseToolCalls(json: string | null): ToolCall[] | undefined {
     try {
         const parsed = JSON.parse(json) as unknown
         return Array.isArray(parsed) ? parsed as ToolCall[] : undefined
+    } catch {
+        return undefined
+    }
+}
+
+function parseReasoning(json: string | null | undefined): ReasoningReplay | undefined {
+    if (!json) return undefined
+    try {
+        return JSON.parse(json) as ReasoningReplay
     } catch {
         return undefined
     }

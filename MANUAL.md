@@ -194,7 +194,7 @@ Type `/` in the web composer to discover commands and arguments.
 
 These are composer actions, not a guarantee that identical commands exist on messaging platforms. Web `/agent` manages delegated agents; channel commands named after agents switch the assistant for that target.
 
-A `/goal` run needs a tool-capable model. Its todo list constrains when the executor considers work finished, while round limits and cancellation still apply.
+A `/goal` run needs a tool-capable model. Its todo list constrains when the executor considers work finished, while round limits and cancellation still apply. In any other chat the todo list only shows progress: if a reply leaves tasks open, the model is reminded once, and the reply stays either way.
 
 ### 4.5 Incognito and queued messages
 
@@ -493,7 +493,7 @@ Continuation is durable transcript replay in another executor, not resumption of
 
 Sub-agents the parent calls in the same response run **at the same time**, and the parent continues once all of them have returned. Follow-ups to the same session run one after another. A message you send meanwhile is picked up after the running sub-agents return; Stop ends them all immediately.
 
-Each delegation has a **five-minute** execution timeout and at most **30** tool-use rounds. Nested sub-agent tools are disabled in the delegate. It shares project context and conversation permissions while resolving its own tools/model/memory.
+Each delegation has a **five-minute** execution timeout and at most **30** tool-use rounds. At the round limit it reports what it has and says that it ran out. Nested sub-agent tools are disabled in the delegate. It shares project context and conversation permissions while resolving its own tools/model/memory.
 
 Source: [sub-agent implementation](../apps/server/src/core/agent/sub-agent-tools.ts).
 
@@ -728,7 +728,9 @@ Routing controls model exposure. Approval policy controls execution.
 
 ### 15.4 Execution, events, and persistence
 
-The executor streams the response, processes calls, appends results, and asks the model to continue until a final answer, limit, error, or cancellation. Calls execute **in model order**, checking cancellation before each action. Primary executions allow at most **50** tool-use rounds; delegates have lower bounds.
+The executor streams the response, processes calls, appends results, and asks the model to continue until a final answer, limit, error, or cancellation. Calls execute **in model order**, checking cancellation before each action. Primary executions allow at most **50** tool-use rounds, extended up to three times while a todo list still has open tasks; delegates have lower bounds. At the limit the model gets one last call without tools to answer with what it has. A reply that reaches the output limit is kept and marked as cut off.
+
+Reasoning is sent back with its assistant turn, between tool rounds and on later turns, to the model that wrote it (OpenRouter, Requesty, OpenAI, xAI and Anthropic; Gemini uses its own call signatures). It counts toward the context.
 
 Arguments are schema-validated. Tools have timeouts/cancellation and can return rich content. Outcomes/messages are persisted and WebSocket events carry progress/transcript updates. HTTP send is not itself the complete streaming transcript; clients receive events through `/ws`.
 
@@ -742,7 +744,7 @@ Web chat starts title work after saving the first user message, before planning/
 
 Dream is an independent idle background reviewer, not an unconditional last step. See [Dream Mode](#74-dream-mode-background-memory-review).
 
-Sources: [preset](../apps/server/src/core/agent/execution-preset.ts), [planner](../apps/server/src/core/agent/pre-execution/execution-planner.ts), [preparation](../apps/server/src/core/agent/prepare-execution.ts), [task context](../apps/server/src/core/agent/pre-execution/task-context.ts), [memory routing](../apps/server/src/core/agent/pre-execution/auto-memory-routing.ts), [tool routing](../apps/server/src/core/agent/pre-execution/auto-tool-routing.ts), [executor](../apps/server/src/core/agent/agent-executor.ts), [post-actions](../apps/server/src/core/agent/post-execution.ts).
+Sources: [preset](../apps/server/src/core/agent/execution-preset.ts), [planner](../apps/server/src/core/agent/pre-execution/execution-planner.ts), [preparation](../apps/server/src/core/agent/prepare-execution.ts), [task context](../apps/server/src/core/agent/pre-execution/task-context.ts), [memory routing](../apps/server/src/core/agent/pre-execution/auto-memory-routing.ts), [tool routing](../apps/server/src/core/agent/pre-execution/auto-tool-routing.ts), [executor](../apps/server/src/core/agent/agent-executor.ts) and [its parts](../apps/server/src/core/agent/execution/), [post-actions](../apps/server/src/core/agent/post-execution.ts).
 
 ## 16. Context limits and compaction
 
@@ -778,7 +780,7 @@ Choose in **Settings → Chat**:
 
 The low-level trimmer defaults to sliding-window; the application default is **compact**. Later tool rounds use sliding-window fitting even under compact, without launching a summarizer each round.
 
-Trimming avoids orphaned tool-result boundaries and retains the current request or raises an error. It may shorten textual tool output as a final fitting step. Separately, executor context retains only the latest **three image occurrences**, replacing older ones with placeholders.
+Trimming avoids orphaned tool-result boundaries and retains the current request, and messages that steered it, or raises an error. When the current turn alone is too long, it shortens textual tool output first and then drops the turn's oldest rounds. Separately, executor context retains only the latest **three image occurrences**, replacing older ones with placeholders.
 
 ### 16.3 Compaction persistence
 
@@ -1335,6 +1337,7 @@ apps/server/src/core/agent/execution-preset.ts
 apps/server/src/core/agent/prepare-execution.ts
 apps/server/src/core/agent/run-settings.ts
 apps/server/src/core/agent/agent-executor.ts
+apps/server/src/core/agent/execution/
 apps/server/src/core/agent/hitl-gate.ts
 apps/server/src/core/agent/sub-agent-tools.ts
 apps/server/src/core/agent/tool-router.ts

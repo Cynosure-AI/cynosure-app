@@ -283,6 +283,14 @@ describe('Dream worker', () => {
         expect(listDreamRuns()[0]).toMatchObject({ status: 'completed', attempt: 2 })
         expect(mocks.tool.mock.calls.filter(call => call[0] === 'memory_create')).toHaveLength(1)
     })
+    test('retries a review that ended at its round limit instead of moving past it', async () => {
+        mocks.run.mockResolvedValueOnce({ content: 'Partly reviewed', limitReached: 'tool-rounds' })
+        await ready()
+        expect(listDreamRuns()[0]).toMatchObject({ status: 'failed', attempt: 1 })
+        await vi.advanceTimersByTimeAsync(DREAM_RETRY_BASE_MS)
+        await settleDreamWork()
+        expect(listDreamRuns()[0]).toMatchObject({ status: 'completed', attempt: 2 })
+    })
     test('retries with backoff at most three times without advancing failed progress', async () => {
         mocks.run.mockRejectedValue(new Error('Offline'))
         await ready()

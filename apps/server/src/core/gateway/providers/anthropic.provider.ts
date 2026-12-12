@@ -10,8 +10,11 @@ import {
   type ContentPart,
   type ModelInfo,
   type ModelListType,
+  type ReasoningReplayPart,
   isTurnLocalContextMessage
 } from './base.provider.js'
+import { CLAUDE_THINKING_BUDGETS, claudeEffort, claudeModelTraits } from './claude-models.js'
+import { assistantTurnParts, reasoningReplay, toolArgumentsObject } from './reasoning-replay.js'
 
 interface AnthropicInputUsage {
   input_tokens: number
@@ -32,6 +35,20 @@ function toCompletionUsage(usage: AnthropicInputUsage, outputTokens: number): Co
     ...(cacheWriteTokens ? { cacheWriteTokens } : {}),
   }
 }
+
+/** Lets a request say what happens to replayed thinking whose conversation changed since. */
+const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01'
+/**
+ * Output caps for requests that set none. The SDK refuses non-streaming
+ * requests that could run over ten minutes, so those get a lower one.
+ */
+const DEFAULT_STREAM_MAX_TOKENS = 32_000
+const DEFAULT_MAX_TOKENS = 16_000
+const UNKNOWN_MODEL_MAX_TOKENS = 4_096
+/** The API's smallest thinking budget, and the room always left for the answer after one. */
+const MIN_THINKING_BUDGET = 1_024
+/** Added to the cap when thinking cannot be switched off, so a short answer is not spent on it. */
+const FORCED_THINKING_RESERVE = 4_096
 
 const EPHEMERAL_CACHE: Anthropic.CacheControlEphemeral = { type: 'ephemeral' }
 
@@ -83,7 +100,8 @@ export class AnthropicProvider extends BaseLLMProvider {
   }
 
   private formatMessages(
-    messages: ChatMessage[]
+    messages: ChatMessage[],
+    replayTarget: { provider: string; model: string } | null
   ): { system?: string; messages: Anthropic.MessageParam[]; stableEnd: number } {
     let system: string | undefined
     const formatted: Anthropic.MessageParam[] = []
@@ -130,34 +148,33 @@ export class AnthropicProvider extends BaseLLMProvider {
             }
             return parts.length ? parts : this.getTextContent(msg.content)
           })()
-        formatted.push({
-          role: 'user',
-          content: [
-            {
-              type: 'tool_result',
-              tool_use_id: msg.toolCallId || '',
-              content: toolResultContent
-            }
-          ]
-        })
+        const result: Anthropic.ToolResultBlockParam = {
+          type: 'tool_result',
+          tool_use_id: msg.toolCallId || '',
+          content: toolResultContent
+        }
+        // The results of one round of parallel calls belong in one message.
+        const previous = formatted.at(-1)
+        if (previous?.role === 'user' && Array.isArray(previous.content) && previous.content[0]?.type === 'tool_result') {
+          previous.content.push(result)
+        } else {
+          formatted.push({ role: 'user', content: [result] })
+        }
         continue
       }
 
-      if (msg.role === 'assistant' && msg.toolCalls?.length) {
-        const content: Anthropic.ContentBlockParam[] = []
-        const text = typeof msg.content === 'string' ? msg.content : this.getTextContent(msg.content)
-        if (text) {
-          content.push({ type: 'text', text })
-        }
-        for (const tc of msg.toolCalls) {
-          content.push({
+      if (msg.role === 'assistant' && (msg.toolCalls?.length || msg.reasoning)) {
+        const content = assistantTurnParts(msg, replayTarget).map((part): Anthropic.ContentBlockParam => {
+          if (part.type === 'reasoning') return part.value as Anthropic.ThinkingBlockParam | Anthropic.RedactedThinkingBlockParam
+          if (part.type === 'text') return { type: 'text', text: part.text }
+          return {
             type: 'tool_use',
-            id: tc.id,
-            name: tc.function.name,
-            input: JSON.parse(tc.function.arguments || '{}')
-          })
-        }
-        formatted.push({ role: 'assistant', content })
+            id: part.call.id,
+            name: part.call.function.name,
+            input: toolArgumentsObject(part.call.function.arguments)
+          }
+        })
+        if (content.length) formatted.push({ role: 'assistant', content })
         continue
       }
 
@@ -209,9 +226,84 @@ export class AnthropicProvider extends BaseLLMProvider {
     return { system, messages: formatted, stableEnd }
   }
 
-  private assertCompleteStopReason(reason: Anthropic.Messages.StopReason | null): void {
+  private assertCompleteStopReason(reason: Anthropic.Messages.StopReason | null, details?: unknown): void {
     if (reason === 'end_turn' || reason === 'tool_use' || reason === 'stop_sequence') return
-    throw new IncompleteModelResponseError(reason || 'missing_stop_reason')
+    const explanation = (details as { explanation?: unknown } | null | undefined)?.explanation
+    throw new IncompleteModelResponseError(
+      reason || 'missing_stop_reason',
+      reason === 'refusal' ? (typeof explanation === 'string' && explanation) || 'Claude declined this request.' : undefined,
+    )
+  }
+
+  /** The request both call styles share, with its thinking, effort and tool choice in the form the model accepts. */
+  private buildRequest(
+    request: CompletionRequest,
+    defaultMaxTokens: number,
+  ): { params: Anthropic.MessageCreateParamsNonStreaming; options: Anthropic.RequestOptions; model: string } {
+    const model = request.model || this.config.defaultModel
+    const traits = claudeModelTraits(model)
+    const thinkingWanted = request.thinkingEnabled !== false
+    let maxTokens = request.maxTokens || (traits.thinking === 'none' ? UNKNOWN_MODEL_MAX_TOKENS : defaultMaxTokens)
+    let effort = thinkingWanted ? claudeEffort(request.reasoningEffort ?? 'medium', traits) : undefined
+    let thinking: Record<string, unknown> | undefined
+
+    if (traits.thinking === 'adaptive') {
+      if (thinkingWanted || traits.off === 'never') {
+        thinking = {
+          type: 'adaptive',
+          // Models since 4.7 (which also take no temperature) leave the text empty unless asked for the summary.
+          ...(traits.acceptsTemperature ? {} : { display: 'summarized' }),
+          // Trimming, newly loaded tools and round notes change the conversation
+          // around older thinking. Drop what no longer fits instead of failing.
+          ...(traits.bindsThinking ? { block_binding: { prefix_mismatch_behavior: 'drop_block' } } : {}),
+        }
+        if (!thinkingWanted) {
+          effort = 'low'
+          maxTokens += FORCED_THINKING_RESERVE
+        }
+      } else {
+        // Without an effort the model uses its default, which is never above the
+        // 'high' that switching thinking off allows.
+        thinking = { type: traits.off }
+      }
+    } else if (traits.thinking === 'budget' && thinkingWanted) {
+      const budget = Math.min(CLAUDE_THINKING_BUDGETS[request.reasoningEffort ?? 'medium'], maxTokens - MIN_THINKING_BUDGET)
+      if (budget >= MIN_THINKING_BUDGET) thinking = { type: 'enabled', budget_tokens: budget }
+    }
+    const thinks = thinking?.type === 'adaptive' || thinking?.type === 'enabled'
+
+    const { system, messages, stableEnd } = this.formatMessages(
+      request.messages, thinks ? { provider: this.config.id, model } : null)
+    const params: Anthropic.MessageCreateParamsNonStreaming = { model, messages, max_tokens: maxTokens }
+    if (request.temperature != null && traits.acceptsTemperature && !thinks) params.temperature = request.temperature
+    if (system) params.system = system
+    if (request.tools?.length) params.tools = this.formatTools(request.tools)
+    if (thinking) params.thinking = thinking as unknown as Anthropic.ThinkingConfigParam
+    if (effort && traits.effortAboveHigh) params.output_config = { effort: effort as Anthropic.OutputConfig['effort'] }
+
+    if (request.toolChoice?.type === 'none') {
+      if (params.tools) params.tool_choice = { type: 'none' }
+    } else if (request.toolChoice) {
+      if (traits.forcedToolChoice && !thinks) {
+        params.tool_choice = { type: 'tool', name: request.toolChoice.name }
+      } else {
+        // A tool cannot be forced here, so ask for it.
+        params.tool_choice = { type: 'auto' }
+        const instruction = `Respond only by calling the \`${request.toolChoice.name}\` tool.`
+        params.system = system ? `${system}\n\n${instruction}` : instruction
+      }
+    }
+    applyPromptCacheBreakpoints(params, stableEnd)
+
+    const binds = thinking?.type === 'adaptive' && traits.bindsThinking
+    return {
+      params,
+      model,
+      options: {
+        signal: request.signal,
+        ...(binds ? { headers: { 'anthropic-beta': THINKING_BINDING_BETA } } : {}),
+      },
+    }
   }
 
   private formatTools(
@@ -226,29 +318,9 @@ export class AnthropicProvider extends BaseLLMProvider {
 
   async complete(request: CompletionRequest): Promise<CompletionResponse> {
     const start = Date.now()
-    const { system, messages, stableEnd } = this.formatMessages(request.messages)
-
-    const params: Anthropic.MessageCreateParamsNonStreaming = {
-      model: request.model || this.config.defaultModel,
-      messages,
-      max_tokens: request.maxTokens || 4096,
-      stream: false
-    }
-    if (request.temperature != null) params.temperature = request.temperature
-    if (system) params.system = system
-    if (request.tools?.length) {
-      params.tools = this.formatTools(request.tools)
-    }
-    if (request.toolChoice) {
-      ; (params as unknown as Record<string, unknown>).tool_choice = {
-        type: 'tool',
-        name: request.toolChoice.name
-      }
-    }
-    applyPromptCacheBreakpoints(params, stableEnd)
-
-    const response = await this.client.messages.create(params)
-    this.assertCompleteStopReason(response.stop_reason)
+    const { params, options } = this.buildRequest(request, DEFAULT_MAX_TOKENS)
+    const response = await this.client.messages.create(params, options)
+    this.assertCompleteStopReason(response.stop_reason, (response as { stop_details?: unknown }).stop_details)
 
     let content = ''
     let thinking = ''
@@ -264,7 +336,7 @@ export class AnthropicProvider extends BaseLLMProvider {
           type: 'function',
           function: {
             name: block.name,
-            arguments: JSON.stringify(block.input)
+            arguments: JSON.stringify(block.input ?? {})
           }
         })
       }
@@ -285,28 +357,8 @@ export class AnthropicProvider extends BaseLLMProvider {
   async *streamComplete(
     request: CompletionRequest
   ): AsyncIterable<StreamChunk> {
-    const { system, messages, stableEnd } = this.formatMessages(request.messages)
-
-    const params: Anthropic.MessageCreateParamsStreaming = {
-      model: request.model || this.config.defaultModel,
-      messages,
-      max_tokens: request.maxTokens || 4096,
-      stream: true
-    }
-    if (request.temperature != null) params.temperature = request.temperature
-    if (system) params.system = system
-    if (request.tools?.length) {
-      params.tools = this.formatTools(request.tools)
-    }
-    if (request.toolChoice) {
-      ; (params as unknown as Record<string, unknown>).tool_choice = {
-        type: 'tool',
-        name: request.toolChoice.name
-      }
-    }
-    applyPromptCacheBreakpoints(params, stableEnd)
-
-    const stream = this.client.messages.stream(params)
+    const { params, options, model } = this.buildRequest(request, DEFAULT_STREAM_MAX_TOKENS)
+    const stream = this.client.messages.stream(params, options)
     const toolCallBuffers = new Map<
       string,
       { id: string; name: string; args: string }
@@ -315,6 +367,8 @@ export class AnthropicProvider extends BaseLLMProvider {
     let inputUsage: AnthropicInputUsage = { input_tokens: 0 }
     let outputTokens = 0
     let stopReason: Anthropic.Messages.StopReason | null = null
+    let stopDetails: unknown
+    const replay: ReasoningReplayPart[] = []
 
     for await (const event of stream) {
       if (event.type === 'message_start') {
@@ -322,20 +376,27 @@ export class AnthropicProvider extends BaseLLMProvider {
       }
 
       if (event.type === 'content_block_start') {
-        if (event.content_block.type === 'tool_use') {
-          toolCallBuffers.set(event.content_block.id, {
-            id: event.content_block.id,
-            name: event.content_block.name,
-            args: ''
-          })
+        const block = event.content_block
+        if (block.type === 'tool_use') {
+          toolCallBuffers.set(block.id, { id: block.id, name: block.name, args: '' })
+          replay.push({ type: 'tool_call', id: block.id })
+        } else if (block.type === 'text') {
+          replay.push({ type: 'text', length: 0 })
+        } else if (block.type === 'thinking' || block.type === 'redacted_thinking') {
+          replay.push({ type: 'reasoning', value: { ...block } })
         }
       }
 
       if (event.type === 'content_block_delta') {
+        const current = replay.at(-1)
         if (event.delta.type === 'text_delta') {
+          if (current?.type === 'text') current.length += event.delta.text.length
           yield { content: event.delta.text, done: false }
         } else if (event.delta.type === 'thinking_delta') {
-          yield { thinking: (event.delta as unknown as { thinking: string }).thinking, done: false }
+          if (current?.type === 'reasoning') (current.value as { thinking: string }).thinking += event.delta.thinking
+          yield { thinking: event.delta.thinking, done: false }
+        } else if (event.delta.type === 'signature_delta') {
+          if (current?.type === 'reasoning') (current.value as { signature: string }).signature = event.delta.signature
         } else if (event.delta.type === 'input_json_delta') {
           // Find the current tool call being built
           const lastKey = Array.from(toolCallBuffers.keys()).pop()
@@ -348,23 +409,26 @@ export class AnthropicProvider extends BaseLLMProvider {
       if (event.type === 'message_delta') {
         outputTokens = event.usage.output_tokens
         stopReason = event.delta.stop_reason
+        stopDetails = (event.delta as { stop_details?: unknown }).stop_details
       }
 
       if (event.type === 'message_stop') {
-        this.assertCompleteStopReason(stopReason)
+        // Report the usage first: a reply cut off at a limit was still paid for.
+        yield { usage: toCompletionUsage(inputUsage, outputTokens), done: false }
+        this.assertCompleteStopReason(stopReason, stopDetails)
         const toolCalls =
           toolCallBuffers.size > 0
             ? Array.from(toolCallBuffers.values()).map((buf) => ({
               id: buf.id,
               type: 'function' as const,
-              function: { name: buf.name, arguments: buf.args }
+              function: { name: buf.name, arguments: buf.args || '{}' }
             }))
             : undefined
 
         yield {
           done: true,
           toolCalls,
-          usage: toCompletionUsage(inputUsage, outputTokens)
+          reasoning: reasoningReplay(this.config.id, model, replay)
         }
       }
     }
@@ -373,14 +437,16 @@ export class AnthropicProvider extends BaseLLMProvider {
   async listModels(_type?: ModelListType): Promise<string[]> {
     if (_type === 'video' || _type === 'image' || _type === 'embedding') return []
     try {
-      const response = await this.client.models.list()
-      return response.data.map((m) => m.id).sort()
+      const models: string[] = []
+      for await (const model of this.client.models.list()) models.push(model.id)
+      return models.sort()
     } catch {
       // Fallback to known models if API doesn't support listing
       return [
-        'claude-sonnet-4-20250514',
-        'claude-3-5-haiku-20241022',
-        'claude-3-5-sonnet-20241022'
+        'claude-fable-5-2',
+        'claude-haiku-5-5',
+        'claude-opus-5-5',
+        'claude-sonnet-5-5'
       ]
     }
   }
@@ -399,16 +465,11 @@ export class AnthropicProvider extends BaseLLMProvider {
   }
 
   async getModelInfo(modelId: string): Promise<ModelInfo> {
-    // Anthropic models list API doesn't expose context_length;
-    // use the SDK to retrieve individual model metadata.
     try {
       const model = await this.client.models.retrieve(modelId)
-      // The Anthropic SDK model object may not have a typed `context_window`
-      // field, but the REST API does return it. Cast for safety.
-      const ctx = (model as unknown as Record<string, unknown>).context_window
-      if (typeof ctx === 'number') {
-        return { id: modelId, contextLength: ctx }
-      }
+      // Returned by the API but not typed by this SDK version.
+      const limit = (model as unknown as Record<string, unknown>).max_input_tokens
+      if (typeof limit === 'number') return { id: modelId, contextLength: limit }
     } catch { /* ignore */ }
     return { id: modelId }
   }

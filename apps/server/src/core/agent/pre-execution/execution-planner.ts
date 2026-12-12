@@ -14,7 +14,6 @@ import {
     parseGoalObjective,
     PLANNING_SYSTEM_PROMPT,
 } from '../../tools/builtin/planning-tools.js'
-import { isVisibleExecutionTool } from '../../tools/tool-policy.js'
 import { isProjectToolName } from '../../projects/project-tools.js'
 import { DIRECT_TOOL_SELECTION_LIMIT } from '../../runtime-limits.js'
 import type { ExecutionRequest } from './execution-input.js'
@@ -216,8 +215,8 @@ function applyPlanningIfToolCapable(
     // Planning follows the work, not the reasoning level: any run with execution tools gets the todo list.
     // Project tools are present in every project run; they alone do not warrant a todo list.
     // A goal is tracked by the todo list itself, so it gets one even without execution tools.
-    const hasVisibleExecutionTool = tools.some((tool) => isVisibleExecutionTool(tool.name) && !isProjectToolName(tool.name))
-    if (!hasVisibleExecutionTool && !goal) {
+    const hasExecutionTool = tools.some((tool) => !isProjectToolName(tool.name))
+    if (!hasExecutionTool && !goal) {
         return { tools, contextMessages }
     }
 
