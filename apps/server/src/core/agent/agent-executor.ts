@@ -6,7 +6,7 @@ import { publishExecutionMarker, publishToolCalls } from '../chat/execution-even
 import { makeSessionContentTools } from '../tools/builtin/session-content-tools.js'
 import { listSessionContent } from '../tools/session-content.js'
 import { accumulateUsage, assistantTurn, orchestratorMessage, toolResultMessage } from './execution/context-messages.js'
-import { ModelRounds } from './execution/model-rounds.js'
+import { ModelRounds, type InterruptedReply } from './execution/model-rounds.js'
 import { OpenPlan, OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS } from './execution/open-plan.js'
 import { RunContext } from './execution/run-context.js'
 import { RunEvents } from './execution/run-events.js'
@@ -86,7 +86,7 @@ export class AgentExecutor {
     }
 
     /** The visible output of the model round that was still streaming when the run stopped. */
-    interruptedReply(): { content: string; thinking: string; images: string[] } | null {
+    interruptedReply(): InterruptedReply | null {
         return this.model.interruptedReply()
     }
 
@@ -116,7 +116,7 @@ export class AgentExecutor {
             taskId,
             content: '', thinking: '', lastRoundThinking: '', images: [], pendingToolCalls: undefined,
             reasoning: undefined, earlierReplies: [], limitReached: undefined,
-            usage: undefined, contextTokens: this.context.project(currentMessages),
+            usage: undefined, answeredModel: this.config.model, contextTokens: this.context.project(currentMessages),
             streamId: this.streamId, recoveryAttempts: 0,
             toolRounds: 0, toolRoundLimit: this.config.maxRounds, toolRoundContinuations: 0,
         }
@@ -288,6 +288,7 @@ export class AgentExecutor {
         state.images.push(...round.images)
         state.pendingToolCalls = round.toolCalls
         state.reasoning = round.reasoning
+        state.answeredModel = round.model ?? this.config.model
         state.limitReached = round.truncated ? 'output' : undefined
         state.usage = accumulateUsage(state.usage, round.usage)
         if (this.config.streamMode === 'per-round' && round.streamId) state.streamId = round.streamId
@@ -371,13 +372,13 @@ export class AgentExecutor {
     }
 
     private endFields(state: RunState) {
-        return { usage: state.usage, model: this.config.model, contextTokens: state.contextTokens }
+        return { usage: state.usage, model: state.answeredModel, contextTokens: state.contextTokens }
     }
 
     private buildResult(state: RunState, content: string, thinking: string): AgentExecutorResult {
         return {
             content, thinking, usage: state.usage, contextTokens: state.contextTokens, toolRounds: state.toolRounds,
-            images: state.images, provider: this.config.providerId, model: this.config.model,
+            images: state.images, provider: this.config.providerId, model: this.config.model, answeredModel: state.answeredModel,
             ...(state.reasoning ? { reasoning: state.reasoning } : {}),
             ...(state.earlierReplies.length ? { earlierReplies: state.earlierReplies } : {}),
             ...(state.limitReached ? { limitReached: state.limitReached } : {}),

@@ -173,7 +173,7 @@ export async function runConversationTurn(turn: ConversationTurn): Promise<TurnO
     const assistant = persistAssistantTurn(db, broadcast, {
       conversationId, streamId: replyStreamId(), content: result.content, thinking: result.thinking, reasoning: result.reasoning,
       images: result.images, generatedMedia: result.images.length > 0, contextEvidence: planned.evidence,
-      agentId: turn.agentId, provider: planned.responseProvider, model: planned.responseModel,
+      agentId: turn.agentId, provider: planned.responseProvider, model: result.answeredModel ?? planned.responseModel,
       promptTokens: result.usage?.promptTokens, completionTokens: result.usage?.completionTokens,
       cacheReadTokens: result.usage?.cacheReadTokens, cacheWriteTokens: result.usage?.cacheWriteTokens,
       contextTokens: result.contextTokens, startedAt: result.usage ? turn.startedAt : undefined,
@@ -189,13 +189,13 @@ export async function runConversationTurn(turn: ConversationTurn): Promise<TurnO
       // streaming is saved as a stopped reply, so the transcript (and the
       // next turn's context) matches the screen.
       const partial = result
-        ? { content: result.content, thinking: result.thinking, images: result.images }
+        ? { content: result.content, thinking: result.thinking, images: result.images, model: result.answeredModel }
         : executor?.interruptedReply()
       if (partial && (partial.content.trim() || partial.thinking.trim() || partial.images.length)) {
         persistAssistantTurn(db, broadcast, {
           conversationId, streamId: replyStreamId(), content: partial.content, thinking: partial.thinking,
           images: partial.images, generatedMedia: partial.images.length > 0, agentId: turn.agentId,
-          provider: planned?.responseProvider, model: planned?.responseModel, startedAt: turn.startedAt, stopped: !result,
+          provider: planned?.responseProvider, model: partial.model ?? planned?.responseModel, startedAt: turn.startedAt, stopped: !result,
         })
       }
       publishExecutionFailure({ conversationId, executionId: streamId }, 'Cancelled')

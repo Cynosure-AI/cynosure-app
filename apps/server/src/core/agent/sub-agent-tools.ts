@@ -287,7 +287,7 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
                     result.images.length ? 1 : 0,
                     agentData.id, eventMeta.maCodename, eventMeta.maAgentName, invocationId,
                     result.provider || prepared.providerId || null,
-                    result.model || prepared.model || null,
+                    result.answeredModel || result.model || prepared.model || null,
                     result.usage?.promptTokens ?? null, result.usage?.completionTokens ?? null,
                     result.usage?.cacheReadTokens ?? null, result.usage?.cacheWriteTokens ?? null,
                     result.contextTokens ?? null, createdAt

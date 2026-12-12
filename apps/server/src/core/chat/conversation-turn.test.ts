@@ -74,6 +74,21 @@ describe('conversation turn', () => {
     expect(events.map((event) => event.payload.type)).toContain('stream-end')
   })
 
+  test('a reply is saved with the model that gave it', async () => {
+    const models = () => db.prepare("SELECT model FROM messages WHERE role = 'assistant' ORDER BY rowid").pluck().all()
+    mocks.run.mockResolvedValue({ content: 'Hello', thinking: '', images: [], toolRounds: 0, model: 'model', answeredModel: 'picked' })
+    await runConversationTurn(turn())
+    expect(models()).toEqual(['picked'])
+
+    mocks.interruptedReply.mockReturnValue({ content: 'Half', thinking: '', images: [], model: 'picked-2' })
+    mocks.run.mockImplementation(async () => {
+      controller.abort()
+      throw new DOMException('Cancelled', 'AbortError')
+    })
+    await runConversationTurn(turn())
+    expect(models()).toEqual(['picked', 'picked-2'])
+  })
+
   test('a failure is saved as an error reply', async () => {
     mocks.run.mockRejectedValue(new Error('provider down'))
     const outcome = await runConversationTurn(turn({ describeError: (error) => `Failed: ${error.message}` }))

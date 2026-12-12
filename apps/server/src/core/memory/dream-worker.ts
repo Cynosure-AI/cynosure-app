@@ -229,7 +229,7 @@ async function executeReview(run: DreamRun, conversation: Conversation, folders:
             }), metadata: { untrusted: true } },
         ])
         recordAuxiliaryModelUsage({
-            kind: 'dreaming', provider: result?.provider ?? run.provider_id, model: result?.model ?? run.model,
+            kind: 'dreaming', provider: result?.provider ?? run.provider_id, model: result?.answeredModel ?? result?.model ?? run.model,
             inputTokens: result?.usage?.promptTokens, outputTokens: result?.usage?.completionTokens,
         })
         await Promise.allSettled([...inFlight])

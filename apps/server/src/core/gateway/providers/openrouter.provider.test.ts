@@ -29,10 +29,10 @@ function mockChatStream(provider: OpenRouterProvider, chunks: unknown[]): void {
     }).client = { chat: { completions: { create } } }
 }
 
-async function collectStream(provider: OpenRouterProvider): Promise<StreamChunk[]> {
+async function collectStream(provider: OpenRouterProvider, model = 'test/model'): Promise<StreamChunk[]> {
     const chunks: StreamChunk[] = []
     for await (const chunk of provider.streamComplete({
-        model: 'test/model',
+        model,
         messages: [{ role: 'user', content: 'hello' }],
     })) {
         chunks.push(chunk)
@@ -215,6 +215,22 @@ describe('OpenRouter completion termination', () => {
             toolCalls: undefined,
             usage: { promptTokens: 2, completionTokens: 1, totalTokens: 3 },
         })
+    })
+
+    test.each([
+        ['openrouter/free', [{ model: 'vendor/picked:free', done: false }]],
+        ['test/model', []],
+    ])('reports the model a router picked (%s)', async (requested, expected) => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [] }), { status: 200 })))
+        const provider = new OpenRouterProvider(config)
+        mockChatStream(provider, [
+            { model: 'vendor/picked:free', choices: [{ delta: { content: 'do' }, finish_reason: null }], usage: null },
+            { model: 'vendor/picked:free', choices: [{ delta: { content: 'ne' }, finish_reason: 'stop' }], usage: null },
+        ])
+
+        const chunks = await collectStream(provider, requested)
+
+        expect(chunks.filter((chunk) => chunk.model)).toEqual(expected)
     })
 
     test('rejects a token-limited stream instead of marking it done', async () => {

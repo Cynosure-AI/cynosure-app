@@ -969,8 +969,15 @@ export class OpenRouterProvider extends BaseLLMProvider {
         let terminalFinishReason: string | null = null
         let finishedUsage: StreamChunk['usage']
         const streamedImages = new Set<string>()
+        // Routers such as openrouter/free and openrouter/auto name the model they picked in each chunk.
+        // Other models keep the requested id: the reported one may be a dated variant of it.
+        let routedModel: string | undefined
 
         for await (const chunk of stream) {
+            if (model.startsWith('openrouter/') && chunk.model && chunk.model !== model && chunk.model !== routedModel) {
+                routedModel = chunk.model
+                yield { model: routedModel, done: false }
+            }
             const delta = chunk.choices?.[0]?.delta
             const deltaImages = this.extractImageUrls(delta)
                 .filter((url) => {

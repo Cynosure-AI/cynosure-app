@@ -26,7 +26,7 @@ export class RunContext {
     /** Measure the context as it is now, and report it. */
     update(state: RunState, messages: ChatMessage[]): void {
         state.contextTokens = this.project(messages)
-        this.publish(state.usage, state.contextTokens)
+        this.publish(state)
     }
 
     /** Note the request about to be sent, so its reported size can be compared with the estimate. */
@@ -98,14 +98,14 @@ export class RunContext {
      * Publish context usage to both live clients and persistent conversation
      * metadata so the Context Ring updates during long tool-running turns.
      */
-    private publish(usage: Usage, contextTokens: number): void {
+    private publish({ usage, contextTokens, answeredModel }: RunState): void {
         if (this.config.signal?.aborted) return
 
         if (usage) {
             this.events.chat({ type: 'usage', scope: this.events.scope,
                 promptTokens: usage.promptTokens, completionTokens: usage.completionTokens,
                 totalTokens: usage.totalTokens,
-                model: this.config.model,
+                model: answeredModel,
                 contextWindow: this.config.contextWindow,
                 contextTokens,
             })

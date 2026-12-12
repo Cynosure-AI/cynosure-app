@@ -88,8 +88,10 @@ export interface AgentExecutorResult {
     thinking: string
     /** Provider ID used for the LLM call */
     provider?: string
-    /** Model name used for the LLM call */
+    /** Model requested for the LLM call; follow-up requests can use it again. */
     model?: string
+    /** Model that gave the final reply. Differs from `model` when that is a router such as openrouter/free. */
+    answeredModel?: string
     /** The final reply's reasoning, for the model to see again on later turns. */
     reasoning?: ReasoningReplay
     /** Replies given and saved before open tasks continued the run, oldest first. */
@@ -130,6 +132,8 @@ export interface RoundResult {
     toolCalls: ToolCall[] | undefined
     reasoning?: ReasoningReplay
     usage: Usage
+    /** The model that answered, when the provider routed the request to another one. */
+    model?: string
     /** The output limit cut the reply off. */
     truncated?: boolean
     /** Set when the round streamed under its own id ('per-round' mode). */
@@ -153,6 +157,8 @@ export interface RunState {
     earlierReplies: string[]
     limitReached: RunLimit | undefined
     usage: Usage
+    /** The model that gave the latest round's reply. */
+    answeredModel: string | undefined
     contextTokens: number
     /** The stream the run currently writes to. */
     streamId: string

@@ -12,10 +12,19 @@ const MODEL_ROUND_MAX_ATTEMPTS = 2
 /** Added to a reply the model could not finish within its output limit. */
 const OUTPUT_LIMIT_NOTE = '*(This reply was cut off: the model reached its output limit.)*'
 
+/** What a round had streamed when the run stopped. */
+export interface InterruptedReply {
+    content: string
+    thinking: string
+    images: string[]
+    /** The model that was answering, when the provider routed the request to another one. */
+    model?: string
+}
+
 /** Asks the model for its next reply and streams it to the user. */
 export class ModelRounds {
     /** Output of the model round currently streaming; cleared once the round completes. */
-    private roundInProgress: { content: string; thinking: string; images: string[] } | null = null
+    private roundInProgress: InterruptedReply | null = null
 
     constructor(
         private readonly config: ResolvedExecutorConfig,
@@ -30,11 +39,11 @@ export class ModelRounds {
      * run stopped, so a cancelled turn can keep what the user already saw.
      * Completed rounds are excluded: they are saved through the normal paths.
      */
-    interruptedReply(): { content: string; thinking: string; images: string[] } | null {
+    interruptedReply(): InterruptedReply | null {
         const round = this.roundInProgress
         // Reasoning counts too: a Stop during a long thinking phase must not discard what the user watched stream.
         if (!round || (!round.content.trim() && !round.thinking.trim() && round.images.length === 0)) return null
-        return { content: round.content, thinking: round.thinking, images: [...round.images] }
+        return { content: round.content, thinking: round.thinking, images: [...round.images], ...(round.model ? { model: round.model } : {}) }
     }
 
     /**
@@ -97,6 +106,7 @@ export class ModelRounds {
                     toolCalls: truncated ? undefined : result.toolCalls,
                     reasoning: result.reasoning,
                     usage: result.usage,
+                    model: result.model,
                     truncated,
                     streamId,
                 }
@@ -170,6 +180,7 @@ export class ModelRounds {
         toolCalls: ToolCall[] | undefined
         reasoning?: ReasoningReplay
         usage: Usage
+        model?: string
         error?: Error
     }> {
         const { conversationId } = this.config
@@ -180,12 +191,13 @@ export class ModelRounds {
         let reasoning: ReasoningReplay | undefined
         let usage: Usage
         let completed = false
-        const round = { content: '', thinking: '', images }
+        const round: InterruptedReply = { content: '', thinking: '', images }
         this.roundInProgress = round
 
         try {
             for await (const chunk of stream) {
                 signal?.throwIfAborted()
+                if (chunk.model) round.model = chunk.model
                 if (chunk.content) {
                     content += chunk.content
                     round.content = content
@@ -217,7 +229,7 @@ export class ModelRounds {
                 }
             }
         } catch (err) {
-            return { content, thinking, images, toolCalls, usage, error: err as Error }
+            return { content, thinking, images, toolCalls, usage, model: round.model, error: err as Error }
         }
 
         if (!completed) {
@@ -228,12 +240,13 @@ export class ModelRounds {
                 images,
                 toolCalls,
                 usage,
+                model: round.model,
                 error,
             }
         }
 
         this.roundInProgress = null
         this.context.requestCompleted(usage)
-        return { content, thinking, images, toolCalls, reasoning, usage }
+        return { content, thinking, images, toolCalls, reasoning, usage, model: round.model }
     }
 }

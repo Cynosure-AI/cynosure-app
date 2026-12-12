@@ -439,6 +439,8 @@ export interface StreamChunk {
   reasoning?: ReasoningReplay
   done: boolean
   usage?: CompletionResponse['usage']
+  /** The model answering, when the requested one is a router that picks another. */
+  model?: string
 }
 
 export abstract class BaseLLMProvider {

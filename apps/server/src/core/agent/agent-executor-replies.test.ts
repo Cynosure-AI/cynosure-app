@@ -53,6 +53,19 @@ beforeEach(() => {
 })
 afterEach(() => dbHolder.current.close())
 
+test('each reply is attributed to the model a router picked for it', async () => {
+  const { executor, requests } = setup([
+    { model: 'vendor/a:free', toolCalls: [call('1', 'lookup')], done: true },
+    { model: 'vendor/b:free', content: 'Answer.', done: true },
+  ], { model: 'openrouter/free' })
+
+  const result = await run(executor)
+
+  expect(requests.map((request) => request.model)).toEqual(['openrouter/free', 'openrouter/free'])
+  expect(result).toMatchObject({ model: 'openrouter/free', answeredModel: 'vendor/b:free' })
+  expect(dbHolder.current.prepare("SELECT model FROM messages WHERE role = 'assistant'").all()).toEqual([{ model: 'vendor/a:free' }])
+})
+
 describe('open tasks in an ordinary chat', () => {
   function openPlan(planningGoal = false) {
     const plan = createPlanningRun(CHAT, 'Work')

@@ -20,7 +20,8 @@ export class RunTranscript {
         const { conversationId } = this.config
         // Only the main agent's turns are replayed from these rows.
         const reasoning = this.config.isPrimaryExecutor ? state.reasoning : undefined
-        const { agentId, providerId, model } = this.config
+        const { agentId, providerId } = this.config
+        const model = state.answeredModel
         const meta = this.config.eventMeta
         const id = nanoid()
         const createdAt = Date.now()
