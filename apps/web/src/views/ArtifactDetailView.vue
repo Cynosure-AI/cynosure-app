@@ -3,18 +3,41 @@ import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useArtifactsStore } from '../stores/artifacts.store'
+import { useProjectsStore } from '../stores/projects.store'
+import { useProjectChat } from '../composables/useProjectChat'
+import { artifactEditDraft } from '../components/artifacts/artifact-meta'
 import ArtifactViewer from '../components/artifacts/ArtifactViewer.vue'
 
 /** One artifact, full page, opened from the gallery. */
 const route = useRoute()
 const router = useRouter()
 const store = useArtifactsStore()
+const projects = useProjectsStore()
+const { startProjectChat, startDraftChat } = useProjectChat()
 
 const artifactId = computed(() => String(route.params.id))
 const version = ref<number | null>(null)
 watch(artifactId, () => { version.value = null })
 
-const conversationId = computed(() => store.details[artifactId.value]?.conversationId ?? null)
+const detail = computed(() => store.details[artifactId.value] ?? null)
+const conversationId = computed(() => detail.value?.conversationId ?? null)
+const startingChat = ref(false)
+
+/** Open a new chat, in the artifact's project if it has one, with a request to change the shown version. */
+async function editInNewChat(): Promise<void> {
+  const artifact = detail.value
+  if (!artifact || startingChat.value) return
+  startingChat.value = true
+  const draft = artifactEditDraft(artifact, version.value)
+  try {
+    if (artifact.projectId) await projects.ensureLoaded().catch(() => undefined)
+    const project = projects.get(artifact.projectId)
+    if (project) await startProjectChat(project, { draft })
+    else await startDraftChat(draft)
+  } finally {
+    startingChat.value = false
+  }
+}
 </script>
 
 <template>
@@ -31,10 +54,24 @@ const conversationId = computed(() => store.details[artifactId.value]?.conversat
         />
         Artifacts
       </button>
+      <button
+        v-if="detail"
+        type="button"
+        class="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ink-muted hover:bg-theme-800 hover:text-theme-100 disabled:opacity-50"
+        :disabled="startingChat"
+        title="Change this artifact from a new chat"
+        @click="editInNewChat"
+      >
+        <Icon
+          icon="lucide:message-circle-plus"
+          class="h-4 w-4"
+        />
+        Edit in new chat
+      </button>
       <RouterLink
         v-if="conversationId"
         :to="{ name: 'conversation', params: { conversationId } }"
-        class="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ink-muted hover:bg-theme-800 hover:text-theme-100"
+        class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ink-muted hover:bg-theme-800 hover:text-theme-100"
       >
         <Icon
           icon="lucide:message-circle"

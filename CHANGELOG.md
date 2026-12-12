@@ -14,7 +14,8 @@ All notable changes to Cynosure are documented in this file.
   auto-approved). Includes a version switcher, code view, standalone HTML and
   source download, full screen, and **Fix with AI** for runtime errors.
 - **Artifacts gallery** at `/artifacts` with type filter, search, rename and
-  delete; project pages link to their artifacts.
+  delete; project pages link to their artifacts. **Edit in new chat** on an
+  artifact's page changes it from a fresh chat, also when its own is deleted.
 - Artifacts run sandboxed at an opaque origin with a CSP that allows only a CDN
   allowlist. Schema migration `v47`; artifacts are part of the Conversations
   backup module.

@@ -20,6 +20,18 @@ export const ARTIFACT_TYPE_META: Record<ArtifactType, ArtifactTypeMeta> = {
   svg: { label: 'Graphic', plural: 'Graphics', icon: 'lucide:shapes', codeLanguage: 'xml', color: '#ec4899', starter: 'Draw an SVG graphic artifact of ' },
 }
 
+/**
+ * Composer text that asks a new chat to change an existing artifact; the user
+ * finishes it. `olderVersion` is set when that should start from a version
+ * other than the latest, which is the one artifact_update edits.
+ */
+export function artifactEditDraft(artifact: { id: string; title: string }, olderVersion?: number | null): string {
+  const source = olderVersion
+    ? `Start from version ${olderVersion}, not the latest: read that version, then save the result with artifact_rewrite.`
+    : 'Read its current source first.'
+  return `Update the existing artifact "${artifact.title}" (id ${artifact.id}). ${source}\n\nChange: `
+}
+
 /** Types shown in the sandboxed frame; the rest render natively with the app's own Markdown and Mermaid. */
 export function rendersInFrame(type: ArtifactType): boolean {
   return type === 'html' || type === 'react' || type === 'svg'

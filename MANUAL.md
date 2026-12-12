@@ -635,6 +635,7 @@ An artifact is a standalone page the assistant builds for you: a calculator, uni
 - **Types:** React component (interactive tools; Tailwind available), HTML page, SVG graphic, Mermaid diagram, and Markdown document.
 - **In the chat** an artifact appears as a card under the tool call and opens in a resizable panel beside the chat (full screen on narrow windows). The panel has Preview and Code tabs, a version switcher, copy, download, reload and full screen.
 - **Versions:** every change makes a new version; earlier versions stay available in the switcher. Asking for a change makes the assistant edit the existing artifact.
+- **Edit in new chat:** on an artifact's own page, opens a new chat (in the artifact's project, if it has one) with a request naming the artifact, for you to finish and send. The change is saved as a new version of the same artifact. With an earlier version selected, the request asks to start from that version. **Open chat** still leads to the chat that made it.
 - **Errors:** when a page reports a runtime error, the panel shows it with **Fix with AI**, which puts a fix request naming the artifact and the error into the composer for you to send.
 - **Gallery:** **Artifacts** in the sidebar lists every artifact with type filter and search; a project's page links to its own. Artifacts survive deleting their chat and are deleted from the gallery.
 - **Download:** the page download is a standalone HTML file that runs in any browser; the source download is the raw `.jsx`, `.html`, `.svg`, `.mmd` or `.md`.
