@@ -1,6 +1,6 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { beforeEach, expect, test, vi } from 'vitest'
 import AppSidebar from './AppSidebar.vue'
 import GlobalRecentChats from './GlobalRecentChats.vue'
@@ -9,6 +9,9 @@ import { usePreferencesStore } from '../../stores/preferences.store'
 import { SK_SIDEBAR_CHAT_VIEW } from '../../utils/storage-keys'
 
 const collapsed = ref(false)
+const currentRoute = reactive({ path: '/chat', name: 'triggers-chat' })
+const chatStore = reactive({ lastConversationId: null as string | null, activeProjectId: 'project-1' as string | null, startNewChat: vi.fn(async () => {}) })
+const push = vi.fn()
 vi.mock('../../composables/useSidebar', () => ({ useSidebar: () => ({
   sidebarCollapsed: collapsed, close: vi.fn(), toggleCollapse: vi.fn(),
 }) }))
@@ -17,8 +20,8 @@ vi.mock('@vueuse/core', async (importOriginal) => ({
   useMediaQuery: () => ref(true),
 }))
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ path: '/chat' }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRoute: () => currentRoute,
+  useRouter: () => ({ push }),
 }))
 vi.mock('../../api/http', () => ({ wsConnected: ref(true) }))
 vi.mock('../../api/client', () => ({ api: {
@@ -33,7 +36,7 @@ vi.mock('../../api/client', () => ({ api: {
 } }))
 vi.mock('../../stores/provider.store', () => ({ useProviderStore: () => ({ providers: [] }) }))
 vi.mock('../../stores/agent-definitions.store', () => ({ useAgentDefinitionsStore: () => ({}) }))
-vi.mock('../../stores/chat.store', () => ({ useChatStore: () => ({}) }))
+vi.mock('../../stores/chat.store', () => ({ useChatStore: () => chatStore }))
 vi.mock('../../stores/projects.store', () => ({ useProjectsStore: () => ({
   activeProjects: [], ensureLoaded: async () => {},
 }) }))
@@ -47,12 +50,16 @@ vi.mock('../../composables/useCommandPalette', () => ({
 beforeEach(() => {
   setActivePinia(createPinia())
   collapsed.value = false
+  Object.assign(currentRoute, { path: '/chat', name: 'triggers-chat' })
+  chatStore.lastConversationId = null
+  chatStore.startNewChat.mockClear()
+  push.mockClear()
 })
 
 async function render() {
   const wrapper = shallowMount(AppSidebar, { global: {
     renderStubDefaultSlot: true,
-    stubs: { teleport: true, Menu: false, MenuItem: false, PopoverPanel: false, RouterLink: { template: '<a><slot /></a>' } },
+    stubs: { teleport: true, Menu: false, MenuItem: false, PopoverPanel: false, RouterLink: { props: ['to'], template: '<a :href="typeof to === `string` ? to : undefined"><slot /></a>' } },
   } })
   await flushPromises()
   return wrapper
@@ -91,6 +98,29 @@ test('defaults to global chats and switches views from either section menu', asy
     activeConversationIds: ['running-chat'], awaitingConversationIds: ['awaiting-chat'],
   })
   expect(localStorage.getItem(SK_SIDEBAR_CHAT_VIEW)).toBe('global')
+})
+
+test('Chat leads to the chat opened last and New chat starts another', async () => {
+  const wrapper = await render()
+  const entry = (label: string) => wrapper.findAll('.nav-item').find((item) => item.text() === label)!
+  expect(entry('Chat').attributes('href')).toBe('/chat')
+  expect(entry('New chat').classes()).toContain('active')
+
+  chatStore.lastConversationId = 'last'
+  Object.assign(currentRoute, { path: '/chat/last', name: 'conversation' })
+  await flushPromises()
+  expect(entry('Chat').attributes('href')).toBe('/chat/last')
+  expect(entry('Chat').classes()).toContain('active')
+  expect(entry('New chat').classes()).not.toContain('active')
+
+  // From a project chat on screen the new chat stays in the project; from another page it does not.
+  await entry('New chat').trigger('click')
+  await flushPromises()
+  expect(chatStore.startNewChat).toHaveBeenLastCalledWith({ projectId: 'project-1' })
+  expect(push).toHaveBeenCalledWith({ name: 'triggers-chat' })
+  Object.assign(currentRoute, { path: '/library/generated', name: 'library' })
+  await entry('New chat').trigger('click')
+  expect(chatStore.startNewChat).toHaveBeenLastCalledWith({ projectId: null })
 })
 
 test('restores Agents after mounting again', async () => {

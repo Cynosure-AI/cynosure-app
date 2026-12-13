@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { storeToRefs } from "pinia";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import { useProviderStore } from "../../stores/provider.store";
 import { useChatStore } from "../../stores/chat.store";
 import { useProjectsStore } from "../../stores/projects.store";
@@ -14,6 +14,7 @@ import type { ActivityItem, AgentInstance } from "../../api/types";
 import { Icon } from "@iconify/vue";
 import { useMediaQuery } from "@vueuse/core";
 import { useSidebar } from "../../composables/useSidebar";
+import { useNewChat } from "../../composables/useNewChat";
 import { commandPaletteShortcutLabel, useCommandPalette } from "../../composables/useCommandPalette";
 import IconButton from "../shared/IconButton.vue";
 import WorkspacePopover from "../status/WorkspacePopover.vue";
@@ -27,7 +28,6 @@ import GlobalRecentChats from "./GlobalRecentChats.vue";
 import SidebarProjects from "./SidebarProjects.vue";
 
 const route = useRoute();
-const router = useRouter();
 const providerStore = useProviderStore();
 const chatStore = useChatStore();
 const memoryJobsStore = useMemoryJobsStore();
@@ -193,13 +193,17 @@ function isActive(path: string, exact = false): boolean {
   return route.path === path || route.path.startsWith(path + "/");
 }
 
-/** The Chat entry always starts a fresh chat with Cyno. */
-async function openCynoChat(): Promise<void> {
+const { openNewChat } = useNewChat();
+
+async function startNewChat(): Promise<void> {
   closeSidebar();
-  await chatStore.setActiveAgent(null);
-  await chatStore.startNewChat();
-  await router.push({ name: "triggers-chat" });
+  await openNewChat();
 }
+
+/** Chat returns to the chat opened last; only New chat starts another one. */
+const lastChatPath = computed(() =>
+  chatStore.lastConversationId ? `/chat/${chatStore.lastConversationId}` : "/chat",
+);
 </script>
 
 <template>
@@ -232,17 +236,38 @@ async function openCynoChat(): Promise<void> {
     <!-- V2 Navigation -->
     <!-- Scrolls as a whole on short screens so either chat view keeps its minimum height. -->
     <nav class="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-3 pb-1">
-      <!-- Chat -->
+      <HoverTooltip
+        placement="right"
+        block
+        :disabled="!sidebarCollapsed"
+      >
+        <button
+          type="button"
+          class="nav-item"
+          :class="{ active: route.path === '/chat' }"
+          @click="startNewChat"
+        >
+          <Icon
+            icon="lucide:square-pen"
+            class="w-4.5 h-4.5"
+          />
+          <span>New chat</span>
+        </button>
+        <template #content>
+          New chat
+        </template>
+      </HoverTooltip>
+
       <HoverTooltip
         placement="right"
         block
         :disabled="!sidebarCollapsed"
       >
         <RouterLink
-          to="/chat"
+          :to="lastChatPath"
           class="nav-item"
-          :class="{ active: isActive('/chat') }"
-          @click.prevent="openCynoChat"
+          :class="{ active: route.path.startsWith('/chat/') }"
+          @click="closeSidebar()"
         >
           <Icon
             icon="lucide:message-square"

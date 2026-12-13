@@ -41,7 +41,8 @@ Notes on the layers: the scale is in `src/assets/main.css` and gives classes suc
 ## Step 3: Navigation and naming
 
 - [x] Settings, MCP Servers and Tools in one place, all found by settings search (searching "mcp" or "tools" missed both pages)
-- [ ] Sidebar "Chat" returns to the last chat; "New chat" is its own button. Today "Chat" starts a new chat and resets the agent to Cyno
+- [x] Sidebar "Chat" returns to the last chat; "New chat" is its own button ("Chat" started a new chat and reset the agent to Cyno)
+- [x] Library "Generated" lists only generated files (it guessed from words like "saved" next to any path)
 - [ ] One name per thing: Cron / Schedules / Scheduled Jobs, Memory / Memories, Tools / Tools (MCPs)
 - [ ] Decide whether Artifacts and Library become one page with tabs
 - [ ] Split the composer "+" menu into "Attach" and "Chat setup", with active choices shown as chips

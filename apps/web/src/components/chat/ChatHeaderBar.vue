@@ -4,11 +4,11 @@ import { useChatStore } from "../../stores/chat.store";
 import { useProviderStore } from "../../stores/provider.store";
 import { useAgentDefinitionsStore } from "../../stores/agent-definitions.store";
 import { Icon } from "@iconify/vue";
-import BaseButton from "../shared/BaseButton.vue";
 import IconButton from "../shared/IconButton.vue";
 import AgentSelect from "../shared/AgentSelect.vue";
 import ChatSettingsMenu from "./ChatSettingsMenu.vue";
 import { useCynoStore } from '../../stores/cyno.store'
+import { useNewChat } from '../../composables/useNewChat'
 import { agentAvatarSrc } from '../../utils/avatar'
 
 const cyno = useCynoStore()
@@ -140,10 +140,7 @@ async function saveChat(): Promise<void> {
   }
 }
 
-async function newChat(): Promise<void> {
-  // A new chat started from a project chat stays in that project.
-  await chatStore.startNewChat({ projectId: chatStore.activeProjectId });
-}
+const { openNewChat } = useNewChat();
 
 </script>
 
@@ -286,16 +283,13 @@ async function newChat(): Promise<void> {
       @click="saveChat"
     />
 
-    <!-- New Chat button -->
-    <BaseButton
-      variant="primary"
-      size="sm"
-      icon="lucide:plus"
-      class="shrink-0"
-      @click="newChat"
-    >
-      <span class="hidden sm:inline">New Chat</span>
-    </BaseButton>
+    <!-- On phones the sidebar, with its New chat entry, is out of sight. -->
+    <IconButton
+      icon="lucide:square-pen"
+      label="New chat"
+      class="md:hidden"
+      @click="openNewChat"
+    />
 
     <ChatSettingsMenu @search="$emit('searchChat')" />
   </div>

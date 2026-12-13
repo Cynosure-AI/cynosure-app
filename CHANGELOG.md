@@ -69,6 +69,10 @@ All notable changes to Cynosure are documented in this file.
 - **Buttons share one look:** the same kind of button now has the same size,
   color and disabled state on every page. Confirming a deletion is always solid
   red, and a main button that cannot be used yet is grey.
+- **New chat is its own entry in the sidebar**, and **Chat** returns to the chat
+  you had open last. Chat used to start a new one and switch the agent to Cyno.
+  A new chat keeps the selected agent, and stays in the project when started from
+  a project chat. On phones the button is also in the chat header.
 - **MCP Servers and Tools are now sections of Settings**, and the settings search
   finds them. Old links and bookmarks still work. Searching lists the best match
   first and leaves out loose matches when there are exact ones.
@@ -88,6 +92,12 @@ All notable changes to Cynosure are documented in this file.
 
 ### Fixed
 
+- **The Library's Generated tab lists only what was generated.** It also counted
+  screenshots, downloaded files, search results and any document whose path was
+  mentioned in a chat. Images from generation tools that call themselves
+  read-only are now recognized, and files that no longer exist are left out.
+- The link of a deleted chat opens a new chat instead of an empty one that could
+  not be sent to.
 - **Menus behave the same everywhere:** Escape, arrow keys and clicking outside
   work in all of them, and they stay inside the window. Escape did nothing in the
   account menu, the chat "…" menu, the composer's "+" menu and a chat's

@@ -42,6 +42,7 @@ export const SK_ONBOARDING_COMPLETE = 'cy-onboarding-complete'
 // ── Layout state ───────────────────────────────────────────────────────────────
 export const SK_SIDEBAR_COLLAPSED = 'sidebar-collapsed'
 export const SK_ACTIVE_AGENT = 'cy-active-agent'
+export const SK_LAST_CHAT = 'cy-last-chat'
 export const SK_ACTIVITY_LOG_FILTERS = 'cy-activity-log-filters'
 export const SK_RECENT_CHAT_FILTER = 'cy-recent-chat-filter'
 export const SK_SIDEBAR_CHAT_VIEW = 'cy-sidebar-chat-view'

@@ -607,11 +607,12 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
     })
 
     // GET /api/chat/conversations/:id/messages — get messages
-    app.get<{ Params: { id: string } }>('/conversations/:id/messages', async (req) => {
+    app.get<{ Params: { id: string } }>('/conversations/:id/messages', async (req, reply) => {
         const db = getDb()
 
         // Fetch conversation-level metadata (context tokens + execution config)
         const convRow = db.prepare('SELECT agent_id, project_id, temporary, last_context_tokens, execution_config_json FROM conversations WHERE id = ?').get(req.params.id) as { agent_id: string | null; project_id: string | null; temporary: number; last_context_tokens: number | null; execution_config_json: string } | undefined
+        if (!convRow) return reply.status(404).send({ error: 'Conversation not found' })
 
         const rows = db
             .prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC')
@@ -668,15 +669,15 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
             attachmentsByMessage.set(row.message_id, existing)
         }
 
-        const executionConfig = parseExecutionConfig(convRow?.execution_config_json)
+        const executionConfig = parseExecutionConfig(convRow.execution_config_json)
 
         return {
-            conversationAgentId: convRow?.agent_id ?? null,
-            conversationProjectId: convRow?.project_id ?? null,
-            temporary: Boolean(convRow?.temporary),
+            conversationAgentId: convRow.agent_id ?? null,
+            conversationProjectId: convRow.project_id ?? null,
+            temporary: Boolean(convRow.temporary),
             latestEventSequence: latestMessageEventSequence(db, req.params.id),
             compactionInProgress: isConversationCompacting(req.params.id),
-            lastContextTokens: convRow?.last_context_tokens ?? null,
+            lastContextTokens: convRow.last_context_tokens ?? null,
             executionConfig,
             permissionMode: getPermissionMode(req.params.id),
             messages: rows.map((row) => {
