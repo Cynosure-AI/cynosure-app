@@ -1,4 +1,4 @@
-import type { AvatarConfig, AvatarSource, ChatEvent, ConversationExecutionConfig } from '@shared/types'
+import type { AvatarConfig, AvatarSource, ChatEvent, ConversationExecutionConfig, MediaItem } from '@shared/types'
 
 // ── Provider / Chat ─────────────────────────────────────────────────────────
 
@@ -299,12 +299,7 @@ export interface SubAgentAssignment {
 
 export type ActivityKind = 'instance' | 'media' | 'cron' | 'memory' | 'chat' | 'channels' | 'dream'
 
-export interface ActivityMediaItem {
-    href: string
-    label: string
-    kind: 'file' | 'image' | 'video' | 'audio'
-    ext: string
-}
+export type ActivityMediaItem = MediaItem
 
 export interface ConversationUpload {
     id: string

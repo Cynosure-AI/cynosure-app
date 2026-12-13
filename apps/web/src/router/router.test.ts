@@ -26,22 +26,25 @@ describe('router onboarding guard', () => {
     const { default: router } = await import('./index')
     await router.push('/library')
     expect(router.currentRoute.value.name).toBe('library')
-    expect(router.currentRoute.value.path).toBe('/library/generated')
+    expect(router.currentRoute.value.path).toBe('/library')
 
-    await router.push('/artifacts/generated')
-    expect(router.currentRoute.value.name).toBe('library')
-    expect(router.currentRoute.value.path).toBe('/library/generated')
+    for (const old of ['/library/generated', '/artifacts/generated']) {
+      await router.push('/agents')
+      await router.push(old)
+      expect(router.currentRoute.value.name).toBe('library')
+      expect(router.currentRoute.value.path).toBe('/library')
+    }
 
     await router.push('/artifacts/uploads')
     expect(router.currentRoute.value.name).toBe('library')
     expect(router.currentRoute.value.path).toBe('/library/uploads')
   })
 
-  test('/artifacts is the Artifacts gallery, with a page per artifact', async () => {
+  test('/artifacts opens the Library on its artifacts, with a page per artifact', async () => {
     localStorage.setItem(SK_ONBOARDING_COMPLETE, 'true')
     const { default: router } = await import('./index')
-    await router.push('/artifacts')
-    expect(router.currentRoute.value.name).toBe('artifacts')
+    await router.push('/artifacts?project=p1')
+    expect(router.currentRoute.value.fullPath).toBe('/library/artifacts?project=p1')
     await router.push('/artifacts/abc123')
     expect(router.currentRoute.value.name).toBe('artifact-detail')
     expect(router.currentRoute.value.params.id).toBe('abc123')

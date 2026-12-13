@@ -532,6 +532,28 @@ export interface ArtifactSummary {
   updatedAt: number
 }
 
+/** A file shown in the Library or the activity log. */
+export interface MediaItem {
+  href: string
+  label: string
+  kind: 'file' | 'image' | 'video' | 'audio'
+  ext: string
+}
+
+export type LibraryKind = 'all' | 'artifact' | MediaItem['kind']
+
+/** One entry of the Library: an artifact, or a file made in a chat. */
+export type LibraryEntry = {
+  id: string
+  conversationId: string | null
+  conversationTitle: string | null
+  /** When a file was made, or an artifact last changed. */
+  updatedAt: number
+} & (
+  | { source: 'artifact'; artifact: ArtifactSummary }
+  | { source: 'media'; media: MediaItem; agentName: string | null }
+)
+
 export interface ArtifactVersionInfo {
   version: number
   title: string

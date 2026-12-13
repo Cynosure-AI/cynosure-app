@@ -8,12 +8,19 @@ import { artifactEditDraft } from '../components/artifacts/artifact-meta'
 import BaseButton from '../components/shared/BaseButton.vue'
 import ArtifactViewer from '../components/artifacts/ArtifactViewer.vue'
 
-/** One artifact, full page, opened from the gallery. */
+/** One artifact, full page, opened from the Library. */
 const route = useRoute()
 const router = useRouter()
 const store = useArtifactsStore()
 const projects = useProjectsStore()
 const { startProjectChat, startDraftChat } = useProjectChat()
+
+/** Return to the tab and filters the artifact was opened from. */
+function backToLibrary(): void {
+  const previous = router.options.history.state.back
+  if (typeof previous === 'string' && previous.startsWith('/library')) router.back()
+  else void router.push({ name: 'library', params: { section: 'artifacts' } })
+}
 
 const artifactId = computed(() => String(route.params.id))
 const version = ref<number | null>(null)
@@ -46,9 +53,9 @@ async function editInNewChat(): Promise<void> {
       <BaseButton
         variant="ghost"
         icon="lucide:arrow-left"
-        @click="router.push({ name: 'artifacts' })"
+        @click="backToLibrary"
       >
-        Artifacts
+        Library
       </BaseButton>
       <BaseButton
         v-if="detail"

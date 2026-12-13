@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import type { ActivityMediaItem } from '../../api/types'
+import type { MediaItem } from '@shared/types'
 import { documentTypeStyle } from '../../utils/document-types'
 import BaseButton from './BaseButton.vue'
 import DocumentTypeArt from './DocumentTypeArt.vue'
 import ModalDialog from './ModalDialog.vue'
 
 const props = defineProps<{
-  item: ActivityMediaItem | null
+  item: MediaItem | null
+  /** Shown instead of the file name. */
+  title?: string
   createdAt?: number
   agentName?: string | null
   conversationTitle?: string | null
@@ -66,7 +68,7 @@ const formattedDate = computed(() => props.createdAt
 <template>
   <ModalDialog
     :show="Boolean(item)"
-    :title="item?.label || 'Library item preview'"
+    :title="title || item?.label || 'Library item preview'"
     :icon="icon"
     max-width="max-w-5xl"
     max-height="max-h-[94vh]"

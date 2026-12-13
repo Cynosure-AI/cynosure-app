@@ -71,24 +71,26 @@ const router = createRouter({
     },
     // Library
     {
-      path: '/library',
-      redirect: '/library/generated'
-    },
-    {
-      path: '/library/:section(generated|uploads)',
+      path: '/library/:section(artifacts|images|videos|audio|files|uploads)?',
       name: 'library',
       component: () => import('@/views/LibraryView.vue')
     },
-    // Preserve bookmarks from when the Library was called Artifacts; /artifacts itself is the Artifacts gallery now.
+    // Bookmarks from when generated files and artifacts had pages of their own.
     {
-      path: '/artifacts/:section(generated|uploads)',
-      redirect: (to) => `/library/${String(to.params.section)}`
+      path: '/library/generated',
+      redirect: '/library'
     },
-    // Artifacts
+    {
+      path: '/artifacts/generated',
+      redirect: '/library'
+    },
+    {
+      path: '/artifacts/uploads',
+      redirect: '/library/uploads'
+    },
     {
       path: '/artifacts',
-      name: 'artifacts',
-      component: () => import('@/views/ArtifactsView.vue')
+      redirect: (to) => ({ name: 'library', params: { section: 'artifacts' }, query: to.query })
     },
     {
       path: '/artifacts/:id',

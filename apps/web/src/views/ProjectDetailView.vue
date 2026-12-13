@@ -237,10 +237,10 @@ onBeforeUnmount(stopWaitUpdates)
     >
       <template #actions>
         <BaseButton
-          :to="{ name: 'artifacts', query: { project: project.id } }"
-          icon="lucide:app-window"
+          :to="{ name: 'library', query: { project: project.id } }"
+          icon="lucide:library"
         >
-          Artifacts
+          Library
         </BaseButton>
         <BaseButton
           variant="primary"

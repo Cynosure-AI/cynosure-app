@@ -126,8 +126,7 @@ The router provides these main destinations. Navigation presentation can vary wi
 | Agents, `/agents` | Specialist agents and the default Cyno profile |
 | Projects, `/projects` | Project workspaces |
 | Memory, `/memory-folders/documents` | Memory documents and folder organization |
-| Artifacts, `/artifacts` | Apps, pages, diagrams and documents built in chats |
-| Library, `/library/generated` and `/library/uploads` | Generated files and reusable uploads |
+| Library, `/library` | Artifacts, generated media and files made in chats, and reusable uploads, each with its own tab |
 | Scheduled jobs, `/cron` | Recurring jobs, one-off jobs, and waits |
 | Activity, `/activity` | Active work and histories including chat, cron, memory, and Dream |
 | Usage, `/usage` | Usage reporting |
@@ -137,7 +136,7 @@ The router provides these main destinations. Navigation presentation can vary wi
 
 Settings supports search. Some settings save as a group and warn about unsaved changes when you leave; use the page's save controls where present.
 
-Before 1.0.2 the Library was called Artifacts; `/artifacts/generated` and `/artifacts/uploads` bookmarks still redirect to it, while `/artifacts` is now the Artifacts gallery. `/tools-policy` opens Settings → Tools. Former relationship and visual-graph memory URLs redirect to documents; those graph views are no longer current features.
+`/artifacts`, `/library/generated`, `/artifacts/generated` and `/artifacts/uploads` open the matching Library tab. `/tools-policy` opens Settings → Tools. Former relationship and visual-graph memory URLs redirect to documents; those graph views are no longer current features.
 
 Source: [web router](../apps/web/src/router/index.ts), [settings view](../apps/web/src/views/settings/SettingsView.vue), and the views in the [source inventory](#25-verification-notes-and-source-inventory).
 
@@ -626,7 +625,7 @@ Local model tracking/cache is separate from server memory embeddings. Clearing W
 
 Uploads retain originals and parsed text. Small text is included inline. Larger text is session content: the model sees its ref (`att-N`), size and first lines, and reads the rest with `session_content_grep` and `session_content_read`. Attachments are not embedded for semantic search; put documents you want searched by meaning in a memory folder. The inline limit uses a 10% context share, bounded from 2,000 to 500,000 text bytes, with a 24,000-byte fallback for an unknown window.
 
-Library separates **Generated** and **Uploads** and reuses previous inputs. Generated holds media that models and generation tools made, documents a tool reports creating, and documents a reply links to. Screenshots, downloads and files a tool only read are not listed, nor are files written by `file_write`. Reference-aware cleanup preserves attachments still needed by another conversation.
+The Library lists what was made in your chats, newest first, under **All** or by kind: **Artifacts**, **Images**, **Videos**, **Audio** and **Files**. **Uploads** holds the documents you attached and is not part of All. Media whose file name is only a number is shown under its chat's title. It holds media that models and generation tools made, documents a tool reports creating, and documents a reply links to. Screenshots, downloads and files a tool only read are not listed, nor are files written by `file_write`. Reference-aware cleanup preserves attachments still needed by another conversation.
 
 ### 13.3 Artifacts
 
@@ -637,7 +636,7 @@ An artifact is a standalone page the assistant builds for you: a calculator, uni
 - **Versions:** every change makes a new version; earlier versions stay available in the switcher. Asking for a change makes the assistant edit the existing artifact.
 - **Edit in new chat:** on an artifact's own page, opens a new chat (in the artifact's project, if it has one) with a request naming the artifact, for you to finish and send. The change is saved as a new version of the same artifact. With an earlier version selected, the request asks to start from that version. **Open chat** still leads to the chat that made it.
 - **Errors:** when a page reports a runtime error, the panel shows it with **Fix with AI**, which puts a fix request naming the artifact and the error into the composer for you to send.
-- **Gallery:** **Artifacts** in the sidebar lists every artifact with type filter and search; a project's page links to its own. Artifacts survive deleting their chat and are deleted from the gallery.
+- **Library:** **Library → Artifacts** lists every artifact with type filter and search; a project's **Library** button shows what was made in it. Artifacts survive deleting their chat and are deleted from the Library.
 - **Download:** the page download is a standalone HTML file that runs in any browser; the source download is the raw `.jsx`, `.html`, `.svg`, `.mmd` or `.md`.
 - **Sandbox:** HTML, React and SVG artifacts run in a sandboxed frame at an opaque origin with a content security policy. They cannot reach Cynosure, its API, your files or the desktop app. Scripts and styles load only from esm.sh, jsDelivr, cdnjs, unpkg and the Tailwind CDN, images from any https address, and every other request is blocked, so viewing a React artifact needs internet access. `localStorage` works but is cleared on reload. Markdown and Mermaid artifacts render with Cynosure's own renderer and work offline.
 - **Approval:** the artifact tools only add versions to artifacts, so they run without approval and are available in Read Only chats.

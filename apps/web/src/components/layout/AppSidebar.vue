@@ -330,7 +330,6 @@ const lastChatPath = computed(() =>
               { to: '/cron', icon: 'lucide:calendar-clock', label: 'Scheduled Jobs' },
               { to: '/agents', icon: 'lucide:bot', label: 'Agents' },
               { to: '/memory-folders', icon: 'lucide:database', label: 'Memory' },
-              { to: '/artifacts', icon: 'lucide:app-window', label: 'Artifacts' },
               { to: '/library', icon: 'lucide:library', label: 'Library' },
             ]"
             :key="item.to"
@@ -341,7 +340,7 @@ const lastChatPath = computed(() =>
             <RouterLink
               :to="item.to"
               class="nav-item"
-              :class="{ active: isActive(item.to, item.to === '/projects') }"
+              :class="{ active: isActive(item.to, item.to === '/projects') || item.to === '/library' && isActive('/artifacts') }"
             >
               <Icon
                 :icon="item.icon"

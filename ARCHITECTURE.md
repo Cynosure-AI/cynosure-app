@@ -154,5 +154,6 @@ Dream reviews of project conversations put the project's memory folder first and
 - Projects: `apps/server/src/core/projects/` (store, run context, tools), `apps/server/src/routes/projects.ts`, `apps/web/src/views/ProjectDetailView.vue`
 - Media dispatch and execution: `apps/server/src/routes/chat.ts`, `apps/server/src/core/chat/media-execution.ts`, `apps/web/src/composables/useWhisper.ts`
 - Media storage (Library): `apps/server/src/core/media/` (`media-root.ts` owns the folder and legacy-path fallback)
-- Artifacts: `apps/server/src/core/artifacts/` (store, tools, renderer), `apps/server/src/routes/artifacts.ts`, `apps/web/src/components/artifacts/`, `apps/web/src/views/ArtifactsView.vue`
+- Artifacts: `apps/server/src/core/artifacts/` (store, tools, renderer), `apps/server/src/routes/artifacts.ts`, `apps/web/src/components/artifacts/`
+- Library: `apps/server/src/routes/library.ts` merges artifacts with the media found by `apps/server/src/core/media/generated-media.ts`; `apps/web/src/views/LibraryView.vue`, `apps/web/src/components/library/`
 - Messaging channels: `apps/server/src/core/channels/channel-turn.ts`, `apps/server/src/core/channels/channel-session.ts`, `apps/server/src/core/channels/channel-commands.ts`, `apps/server/src/core/channels/channel-manager.ts`

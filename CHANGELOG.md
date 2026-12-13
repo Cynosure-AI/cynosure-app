@@ -13,8 +13,8 @@ All notable changes to Cynosure are documented in this file.
   `artifact_rewrite` and `artifact_read` (namespace `builtin:artifacts`,
   auto-approved). Includes a version switcher, code view, standalone HTML and
   source download, full screen, and **Fix with AI** for runtime errors.
-- **Artifacts gallery** at `/artifacts` with type filter, search, rename and
-  delete; project pages link to their artifacts. **Edit in new chat** on an
+- Artifacts are listed in the **Library** with type filter, search, rename and
+  delete. **Edit in new chat** on an
   artifact's page changes it from a fresh chat, also when its own is deleted.
 - Artifacts run sandboxed at an opaque origin with a CSP that allows only a CDN
   allowlist. Schema migration `v47`; artifacts are part of the Conversations
@@ -69,6 +69,12 @@ All notable changes to Cynosure are documented in this file.
 - **Buttons share one look:** the same kind of button now has the same size,
   color and disabled state on every page. Confirming a deletion is always solid
   red, and a main button that cannot be used yet is grey.
+- **Artifacts and the Library are one page.** The Library shows artifacts, images,
+  videos, audio and files together or by tab, plus your uploads, and can be
+  narrowed to a project. Generated media is listed under its chat's title instead
+  of a number. Old links still work.
+- Tabs can be changed with the arrow keys, and the selected one stays in view on
+  phones.
 - **New chat is its own entry in the sidebar**, and **Chat** returns to the chat
   you had open last. Chat used to start a new one and switch the agent to Cyno.
   A new chat keeps the selected agent, and stays in the project when started from
@@ -92,7 +98,7 @@ All notable changes to Cynosure are documented in this file.
 
 ### Fixed
 
-- **The Library's Generated tab lists only what was generated.** It also counted
+- **The Library lists only files that were generated.** It also counted
   screenshots, downloaded files, search results and any document whose path was
   mentioned in a chat. Images from generation tools that call themselves
   read-only are now recognized, and files that no longer exist are left out.

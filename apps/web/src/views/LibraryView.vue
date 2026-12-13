@@ -1,266 +1,164 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useLocalStorage } from '@vueuse/core'
 import { Icon } from '@iconify/vue'
+import { useRoute, useRouter } from 'vue-router'
+import type { ArtifactType } from '@shared/types'
 import { api } from '../api/client'
-import type { ActivityMediaItem, ActivityItem, ConversationUpload } from '../api/types'
-import TextField from '../components/shared/TextField.vue'
+import { ARTIFACT_TYPE_META } from '../components/artifacts/artifact-meta'
+import CreateArtifactTiles from '../components/library/CreateArtifactTiles.vue'
+import LibraryCards from '../components/library/LibraryCards.vue'
+import { LIBRARY_SECTIONS, cardFromEntry, cardFromUpload, type LibraryCard, type LibrarySection } from '../components/library/library-items'
 import BaseButton from '../components/shared/BaseButton.vue'
 import IconButton from '../components/shared/IconButton.vue'
-import PageHeader from '../components/shared/PageHeader.vue'
-import DocumentTypeArt from '../components/shared/DocumentTypeArt.vue'
 import LibraryPreviewModal from '../components/shared/LibraryPreviewModal.vue'
+import PageHeader from '../components/shared/PageHeader.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
-import { useCynoStore } from '../stores/cyno.store'
-import { formatBytes } from '../utils/format-bytes'
+import TextField from '../components/shared/TextField.vue'
+import { askConfirm } from '../composables/useConfirm'
+import { useArtifactsStore } from '../stores/artifacts.store'
+import { useProjectsStore } from '../stores/projects.store'
+import { SK_LIBRARY_LAYOUT } from '../utils/storage-keys'
 
-const cyno = useCynoStore()
-
-type LibraryPanel = 'generated' | 'uploads'
-type LibraryFilter = 'all' | ActivityMediaItem['kind']
-type LibraryViewMode = 'grid' | 'list'
-
-interface LibraryEntry {
-  id: string
-  media: ActivityMediaItem
-  createdAt: number
-  agentName: string | null
-  conversationTitle: string
-  conversationId: string | null
-  sizeBytes?: number
-  status?: ConversationUpload['status']
-  error?: string
-}
-
-const sections = [
-  {
-    id: 'generated',
-    path: '/library/generated',
-    label: 'Generated',
-    description: 'Browse images, videos, audio, and documents generated across your workspace.',
-    icon: 'lucide:sparkles',
-  },
-  {
-    id: 'uploads',
-    path: '/library/uploads',
-    label: 'Uploads',
-    description: 'Browse durable copies of documents attached to your conversations.',
-    icon: 'lucide:paperclip',
-  },
-] as const
-
-const tabs: TabDef<LibraryPanel>[] = sections.map((section) => ({
-  value: section.id,
-  label: section.label,
-  icon: section.icon,
-}))
+const PAGE_SIZE = 60
+/** The most one request may return, so a refresh can cover what is already shown. */
+const MAX_PAGE_SIZE = 100
 
 const route = useRoute()
 const router = useRouter()
-const activePanel = ref<LibraryPanel>('generated')
-const activityItems = ref<ActivityItem[]>([])
-const uploadItems = ref<ConversationUpload[]>([])
-const selectedFilter = ref<LibraryFilter>('all')
-const viewMode = ref<LibraryViewMode>('grid')
-const selectedEntry = ref<LibraryEntry | null>(null)
-const searchQuery = ref('')
+const artifacts = useArtifactsStore()
+const projects = useProjectsStore()
+void projects.ensureLoaded().catch(() => undefined)
+
+// The tab, artifact type and project live in the URL, so links and Back work.
+const section = computed(() => LIBRARY_SECTIONS.find((candidate) => candidate.id === (route.params.section || '')) ?? LIBRARY_SECTIONS[0])
+const artifactType = computed(() => {
+  const type = route.query.type
+  return section.value.kind === 'artifact' && typeof type === 'string' && type in ARTIFACT_TYPE_META ? type as ArtifactType : null
+})
+const projectId = computed(() => typeof route.query.project === 'string' ? route.query.project : null)
+const project = computed(() => projects.get(projectId.value) ?? null)
+
+const cards = ref<LibraryCard[]>([])
+const total = ref(0)
 const loading = ref(true)
 const loadingMore = ref(false)
-const hasMore = ref(false)
-const error = ref('')
-const PAGE_SIZE = 60
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-let uploadRefreshTimer: ReturnType<typeof setTimeout> | undefined
-let loadGeneration = 0
+const error = ref<string | null>(null)
+const searchQuery = ref('')
+const layout = useLocalStorage<'grid' | 'list'>(SK_LIBRARY_LAYOUT, 'grid')
+const preview = ref<LibraryCard | null>(null)
+let requestId = 0
 
-const filterOptions: { value: LibraryFilter; label: string; icon: string }[] = [
-  { value: 'all', label: 'All', icon: 'lucide:shapes' },
-  { value: 'image', label: 'Images', icon: 'lucide:image' },
-  { value: 'video', label: 'Videos', icon: 'lucide:film' },
-  { value: 'audio', label: 'Audio', icon: 'lucide:audio-lines' },
-  { value: 'file', label: 'Documents', icon: 'lucide:file-text' },
+const tabs: TabDef<LibrarySection['id']>[] = LIBRARY_SECTIONS.map(({ id, label, icon }) => ({ value: id, label, icon }))
+const typeFilters = [
+  { type: null, label: 'All types', icon: 'lucide:shapes' },
+  ...(Object.entries(ARTIFACT_TYPE_META) as [ArtifactType, (typeof ARTIFACT_TYPE_META)[ArtifactType]][])
+    .map(([type, meta]) => ({ type, label: meta.plural, icon: meta.icon })),
 ]
+const hasMore = computed(() => cards.value.length < total.value)
+const isFiltered = computed(() => Boolean(searchQuery.value.trim()) || artifactType.value !== null)
+const showsCreate = computed(() => !searchQuery.value && (section.value.kind === 'all' || section.value.kind === 'artifact'))
 
-const activeSection = computed(() => sections.find((section) => section.id === activePanel.value) || sections[0])
-
-const generatedEntries = computed<LibraryEntry[]>(() => {
-  const entries: LibraryEntry[] = []
-  const seen = new Set<string>()
-
-  for (const item of activityItems.value) {
-    for (const [index, media] of (item.mediaItems || []).entries()) {
-      if (seen.has(media.href)) continue
-      seen.add(media.href)
-      entries.push({
-        id: `${item.id}:${index}`,
-        media,
-        createdAt: item.createdAt,
-        agentName: item.agentName,
-        conversationTitle: item.description,
-        conversationId: item.conversationId,
-      })
-    }
-  }
-  return entries
-})
-
-const uploads = computed<LibraryEntry[]>(() => uploadItems.value.map((upload) => ({
-  id: upload.id,
-  media: {
-    href: upload.href,
-    label: upload.name,
-    kind: 'file',
-    ext: upload.ext,
-  },
-  createdAt: upload.createdAt,
-  agentName: upload.agentName,
-  conversationTitle: upload.conversationTitle,
-  conversationId: upload.conversationId,
-  sizeBytes: upload.sizeBytes,
-  status: upload.status,
-  error: upload.error,
-})))
-
-const visibleEntries = computed(() => {
-  if (activePanel.value === 'uploads') return uploads.value
-  return selectedFilter.value === 'all'
-    ? generatedEntries.value
-    : generatedEntries.value.filter((entry) => entry.media.kind === selectedFilter.value)
-})
-
-const emptyTitle = computed(() => {
-  if (searchQuery.value) return activePanel.value === 'uploads' ? 'No matching uploads' : 'No matching generated files'
-  if (activePanel.value === 'uploads') return 'No uploads yet'
-  if (selectedFilter.value === 'all') return 'No generated files yet'
-  return `No ${filterOptions.find((option) => option.value === selectedFilter.value)?.label.toLowerCase() || 'generated files'} yet`
-})
-
-const emptyDescription = computed(() => {
-  if (searchQuery.value) return `Try a different search${activePanel.value === 'generated' ? ' or file type' : ''}.`
-  if (activePanel.value === 'uploads') return 'Documents attached to chat messages will appear here and remain available for edits and retries.'
-  if (selectedFilter.value !== 'all') {
-    return hasMore.value
-      ? 'Load more results to keep looking through your workspace history.'
-      : 'Generated output of this type will appear here.'
-  }
-  return 'Images, videos, audio, and files generated by your AI will appear here.'
-})
-
-function filterCount(filter: LibraryFilter): number {
-  if (filter === 'all') return generatedEntries.value.length
-  return generatedEntries.value.filter((entry) => entry.media.kind === filter).length
+function projectQuery(): Record<string, string> {
+  return projectId.value ? { project: projectId.value } : {}
 }
 
-function mediaIcon(kind: ActivityMediaItem['kind']): string {
-  if (kind === 'image') return 'lucide:image'
-  if (kind === 'video') return 'lucide:film'
-  if (kind === 'audio') return 'lucide:audio-lines'
-  return 'lucide:file-text'
+function selectSection(id: LibrarySection['id']): void {
+  void router.push({ name: 'library', params: { section: id }, query: projectQuery() })
 }
 
-function mediaTypeLabel(media: ActivityMediaItem): string {
-  if (media.kind === 'file') return media.ext || 'Document'
-  return media.kind
+function selectType(type: ArtifactType | null): void {
+  void router.replace({ name: 'library', params: { section: 'artifacts' }, query: { ...projectQuery(), ...(type ? { type } : {}) } })
 }
 
-function formatDate(timestamp: number): string {
-  const date = new Date(timestamp)
-  const today = new Date()
-  if (date.toDateString() === today.toDateString()) {
-    return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+async function fetchCards(limit: number, offset: number): Promise<{ items: LibraryCard[]; total: number }> {
+  const search = searchQuery.value
+  const inProject = projectId.value ?? undefined
+  if (section.value.kind === null) {
+    const response = await api.chat.listUploads(limit, offset, search, inProject)
+    return { items: response.items.map(cardFromUpload), total: response.total }
   }
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric',
+  const response = await api.library.list({
+    kind: section.value.kind, artifactType: artifactType.value ?? undefined, projectId: inProject, search, limit, offset,
   })
+  return { items: response.items.map(cardFromEntry), total: response.total }
 }
 
-async function loadEntries(reset = false): Promise<void> {
-  if (!reset && (loading.value || loadingMore.value || !hasMore.value)) return
-  const generation = reset ? ++loadGeneration : loadGeneration
-  const offset = reset
-    ? 0
-    : activePanel.value === 'uploads' ? uploadItems.value.length : activityItems.value.length
-
-  if (reset) {
-    loading.value = true
-    hasMore.value = false
-  } else {
-    loadingMore.value = true
-  }
-  error.value = ''
-
+/** `reset` starts over, `more` adds a page, `refresh` quietly updates what is shown. */
+async function load(mode: 'reset' | 'more' | 'refresh'): Promise<void> {
+  if (mode === 'more' && (loading.value || loadingMore.value || !hasMore.value)) return
+  const shown = cards.value.length
+  // A long list is left alone rather than cut back under the reader.
+  if (mode === 'refresh' && (loading.value || loadingMore.value || shown > MAX_PAGE_SIZE)) return
+  const id = ++requestId
+  if (mode === 'reset') loading.value = true
+  if (mode === 'more') loadingMore.value = true
   try {
-    if (activePanel.value === 'uploads') {
-      const response = await api.chat.listUploads(PAGE_SIZE, offset, searchQuery.value)
-      if (generation !== loadGeneration) return
-      uploadItems.value = reset ? response.items : [...uploadItems.value, ...response.items]
-      hasMore.value = uploadItems.value.length < response.total
-    } else {
-      const response = await api.activity.list({
-        limit: PAGE_SIZE,
-        offset,
-        types: ['media'],
-        search: searchQuery.value,
-        totals: false,
-      })
-      if (generation !== loadGeneration) return
-      activityItems.value = reset ? response.items : [...activityItems.value, ...response.items]
-      hasMore.value = Boolean(response.hasMore)
-    }
-  } catch (err) {
-    if (generation !== loadGeneration) return
-    error.value = err instanceof Error ? err.message : `Could not load ${activePanel.value}.`
-    if (reset) {
-      if (activePanel.value === 'uploads') uploadItems.value = []
-      else activityItems.value = []
-      hasMore.value = false
-    }
+    const response = await fetchCards(mode === 'refresh' ? Math.max(PAGE_SIZE, shown) : PAGE_SIZE, mode === 'more' ? shown : 0)
+    if (id !== requestId) return
+    // An entry added meanwhile moves the pages, so one may come twice.
+    const known = new Set(mode === 'more' ? cards.value.map((card) => card.key) : [])
+    cards.value = mode === 'more' ? [...cards.value, ...response.items.filter((card) => !known.has(card.key))] : response.items
+    total.value = response.total
+    error.value = null
+  } catch {
+    if (id === requestId && mode !== 'refresh') error.value = 'The Library could not be loaded.'
   } finally {
-    if (generation === loadGeneration) {
+    if (id === requestId) {
       loading.value = false
       loadingMore.value = false
-      clearTimeout(uploadRefreshTimer)
-      if (activePanel.value === 'uploads' && uploadItems.value.some((upload) => upload.status === 'processing')) {
-        uploadRefreshTimer = setTimeout(() => void loadEntries(true), 1_500)
-      }
     }
   }
-}
-
-function selectPanel(panel: LibraryPanel): void {
-  const section = sections.find((candidate) => candidate.id === panel)
-  if (section && route.path !== section.path) void router.push(section.path)
 }
 
 function handleScroll(event: Event): void {
   const element = event.currentTarget as HTMLElement
-  if (element.scrollHeight - element.scrollTop - element.clientHeight < 500) {
-    void loadEntries()
-  }
+  if (!error.value && element.scrollHeight - element.scrollTop - element.clientHeight < 500) void load('more')
 }
 
-watch(
-  () => route.params.section,
-  (sectionParam) => {
-    const section = Array.isArray(sectionParam) ? sectionParam[0] : sectionParam
-    activePanel.value = section === 'uploads' ? 'uploads' : 'generated'
-    selectedEntry.value = null
-    void loadEntries(true)
-  },
-  { immediate: true },
-)
+watch([section, artifactType, projectId], () => {
+  preview.value = null
+  void load('reset')
+}, { immediate: true })
 
+let searchTimer: ReturnType<typeof setTimeout> | undefined
 watch(searchQuery, () => {
   clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => void loadEntries(true), 250)
+  searchTimer = setTimeout(() => void load('reset'), 250)
 })
 
+// Uploads report their progress, and a chat that finishes may have made something new.
+let uploadTimer: ReturnType<typeof setTimeout> | undefined
+watch(cards, (shown) => {
+  clearTimeout(uploadTimer)
+  if (shown.some((card) => card.status === 'processing')) uploadTimer = setTimeout(() => void load('refresh'), 1_500)
+})
+watch(() => artifacts.revision, () => void load('refresh'))
+const stopChatEvents = api.chat.onEvent((event) => {
+  if (event.type === 'stream-end' && event.scope === 'main') void load('refresh')
+})
 onUnmounted(() => {
   clearTimeout(searchTimer)
-  clearTimeout(uploadRefreshTimer)
+  clearTimeout(uploadTimer)
+  stopChatEvents()
 })
+
+function openCard(card: LibraryCard): void {
+  if (card.artifact) void router.push({ name: 'artifact-detail', params: { id: card.artifact.id } })
+  else preview.value = card
+}
+
+function deleteCard(card: LibraryCard): void {
+  const { artifact } = card
+  if (!artifact) return
+  void askConfirm({
+    title: `Delete “${card.title}”?`,
+    message: 'The artifact and all its versions are deleted. This cannot be undone.',
+    confirmLabel: 'Delete artifact',
+    tone: 'danger',
+    action: () => artifacts.remove(artifact.id),
+  })
+}
 </script>
 
 <template>
@@ -270,307 +168,161 @@ onUnmounted(() => {
   >
     <PageHeader
       title="Library"
-      :description="activeSection.description"
+      :description="section.description"
     >
       <template #actions>
         <TextField
           v-model="searchQuery"
           type="search"
-          :placeholder="activePanel === 'uploads' ? 'Search uploads or chats' : 'Search files, agents, or chats'"
-          :aria-label="`Search ${activePanel === 'uploads' ? 'uploads' : 'generated files'}`"
+          placeholder="Search names or chats"
+          aria-label="Search the Library"
           class="flex-1 sm:w-72 sm:flex-initial"
         />
         <IconButton
-          icon="lucide:refresh-cw"
-          :label="`Refresh ${activePanel}`"
+          :icon="layout === 'grid' ? 'lucide:list' : 'lucide:layout-grid'"
+          :label="layout === 'grid' ? 'Show as list' : 'Show as grid'"
           variant="outline"
           size="lg"
-          :loading="loading"
-          @click="loadEntries(true)"
+          @click="layout = layout === 'grid' ? 'list' : 'grid'"
         />
       </template>
       <template #tabs>
         <TabBar
-          :model-value="activePanel"
+          :model-value="section.id"
           :tabs="tabs"
-          @update:model-value="selectPanel"
+          @update:model-value="selectSection"
         />
       </template>
     </PageHeader>
 
-    <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      <div class="mb-6 flex items-center justify-between gap-3">
-        <div
-          v-if="activePanel === 'generated'"
-          class="flex min-w-0 items-center gap-2 overflow-x-auto pb-1"
-        >
-          <button
-            v-for="option in filterOptions"
-            :key="option.value"
-            type="button"
-            class="library-filter-button inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition"
-            :aria-pressed="selectedFilter === option.value"
-            :class="selectedFilter === option.value
-              ? 'border-accent-500/50 bg-accent-500/15 text-accent-fg'
-              : 'border-theme-700 bg-theme-950/50 text-ink-secondary hover:border-theme-600 hover:text-theme-200'"
-            @click="selectedFilter = option.value"
-          >
-            <Icon
-              :icon="option.icon"
-              class="h-3.5 w-3.5"
-            />
-            {{ option.label }}
-            <span class="rounded-full bg-black/15 px-1.5 py-0.5 text-[10px]">{{ filterCount(option.value) }}</span>
-          </button>
-        </div>
-        <div
-          v-else
-          class="flex min-w-0 items-center gap-2 text-xs text-ink-muted"
+    <div class="isolate mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <RouterLink
+        v-if="projectId"
+        :to="{ name: 'library', params: { section: section.id } }"
+        class="inline-flex items-center gap-1.5 rounded-full border border-accent-500/50 bg-accent-500/15 px-3 py-1.5 text-xs font-medium text-accent-fg"
+        :aria-label="`Show the whole Library, not only ${project?.name ?? 'this project'}`"
+      >
+        <Icon
+          icon="lucide:folder-kanban"
+          class="h-3.5 w-3.5"
+        />
+        {{ project?.name ?? 'Project' }}
+        <Icon
+          icon="lucide:x"
+          class="h-3 w-3"
+        />
+      </RouterLink>
+
+      <CreateArtifactTiles
+        v-if="showsCreate"
+        :project="project"
+      />
+
+      <div
+        v-if="section.kind === 'artifact'"
+        class="flex gap-2 overflow-x-auto pb-1"
+        role="group"
+        aria-label="Artifact type"
+      >
+        <button
+          v-for="filter in typeFilters"
+          :key="filter.label"
+          type="button"
+          class="library-filter-button inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition"
+          :aria-pressed="artifactType === filter.type"
+          :class="artifactType === filter.type
+            ? 'border-accent-500/50 bg-accent-500/15 text-accent-fg'
+            : 'border-theme-700 bg-theme-950/50 text-ink-secondary hover:border-theme-600 hover:text-theme-200'"
+          @click="selectType(filter.type)"
         >
           <Icon
-            icon="lucide:shield-check"
-            class="h-4 w-4 shrink-0 text-accent-fg"
+            :icon="filter.icon"
+            class="h-3.5 w-3.5"
           />
-          <span>Stored copies used when messages are edited or retried</span>
-        </div>
-
-        <div
-          class="flex shrink-0 items-center rounded-lg border border-theme-700 bg-theme-950/70 p-1"
-          role="group"
-          aria-label="Library view layout"
-        >
-          <button
-            v-for="mode in ([
-              { value: 'grid', label: 'Grid view', icon: 'lucide:grid-2x2' },
-              { value: 'list', label: 'List view', icon: 'lucide:list' },
-            ] as const)"
-            :key="mode.value"
-            type="button"
-            :title="mode.label"
-            :aria-label="mode.label"
-            :aria-pressed="viewMode === mode.value"
-            class="flex h-7 w-8 items-center justify-center rounded-md transition"
-            :class="viewMode === mode.value
-              ? 'bg-theme-700 text-theme-100 shadow-sm'
-              : 'text-ink-muted hover:bg-theme-800/70 hover:text-theme-200'"
-            @click="viewMode = mode.value"
-          >
-            <Icon
-              :icon="mode.icon"
-              class="h-3.5 w-3.5"
-            />
-          </button>
-        </div>
+          {{ filter.label }}
+        </button>
       </div>
 
       <div
-        v-if="loading"
-        :class="viewMode === 'grid'
-          ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'
-          : 'space-y-2'"
-      >
-        <div
-          v-for="index in 8"
-          :key="index"
-          class="overflow-hidden border border-theme-800 bg-theme-950/40"
-          :class="viewMode === 'grid' ? 'rounded-2xl' : 'flex h-24 rounded-xl'"
-        >
-          <div
-            class="shrink-0 animate-pulse bg-theme-800/60"
-            :class="viewMode === 'grid' ? 'aspect-4/3 w-full' : 'h-full w-24 sm:w-28'"
-          />
-          <div class="flex-1 space-y-2 p-4">
-            <div class="h-3 w-2/3 animate-pulse rounded bg-theme-800" />
-            <div class="h-2.5 w-1/2 animate-pulse rounded bg-theme-800/70" />
-          </div>
-        </div>
-      </div>
-
-      <div
-        v-else-if="error"
-        class="flex min-h-80 flex-col items-center justify-center rounded-2xl border border-red-500/20 bg-red-500/5 px-6 text-center"
+        v-if="error"
+        class="flex flex-col items-center px-6 py-16 text-center"
+        role="alert"
       >
         <Icon
           icon="lucide:triangle-alert"
           class="mb-3 h-8 w-8 text-status-danger"
         />
-        <p class="font-medium text-theme-200">
-          Couldn't load {{ activePanel === 'uploads' ? 'uploads' : 'generated files' }}
-        </p>
-        <p class="mt-1 max-w-md text-sm text-ink-muted">
+        <p class="text-sm text-theme-200">
           {{ error }}
         </p>
         <BaseButton
           class="mt-4"
-          @click="loadEntries(true)"
+          @click="load('reset')"
         >
           Try again
         </BaseButton>
       </div>
 
       <div
-        v-else-if="!visibleEntries.length"
-        class="flex min-h-96 flex-col items-center justify-center rounded-2xl border border-dashed border-theme-700 bg-theme-950/25 px-6 text-center"
+        v-else-if="loading"
+        :class="layout === 'grid' ? 'grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-3' : 'space-y-2'"
+        aria-busy="true"
       >
-        <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-theme-800/70 text-ink-muted">
+        <div
+          v-for="index in 6"
+          :key="index"
+          class="animate-pulse rounded-2xl bg-theme-900/50"
+          :class="layout === 'grid' ? 'aspect-[16/11]' : 'h-16'"
+        />
+      </div>
+
+      <div
+        v-else-if="!cards.length"
+        class="flex flex-col items-center px-6 py-16 text-center"
+      >
+        <span class="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-500/10 text-accent-fg">
           <Icon
-            :icon="searchQuery ? 'lucide:search-x' : activePanel === 'uploads' ? 'lucide:paperclip' : 'lucide:shapes'"
+            :icon="isFiltered ? 'lucide:search-x' : section.icon"
             class="h-7 w-7"
           />
-        </div>
-        <p class="font-semibold text-theme-200">
-          {{ emptyTitle }}
-        </p>
-        <p class="mt-1 max-w-sm text-sm leading-6 text-ink-muted">
-          {{ emptyDescription }}
+        </span>
+        <h2 class="text-base font-medium text-theme-100">
+          {{ isFiltered ? 'Nothing matches' : 'Nothing here yet' }}
+        </h2>
+        <p class="mt-1 max-w-sm text-sm text-ink-muted">
+          {{ isFiltered ? 'Try another search, tab or type.' : section.empty }}
         </p>
       </div>
 
-      <div
-        v-else
-        :class="viewMode === 'grid'
-          ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'
-          : 'space-y-2'"
-      >
-        <button
-          v-for="entry in visibleEntries"
-          :key="entry.id"
-          type="button"
-          class="group w-full overflow-hidden border border-theme-800 bg-theme-950/45 text-left shadow-sm transition duration-200 hover:border-theme-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/60"
-          :class="viewMode === 'grid'
-            ? 'rounded-2xl hover:-translate-y-0.5 hover:shadow-xl hover:shadow-black/15'
-            : 'flex min-h-20 rounded-xl hover:bg-theme-900/60'"
-          @click="selectedEntry = entry"
-        >
-          <div
-            class="relative flex shrink-0 items-center justify-center overflow-hidden bg-theme-950"
-            :class="viewMode === 'grid' ? 'aspect-4/3 w-full' : 'h-20 w-20 self-stretch sm:h-24 sm:w-28'"
-          >
-            <img
-              v-if="entry.media.kind === 'image'"
-              :src="entry.media.href"
-              :alt="entry.media.label"
-              loading="lazy"
-              class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.025]"
-            >
-            <video
-              v-else-if="entry.media.kind === 'video'"
-              :src="entry.media.href"
-              muted
-              playsinline
-              preload="metadata"
-              class="h-full w-full object-cover"
-            />
-            <DocumentTypeArt
-              v-else-if="entry.media.kind === 'file'"
-              :ext="entry.media.ext"
-              :href="entry.media.href"
-              :compact="viewMode === 'list'"
-              class="transition duration-300 group-hover:scale-[1.025]"
-            />
-            <div
-              v-else
-              class="flex flex-col items-center text-ink-muted"
-              :class="viewMode === 'grid' ? 'gap-3' : 'gap-1.5'"
-            >
-              <div
-                class="flex items-center justify-center bg-theme-800/80 ring-1 ring-theme-700/70 transition group-hover:text-accent-fg"
-                :class="viewMode === 'grid' ? 'h-16 w-16 rounded-2xl' : 'h-10 w-10 rounded-xl'"
-              >
-                <Icon
-                  :icon="mediaIcon(entry.media.kind)"
-                  :class="viewMode === 'grid' ? 'h-7 w-7' : 'h-5 w-5'"
-                />
-              </div>
-              <span
-                v-if="viewMode === 'grid'"
-                class="text-[11px] font-bold uppercase tracking-wider text-ink-faint"
-              >{{ mediaTypeLabel(entry.media) }}</span>
-            </div>
-            <span
-              class="absolute rounded-md border border-white/10 bg-black/55 font-bold uppercase tracking-wider text-white/85 backdrop-blur-sm"
-              :class="viewMode === 'grid' ? 'left-3 top-3 px-2 py-1 text-[10px]' : 'left-1.5 top-1.5 px-1.5 py-0.5 text-[8px]'"
-            >
-              {{ mediaTypeLabel(entry.media) }}
-            </span>
-            <span
-              v-if="entry.status && entry.status !== 'ready'"
-              class="absolute right-3 top-3 inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-semibold backdrop-blur-sm"
-              :class="entry.status === 'failed' ? 'border-red-500/30 bg-red-950/80 text-red-300' : 'border-accent-500/30 bg-theme-950/85 text-accent-fg'"
-              :title="entry.error"
-            >
-              <Icon
-                :icon="entry.status === 'failed' ? 'lucide:circle-alert' : 'lucide:loader-2'"
-                class="h-3 w-3"
-                :class="{ 'animate-spin': entry.status === 'processing' }"
-              />
-              {{ entry.status === 'failed' ? 'Failed' : 'Processing…' }}
-            </span>
-            <span
-              v-if="viewMode === 'grid'"
-              class="absolute bottom-3 right-3 flex h-9 w-9 translate-y-1 items-center justify-center rounded-full bg-black/65 text-white opacity-0 shadow-lg backdrop-blur-sm transition group-hover:translate-y-0 group-hover:opacity-100"
-            >
-              <Icon
-                icon="lucide:maximize-2"
-                class="h-4 w-4"
-              />
-            </span>
-          </div>
-
-          <div
-            class="min-w-0 flex-1 p-4"
-            :class="{ 'flex flex-col justify-center': viewMode === 'list' }"
-          >
-            <p
-              class="truncate text-sm font-semibold text-theme-200"
-              :title="entry.media.label"
-            >
-              {{ entry.media.label }}
-            </p>
-            <p
-              v-if="viewMode === 'list'"
-              class="mt-1 truncate text-xs text-ink-muted"
-            >
-              {{ entry.conversationTitle }}
-            </p>
-            <div class="mt-2 flex items-center justify-between gap-3 text-[11px] text-ink-muted">
-              <span class="min-w-0 truncate">
-                {{ entry.agentName || (activePanel === 'uploads' ? cyno.name : 'AI assistant') }}
-                <template v-if="entry.sizeBytes != null"> · {{ formatBytes(entry.sizeBytes) }}</template>
-              </span>
-              <span class="shrink-0">{{ formatDate(entry.createdAt) }}</span>
-            </div>
-          </div>
-        </button>
-      </div>
-
-      <div
-        v-if="loadingMore"
-        class="flex items-center justify-center gap-2 py-8 text-sm text-ink-muted"
-      >
-        <Icon
-          icon="lucide:loader-2"
-          class="h-4 w-4 animate-spin"
+      <template v-else>
+        <LibraryCards
+          :cards="cards"
+          :layout="layout"
+          @open="openCard"
+          @delete="deleteCard"
         />
-        Loading more {{ activePanel === 'uploads' ? 'uploads' : 'generated files' }}…
-      </div>
-      <div
-        v-else-if="hasMore"
-        class="flex justify-center py-8"
-      >
-        <BaseButton @click="loadEntries()">
-          Load more
-        </BaseButton>
-      </div>
+        <div
+          v-if="hasMore"
+          class="flex justify-center pt-2"
+        >
+          <BaseButton
+            :loading="loadingMore"
+            @click="load('more')"
+          >
+            Load more
+          </BaseButton>
+        </div>
+      </template>
     </div>
 
     <LibraryPreviewModal
-      :item="selectedEntry?.media || null"
-      :created-at="selectedEntry?.createdAt"
-      :agent-name="selectedEntry?.agentName"
-      :conversation-title="selectedEntry?.conversationTitle"
-      :conversation-id="selectedEntry?.conversationId"
-      @close="selectedEntry = null"
+      :item="preview?.media ?? null"
+      :title="preview?.title"
+      :created-at="preview?.updatedAt"
+      :agent-name="preview?.agentName"
+      :conversation-title="preview?.conversationTitle"
+      :conversation-id="preview?.conversationId"
+      @close="preview = null"
     />
   </div>
 </template>
