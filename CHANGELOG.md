@@ -62,9 +62,14 @@ All notable changes to Cynosure are documented in this file.
   it with each reply and removes todo lists that never got a task.
 - At the tool-round limit the model answers with what it has instead of ending
   in an error, and a reply that reaches the output limit is kept and marked.
+- **Icons and fonts ship with the app** instead of loading from Iconify and Google
+  Fonts, so the interface works offline.
 
 ### Fixed
 
+- Theme previews in **Settings → Appearance** show each theme's real colors, and
+  Monochrome has its icon again.
+- Errors when renaming or saving a chat are shown in red.
 - Trimming a long run could drop the original request after a follow-up or a
   denied tool call.
 - After a compaction, interrupted tool calls were replayed without a result, and

@@ -37,7 +37,7 @@ export function useProviderLogos() {
     function logoUrl(type: string): string | null {
         const logos = providerLogos[type]
         if (!logos) return null
-        return prefs.theme === 'light' ? logos.light : logos.dark
+        return logos[prefs.activeTheme.scheme]
     }
 
     return { providerLogos, logoUrl }

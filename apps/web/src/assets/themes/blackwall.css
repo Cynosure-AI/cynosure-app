@@ -31,8 +31,6 @@
   --color-accent-950: #2a070b;
 
   --bw-red: #ff2e3b;
-  --bw-red-muted: #b3242f;
-  --bw-cyan: #00d9ff;
   --bw-line: rgba(255, 46, 59, 0.45);
   --bw-line-faint: rgba(255, 46, 59, 0.16);
   --bw-grid: rgba(255, 46, 59, 0.05);
@@ -88,7 +86,6 @@
   --theme-composer-shadow: 0 0 0 1px var(--bw-line), 0 0 20px rgba(255, 46, 59, 0.12);
   --theme-composer-tab-background: #0b0b0e;
   --theme-composer-tab-line: var(--bw-line);
-  --theme-composer-tab-focus-line: rgba(255, 46, 59, 0.75);
   --theme-heading-shadow: none;
   --theme-heading-transform: uppercase;
   --theme-heading-spacing: .1em;

@@ -73,7 +73,6 @@
   /* Project tab under the composer: its fill continues the composer's bottom edge. */
   --theme-composer-tab-background: var(--theme-composer-background);
   --theme-composer-tab-line: var(--color-theme-700);
-  --theme-composer-tab-focus-line: var(--color-accent-500);
   --theme-nav-active-color: var(--color-theme-100);
   --theme-nav-active-background: color-mix(in srgb, var(--color-accent-500) 10%, var(--color-theme-800));
   --theme-nav-active-shadow: inset 3px 0 0 var(--color-accent-500);
@@ -93,8 +92,8 @@
   --syntax-class: #e5c07b;
 }
 
-/* No theme attribute is the complete default Crimson presentation. */
-@custom-variant dark (&:where(:root:not([data-theme]), :root:not([data-theme]) *, [data-theme="dark"], [data-theme="dark"] *, [data-theme="blackwall"], [data-theme="blackwall"] *, [data-theme="crimson"], [data-theme="crimson"] *, [data-theme="netrunner"], [data-theme="netrunner"] *, [data-theme="emerald"], [data-theme="emerald"] *, [data-theme="industrial"], [data-theme="industrial"] *, [data-theme="monochrome"], [data-theme="monochrome"] *));
+/* Dark unless the theme's scheme is light; see src/themes/index.ts. */
+@custom-variant dark (&:not(:where([data-scheme="light"], [data-scheme="light"] *)));
 
 /* ── Global defaults ── */
 body {

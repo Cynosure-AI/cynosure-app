@@ -15,7 +15,7 @@ const chat = vi.hoisted(() => ({
 }))
 
 vi.mock('../../../stores/chat.store', () => ({ useChatStore: () => chat }))
-vi.mock('../../../stores/preferences.store', () => ({ usePreferencesStore: () => ({ whisperEnabled: false }) }))
+vi.mock('../../../stores/preferences.store', () => ({ usePreferencesStore: () => ({ whisperEnabled: false, activeTheme: { scheme: 'dark' } }) }))
 vi.mock('../../../stores/agent-definitions.store', () => ({ useAgentDefinitionsStore: () => ({ get: () => null }) }))
 vi.mock('../../../stores/provider.store', () => ({ useProviderStore: () => ({
   lastUsedProviderId: 'provider',

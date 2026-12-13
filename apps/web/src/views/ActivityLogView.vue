@@ -1179,7 +1179,7 @@ article.cursor-pointer:hover .activity-card {
 }
 
 .media-link {
-  background: color-mix(in srgb, var(--activity-color) 9%, var(--color-theme-850, var(--color-theme-800)));
+  background: color-mix(in srgb, var(--activity-color) 9%, var(--color-theme-800));
   border: 1px solid color-mix(in srgb, var(--activity-color) 18%, transparent);
 }
 

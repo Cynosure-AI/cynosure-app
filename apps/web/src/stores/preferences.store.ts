@@ -1,8 +1,10 @@
 import { defineStore, acceptHMRUpdate } from 'pinia'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import { syncPrefsToElectron } from '@/utils/electron-prefs'
 import { api } from '@/api/client'
+import { DEFAULT_THEME_ID, applyTheme, resolveTheme } from '@/themes'
+import type { ThemeId } from '@/themes'
 import type { ChatRunSettings, ContextStrategy } from '@shared/types'
 import {
     SK_THEME, SK_AUTO_EXPAND, SK_AI_MESSAGE_BUBBLES, SK_GENERATE_TITLE, SK_QUICK_RESPONSES, SK_TITLE_PROVIDER, SK_TITLE_MODEL,
@@ -12,11 +14,6 @@ import {
     SK_WHISPER_MODEL, SK_WHISPER_ENABLED, SK_WHISPER_QUANTIZATION, SK_WHISPER_LANGUAGE, SK_WHISPER_MIC_DEVICE,
     SK_VOICE_TRANSCRIPTION_MODE, SK_REMOTE_TRANSCRIPTION_PROVIDER, SK_REMOTE_TRANSCRIPTION_MODEL,
 } from '@/utils/storage-keys'
-
-export type ThemeId = 'dark' | 'light' | 'blackwall' | 'crimson' | 'netrunner' | 'emerald' | 'industrial' | 'monochrome'
-const THEME_IDS = new Set<ThemeId>(['dark', 'light', 'blackwall', 'crimson', 'netrunner', 'emerald', 'industrial', 'monochrome'])
-// Stored IDs of renamed themes. index.html applies the same map before Vue mounts.
-const RENAMED_THEMES = new Map<string, ThemeId>([['virtualboy', 'blackwall'], ['cyberpunk', 'netrunner']])
 
 export type { ContextStrategy }
 export type VoiceTranscriptionMode = 'local' | 'remote'
@@ -29,9 +26,10 @@ export const usePreferencesStore = defineStore('preferences', () => {
     const userInstructions = ref('')
     const userSettingsLoaded = ref(false)
     const userSettingsSaving = ref(false)
-    const theme = useLocalStorage<ThemeId>(SK_THEME, 'crimson')
-    theme.value = RENAMED_THEMES.get(theme.value) ?? theme.value
-    if (!THEME_IDS.has(theme.value)) theme.value = 'crimson'
+    const theme = useLocalStorage<ThemeId>(SK_THEME, DEFAULT_THEME_ID)
+    // Replaces ids of renamed or unknown themes in storage too.
+    theme.value = resolveTheme(theme.value).id
+    const activeTheme = computed(() => resolveTheme(theme.value))
     const autoExpandSteps = useLocalStorage(SK_AUTO_EXPAND, false)
     const aiMessageBubbles = useLocalStorage(SK_AI_MESSAGE_BUBBLES, true)
     const sidebarCollapsed = ref(false)
@@ -61,9 +59,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
     const remoteTranscriptionModel = useLocalStorage(SK_REMOTE_TRANSCRIPTION_MODEL, '')
 
     // Apply theme to <html> element
-    watch(theme, (val) => {
-        document.documentElement.dataset.theme = val
-    }, { immediate: true })
+    watch(activeTheme, applyTheme, { immediate: true })
 
     // Sync all pref changes to Electron's JSON file (single watcher)
     watch(
@@ -75,7 +71,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
     )
 
     function toggleTheme() {
-        theme.value = theme.value === 'light' ? 'crimson' : 'light'
+        theme.value = activeTheme.value.scheme === 'light' ? DEFAULT_THEME_ID : 'light'
     }
 
     async function loadUserSettings() {
@@ -193,7 +189,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
     return {
         userName, userAvatarUrl, userInstructions, userSettingsLoaded, userSettingsSaving, loadUserSettings, saveUserProfile, saveUserName,
         migrateLegacyChatRunSettings,
-        theme, autoExpandSteps, aiMessageBubbles, sidebarCollapsed, recentChatFilter, sidebarChatView,
+        theme, activeTheme, autoExpandSteps, aiMessageBubbles, sidebarCollapsed, recentChatFilter, sidebarChatView,
         agentCategories, maCategories,
         whisperModel, whisperEnabled, whisperQuantization, whisperLanguage, whisperMicDeviceId,
         voiceTranscriptionMode, remoteTranscriptionProviderId, remoteTranscriptionModel,

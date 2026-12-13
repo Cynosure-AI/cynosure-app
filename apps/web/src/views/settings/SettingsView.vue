@@ -16,6 +16,7 @@ import AboutSettings from '../../components/settings/AboutSettings.vue'
 import ResponsiveSectionLayout from '../../components/shared/ResponsiveSectionLayout.vue'
 import ModalDialog from '../../components/shared/ModalDialog.vue'
 import ChannelsView from '../triggers/ChannelsView.vue'
+import { THEMES } from '../../themes'
 
 type SettingsCategoryId = 'providers' | 'memory' | 'chat' | 'speech-to-text' | 'channels' | 'general' | 'appearance' | 'file-access' | 'desktop-application' | 'backup' | 'reset-data' | 'about'
 
@@ -284,7 +285,7 @@ const sections: SettingsSection[] = [
     categoryId: 'appearance',
     label: 'Theme',
     description: 'Choose your visual style.',
-    terms: ['theme', 'themes', 'visual style', 'dark', 'midnight', 'light', 'blackwall', 'hud', 'scanlines', 'crimson', 'red', 'glyphs', 'gold', 'green', 'netrunner', 'cyberpunk', 'emerald', 'industrial', 'amber', 'monochrome', 'palette', 'appearance']
+    terms: ['theme', 'themes', 'visual style', 'palette', 'appearance', ...THEMES.flatMap((theme) => [theme.label, ...theme.searchTerms])]
   },
   {
     id: 'ai-message-bubbles',

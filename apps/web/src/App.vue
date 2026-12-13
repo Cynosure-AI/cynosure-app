@@ -40,14 +40,10 @@ useHITLNotifications()
 const isOnboardingRoute = computed(() => route.name === 'onboarding')
 // The content panel is a drifting water surface the cursor trails through.
 // Every theme shows it on a fresh chat and while the app is still connecting;
-// Blackwall and Netrunner keep a fainter version behind the other pages too.
+// themes with ambient water keep a fainter version behind the other pages too.
 const { freshChat } = useFreshChat()
-const showWaterField = computed(() => {
-  const { theme } = preferencesStore
-  return !isOnboardingRoute.value && (
-    theme === 'blackwall' || theme === 'netrunner' || freshChat.value || !wsConnected.value
-  )
-})
+const showWaterField = computed(() =>
+  !isOnboardingRoute.value && (preferencesStore.activeTheme.ambientWater || freshChat.value || !wsConnected.value))
 // It stays quiet on a fresh chat and fainter still everywhere else.
 const waterIntensity = computed(() => freshChat.value || !wsConnected.value ? 0.35 : 0.16)
 const { toggle: toggleCommandPalette, close: closeCommandPalette } = useCommandPalette()

@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
-
-const themes = ['light', 'dark', 'crimson', 'netrunner', 'emerald', 'industrial', 'monochrome', 'blackwall']
+import { THEMES } from '../../themes'
 
 function color(css: string, token: string): string {
   const matches = [...css.matchAll(new RegExp(`--${token}:\\s*(#[0-9a-f]{6})\\s*;`, 'gi'))]
@@ -23,7 +22,15 @@ function contrast(a: string, b: string): number {
 }
 
 describe('theme palette contract', () => {
-  test.each(themes)('%s keeps readable palette tokens and scoped decorative overrides', theme => {
+  test('every registered theme has one palette file that main.css loads', () => {
+    const ids = THEMES.map(theme => theme.id).sort()
+    const files = readdirSync(resolve(process.cwd(), 'src/assets/themes')).filter(file => file.endsWith('.css'))
+    const imports = [...readFileSync(resolve(process.cwd(), 'src/assets/main.css'), 'utf8').matchAll(/@import "\.\/themes\/([\w-]+)\.css"/g)]
+    expect(files.map(file => file.replace('.css', '')).sort()).toEqual(ids)
+    expect(imports.map(match => match[1]).sort()).toEqual(ids)
+  })
+
+  test.each(THEMES)('$id keeps readable palette tokens and scoped decorative overrides', ({ id: theme, scheme }) => {
     const css = readFileSync(resolve(process.cwd(), 'src/assets/themes', `${theme}.css`), 'utf8')
     const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '')
     const rules = [...withoutComments.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -44,6 +51,7 @@ describe('theme palette contract', () => {
     }
 
     const palette = rules[0]![2]!
+    expect(palette.match(/color-scheme:\s*(\w+)/)?.[1]).toBe(scheme)
     const surface = color(palette, 'color-theme-800')
     for (const role of ['secondary', 'muted', 'faint']) {
       expect(contrast(color(palette, `color-ink-${role}`), surface)).toBeGreaterThanOrEqual(4.5)

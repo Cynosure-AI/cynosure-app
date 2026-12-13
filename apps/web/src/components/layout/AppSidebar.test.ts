@@ -40,7 +40,6 @@ vi.mock('../../stores/projects.store', () => ({ useProjectsStore: () => ({
 vi.mock('../../stores/memory-jobs.store', () => ({ useMemoryJobsStore: () => ({
   activeJobs: [], hasRunningJobs: false, startPolling: vi.fn(), stopPolling: vi.fn(),
 }) }))
-vi.mock('../../composables/useAppBranding', () => ({ useAppBranding: () => ({}) }))
 vi.mock('../../composables/useCommandPalette', () => ({
   commandPaletteShortcutLabel: 'Ctrl+K', useCommandPalette: () => ({ open: vi.fn() }),
 }))

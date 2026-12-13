@@ -32,7 +32,6 @@
 
   --nr-yellow: #f9f002;
   --nr-cyan: #40edff;
-  --nr-pink: #ff3b81;
   --nr-line: rgba(64, 237, 255, 0.28);
   --nr-line-faint: rgba(64, 237, 255, 0.09);
 
@@ -55,7 +54,7 @@
 
   --theme-glow-strong: 0 0 0 1px var(--nr-cyan), 0 0 18px rgba(64, 237, 255, 0.2);
 
-  font-family: "Oxanium", "Barlow", "Advent Pro", sans-serif;
+  font-family: "Oxanium Variable", "Barlow", sans-serif;
   letter-spacing: 0.02em;
   color-scheme: dark;
 
@@ -75,7 +74,6 @@
   --theme-composer-shadow: 0 0 0 1px var(--nr-line), 0 16px 48px rgba(0, 0, 0, 0.45);
   --theme-composer-tab-background: #0d1821;
   --theme-composer-tab-line: var(--nr-line);
-  --theme-composer-tab-focus-line: var(--nr-cyan);
   --theme-heading-shadow: none;
   --theme-heading-transform: uppercase;
   --theme-heading-spacing: .08em;

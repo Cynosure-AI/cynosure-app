@@ -1040,7 +1040,10 @@ apps/
     src/stores/              Pinia state
     src/router/              Routes/onboarding guard
     src/workers/             Whisper worker
+    src/themes/              Theme registry
+    vite/                    Build plugins: bundled icons, theme boot script
     THEMING.md               Theme contract
+    UI-ROADMAP.md            Planned UI work and progress
   electron/
     src/main/                Window, server, tray, autostart, updater
     src/preload/             Explicit renderer IPC API
@@ -1126,7 +1129,7 @@ Shutdown stops workers/integrations and closes persistence. Executors and in-mem
 
 These are reference commands. No installation, build, or test was run to validate this manual.
 
-Follow [THEMING.md](../apps/web/THEMING.md): palettes define root tokens; `main.css` maps to Tailwind; effects/decorations belong in dedicated stylesheets. Use semantic ink/accent/surface/status tokens. The documented contrast contract and theme tests belong to the contribution workflow.
+Follow [THEMING.md](../apps/web/THEMING.md): themes are registered in `src/themes/index.ts`; palettes define root tokens; `main.css` maps to Tailwind; effects/decorations belong in dedicated stylesheets. Use semantic ink/accent/surface/status tokens. The documented contrast contract and theme tests belong to the contribution workflow.
 
 ## 21. Desktop operation and updates
 

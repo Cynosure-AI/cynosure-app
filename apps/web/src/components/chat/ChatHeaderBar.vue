@@ -200,7 +200,7 @@ async function newChat(): Promise<void> {
         <span
           v-if="renameError"
           role="alert"
-          class="text-xs text-status-error"
+          class="text-xs text-status-danger"
         >{{ renameError }}</span>
       </div>
       <span
@@ -227,7 +227,7 @@ async function newChat(): Promise<void> {
       <span
         v-if="saveError"
         role="alert"
-        class="text-xs text-status-error"
+        class="text-xs text-status-danger"
       >{{ saveError }}</span>
     </div>
 

@@ -221,7 +221,7 @@ function formatDate(timestamp: number): string {
 <template>
   <div class="h-full overflow-y-auto">
     <header class="page-header z-10 border-b border-theme-800/60 bg-theme-950/95 py-4 backdrop-blur-sm sm:sticky sm:top-0 sm:py-5">
-      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8">
+      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:px-6 lg:flex-row lg:items-start lg:justify-between lg:px-8">
         <div class="min-w-0">
           <h1 class="text-2xl font-bold text-theme-100">
             Agents
@@ -230,7 +230,7 @@ function formatDate(timestamp: number): string {
             Create and manage AI agents with custom configurations and favorites.
           </p>
         </div>
-        <div class="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
+        <div class="flex w-full min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap lg:w-auto lg:shrink-0">
           <label
             v-if="hasAnyAgents"
             class="relative min-w-0 flex-1 basis-full sm:w-80 sm:basis-auto sm:flex-none"

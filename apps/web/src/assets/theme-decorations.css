@@ -30,13 +30,6 @@
   padding-bottom: 1.25rem;
 }
 
-@media (min-width: 768px) {
-  [data-theme="netrunner"] .sidebar-collapsed .brand-area::after {
-    left: calc(50% - 18px);
-    width: 36px;
-  }
-}
-
 [data-theme="netrunner"] .logo-text {
   text-shadow:
     2px 0 rgba(255, 59, 129, 0.55),
@@ -764,8 +757,7 @@
   }
 }
 
-/* Blackwall motion: slow breathing, one-shot boot effects, and a rare scan
-   sweep. Opacity and transform only, and nothing runs for reduced motion. */
+/* Blackwall motion: slow breathing and one-shot boot effects. Opacity and transform only, and nothing runs for reduced motion. */
 [data-theme="blackwall"] .chat-composer:focus-within {
   box-shadow:
     0 0 0 1px rgba(255, 46, 59, 0.75),
@@ -816,24 +808,6 @@
   }
 }
 
-@keyframes blackwall-scan {
-  0% {
-    transform: translateY(-18vh);
-    opacity: 0;
-  }
-  4% {
-    opacity: 1;
-  }
-  30% {
-    transform: translateY(100vh);
-    opacity: 1;
-  }
-  31%,
-  100% {
-    transform: translateY(100vh);
-    opacity: 0;
-  }
-}
 @keyframes blackwall-breathe {
   from {
     opacity: 0.65;

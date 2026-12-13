@@ -1,0 +1,50 @@
+# UI roadmap
+
+Agreed plan for making the web UI consistent, easier to maintain and easier to use. Work through the steps in order; each one can ship on its own. Tick items as they land and add short notes where the outcome differs from the plan.
+
+Measurements are from the review on 2026-12-13 (commit `212a2751`).
+
+## Step 1: Theme registry and offline assets
+
+- [x] One theme registry that the store, boot script, theme picker, branding, settings search and tests read
+- [x] Theme previews use the real palette (5 of 8 had drifted)
+- [x] Light/dark comes from the theme's scheme, not from lists of theme names
+- [x] Icons are bundled (with the icon host blocked, the chat page showed 0 icons)
+- [x] Fonts are bundled
+- [x] Small fixes: undefined `text-status-error`, missing Monochrome icon, Agents header overhang, unused logo animation CSS and unused theme tokens
+
+Notes: the registry is `src/themes/index.ts`, and the icon and boot-script plugins are in `vite/`. No further themes are planned. Only a project icon set through the API that the app does not use itself still loads from Iconify.
+
+## Step 2: Shared components
+
+Build each component, then migrate screen by screen.
+
+- [ ] `Menu` / `Popover`: one implementation for positioning, outside click, Escape and arrow keys. About a dozen components do this themselves. Escape did nothing in the account menu, chat "…" menu, composer "+" menu and chat right-click menu
+- [ ] `Button` and `IconButton` (535 buttons use 397 class combinations)
+- [ ] `TextField`, and `Select` in place of the 38 native selects
+- [ ] `ConfirmDialog` in place of the 6 `window.confirm` calls
+- [ ] `PageHeader` with slots for search, actions and tabs (copied into 15 views, with different heights and title positions)
+- [ ] One z-index scale (19 different values in use)
+
+## Step 3: Navigation and naming
+
+- [ ] Settings, MCP Servers and Tools in one place, all found by settings search (searching "mcp" or "tools" misses both pages)
+- [ ] Sidebar "Chat" returns to the last chat; "New chat" is its own button. Today "Chat" starts a new chat and resets the agent to Cyno
+- [ ] One name per thing: Cron / Schedules / Scheduled Jobs, Memory / Memories, Tools / Tools (MCPs)
+- [ ] Decide whether Artifacts and Library become one page with tabs
+- [ ] Split the composer "+" menu into "Attach" and "Chat setup", with active choices shown as chips
+
+## Step 4: Selection, undo and saving
+
+- [ ] Multi-select in Chats, Scheduled Jobs, Library and Artifacts, with Shift-click ranges and one shared action bar (today only Agents, Memory and project tasks)
+- [ ] Row checkboxes visible without hovering
+- [ ] Undo after deleting a chat (the sidebar deletes immediately)
+- [ ] One way of saving: simple settings save instantly, editors use one sticky save bar
+
+## Step 5: Remaining colours and theme artwork
+
+- [ ] Status colours for backgrounds and borders, not only text
+- [ ] Replace fixed Tailwind palette colours (661 uses in 85 files). Start with the 55 or more pale texts that have no light-theme variant
+- [ ] Lint rule against fixed palette colours
+- [ ] Split `theme-decorations.css` (891 lines) per theme and document a small set of supported hooks
+- [ ] Larger small targets and text (Tools: 35 of 59 controls under 24px; Activity: 33 of 46 text items under 12px)

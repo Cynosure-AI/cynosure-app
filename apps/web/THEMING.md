@@ -2,6 +2,22 @@
 
 Each file in `apps/web/src/assets/themes/` defines one palette on the document root. Theme files contain values; they do not select Tailwind utilities or individual components. `main.css` registers the colors with Tailwind, `theme-effects.css` applies optional component surface and action effects, and `theme-decorations.css` holds artwork such as scan lines and corner brackets.
 
+`src/themes/index.ts` is the theme registry: name, icon, light or dark scheme, logo color, search terms and former ids. The preferences store, the boot script that applies the saved theme before the app loads, the theme picker, logos and settings search all read it. Do not compare theme names in components. If a component needs to behave differently per theme, add a field to the registry and read `preferencesStore.activeTheme`. `dark:` utilities follow the scheme.
+
+## Add or rename a theme
+
+1. Add `src/assets/themes/<id>.css` with the palette and a matching `color-scheme`.
+2. Import it in `main.css`.
+3. Add it to `THEMES` in `src/themes/index.ts`. To rename a theme, change its `id` and list the old one in `formerIds`.
+
+The tests fail if one of these is missing.
+
+## Icons and fonts
+
+Both ship with the app, so it works offline. `vite/bundled-icons.ts` collects the Lucide, MDI and Simple Icons names written in `src/` at build time. Write names out in full (`lucide:moon`), because names put together at runtime are not found. The build fails on names that do not exist. Theme fonts are imported in `src/assets/fonts.css`.
+
+## Colors
+
 Use these Tailwind colors in components:
 
 | Intent | Utility examples | Token source |
