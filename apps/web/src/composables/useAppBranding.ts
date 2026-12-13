@@ -17,7 +17,7 @@ export function useAppBranding() {
     const logoIconUrl = computed(() => {
         switch (prefs.theme) {
             case 'light': return cynosureLogoBlue
-            case 'cyberpunk': return cynosureLogoYellow
+            case 'netrunner': return cynosureLogoYellow
             case 'emerald': return cynosureLogoGreen
             case 'industrial': return cynosureLogoYellow
             case 'monochrome': return cynosureLogoRed
@@ -31,7 +31,7 @@ export function useAppBranding() {
     const logoTextUrl = computed(() => {
         switch (prefs.theme) {
             case 'light': return cynosureLogoTextBlue
-            case 'cyberpunk': return cynosureLogoTextYellow
+            case 'netrunner': return cynosureLogoTextYellow
             case 'emerald': return cynosureLogoTextGreen
             case 'industrial': return cynosureLogoTextYellow
             case 'monochrome': return cynosureLogoTextRed

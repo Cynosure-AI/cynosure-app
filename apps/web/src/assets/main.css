@@ -5,7 +5,7 @@
 @import "./themes/dark.css";
 @import "./themes/blackwall.css";
 @import "./themes/crimson.css";
-@import "./themes/cyberpunk.css";
+@import "./themes/netrunner.css";
 @import "./themes/emerald.css";
 @import "./themes/industrial.css";
 @import "./themes/monochrome.css";
@@ -94,7 +94,7 @@
 }
 
 /* No theme attribute is the complete default Crimson presentation. */
-@custom-variant dark (&:where(:root:not([data-theme]), :root:not([data-theme]) *, [data-theme="dark"], [data-theme="dark"] *, [data-theme="blackwall"], [data-theme="blackwall"] *, [data-theme="crimson"], [data-theme="crimson"] *, [data-theme="cyberpunk"], [data-theme="cyberpunk"] *, [data-theme="emerald"], [data-theme="emerald"] *, [data-theme="industrial"], [data-theme="industrial"] *, [data-theme="monochrome"], [data-theme="monochrome"] *));
+@custom-variant dark (&:where(:root:not([data-theme]), :root:not([data-theme]) *, [data-theme="dark"], [data-theme="dark"] *, [data-theme="blackwall"], [data-theme="blackwall"] *, [data-theme="crimson"], [data-theme="crimson"] *, [data-theme="netrunner"], [data-theme="netrunner"] *, [data-theme="emerald"], [data-theme="emerald"] *, [data-theme="industrial"], [data-theme="industrial"] *, [data-theme="monochrome"], [data-theme="monochrome"] *));
 
 /* ── Global defaults ── */
 body {

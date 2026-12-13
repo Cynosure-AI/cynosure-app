@@ -1,9 +1,9 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   Cyberpunk — acid-yellow hardware, cyan signals, blue-black surfaces
+   Netrunner — acid-yellow hardware, cyan signals, blue-black surfaces
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── Variable overrides ── */
-[data-theme="cyberpunk"] {
+[data-theme="netrunner"] {
   --color-accent-fg: #f5f43b;
   --color-accent-on: #080d12;
 
@@ -30,11 +30,11 @@
   --color-accent-900: #5c5700;
   --color-accent-950: #363300;
 
-  --cp-yellow: #f9f002;
-  --cp-cyan: #40edff;
-  --cp-pink: #ff3b81;
-  --cp-line: rgba(64, 237, 255, 0.28);
-  --cp-line-faint: rgba(64, 237, 255, 0.09);
+  --nr-yellow: #f9f002;
+  --nr-cyan: #40edff;
+  --nr-pink: #ff3b81;
+  --nr-line: rgba(64, 237, 255, 0.28);
+  --nr-line-faint: rgba(64, 237, 255, 0.09);
 
   --color-user-message: #152b35;
   --color-user-message-text: #edf8fa;
@@ -53,7 +53,7 @@
   --radius-3xl: 3px;
   --radius-4xl: 4px;
 
-  --theme-glow-strong: 0 0 0 1px var(--cp-cyan), 0 0 18px rgba(64, 237, 255, 0.2);
+  --theme-glow-strong: 0 0 0 1px var(--nr-cyan), 0 0 18px rgba(64, 237, 255, 0.2);
 
   font-family: "Oxanium", "Barlow", "Advent Pro", sans-serif;
   letter-spacing: 0.02em;
@@ -67,24 +67,24 @@
   --theme-sidebar-background:
     linear-gradient(180deg, rgba(64, 237, 255, 0.045), transparent 25%),
     #070c11;
-  --theme-sidebar-border: var(--cp-line);
+  --theme-sidebar-border: var(--nr-line);
   --theme-sidebar-shadow: 4px 0 24px rgba(0, 0, 0, 0.3);
   --theme-composer-background:
-    linear-gradient(90deg, var(--cp-yellow) 0 5rem, transparent 5rem) top left / 100% 2px no-repeat,
+    linear-gradient(90deg, var(--nr-yellow) 0 5rem, transparent 5rem) top left / 100% 2px no-repeat,
     linear-gradient(135deg, #12232e, #0d1821);
-  --theme-composer-shadow: 0 0 0 1px var(--cp-line), 0 16px 48px rgba(0, 0, 0, 0.45);
+  --theme-composer-shadow: 0 0 0 1px var(--nr-line), 0 16px 48px rgba(0, 0, 0, 0.45);
   --theme-composer-tab-background: #0d1821;
-  --theme-composer-tab-line: var(--cp-line);
-  --theme-composer-tab-focus-line: var(--cp-cyan);
+  --theme-composer-tab-line: var(--nr-line);
+  --theme-composer-tab-focus-line: var(--nr-cyan);
   --theme-heading-shadow: none;
   --theme-heading-transform: uppercase;
   --theme-heading-spacing: .08em;
-  --theme-region-label-color: var(--cp-cyan);
-  --theme-nav-active-color: var(--cp-yellow);
+  --theme-region-label-color: var(--nr-cyan);
+  --theme-nav-active-color: var(--nr-yellow);
   --theme-nav-active-background:
-    linear-gradient(225deg, var(--cp-yellow) 0 7px, transparent 7px) top right / 12px 12px no-repeat,
+    linear-gradient(225deg, var(--nr-yellow) 0 7px, transparent 7px) top right / 12px 12px no-repeat,
     linear-gradient(90deg, rgba(249, 240, 2, 0.16), rgba(249, 240, 2, 0.025));
-  --theme-nav-active-shadow: inset 3px 0 var(--cp-yellow);
+  --theme-nav-active-shadow: inset 3px 0 var(--nr-yellow);
   --theme-nav-active-border: 1px solid rgba(249, 240, 2, 0.38);
   --theme-nav-active-clip: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
   --theme-selection-background: rgba(249,240,2,.25);

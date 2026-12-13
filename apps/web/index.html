@@ -7,11 +7,13 @@
   <title>Cynosure</title>
   <script>
     // Apply theme before Vue mounts to prevent flash of unstyled content.
-    // Keep this list in sync with ThemeId in preferences.store.ts.
+    // Keep both lists in sync with ThemeId and RENAMED_THEMES in preferences.store.ts.
     try {
       const storedTheme = localStorage.getItem('cy-theme')
-      const supportedThemes = new Set(['dark', 'light', 'blackwall', 'crimson', 'cyberpunk', 'emerald', 'industrial', 'monochrome'])
-      const theme = supportedThemes.has(storedTheme) ? storedTheme : 'crimson'
+      const supportedThemes = new Set(['dark', 'light', 'blackwall', 'crimson', 'netrunner', 'emerald', 'industrial', 'monochrome'])
+      const renamedThemes = new Map([['virtualboy', 'blackwall'], ['cyberpunk', 'netrunner']])
+      const currentTheme = renamedThemes.get(storedTheme) ?? storedTheme
+      const theme = supportedThemes.has(currentTheme) ? currentTheme : 'crimson'
       if (theme !== storedTheme) localStorage.setItem('cy-theme', theme)
       document.documentElement.dataset.theme = theme
     } catch (_) {

@@ -35,6 +35,8 @@ All notable changes to Cynosure are documented in this file.
 
 ### Changed
 
+- **The Cyberpunk theme is now Netrunner**, with blue-black surfaces and cyan
+  signal accents. If you had Cyberpunk selected, you are switched automatically.
 - **The server listens on `127.0.0.1` by default** instead of all interfaces.
   Set `HOST=0.0.0.0` to allow other devices on your network again.
 - **Other websites can no longer call the API or WebSocket** from your browser.
