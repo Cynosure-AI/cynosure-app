@@ -1065,6 +1065,8 @@ export const useChatStore = defineStore('chat', () => {
     cynoOverrideFields: agentConfig.cynoOverrideFields,
     hasCynoOverrides: agentConfig.hasCynoOverrides,
     markOverridesModified: agentConfig.markOverridesModified,
+    resetChangedField: agentConfig.resetChangedField,
+    defaultToolNames: agentConfig.defaultToolNames,
     setSelectedToolNames: agentConfig.setSelectedToolNames,
     resetAgentOverrides: agentConfig.resetAgentOverrides,
     resetToDefaults,

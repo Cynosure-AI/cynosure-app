@@ -168,6 +168,8 @@ The snapshot covers execution choices; it is not a frozen copy of every workspac
 
 ### 4.4 Composer commands
 
+The **+** button has two parts. **Attach** adds files from your device, the Library, Memory, or the folder of the chat's project. **Chat setup** chooses the project, tools, memory, sub-agents, and automatic tools and memory for this chat. Whatever differs from the agent's defaults is shown as a chip below the composer, next to the project: click a chip to change it, or its **×** to return to the default. Changes apply from the next message.
+
 Type `/` in the web composer to discover commands and arguments.
 
 | Command | Use |

@@ -4,6 +4,8 @@ import type { ToolInfo } from '../../../stores/agent-runtime.store'
 import { Icon } from '@iconify/vue'
 import IconButton from '../../shared/IconButton.vue'
 import AgentAvatar from '../../shared/AgentAvatar.vue'
+import MenuLabel from '../../shared/MenuLabel.vue'
+import MenuSeparator from '../../shared/MenuSeparator.vue'
 import PopoverPanel from '../../shared/PopoverPanel.vue'
 import type { PopoverCloseReason } from '../../shared/popover'
 import { useChatStore } from '../../../stores/chat.store'
@@ -17,8 +19,10 @@ import { isBuiltInNamespaceId } from '../../../utils/internal-tools'
 import { groupSelectableTools, toolGroupSelectionState, withToolGroup, type ToolGroup } from '../../../utils/tool-groups'
 import { getToolNamespaceIcon } from '../../../utils/tool-namespace-icons'
 import { memoryFolderScopeSummary } from '../../../utils/memory-folder-selection'
+import type { ChatOptionsPanel as Panel } from '../../../composables/useComposerChips'
 import MemoryFolderPicker from '../../memory/MemoryFolderPicker.vue'
 
+type FileSource = 'attach' | 'browseLibrary' | 'browseMemories' | 'browseProject'
 const emit = defineEmits<{ attach: []; browseLibrary: []; browseMemories: []; browseProject: [] }>()
 const chatStore = useChatStore()
 const agentStore = useAgentStore()
@@ -27,21 +31,39 @@ const { servers, loadServers } = useMcpServers()
 const projectsStore = useProjectsStore()
 const router = useRouter()
 
-type Panel = 'main' | 'files' | 'tools' | 'memory' | 'agents' | 'project'
 const root = ref<HTMLElement | null>(null)
 const open = ref(false)
 const panel = ref<Panel>('main')
 const search = ref('')
 const toolNamespace = ref<string | null>(null)
+/** A page opened from a chip, which Escape closes instead of going up a level. */
+const directPage = ref<string | null>(null)
 const brokenMcpIcons = ref<Set<string>>(new Set())
 
-const entries = [
-  { id: 'files', label: 'Files', detail: 'Upload, or pick from the Library or Memory', icon: 'lucide:paperclip' },
-  { id: 'tools', label: 'Tools', detail: 'Enable and configure tools', icon: 'lucide:wrench' },
-  { id: 'memory', label: 'Memory', detail: 'Select memory folders', icon: 'lucide:database' },
-  { id: 'agents', label: 'Subagents', detail: 'Enable and configure subagents', icon: 'lucide:users' },
-  { id: 'project', label: 'Project', detail: 'Run this chat inside a project', icon: 'lucide:folder-kanban' },
-] as const
+const setupEntries = computed(() => [
+  { id: 'project', label: 'Project', field: '', icon: 'lucide:folder-kanban', value: activeProject.value?.name ?? '' },
+  { id: 'tools', label: 'Tools', field: 'Tools', icon: 'lucide:wrench', value: selectedCount(chatStore.selectedToolNames) },
+  { id: 'memory', label: 'Memory', field: 'Memory', icon: 'lucide:database', value: memoryScopeSummary.value },
+  { id: 'agents', label: 'Sub-agents', field: 'Sub-agents', icon: 'lucide:users', value: selectedCount(chatStore.sessionSubAgentIds) },
+] as const)
+const automaticEntries = computed(() => [
+  { label: 'Automatic tools', detail: 'Auto-select the appropriate toolset', icon: 'lucide:sparkles', on: chatStore.sessionAutoToolRouting, toggle: setAutoTools },
+  { label: 'Automatic memory', detail: 'Retrieve relevant memories', icon: 'lucide:database-zap', on: chatStore.sessionAutoMemory, toggle: setAutoMemory },
+])
+const fileSources = computed(() => {
+  const sources: { id: FileSource; label: string; detail: string; icon: string }[] = [
+    { id: 'attach', label: 'Upload', detail: 'Upload files from your device', icon: 'lucide:upload' },
+    { id: 'browseLibrary', label: 'Library', detail: 'Attach from the Library', icon: 'lucide:library' },
+    { id: 'browseMemories', label: 'Memory', detail: 'Attach a document from Memory', icon: 'lucide:brain' },
+  ]
+  if (activeProject.value?.rootPath) {
+    sources.push({ id: 'browseProject', label: 'Project', detail: `Attach a file from ${activeProject.value.name}`, icon: 'lucide:folder-open' })
+  }
+  return sources
+})
+function selectedCount(selected: readonly string[]): string {
+  return selected.length ? `${selected.length} selected` : ''
+}
 const toolGroups = computed(() => {
   const query = search.value.toLowerCase().trim()
   return groupSelectableTools(agentStore.availableTools)
@@ -64,6 +86,7 @@ const visibleProjects = computed(() => {
   const query = search.value.toLowerCase().trim()
   return projectsStore.activeProjects.filter(project => !query || `${project.name} ${project.description}`.toLowerCase().includes(query))
 })
+const searchLabels: Record<Panel, string> = { main: '', project: 'projects', tools: 'tools', memory: 'memory', agents: 'sub-agents' }
 const projectError = ref('')
 async function chooseProject(projectId: string | null): Promise<void> {
   projectError.value = ''
@@ -81,15 +104,6 @@ function newProject(): void {
 }
 const changedFields = computed(() => new Set(chatStore.activeAgentId
   ? chatStore.agentOverrideFields : chatStore.cynoOverrideFields))
-function entryChanged(id: string): boolean {
-  switch (id) {
-    case 'tools': return changedFields.value.has('Tools')
-    case 'memory': return changedFields.value.has('Memory folders')
-    case 'agents': return changedFields.value.has('Sub-agents')
-    case 'project': return Boolean(activeProject.value)
-    default: return false
-  }
-}
 
 function setMemoryFolders(ids: string[]): void {
   chatStore.sessionMemoryFolderIds.splice(0, chatStore.sessionMemoryFolderIds.length, ...ids)
@@ -142,8 +156,17 @@ function navigate(next: Panel): void {
     void projectsStore.ensureLoaded().catch(() => undefined)
   }
 }
+const page = computed(() => `${panel.value}/${toolNamespace.value ?? ''}`)
+function openPanel(next: Panel, namespaceId?: string): void {
+  toolNamespace.value = namespaceId ?? null
+  navigate(next)
+  directPage.value = page.value
+  open.value = true
+}
+defineExpose({ openPanel })
 function close(): void {
   open.value = false
+  directPage.value = null
   panel.value = 'main'
   search.value = ''
   toolNamespace.value = null
@@ -154,14 +177,14 @@ function back(): void {
   search.value = ''
 }
 function onClose(reason: PopoverCloseReason): void {
-  if (reason === 'escape' && panel.value !== 'main') back()
+  if (reason === 'escape' && panel.value !== 'main' && page.value !== directPage.value) back()
   else close()
 }
-function pickFile(kind: 'attach' | 'browseLibrary' | 'browseMemories' | 'browseProject'): void {
+function pickFile(source: FileSource): void {
   close()
-  if (kind === 'attach') emit('attach')
-  else if (kind === 'browseLibrary') emit('browseLibrary')
-  else if (kind === 'browseMemories') emit('browseMemories')
+  if (source === 'attach') emit('attach')
+  else if (source === 'browseLibrary') emit('browseLibrary')
+  else if (source === 'browseMemories') emit('browseMemories')
   else emit('browseProject')
 }
 onMounted(() => {
@@ -211,10 +234,10 @@ onMounted(() => {
           class="h-4 w-4"
         />
       </span>
-      <span class="text-xs font-semibold">{{ panel === 'tools' && toolNamespace ? toolGroups.find(group => group.id === toolNamespace)?.label : entries.find(item => item.id === panel)?.label }}</span>
+      <span class="text-xs font-semibold">{{ panel === 'tools' && toolNamespace ? toolGroups.find(group => group.id === toolNamespace)?.label : setupEntries.find(item => item.id === panel)?.label }}</span>
     </button>
     <div
-      v-if="panel !== 'main' && panel !== 'files'"
+      v-if="panel !== 'main'"
       class="border-b border-theme-800 p-2"
     >
       <label class="flex items-center gap-2 rounded-lg border border-theme-700 bg-theme-800 px-2.5 py-2 focus-within:border-accent-500">
@@ -226,141 +249,96 @@ onMounted(() => {
           v-model="search"
           type="search"
           class="min-w-0 flex-1 bg-transparent text-xs text-theme-100 outline-none placeholder:text-ink-muted"
-          :placeholder="`Search ${panel === 'project' ? 'projects' : panel}…`"
-          :aria-label="`Search ${panel === 'project' ? 'projects' : panel}`"
+          :placeholder="`Search ${searchLabels[panel]}…`"
+          :aria-label="`Search ${searchLabels[panel]}`"
         >
       </label>
     </div>
     <div class="min-h-0 overflow-y-auto p-1.5">
       <template v-if="panel === 'main'">
-        <template
-          v-for="entry in entries"
-          :key="entry.id"
+        <div
+          role="group"
+          aria-label="Attach"
         >
+          <MenuLabel>Attach</MenuLabel>
+          <div class="flex gap-1.5 px-1 pb-1">
+            <button
+              v-for="source in fileSources"
+              :key="source.id"
+              type="button"
+              class="flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-lg border border-theme-700 px-1 py-2.5 text-theme-200 transition-colors hover:bg-theme-800 hover:text-theme-100 focus-visible:bg-theme-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+              :title="source.detail"
+              :aria-label="source.detail"
+              @click="pickFile(source.id)"
+            >
+              <Icon
+                :icon="source.icon"
+                class="h-4.5 w-4.5 shrink-0"
+              />
+              <span class="max-w-full truncate text-xs">{{ source.label }}</span>
+            </button>
+          </div>
+        </div>
+        <MenuSeparator />
+        <div
+          role="group"
+          aria-label="Chat setup"
+        >
+          <MenuLabel>Chat setup</MenuLabel>
           <button
+            v-for="entry in setupEntries"
+            :key="entry.id"
             type="button"
-            class="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left hover:bg-theme-800 focus-visible:bg-theme-800 focus-visible:outline-none"
+            class="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-theme-800 focus-visible:bg-theme-800 focus-visible:outline-none"
             @click="navigate(entry.id)"
           >
             <Icon
               :icon="entry.icon"
-              class="h-5 w-5 shrink-0"
-              :class="entryChanged(entry.id) ? 'text-accent-fg' : 'text-theme-300'"
+              class="h-4.5 w-4.5 shrink-0"
+              :class="changedFields.has(entry.field) ? 'text-accent-fg' : 'text-theme-300'"
             />
-            <span class="min-w-0 flex-1"><span
-              class="block text-sm"
-              :class="entryChanged(entry.id) ? 'text-accent-fg' : 'text-theme-100'"
-            >{{ entry.label }}</span></span>
             <span
-              v-if="entry.id === 'project' && activeProject"
-              class="max-w-32 truncate text-[11px] text-ink-muted"
-            >{{ activeProject.name }}</span>
+              class="min-w-0 flex-1 truncate text-sm"
+              :class="changedFields.has(entry.field) ? 'text-accent-fg' : 'text-theme-100'"
+            >{{ entry.label }}</span>
             <span
-              v-else-if="entry.id === 'memory' && memoryScopeSummary"
-              class="max-w-32 truncate text-[11px] text-ink-muted"
-            >{{ memoryScopeSummary }}</span>
+              v-if="entry.value"
+              class="max-w-40 truncate text-[11px] text-ink-muted"
+            >{{ entry.value }}</span>
             <Icon
               icon="lucide:chevron-right"
               class="h-4 w-4 text-ink-muted"
             />
           </button>
-          <template v-if="entry.id === 'files'">
-            <button
-              type="button"
-              class="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-theme-800"
-              role="switch"
-              :aria-checked="chatStore.sessionAutoMemory"
-              aria-label="Automatic memory"
-              @click="setAutoMemory"
-            >
-              <Icon
-                icon="lucide:database-zap"
-                class="h-5 w-5"
-                :class="changedFields.has('Automatic memory') ? 'text-accent-fg' : 'text-theme-300'"
-              /><span class="min-w-0 flex-1"><span
-                class="block text-sm"
-                :class="changedFields.has('Automatic memory') ? 'text-accent-fg' : ''"
-              >Automatic memory</span><span class="block text-[11px] text-ink-muted">Retrieve relevant memories</span></span><span
-                class="relative h-5 w-9 rounded-full transition-colors"
-                :class="chatStore.sessionAutoMemory ? 'bg-accent-600' : 'bg-theme-600'"
-              ><span
-                class="absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all"
-                :class="chatStore.sessionAutoMemory ? 'left-4.5' : 'left-0.5'"
-              /></span>
-            </button>
-            <button
-              type="button"
-              class="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-theme-800"
-              role="switch"
-              :aria-checked="chatStore.sessionAutoToolRouting"
-              aria-label="Automatic tools"
-              @click="setAutoTools"
-            >
-              <Icon
-                icon="lucide:sparkles"
-                class="h-5 w-5"
-                :class="changedFields.has('Automatic tool routing') ? 'text-accent-fg' : 'text-theme-300'"
-              /><span class="min-w-0 flex-1"><span
-                class="block text-sm"
-                :class="changedFields.has('Automatic tool routing') ? 'text-accent-fg' : ''"
-              >Automatic tools</span><span class="block text-[11px] text-ink-muted">Auto-select the appropriate toolset</span></span><span
-                class="relative h-5 w-9 rounded-full transition-colors"
-                :class="chatStore.sessionAutoToolRouting ? 'bg-accent-600' : 'bg-theme-600'"
-              ><span
-                class="absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all"
-                :class="chatStore.sessionAutoToolRouting ? 'left-4.5' : 'left-0.5'"
-              /></span>
-            </button>
-          </template>
-          <div
-            v-if="entry.id === 'files'"
-            class="mx-2 my-1 border-t border-theme-700/75"
-            role="separator"
-          />
-        </template>
-      </template>
-      <template v-else-if="panel === 'files'">
-        <button
-          type="button"
-          class="flex w-full items-center gap-3 rounded-xl px-2.5 py-3 text-left hover:bg-theme-800"
-          @click="pickFile('attach')"
-        >
-          <Icon
-            icon="lucide:upload"
-            class="h-5 w-5"
-          /><span class="flex-1"><span class="block text-sm">Upload files</span><span class="block text-[11px] text-ink-muted">Choose files from your device</span></span>
-        </button>
-        <button
-          type="button"
-          class="flex w-full items-center gap-3 rounded-xl px-2.5 py-3 text-left hover:bg-theme-800"
-          @click="pickFile('browseLibrary')"
-        >
-          <Icon
-            icon="lucide:library"
-            class="h-5 w-5"
-          /><span class="flex-1"><span class="block text-sm">From the Library</span><span class="block text-[11px] text-ink-muted">Reuse a previous attachment</span></span>
-        </button>
-        <button
-          type="button"
-          class="flex w-full items-center gap-3 rounded-xl px-2.5 py-3 text-left hover:bg-theme-800"
-          @click="pickFile('browseMemories')"
-        >
-          <Icon
-            icon="lucide:brain"
-            class="h-5 w-5"
-          /><span class="flex-1"><span class="block text-sm">From Memory</span><span class="block text-[11px] text-ink-muted">Attach a whole memory document</span></span>
-        </button>
-        <button
-          v-if="activeProject?.rootPath"
-          type="button"
-          class="flex w-full items-center gap-3 rounded-xl px-2.5 py-3 text-left hover:bg-theme-800"
-          @click="pickFile('browseProject')"
-        >
-          <Icon
-            icon="lucide:folder-open"
-            class="h-5 w-5"
-          /><span class="min-w-0 flex-1"><span class="block text-sm">From project folder</span><span class="block truncate text-[11px] text-ink-muted">Attach a file from {{ activeProject.name }}</span></span>
-        </button>
+          <button
+            v-for="entry in automaticEntries"
+            :key="entry.label"
+            type="button"
+            class="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-theme-800 focus-visible:bg-theme-800 focus-visible:outline-none"
+            role="switch"
+            :aria-checked="entry.on"
+            :aria-label="entry.label"
+            :title="entry.detail"
+            @click="entry.toggle"
+          >
+            <Icon
+              :icon="entry.icon"
+              class="h-4.5 w-4.5 shrink-0"
+              :class="changedFields.has(entry.label) ? 'text-accent-fg' : 'text-theme-300'"
+            />
+            <span
+              class="min-w-0 flex-1 truncate text-sm"
+              :class="changedFields.has(entry.label) ? 'text-accent-fg' : 'text-theme-100'"
+            >{{ entry.label }}</span>
+            <span
+              class="relative h-5 w-9 shrink-0 rounded-full transition-colors"
+              :class="entry.on ? 'bg-accent-600' : 'bg-theme-600'"
+            ><span
+              class="absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all"
+              :class="entry.on ? 'left-4.5' : 'left-0.5'"
+            /></span>
+          </button>
+        </div>
       </template>
       <template v-else-if="panel === 'tools'">
         <template v-if="!toolNamespace">
@@ -535,7 +513,7 @@ onMounted(() => {
           v-if="!visibleAgents.length"
           class="px-3 py-5 text-center text-xs text-ink-muted"
         >
-          No subagents found
+          No sub-agents found
         </div>
       </template>
     </div>

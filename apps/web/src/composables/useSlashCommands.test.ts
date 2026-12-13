@@ -85,14 +85,14 @@ describe('useSlashCommands', () => {
     expect(chatStore.selectedToolNames).toEqual([])
   })
 
-  test('/agent lists subagents and toggles the session selection', () => {
+  test('/agent lists sub-agents and toggles the session selection', () => {
     chatStore.sessionSubAgentIds = []
     const { commands } = useSlashCommands(actions)
     expect(findSlashCommand(commands.value, 'agent')).toBeDefined()
     expect(slashSuggestions(commands.value, '@research')).toEqual([])
     const [agent] = slashSuggestions(commands.value, '/agent Research')
     expect(agent).toMatchObject({ label: 'Research Assistant', state: 'off', complete: '/agent Research Assistant' })
-    expect(agent.run?.()).toBe('Subagent Research Assistant on')
+    expect(agent.run?.()).toBe('Sub-agent Research Assistant on')
     expect(chatStore.sessionSubAgentIds).toEqual(['research'])
     expect(slashSuggestions(commands.value, '/subagent Research')[0].state).toBe('on')
     slashSuggestions(commands.value, '/agent Research')[0].run?.()

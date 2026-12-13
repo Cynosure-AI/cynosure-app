@@ -45,13 +45,15 @@ Notes on the layers: the scale is in `src/assets/main.css` and gives classes suc
 - [x] Library "Generated" lists only generated files (it guessed from words like "saved" next to any path)
 - [x] One name per thing: Schedules (was Cron / Scheduled Jobs; one execution is a scheduled run), Memory ("memories" only for counted items), Tools, and MCP servers as their source (never "MCPs")
 - [x] Artifacts and Library are one page, the Library, with the Artifacts layout and a tab per kind
-- [ ] Split the composer "+" menu into "Attach" and "Chat setup", with active choices shown as chips
+- [x] Split the composer "+" menu into "Attach" and "Chat setup", with active choices shown as chips
+
+Notes on the composer: `useComposerChips` decides which chips the tab below the composer shows: the project, the MCP servers of a new chat, and each "Chat setup" setting that differs from the agent's default. A click opens its page of the "+" menu and × restores the default (`resetChangedField`). A new setting in that menu needs an entry in `presetChangedFields`, `resetChangedField` and `useComposerChips`.
 
 Notes on Settings: a section is an entry in `categories` in `SettingsView.vue`, with its searchable parts in `sections`. Set `fullPage` for long sections, so a search lists their parts as links. What is open inside a section is in the address (`?server=`, `?channel=`, `?panel=`), and its editor uses `PageHeader` with `embedded`. Sections report unsaved changes with `dirty-change`, and Settings alone asks before they are lost. Link by route name (`settings-mcp`, `settings-mcp-server`, `settings-tools`, `settings-channels`).
 
 ## Step 4: Selection, undo and saving
 
-- [ ] Multi-select in Chats, Scheduled Jobs, Library and Artifacts, with Shift-click ranges and one shared action bar (today only Agents, Memory and project tasks)
+- [ ] Multi-select in Chats, Schedules and the Library, with Shift-click ranges and one shared action bar (today only Agents, Memory and project tasks)
 - [ ] Row checkboxes visible without hovering
 - [ ] Undo after deleting a chat (the sidebar deletes immediately)
 - [ ] One way of saving: simple settings save instantly, editors use one sticky save bar

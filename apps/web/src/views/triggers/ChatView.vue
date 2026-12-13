@@ -20,7 +20,6 @@ import { useMcpServers } from '../../composables/useMcpServers'
 import { useFreshChat } from '../../composables/useFreshChat'
 import { useChatSearchRequest, type ChatSearchRequest } from '../../composables/useChatSearchRequest'
 import { INTRO_PILLS_MS, INTRO_PILL_STAGGER_MS } from '../../components/chat/chatIntro'
-import { getToolNamespaceIcon } from '../../utils/tool-namespace-icons'
 
 const chatStore = useChatStore()
 const artifactsStore = useArtifactsStore()
@@ -46,37 +45,6 @@ let dragCounter = 0
 let syncingFromRoute = false
 const canUseChat = computed(() => providerStore.providersLoaded && providerStore.providers.length > 0)
 const hasNoProviders = computed(() => providerStore.providersLoaded && providerStore.providers.length === 0)
-const selectedMcpNamespaces = computed(() => {
-  if (chatStore.loadingMessages || chatStore.messages.length > 0) return []
-
-  const selectedTools = new Set(chatStore.selectedToolNames ?? [])
-  const availableTools = agentStore.availableTools ?? []
-  const namespaces = new Map<string, { id: string; label: string }>()
-  for (const tool of availableTools) {
-    if (tool.namespace.id.startsWith('mcp:') && selectedTools.has(tool.key)) {
-      namespaces.set(tool.namespace.id, tool.namespace)
-    }
-  }
-
-  const serversById = new Map(mcpServers.value.map((server) => [server.id, server]))
-  return [...namespaces.values()].map((namespace) => {
-    const server = serversById.get(namespace.id.slice(4))
-    return {
-      id: namespace.id,
-      name: server?.customName || server?.name || namespace.label,
-      iconUrl: server?.icon_url,
-    }
-  })
-})
-
-function removeMcpSelection(namespaceId: string): void {
-  const toolKeys = new Set((agentStore.availableTools ?? [])
-    .filter((tool) => tool.namespace.id === namespaceId)
-    .map((tool) => tool.key))
-  chatStore.setSelectedToolNames((chatStore.selectedToolNames ?? []).filter((key) => !toolKeys.has(key)))
-  chatStore.markOverridesModified()
-}
-
 const showCenteredComposer = computed(() => {
   const routeConversationId = Array.isArray(route.params.conversationId)
     ? route.params.conversationId[0]
@@ -394,64 +362,8 @@ watch(
           <!-- Input bar (full width of chat column) -->
           <InputBar
             ref="inputBarRef"
-            :has-selection-tabs="selectedMcpNamespaces.length > 0"
             class="order-2 md:order-0"
-          >
-            <template #selection-tabs>
-              <div
-                class="relative min-w-0 flex-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                role="group"
-                aria-label="Selected tools"
-                tabindex="0"
-              >
-                <TransitionGroup
-                  tag="div"
-                  appear
-                  enter-active-class="transition duration-200 ease-out"
-                  enter-from-class="translate-y-1 opacity-0"
-                  enter-to-class="translate-y-0 opacity-100"
-                  leave-active-class="transition duration-150 ease-in"
-                  leave-from-class="translate-y-0 opacity-100"
-                  leave-to-class="translate-y-1 opacity-0"
-                  move-class="transition-transform duration-200"
-                  class="flex w-max min-w-full flex-nowrap items-center gap-1.5 px-0.5"
-                  aria-label="Selected MCP servers"
-                >
-                  <div
-                    v-for="mcp in selectedMcpNamespaces"
-                    :key="mcp.id"
-                    data-mcp-chip
-                    :title="mcp.name"
-                    class="group inline-flex shrink-0 items-center gap-1.5 px-1 text-xs text-theme-200"
-                  >
-                    <img
-                      v-if="mcp.iconUrl"
-                      :src="mcp.iconUrl"
-                      :alt="mcp.name"
-                      class="h-3.5 w-3.5 shrink-0 rounded-full object-cover"
-                    >
-                    <Icon
-                      v-else
-                      :icon="getToolNamespaceIcon(mcp.id)"
-                      class="h-3.5 w-3.5 shrink-0 text-ink-secondary"
-                    />
-                    <span class="max-w-32 truncate">{{ mcp.name }}</span>
-                    <button
-                      type="button"
-                      class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-theme-700 hover:text-theme-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
-                      :aria-label="`Remove ${mcp.name} tools from selection`"
-                      @click="removeMcpSelection(mcp.id)"
-                    >
-                      <Icon
-                        icon="lucide:x"
-                        class="h-3 w-3"
-                      />
-                    </button>
-                  </div>
-                </TransitionGroup>
-              </div>
-            </template>
-          </InputBar>
+          />
 
           <div
             v-if="showCenteredComposer && (onboardingPills.length || latestAgentChats.length)"

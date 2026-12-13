@@ -137,6 +137,21 @@ describe('chat agent provider defaults', () => {
     expect(config.cynoOverrideFields.value).toEqual([])
   })
 
+  test('resets a single changed setting and keeps the others', () => {
+    const config = useChatAgentConfig(ref(null), ref([]), ref([]), vi.fn().mockResolvedValue(undefined))
+    config.ensureCynoPreset()
+    const autoMemory = config.sessionAutoMemory.value
+    config.sessionAutoMemory.value = !autoMemory
+    config.sessionSubAgentIds.value = ['researcher']
+    config.markOverridesModified()
+    expect(config.cynoOverrideFields.value).toEqual(['Sub-agents', 'Automatic memory'])
+
+    config.resetChangedField('Automatic memory')
+
+    expect(config.sessionAutoMemory.value).toBe(autoMemory)
+    expect(config.cynoOverrideFields.value).toEqual(['Sub-agents'])
+  })
+
   test('starts a new Cyno chat from its defaults instead of retaining overrides', () => {
     useCynoStore().profile = cynoProfile({ model: 'preferred-model', providerId: 'preferred-provider' })
     const config = useChatAgentConfig(ref(null), ref([]), ref([]), vi.fn().mockResolvedValue(undefined))

@@ -35,6 +35,9 @@ All notable changes to Cynosure are documented in this file.
 
 ### Changed
 
+- **Composer "+" menu:** split into **Attach** and **Chat setup**. Tools, memory
+  and sub-agents that differ from the agent's defaults are shown as chips below
+  the composer; **×** returns one to its default.
 - **The Cyberpunk theme is now Netrunner**, with blue-black surfaces and cyan
   signal accents. If you had Cyberpunk selected, you are switched automatically.
 - **The server listens on `127.0.0.1` by default** instead of all interfaces.

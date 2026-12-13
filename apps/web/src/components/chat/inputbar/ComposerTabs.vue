@@ -1,36 +1,124 @@
 <script setup lang="ts">
-defineProps<{ hasTools?: boolean; hasProject?: boolean }>()
+/** The tab below the composer with what is set up for this chat. */
+import { ref, watch } from 'vue'
+import { useChatStore } from '../../../stores/chat.store'
+import { useProjectsStore } from '../../../stores/projects.store'
+import type { ProjectDto } from '@shared/types'
+import type { ChatOptionsPanel, ComposerChip as Chip } from '../../../composables/useComposerChips'
+import ProjectIcon from '../../project/ProjectIcon.vue'
+import ComposerChip from './ComposerChip.vue'
+
+defineProps<{ project?: ProjectDto | null; chips: Chip[] }>()
+const emit = defineEmits<{ open: [panel: ChatOptionsPanel, toolNamespace?: string] }>()
+
+const chatStore = useChatStore()
+const projectsStore = useProjectsStore()
+const error = ref('')
+const removing = ref(false)
+watch(() => chatStore.activeProjectId, () => { error.value = '' })
+
+/** The scrollbar is hidden, so a plain mouse wheel moves the row too. */
+function scrollSideways(event: WheelEvent): void {
+  const row = event.currentTarget as HTMLElement
+  if (event.deltaX || row.scrollWidth <= row.clientWidth) return
+  row.scrollLeft += event.deltaY
+  event.preventDefault()
+}
+
+async function removeProject(): Promise<void> {
+  error.value = ''
+  removing.value = true
+  try {
+    await chatStore.setConversationProject(null)
+    void projectsStore.load().catch(() => undefined)
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  } finally {
+    removing.value = false
+  }
+}
 </script>
 
 <template>
   <div
     class="composer-tabs relative z-1 ml-4 mt-0.5 flex h-6.5 max-w-[calc(100%-2rem)] items-center text-xs text-theme-200"
-    :class="hasTools ? 'w-full' : 'w-fit'"
+    :class="chips.length ? 'w-full' : 'w-fit'"
     role="group"
-    aria-label="Chat project and selected tools"
+    aria-label="Chat setup"
     data-testid="composer-tabs"
   >
     <div
-      v-if="hasProject"
-      class="composer-project-segment relative flex h-full min-w-0 shrink-0 items-center pl-4 pr-2.5"
-      :class="hasTools ? 'max-w-[45%]' : 'composer-project-segment-only max-w-full pr-4'"
+      v-if="project"
+      class="composer-project-segment relative flex h-full min-w-0 shrink-0 items-center pl-3 pr-1.5"
+      :class="chips.length ? 'max-w-[45%]' : 'composer-project-segment-only max-w-full pr-3'"
     >
-      <slot name="project" />
+      <ComposerChip
+        class="shrink!"
+        data-testid="project-chip"
+        :label="project.name"
+        :title="`Project: ${project.name}`"
+        :remove-label="`Remove project ${project.name} from this chat`"
+        :removing="removing"
+        @open="emit('open', 'project')"
+        @remove="removeProject"
+      >
+        <template #icon>
+          <ProjectIcon
+            :project="project"
+            class="h-3.5 w-3.5 shrink-0"
+          />
+        </template>
+      </ComposerChip>
     </div>
     <span
-      v-if="hasProject && hasTools"
+      v-if="project && chips.length"
       class="composer-project-divider mb-px h-[calc(100%-1px)] w-px shrink-0"
       aria-hidden="true"
       data-testid="composer-tabs-divider"
     />
     <div
-      v-if="hasTools"
-      class="flex h-full min-w-0 flex-1 items-center pr-4"
-      :class="hasProject ? 'pl-2' : 'pl-4'"
+      v-if="chips.length"
+      class="flex h-full min-w-0 flex-1 items-center pr-3"
+      :class="project ? 'pl-1' : 'pl-3'"
     >
-      <slot />
+      <div
+        class="relative h-full min-w-0 flex-1 overflow-x-auto overflow-y-hidden [mask-image:linear-gradient(to_right,black_calc(100%-1rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        @wheel="scrollSideways"
+      >
+        <TransitionGroup
+          tag="div"
+          appear
+          enter-active-class="transition duration-200 ease-out"
+          enter-from-class="translate-y-1 opacity-0"
+          enter-to-class="translate-y-0 opacity-100"
+          leave-active-class="transition duration-150 ease-in"
+          leave-from-class="translate-y-0 opacity-100"
+          leave-to-class="translate-y-1 opacity-0"
+          move-class="transition-transform duration-200"
+          class="flex h-full w-max min-w-full flex-nowrap items-center gap-2 pr-4"
+        >
+          <ComposerChip
+            v-for="chip in chips"
+            :key="chip.id"
+            :label="chip.label"
+            :title="chip.title"
+            :icon="chip.icon"
+            :icon-url="chip.iconUrl"
+            :remove-label="chip.removeLabel"
+            @open="emit('open', chip.panel, chip.toolNamespace)"
+            @remove="chip.remove()"
+          />
+        </TransitionGroup>
+      </div>
     </div>
   </div>
+  <p
+    v-if="error"
+    role="alert"
+    class="mt-1 px-4 text-xs text-status-danger"
+  >
+    {{ error }}
+  </p>
 </template>
 
 <style scoped>

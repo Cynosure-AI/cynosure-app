@@ -117,7 +117,7 @@ export function useSlashCommands(actions: SlashCommandActions) {
     if (index < 0) chatStore.sessionSubAgentIds.push(id)
     else chatStore.sessionSubAgentIds.splice(index, 1)
     chatStore.markOverridesModified()
-    return `Subagent ${name} ${index < 0 ? 'on' : 'off'}`
+    return `Sub-agent ${name} ${index < 0 ? 'on' : 'off'}`
   }
 
   function toggleMemoryFolder(id: string, name: string): SlashResult {
@@ -351,7 +351,7 @@ export function useSlashCommands(actions: SlashCommandActions) {
     list.push({
       name: 'agent',
       aliases: ['subagent'],
-      description: 'Turn a subagent on or off',
+      description: 'Turn a sub-agent on or off',
       icon: 'lucide:users',
       group: 'Settings',
       hint: 'name',

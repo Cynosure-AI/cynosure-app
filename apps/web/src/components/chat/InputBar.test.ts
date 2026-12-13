@@ -1,9 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { SK_CHAT_DRAFT_PREFIX } from '../../utils/storage-keys'
 import InputBar from './InputBar.vue'
 import { api } from '../../api/client'
+import type { ComposerChip } from '../../composables/useComposerChips'
 import { rankSlashArgs, type SlashCommand } from '../../utils/slash-commands'
 
 const chatStore = reactive({
@@ -39,6 +40,16 @@ vi.mock('../../stores/projects.store', () => ({
     load: vi.fn().mockResolvedValue(undefined),
   }),
 }))
+const chips = ref<ComposerChip[]>([])
+vi.mock('../../composables/useComposerChips', () => ({
+  useComposerChips: () => {
+    const project = computed(() => projects.find(item => item.id === chatStore.activeProjectId))
+    return { project, chips, hasChips: computed(() => Boolean(project.value) || chips.value.length > 0) }
+  },
+}))
+const toolChip: ComposerChip = {
+  id: 'Tools', label: '2 tools', title: 'Tools', icon: 'lucide:wrench', panel: 'tools', removeLabel: 'Reset Tools to the default', remove: vi.fn(),
+}
 vi.mock('../../stores/provider.store', () => ({
   useProviderStore: () => ({ providers: [{ id: 'p1', type: 'openrouter' }] }),
 }))
@@ -52,11 +63,9 @@ vi.mock('../../composables/useSlashCommands', () => ({
   useSlashCommands: () => ({ commands: slashCommands, prepare: vi.fn() }),
 }))
 
-function mountInputBar(attachTo?: Element, hasSelectionTabs = false) {
+function mountInputBar(attachTo?: Element) {
   return mount(InputBar, {
     attachTo,
-    props: { hasSelectionTabs },
-    slots: { 'selection-tabs': '<span data-testid="selected-tool">Test tool</span>' },
     global: {
       stubs: {
         InputToolbar: true,
@@ -76,6 +85,7 @@ describe('InputBar drafts', () => {
     localStorage.clear()
     chatStore.activeConversationId = 'conversation-1'
     chatStore.activeProjectId = null
+    chips.value = []
     chatStore.setConversationProject.mockClear()
     chatStore.draftDiscardRevision = 0
     chatStore.pendingComposerFiles = []
@@ -104,7 +114,8 @@ describe('InputBar drafts', () => {
     { project: true, tools: true },
   ])('shows the shared bottom bar for project=$project tools=$tools', ({ project, tools }) => {
     chatStore.activeProjectId = project ? 'project-1' : null
-    const wrapper = mountInputBar(undefined, tools)
+    chips.value = tools ? [toolChip] : []
+    const wrapper = mountInputBar()
     const bar = wrapper.find('[data-testid="composer-tabs"]')
     expect(bar.exists()).toBe(project || tools)
     if (!project && !tools) {
@@ -114,7 +125,7 @@ describe('InputBar drafts', () => {
     }
     expect(bar.classes()).toContain(tools ? 'w-full' : 'w-fit')
     expect(bar.find('[data-testid="project-chip"]').exists()).toBe(project)
-    expect(bar.find('[data-testid="selected-tool"]').exists()).toBe(tools)
+    expect(bar.text().includes('2 tools')).toBe(tools)
     expect(bar.find('[data-testid="composer-tabs-divider"]').exists()).toBe(project && tools)
     expect(wrapper.get('.context-ring-slot').classes().includes('mb-6')).toBe(project || tools)
     wrapper.unmount()
@@ -122,13 +133,14 @@ describe('InputBar drafts', () => {
 
   test('removes the project from the bottom bar while preserving tools', async () => {
     chatStore.activeProjectId = 'project-1'
-    const wrapper = mountInputBar(undefined, true)
+    chips.value = [toolChip]
+    const wrapper = mountInputBar()
     await wrapper.get('[aria-label="Remove project Garden Planner from this chat"]').trigger('click')
     await flushPromises()
     expect(chatStore.setConversationProject).toHaveBeenCalledWith(null)
     expect(wrapper.find('[data-testid="project-chip"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="composer-tabs-divider"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="selected-tool"]').isVisible()).toBe(true)
+    expect(wrapper.get('[data-testid="composer-tabs"]').text()).toContain('2 tools')
     wrapper.unmount()
   })
 
@@ -309,12 +321,13 @@ describe('InputBar drafts', () => {
     expect(markUsed).toHaveBeenCalledWith('project-1', ['att-1'])
   })
 
-  test('shows MCP entries below the composer and lifts the context ring to match', async () => {
+  test('shows chips below the composer and lifts the context ring to match', async () => {
     const wrapper = mountInputBar(document.body)
     expect(wrapper.find('[data-testid="composer-tabs"]').exists()).toBe(false)
     expect(wrapper.get('.context-ring-slot').classes()).not.toContain('mb-6')
 
-    await wrapper.setProps({ hasSelectionTabs: true })
+    chips.value = [toolChip]
+    await flushPromises()
     const tab = wrapper.get('[data-testid="composer-tabs"]')
     expect(tab.isVisible()).toBe(true)
     expect(tab.element.previousElementSibling?.classList.contains('chat-composer')).toBe(true)

@@ -8,7 +8,6 @@ import { Icon } from '@iconify/vue'
 import IconButton from '../shared/IconButton.vue'
 import InputToolbar from './inputbar/InputToolbar.vue'
 import ComposerTabs from './inputbar/ComposerTabs.vue'
-import ProjectIcon from '../project/ProjectIcon.vue'
 import ContextRing from './inputbar/ContextRing.vue'
 import HoverTooltip from '../shared/HoverTooltip.vue'
 import FileLibraryModal from './modals/FileLibraryModal.vue'
@@ -18,17 +17,14 @@ import ModelSelectorModal from './modals/ModelSelectorModal.vue'
 import SystemPromptModal from './modals/SystemPromptModal.vue'
 import SlashCommandMenu from './inputbar/SlashCommandMenu.vue'
 import { useSlashCommands } from '../../composables/useSlashCommands'
+import { useComposerChips } from '../../composables/useComposerChips'
 import { findSlashCommand, composerCommandAt, slashSuggestions, type SlashOption } from '../../utils/slash-commands'
 import { api } from '../../api/client'
 import type { ProjectFileContent, StagedChatAttachment } from '../../api/types'
-import { useProjectsStore } from '../../stores/projects.store'
 import { TASK_ATTACHMENT_SOURCE_PREFIX } from '../../composables/useProjectChat'
-
-const props = defineProps<{ hasSelectionTabs?: boolean }>()
 
 const chatStore = useChatStore()
 const providerStore = useProviderStore()
-const projectsStore = useProjectsStore()
 
 function getDraftStorageKey(conversationId: string | null, agentId: string | null): string {
   const scope = conversationId ? `conversation:${conversationId}` : `new:${agentId || 'default'}`
@@ -74,23 +70,8 @@ const editingQueueId = ref<string | null>(null)
 const showFileLibrary = ref(false)
 const showProjectFiles = ref(false)
 const showMemoryFiles = ref(false)
-const activeProject = computed(() => projectsStore.get(chatStore.activeProjectId))
-const hasBottomBar = computed(() => Boolean(activeProject.value) || props.hasSelectionTabs)
-const projectRemovalError = ref('')
-const removingProject = ref(false)
-watch(() => chatStore.activeProjectId, () => { projectRemovalError.value = '' })
-async function removeProject(): Promise<void> {
-  projectRemovalError.value = ''
-  removingProject.value = true
-  try {
-    await chatStore.setConversationProject(null)
-    void projectsStore.load().catch(() => undefined)
-  } catch (cause) {
-    projectRemovalError.value = cause instanceof Error ? cause.message : String(cause)
-  } finally {
-    removingProject.value = false
-  }
-}
+const toolbarRef = ref<InstanceType<typeof InputToolbar> | null>(null)
+const { project: activeProject, chips, hasChips } = useComposerChips()
 
 const projectSourcePrefix = computed(() => `project:${chatStore.activeProjectId}:`)
 /** Project-relative paths of project files already in the draft. */
@@ -961,6 +942,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
           @paste="onPaste"
         />
         <InputToolbar
+          ref="toolbarRef"
           :can-send="canSend"
           :has-input="hasInput"
           :is-running="chatStore.isConversationLocked"
@@ -981,45 +963,11 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
         />
       </div>
       <ComposerTabs
-        v-if="hasBottomBar"
-        :has-project="Boolean(activeProject)"
-        :has-tools="hasSelectionTabs"
-      >
-        <template #project>
-          <span
-            v-if="activeProject"
-            class="inline-flex h-full min-w-0 max-w-48 items-center gap-1.5 text-xs text-theme-200"
-            data-testid="project-chip"
-            :title="`Project: ${activeProject.name}`"
-          >
-            <ProjectIcon
-              :project="activeProject"
-              class="h-3.5 w-3.5 shrink-0"
-            />
-            <span class="truncate">{{ activeProject.name }}</span>
-            <button
-              type="button"
-              class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-theme-700 hover:text-theme-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
-              :aria-label="`Remove project ${activeProject.name} from this chat`"
-              :disabled="removingProject"
-              @click="removeProject"
-            >
-              <Icon
-                icon="lucide:x"
-                class="h-3 w-3"
-              />
-            </button>
-          </span>
-        </template>
-        <slot name="selection-tabs" />
-      </ComposerTabs>
-      <p
-        v-if="projectRemovalError"
-        role="alert"
-        class="mt-1 px-4 text-xs text-status-danger"
-      >
-        {{ projectRemovalError }}
-      </p>
+        v-if="hasChips"
+        :project="activeProject"
+        :chips="chips"
+        @open="(panel, toolNamespace) => toolbarRef?.openOptions(panel, toolNamespace)"
+      />
     </div>
 
     <FileLibraryModal
@@ -1064,7 +1012,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
          ring itself to the column's bottom-right while the composer is centered. -->
     <div
       class="context-ring-slot hidden sm:flex w-10 items-center justify-center"
-      :class="{ 'mb-6': hasBottomBar }"
+      :class="{ 'mb-6': hasChips }"
     >
       <div class="context-ring-anchor flex w-10 justify-center">
         <ContextRing />

@@ -18,6 +18,7 @@ import PermissionModeSelect from "./PermissionModeSelect.vue";
 import ModelSelectorModal from "../modals/ModelSelectorModal.vue";
 import MediaSettingsButton from "./MediaSettingsButton.vue";
 import type { MediaGenerationSettings } from '@shared/types';
+import type { ChatOptionsPanel } from '../../../composables/useComposerChips';
 import {
   modelPricingSummary,
 } from "../../../utils/model-pricing";
@@ -51,6 +52,12 @@ const chatStore = useChatStore();
 const prefs = usePreferencesStore();
 const agentDefs = useAgentDefinitionsStore();
 const providerStore = useProviderStore();
+
+const optionsMenuRef = ref<InstanceType<typeof ChatOptionsMenu> | null>(null);
+function openOptions(panel: ChatOptionsPanel, toolNamespace?: string): void {
+  optionsMenuRef.value?.openPanel(panel, toolNamespace);
+}
+defineExpose({ openOptions });
 
 const showModelModal = ref(false);
 const modelDropdownOpen = ref(false);
@@ -203,6 +210,7 @@ async function toggleMic(): Promise<void> {
   <div class="flex items-center gap-1 px-2 pb-2 pt-0.5">
     <!-- Left: action buttons -->
     <ChatOptionsMenu
+      ref="optionsMenuRef"
       @attach="emit('attach')"
       @browse-library="emit('browseLibrary')"
       @browse-memories="emit('browseMemories')"
