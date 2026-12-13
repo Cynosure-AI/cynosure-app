@@ -73,3 +73,10 @@ Notes on saving: a setting that stands on its own saves on every change, goes ba
 Notes on the colours: `status-*` says how something is doing, `hue-*` tells kinds of things apart (file types, platforms, activity), and `status-*-solid` is for fills with white text; `THEMING.md` has the table. One class serves text, dots, tints and borders in every theme, so `dark:` pairs are not needed. ESLint rejects palette colours with a number. Still fixed on purpose: the paper documents in `DocumentTypeArt`, project and artifact type colours, the thinking levels, and white on images and dialog backdrops. Switches take `color="success"` or `"warning"`, dialogs `icon-color="danger"` or `"warning"`, and `BaseButton` has a `success` variant for allowing what an agent asks for.
 
 Notes on the artwork: each theme's is in `src/assets/themes/artwork/<id>.css`, and palette files hold only values. `THEMING.md` lists the classes artwork may style, and the tests hold it to that list.
+
+Next: small text and targets (counted on 2026-12-13, commit `b8de021e`). Templates hold 276 fixed sizes below 12px: 138 at 11px, 124 at 10px, 11 at 9px and 3 at 8px. The most are in `ToolExecutionCard` (22 lines), `UsageMetrics` (15), `ActivityLogView` (13), `AgentSubAgentsTab` (12), `HITLDialog` (11) and `PreTurnContextTimeline` (10). Suggested order, each its own commit:
+
+1. Decide the smallest size. Suggestion: 12px (`text-xs`) for anything that is read, 11px only for badges and counters, nothing below.
+2. Raise the 8, 9 and 10px uses, starting with the shared components (`ToolBehaviorBadges`, `UsageMetrics`), then the chat cards, then Activity. Check each in a narrow window, because badges and one-line rows can wrap or cut off.
+3. Bring controls under 24px up to at least 24px with padding, as `SelectionCheckbox` does, so the layout does not move. Measure Tools again first: the agent's tool list was reworked since the first count, but Settings → Tools was not.
+4. Add an ESLint rule against `text-[8px]` to `text-[10px]`, next to the one for palette colours.
