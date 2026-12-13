@@ -504,14 +504,14 @@ watch(
         >
           <div
             v-if="showCenteredComposer && chatStore.activeIsTemporary"
-            class="chat-incognito-vignette pointer-events-none absolute inset-0 -z-10"
+            class="chat-incognito-vignette pointer-events-none absolute inset-0 -z-1"
             aria-hidden="true"
           />
         </Transition>
 
         <div
           v-if="isDragOver"
-          class="absolute inset-0 z-50 flex items-center justify-center bg-theme-900/80 border-2 border-dashed border-accent-500 rounded-lg pointer-events-none"
+          class="absolute inset-0 z-cover flex items-center justify-center bg-theme-900/80 border-2 border-dashed border-accent-500 rounded-lg pointer-events-none"
         >
           <div class="text-center">
             <div class="text-4xl mb-2">

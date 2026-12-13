@@ -4,7 +4,7 @@ defineProps<{ hasTools?: boolean; hasProject?: boolean }>()
 
 <template>
   <div
-    class="composer-tabs relative z-10 ml-4 mt-0.5 flex h-6.5 max-w-[calc(100%-2rem)] items-center text-xs text-theme-200"
+    class="composer-tabs relative z-1 ml-4 mt-0.5 flex h-6.5 max-w-[calc(100%-2rem)] items-center text-xs text-theme-200"
     :class="hasTools ? 'w-full' : 'w-fit'"
     role="group"
     aria-label="Chat project and selected tools"

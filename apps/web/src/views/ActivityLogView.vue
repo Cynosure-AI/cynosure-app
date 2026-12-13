@@ -732,7 +732,7 @@ watch(searchQuery, () => {
           :key="group.label"
           class="mb-2.5"
         >
-          <div class="sticky -top-6 z-[5] flex items-center gap-2 bg-theme-900 py-1.5 text-[10px] font-bold uppercase tracking-[0.065em] text-ink-muted">
+          <div class="sticky -top-6 z-1 flex items-center gap-2 bg-theme-900 py-1.5 text-[10px] font-bold uppercase tracking-[0.065em] text-ink-muted">
             <span
               class="text-[13px]"
               :class="{

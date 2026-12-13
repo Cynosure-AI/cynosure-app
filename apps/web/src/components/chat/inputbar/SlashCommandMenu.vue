@@ -65,7 +65,7 @@ defineExpose({ optionId })
 <template>
   <div
     ref="root"
-    class="absolute inset-x-0 z-30 overflow-hidden rounded-xl border border-theme-700 bg-theme-900 text-theme-200 shadow-2xl"
+    class="absolute inset-x-0 z-floating overflow-hidden rounded-xl border border-theme-700 bg-theme-900 text-theme-200 shadow-2xl"
     :class="openAbove ? 'bottom-full mb-2' : 'top-full mt-2'"
   >
     <div

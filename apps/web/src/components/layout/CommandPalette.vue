@@ -457,7 +457,7 @@ const badgeClass: Record<NonNullable<PaletteItem['badge']>['tone'], string> = {
     >
       <div
         v-if="commandPaletteOpen"
-        class="fixed inset-0 z-1100 flex items-start justify-center bg-black/60 p-4 pt-[12vh] backdrop-blur-sm"
+        class="fixed inset-0 z-palette flex items-start justify-center bg-black/60 p-4 pt-[12vh] backdrop-blur-sm"
         @mousedown.self="close"
       >
         <div

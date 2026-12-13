@@ -158,14 +158,14 @@ async function copySource(): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && fullscreen.value) {
-    event.stopPropagation()
+  // A menu or dialog on top has already used this key press.
+  if (event.key === 'Escape' && fullscreen.value && !event.defaultPrevented) {
     fullscreen.value = false
   }
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown, true))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-theme-700/60 hover:text-theme-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/60'
 </script>
@@ -173,7 +173,7 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
 <template>
   <section
     class="flex min-h-0 min-w-0 flex-col bg-theme-900"
-    :class="fullscreen ? 'absolute inset-0 z-50' : 'h-full'"
+    :class="fullscreen ? 'absolute inset-0 z-cover' : 'h-full'"
     :aria-label="`Artifact: ${title}`"
   >
     <header class="flex min-w-0 items-center gap-2 border-b border-theme-700/60 px-3 py-2">

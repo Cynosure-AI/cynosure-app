@@ -355,7 +355,7 @@ async function openCynoChat(): Promise<void> {
           </button>
           <RouterLink
             :to="{ name: 'projects', query: { new: '1' } }"
-            class="absolute right-8 z-10 flex h-6 w-6 items-center justify-center rounded-md text-ink-muted opacity-0 transition hover:bg-theme-800 hover:text-theme-200 group-hover/projects-header:opacity-100 focus-visible:opacity-100"
+            class="absolute right-8 z-1 flex h-6 w-6 items-center justify-center rounded-md text-ink-muted opacity-0 transition hover:bg-theme-800 hover:text-theme-200 group-hover/projects-header:opacity-100 focus-visible:opacity-100"
             aria-label="New project"
           >
             <Icon
@@ -399,7 +399,7 @@ async function openCynoChat(): Promise<void> {
           <button
             ref="recentFilterButtonRef"
             type="button"
-            class="absolute right-8 z-10 flex h-6 w-6 items-center justify-center rounded-md text-ink-muted opacity-0 transition hover:bg-theme-800 hover:text-theme-200 group-hover/recent-header:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
+            class="absolute right-8 z-1 flex h-6 w-6 items-center justify-center rounded-md text-ink-muted opacity-0 transition hover:bg-theme-800 hover:text-theme-200 group-hover/recent-header:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
             :class="{ 'bg-theme-800 text-theme-200 opacity-100': recentFilterMenuOpen }"
             :aria-label="sidebarChatView === 'agents' ? 'Agents options' : 'Chats options'"
             aria-haspopup="menu"

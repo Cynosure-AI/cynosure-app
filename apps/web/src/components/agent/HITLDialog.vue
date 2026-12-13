@@ -5,6 +5,9 @@ import { useChatStore } from '../../stores/chat.store'
 import { Icon } from '@iconify/vue'
 import RichContent from '../shared/RichContent.vue'
 import ClampedContent from '../shared/ClampedContent.vue'
+import Menu from '../shared/Menu.vue'
+import MenuItem from '../shared/MenuItem.vue'
+import MenuSeparator from '../shared/MenuSeparator.vue'
 import McpQuestion from './McpQuestion.vue'
 import ToolNamespaceIcon from '../chat/ToolNamespaceIcon.vue'
 import { useToolPresentation } from '../../composables/useToolPresentation'
@@ -15,6 +18,7 @@ const { isBuiltInTool, toolDisplayName, toolNamespaceIcon, toolIconUrl } = useTo
 const denyReason = ref('')
 const showReasonInput = ref(false)
 const showApproveDropdown = ref(false)
+const approveMenuButton = ref<HTMLElement | null>(null)
 const fileAccessCall = computed(() => agentStore.pendingHITL?.toolCalls.find(tc => tc.fileAccess))
 const fileAccess = computed(() => fileAccessCall.value?.fileAccess)
 const question = computed(() => agentStore.pendingHITL?.toolCalls.find(tc => tc.elicitation)?.elicitation)
@@ -330,7 +334,6 @@ function resetState(): void {
           <!-- Split Allow button with dropdown -->
           <div
             v-if="!showReasonInput"
-            class="relative"
           >
             <div class="flex items-center rounded-lg bg-emerald-600 border border-emerald-700 dark:bg-emerald-500/10 dark:border-emerald-500/20 overflow-hidden">
               <button
@@ -341,8 +344,12 @@ function resetState(): void {
               </button>
               <span class="w-px h-4 bg-white/30 dark:bg-emerald-500/20 self-center shrink-0" />
               <button
+                ref="approveMenuButton"
                 class="px-1.5 py-1.5 text-white dark:text-emerald-400 hover:bg-emerald-700 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-300 transition-all focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
-                @click.stop="showApproveDropdown = !showApproveDropdown"
+                aria-label="More ways to allow"
+                aria-haspopup="menu"
+                :aria-expanded="showApproveDropdown"
+                @click="showApproveDropdown = !showApproveDropdown"
               >
                 <Icon
                   icon="mdi:chevron-down"
@@ -351,39 +358,26 @@ function resetState(): void {
                 />
               </button>
             </div>
-            <!-- Dropdown menu -->
-            <div
-              v-if="showApproveDropdown"
-              class="absolute right-0 bottom-full mb-1 w-52 rounded-lg border border-theme-700 bg-theme-800 shadow-lg shadow-black/40 overflow-hidden z-50"
+            <Menu
+              :open="showApproveDropdown"
+              :anchor="approveMenuButton"
+              label="More ways to allow"
+              placement="above"
+              align="end"
+              class="w-60"
+              @close="showApproveDropdown = false"
             >
-              <button
-                class="w-full text-left px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors"
-                @click="approveSession"
-              >
+              <MenuItem @select="approveSession">
                 Allow in this Session
-              </button>
-              <button
-                class="w-full text-left px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors border-t border-theme-700/50"
-                @click="approveAll"
-              >
+              </MenuItem>
+              <MenuItem @select="approveAll">
                 {{ approveAllLabel }}
-              </button>
-
-              <!--Separator-->
-              <span class="block h-px bg-theme-600 my-1" />
-              <button
-                class="w-full text-left px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors border-t border-theme-700/50"
-                @click="approveAllToolsSession"
-              >
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem @select="approveAllToolsSession">
                 Allow All Tools in this Session
-              </button>
-            </div>
-            <!-- Backdrop to close dropdown -->
-            <div
-              v-if="showApproveDropdown"
-              class="fixed inset-0 z-40"
-              @click="showApproveDropdown = false"
-            />
+              </MenuItem>
+            </Menu>
           </div>
         </template>
       </div>

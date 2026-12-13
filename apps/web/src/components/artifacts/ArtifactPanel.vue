@@ -66,11 +66,11 @@ onBeforeUnmount(stopDrag)
   <aside
     v-if="store.openId"
     ref="panelRef"
-    class="artifact-panel absolute inset-0 z-40 flex min-h-0 bg-theme-900 md:static md:z-auto md:shrink-0 md:border-l md:border-theme-700/60"
+    class="artifact-panel absolute inset-0 z-cover flex min-h-0 bg-theme-900 md:static md:z-auto md:shrink-0 md:border-l md:border-theme-700/60"
     :style="{ '--artifact-panel-width': width }"
   >
     <div
-      class="relative z-10 -mx-1 hidden w-2 shrink-0 cursor-col-resize md:block"
+      class="relative z-1 -mx-1 hidden w-2 shrink-0 cursor-col-resize md:block"
       role="separator"
       aria-orientation="vertical"
       aria-label="Resize artifact panel"
@@ -87,7 +87,7 @@ onBeforeUnmount(stopDrag)
     <!-- While dragging, the frame would swallow pointer events. -->
     <div
       v-if="dragging"
-      class="absolute inset-0 z-50 cursor-col-resize"
+      class="absolute inset-0 z-cover cursor-col-resize"
     />
     <ArtifactViewer
       v-model:version="version"

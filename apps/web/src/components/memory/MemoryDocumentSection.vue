@@ -94,7 +94,7 @@ async function onFileDrop(event: DragEvent): Promise<void> {
     >
       <div
         v-if="dragCounter > 0"
-        class="pointer-events-none absolute inset-0 z-40 flex items-center justify-center rounded-xl border-2 border-dashed border-accent-500/40 bg-theme-950/90"
+        class="pointer-events-none absolute inset-0 z-cover flex items-center justify-center rounded-xl border-2 border-dashed border-accent-500/40 bg-theme-950/90"
       >
         <div class="text-center">
           <Icon

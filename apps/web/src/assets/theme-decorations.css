@@ -21,7 +21,7 @@
     linear-gradient(var(--nr-cyan), var(--nr-cyan)) bottom right / 3px 24px
       no-repeat;
   pointer-events: none;
-  z-index: 40;
+  z-index: var(--z-index-cover);
 }
 
 [data-theme="netrunner"] .brand-area {
@@ -360,7 +360,7 @@
     rgba(0, 0, 0, 0.035) 4px
   );
   pointer-events: none;
-  z-index: 10000;
+  z-index: var(--z-index-effect);
 }
 
 /* Blackwall frames the content panel like a HUD readout. */
@@ -427,7 +427,7 @@
     linear-gradient(var(--bw-red), var(--bw-red)) 100% calc(100% - 10px) / 2px
       16px no-repeat;
   pointer-events: none;
-  z-index: 50;
+  z-index: var(--z-index-cover);
   filter: drop-shadow(0 0 4px rgba(255, 46, 59, 0.6));
 }
 

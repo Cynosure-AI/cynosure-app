@@ -12,6 +12,26 @@
 @import "./theme-effects.css";
 @import "./theme-decorations.css";
 
+/*
+ * What lies on top of what, as `z-sticky`, `z-dialog` and so on. The first three
+ * order things within a page, which is a stacking context of its own; the others
+ * lie above the whole page. Dialogs count up from `dialog` in the order they open.
+ * Inside a single component use only z-0, z-1 and -z-1.
+ */
+@theme static {
+  --z-index-sticky: 20;    /* page headers and bars that stay while scrolling */
+  --z-index-floating: 30;  /* panels and bars that hover over the page */
+  --z-index-cover: 40;     /* what covers a whole page: drop areas, full screen */
+
+  --z-index-drawer: 100;   /* the sidebar on phones */
+  --z-index-dialog: 200;
+  --z-index-popover: 300;  /* menus and dropdowns, also inside dialogs */
+  --z-index-palette: 400;
+  --z-index-toast: 500;
+  --z-index-tooltip: 600;
+  --z-index-effect: 700;   /* theme effects across the window */
+}
+
 @theme {
   --color-theme-50: #fafafa;
   --color-theme-100: #f4f4f5;
@@ -108,11 +128,6 @@ html,
 body,
 #app {
   height: 100%;
-}
-
-/* Menus and popovers open from inside dialogs (1000), and stay below the command palette (1100). */
-@utility z-popover {
-  z-index: 1050;
 }
 
 /* The look shared by TextField, TextAreaField and SelectField. */

@@ -25,7 +25,7 @@ function iconFor(priority: NotificationToast['priority']): string {
 
 <template>
   <div
-    class="pointer-events-none fixed right-4 top-4 z-[100] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2"
+    class="pointer-events-none fixed right-4 top-4 z-toast flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2"
     aria-live="polite"
     aria-label="Notifications"
   >

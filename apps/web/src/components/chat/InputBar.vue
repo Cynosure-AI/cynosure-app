@@ -931,7 +931,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
         <div
           v-else-if="slashNotice"
           role="status"
-          class="absolute bottom-full left-0 z-30 mb-2 flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs shadow-lg"
+          class="absolute bottom-full left-0 z-floating mb-2 flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs shadow-lg"
           :class="slashNotice.error ? 'border-red-500/40 bg-theme-900 text-status-danger' : 'border-theme-700 bg-theme-900 text-theme-200'"
         >
           <Icon

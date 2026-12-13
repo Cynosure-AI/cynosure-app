@@ -532,7 +532,7 @@ onBeforeUnmount(() => {
       >
         <div
           v-if="loading"
-          class="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-theme-950/65 text-ink-muted text-sm"
+          class="absolute inset-0 z-cover flex items-center justify-center gap-2 bg-theme-950/65 text-ink-muted text-sm"
         >
           <Icon
             icon="lucide:loader-2"

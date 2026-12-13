@@ -118,7 +118,7 @@ const emit = defineEmits<{
 
   <div
     v-if="!searching && selectedCount > 0"
-    class="pointer-events-none sticky top-[calc(100vh_-_8rem)] z-30 h-0 sm:top-[calc(100vh_-_5.5rem)]"
+    class="pointer-events-none sticky top-[calc(100vh_-_8rem)] z-floating h-0 sm:top-[calc(100vh_-_5.5rem)]"
   >
     <div class="pointer-events-auto mx-auto flex w-fit max-w-full items-center overflow-x-auto rounded-xl border border-theme-700/80 bg-theme-950/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur-xl">
       <span class="shrink-0 border-r border-theme-800 px-3 text-xs font-medium text-theme-300">{{ selectedCount }} selected</span>

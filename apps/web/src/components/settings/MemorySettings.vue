@@ -657,7 +657,6 @@ function cancelDrop() {
       title="Embedding Model Changed"
       icon="lucide:alert-triangle"
       icon-color="amber"
-      layer="nested"
       @close="cancelDrop"
     >
       <p class="text-ink-secondary leading-relaxed">

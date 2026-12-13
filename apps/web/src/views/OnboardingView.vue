@@ -18,7 +18,7 @@
     />
 
     <!-- ── Header / progress ──────────────────────────────────────── -->
-    <div class="onboarding-bar relative z-20 shrink-0 px-6 py-4 border-b border-theme-800/60">
+    <div class="onboarding-bar relative z-sticky shrink-0 px-6 py-4 border-b border-theme-800/60">
       <div class="max-w-3xl mx-auto flex items-center gap-5">
         <div
           class="flex shrink-0 items-center gap-2"
@@ -108,7 +108,7 @@
     </div>
 
     <!-- ── Step content ────────────────────────────────────────────── -->
-    <div class="relative z-10 flex-1 overflow-hidden">
+    <div class="relative z-1 flex-1 overflow-hidden">
       <div
         v-if="!serverReady"
         class="absolute inset-0 flex items-center justify-center px-6"
@@ -233,7 +233,7 @@
     <!-- ── Footer / navigation ────────────────────────────────────── -->
     <div
       v-if="currentStep !== STEP_DONE"
-      class="onboarding-bar relative z-20 shrink-0 px-6 py-4 border-t border-theme-800/60"
+      class="onboarding-bar relative z-sticky shrink-0 px-6 py-4 border-t border-theme-800/60"
     >
       <div class="max-w-3xl mx-auto flex items-center justify-between gap-3">
         <!-- Back -->

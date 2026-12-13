@@ -171,7 +171,6 @@ async function doReset(): Promise<void> {
     title="Reset Selected Data"
     icon="lucide:alert-triangle"
     icon-color="red"
-    layer="nested"
     @close="closeConfirm"
   >
     <p class="text-sm text-ink-secondary mb-4">

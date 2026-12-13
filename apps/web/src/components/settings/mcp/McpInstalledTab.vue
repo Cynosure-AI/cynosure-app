@@ -117,7 +117,7 @@ function quickAction(server: McpServerInfo): { label: string; run: () => void; p
           </p>
         </div>
 
-        <div class="relative z-10 flex shrink-0 items-center gap-2">
+        <div class="relative z-1 flex shrink-0 items-center gap-2">
           <button
             v-if="quickAction(server)"
             type="button"

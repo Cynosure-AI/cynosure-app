@@ -183,7 +183,7 @@ test('Escape closes only the topmost of two dialogs', async () => {
     setup: () => ({ closed }),
     template: `
       <ModalDialog show title="Below" @close="closed('below')" />
-      <ModalDialog show title="Above" layer="nested" @close="closed('above')" />`,
+      <ModalDialog show title="Above" @close="closed('above')" />`,
   }), { attachTo: document.body })
   await flushPromises()
   document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))

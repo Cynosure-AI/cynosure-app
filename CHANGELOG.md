@@ -69,6 +69,7 @@ All notable changes to Cynosure are documented in this file.
 - **Buttons share one look:** the same kind of button now has the same size,
   color and disabled state on every page. Confirming a deletion is always solid
   red, and a main button that cannot be used yet is grey.
+- **Notifications appear above Settings and dialogs** instead of behind them.
 - **All pages share one header:** the title, search, buttons and tabs are always
   in the same place, and the header stays visible while you scroll.
 - **Memory has tabs** for Folders, Recent and Trash, instead of two buttons.
@@ -90,6 +91,12 @@ All notable changes to Cynosure are documented in this file.
   in the desktop app, and text typed after a link became part of it.
 - The history of a new memory document can be opened without reopening it, and
   restoring a revision warns about unsaved changes.
+- Details of an MCP server under **Discover** open as a regular dialog: it closes
+  with Escape and no longer leaves the sidebar usable beside it.
+- Closing Settings returns the focus to where it was, and Tab stays inside.
+  Settings no longer shows two close buttons in wide windows.
+- The choices next to **Allow** in an approval work with the keyboard.
+- Escape in a full-screen artifact closes an open menu or dialog first.
 - The buttons above the memory folders no longer cover the folder path in medium
   windows, and the Activity search field is no longer squashed on phones.
 - A failed deletion of an agent or channel no longer goes unnoticed.

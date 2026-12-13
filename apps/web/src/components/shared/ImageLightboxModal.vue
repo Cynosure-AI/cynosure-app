@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue'
+import { useDialog } from '../../composables/useDialog'
 
 const props = defineProps<{
   src: string | null
@@ -9,6 +10,14 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
 }>()
+
+const panel = ref<HTMLElement | null>(null)
+const { layerStyle } = useDialog({
+  open: () => Boolean(props.src),
+  panel,
+  onEscape: () => emit('close'),
+  focusPanel: true,
+})
 
 const downloadName = computed(() => {
   if (!props.src) return 'generated-image'
@@ -32,15 +41,16 @@ const downloadName = computed(() => {
   <Teleport to="body">
     <div
       v-if="src"
-      class="fixed inset-0 z-100 flex items-center justify-center bg-black/80 backdrop-blur-sm"
+      ref="panel"
+      class="fixed inset-0 flex items-center justify-center bg-black/80 outline-none backdrop-blur-sm"
+      :style="layerStyle"
       role="dialog"
       aria-label="Full-size image preview"
       aria-modal="true"
-      tabindex="0"
+      tabindex="-1"
       @click.self="emit('close')"
-      @keydown.escape="emit('close')"
     >
-      <div class="absolute top-4 right-4 z-10 flex items-center gap-2">
+      <div class="absolute top-4 right-4 z-1 flex items-center gap-2">
         <a
           :href="src"
           :download="downloadName"

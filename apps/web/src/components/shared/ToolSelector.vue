@@ -309,7 +309,7 @@ onMounted(() => {
               <template #trigger="{ expanded, toggle, triggerAttrs }">
                 <div
                   class="flex min-w-0 items-center gap-2 bg-theme-900/95 px-3 py-3 backdrop-blur-sm border-b border-theme-800/50 sm:gap-3 sm:px-4"
-                  :class="scrollable ? 'sticky top-0 z-10' : ''"
+                  :class="scrollable ? 'sticky top-0 z-sticky' : ''"
                 >
                   <button
                     v-bind="triggerAttrs"

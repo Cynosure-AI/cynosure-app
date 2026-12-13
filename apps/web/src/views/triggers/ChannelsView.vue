@@ -453,7 +453,6 @@ onUnmounted(() => {
       title="Add Channel"
       icon="lucide:radio"
       max-width="max-w-lg"
-      layer="nested"
       @close="closeAddDialog"
     >
       <div class="space-y-4">

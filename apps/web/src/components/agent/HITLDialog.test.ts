@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { McpElicitation } from '@shared/types'
 import HITLDialog from './HITLDialog.vue'
+import MenuItem from '../shared/MenuItem.vue'
 import { useAgentStore } from '../../stores/agent-runtime.store'
 import { chooseOption, fieldByLabel } from '../../test/fields'
 
@@ -159,9 +160,9 @@ describe('HITLDialog', () => {
     agent.handleHITLRequest({ taskId: 'shell-options', toolCalls: [{ name: 'shell_execute', arguments: JSON.stringify({ command: 'echo hello' }) }] })
     const wrapper = mount(HITLDialog, { global: { plugins: [pinia], stubs: { Icon: true } } })
     await wrapper.findAll('button').find(button => button.findComponent({ name: 'Icon' }).exists())!.trigger('click')
-    expect(wrapper.text()).toContain('Allow in this Session')
-    expect(wrapper.text()).toContain('Allow All (shell_execute)')
-    await wrapper.findAll('button').find(button => button.text() === 'Allow in this Session')!.trigger('click')
+    const choices = wrapper.findAllComponents(MenuItem)
+    expect(choices.map(choice => choice.text())).toEqual(['Allow in this Session', 'Allow All (shell_execute)', 'Allow All Tools in this Session'])
+    await choices[0].trigger('click')
     expect(response).toHaveBeenCalledWith(true, undefined, 'session')
   })
 })

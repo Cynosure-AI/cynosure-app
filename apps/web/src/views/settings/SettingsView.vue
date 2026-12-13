@@ -19,6 +19,7 @@ import ResponsiveSectionLayout from '../../components/shared/ResponsiveSectionLa
 import ChannelsView from '../triggers/ChannelsView.vue'
 import { THEMES } from '../../themes'
 import { askDiscard } from '../../composables/useConfirm'
+import { useDialog } from '../../composables/useDialog'
 
 type SettingsCategoryId = 'providers' | 'memory' | 'chat' | 'speech-to-text' | 'channels' | 'general' | 'appearance' | 'file-access' | 'desktop-application' | 'backup' | 'reset-data' | 'about'
 
@@ -478,21 +479,21 @@ function categoryButtonClass(id: SettingsCategoryId): string {
     : 'opacity-40 text-ink-faint pointer-events-none'
 }
 
+const { layerStyle, isTopmost } = useDialog({
+  open: () => true,
+  panel: settingsPanelRef,
+  focusPanel: true,
+  onEscape: () => {
+    if (!isSearching.value) return closeSettings()
+    clearSearch()
+    searchInputRef.value?.input?.blur()
+  },
+})
+
 function onGlobalKeydown(event: KeyboardEvent): void {
-  if (event.key === '/' && !['INPUT', 'TEXTAREA'].includes((event.target as Element).tagName)) {
+  if (event.key === '/' && isTopmost() && !['INPUT', 'TEXTAREA'].includes((event.target as Element).tagName)) {
     event.preventDefault()
     searchInputRef.value?.focus()
-  }
-  // An open question or list has already used this key press.
-  if (event.key === 'Escape' && !event.defaultPrevented) {
-    const owningDialog = (event.target as Element | null)?.closest?.('[role="dialog"]')
-    if (owningDialog && owningDialog !== settingsPanelRef.value) return
-    if (isSearching.value) {
-      clearSearch()
-      searchInputRef.value?.input?.blur()
-    } else {
-      closeSettings()
-    }
   }
 }
 
@@ -599,7 +600,8 @@ function scoreSection(section: SettingsSection, query: string): number {
 <template>
   <Teleport to="body">
     <div
-      class="fixed inset-0 z-150 flex items-center justify-center bg-black/65 p-2 backdrop-blur-sm sm:p-5"
+      class="fixed inset-0 flex items-center justify-center bg-black/65 p-2 backdrop-blur-sm sm:p-5"
+      :style="layerStyle"
       @click.self="closeSettings"
     >
       <section
@@ -607,7 +609,8 @@ function scoreSection(section: SettingsSection, query: string): number {
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
-        class="relative h-full w-full sm:max-h-[80vh] max-w-7xl overflow-hidden rounded-2xl border border-theme-700 bg-theme-950 shadow-2xl"
+        tabindex="-1"
+        class="relative h-full w-full sm:max-h-[80vh] max-w-7xl overflow-hidden rounded-2xl border border-theme-700 bg-theme-950 shadow-2xl outline-none"
       >
         <ResponsiveSectionLayout
           :detail-open="mobileDetailOpen"
@@ -630,6 +633,7 @@ function scoreSection(section: SettingsSection, query: string): number {
                   label="Close settings"
                   variant="outline"
                   size="lg"
+                  class="lg:hidden"
                   @click="closeSettings"
                 />
               </div>
@@ -676,7 +680,7 @@ function scoreSection(section: SettingsSection, query: string): number {
             class="h-full min-w-0 overflow-y-auto"
           >
             <!-- Settings search bar -->
-            <div class="z-10 border-b border-theme-800/60 bg-theme-950/95 backdrop-blur-sm px-4 py-3 sm:sticky sm:top-0 sm:px-6 lg:px-8">
+            <div class="z-sticky border-b border-theme-800/60 bg-theme-950/95 backdrop-blur-sm px-4 py-3 sm:sticky sm:top-0 sm:px-6 lg:px-8">
               <div class="mx-auto flex max-w-5xl items-start gap-2">
                 <div class="min-w-0 flex-1">
                   <TextField
@@ -702,17 +706,13 @@ function scoreSection(section: SettingsSection, query: string): number {
                     {{ resultCountLabel }}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  class="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-lg border border-theme-700 bg-theme-900/90 text-ink-secondary shadow-sm transition hover:bg-theme-800 hover:text-theme-100"
-                  aria-label="Close settings"
+                <IconButton
+                  icon="lucide:x"
+                  label="Close settings"
+                  variant="outline"
+                  size="lg"
                   @click="closeSettings"
-                >
-                  <Icon
-                    icon="lucide:x"
-                    class="h-4 w-4"
-                  />
-                </button>
+                />
               </div>
             </div>
 

@@ -286,7 +286,7 @@ function formatDate(ms: number): string {
                 </p>
               </div>
             </div>
-            <div class="artifact-card-actions absolute right-2.5 top-2.5 z-10 flex gap-1 rounded-lg border border-theme-700/70 bg-theme-950/85 p-0.5 opacity-100 shadow-sm backdrop-blur transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+            <div class="artifact-card-actions absolute right-2.5 top-2.5 z-1 flex gap-1 rounded-lg border border-theme-700/70 bg-theme-950/85 p-0.5 opacity-100 shadow-sm backdrop-blur transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
               <RouterLink
                 v-if="item.conversationId"
                 :to="{ name: 'conversation', params: { conversationId: item.conversationId } }"
@@ -344,7 +344,7 @@ function formatDate(ms: number): string {
             <span class="hidden max-w-56 shrink truncate text-xs text-ink-faint md:block">
               {{ item.conversationTitle || 'Chat deleted' }}
             </span>
-            <div class="relative z-10 flex shrink-0 gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+            <div class="relative z-1 flex shrink-0 gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
               <RouterLink
                 v-if="item.conversationId"
                 :to="{ name: 'conversation', params: { conversationId: item.conversationId } }"

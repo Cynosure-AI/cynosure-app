@@ -49,14 +49,12 @@ async function confirm(): Promise<void> {
 </script>
 
 <template>
-  <!-- Created when needed, so it lies above dialogs that are already open. -->
   <ModalDialog
     v-if="confirmRequest"
     show
     :title="confirmRequest.title"
     :icon="confirmRequest.icon ?? look.icon"
     :icon-color="look.iconColor"
-    layer="nested"
     @close="cancel"
   >
     <p class="text-sm leading-relaxed text-theme-300">

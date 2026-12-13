@@ -203,7 +203,7 @@ onUnmounted(() => {
     >
       <div
         v-if="sidebarOpen"
-        class="fixed inset-0 z-30 bg-black/60 md:hidden"
+        class="fixed inset-0 z-drawer bg-black/60 md:hidden"
         aria-hidden="true"
         @click="closeSidebar"
       />
@@ -213,7 +213,7 @@ onUnmounted(() => {
     <div
       v-if="!isOnboardingRoute"
       id="primary-navigation"
-      class="fixed inset-y-0 left-0 z-30 w-72 transition-all duration-200 md:static md:translate-x-0"
+      class="fixed inset-y-0 left-0 z-drawer w-72 transition-all duration-200 md:static md:translate-x-0"
       :class="[
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
         sidebarCollapsed ? 'md:w-16' : ''
@@ -259,7 +259,7 @@ onUnmounted(() => {
             :key="preferencesStore.theme"
             :intensity="waterIntensity"
             :drift="freshChat ? 1 : 0"
-            class="absolute inset-0 -z-10"
+            class="absolute inset-0 -z-1"
           />
         </Transition>
         <RouterView />
@@ -276,7 +276,6 @@ onUnmounted(() => {
       title="Authentication Required"
       icon="lucide:shield-alert"
       icon-color="accent"
-      layer="nested"
       @close="dismissAuthRequest(mcpAuthRequests[0]?.serverId)"
     >
       <p class="text-ink-secondary leading-relaxed">

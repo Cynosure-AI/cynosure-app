@@ -573,7 +573,7 @@ const primaryAction = computed(() => {
     >
       <div
         v-if="server && (dirty || saveError || justSaved)"
-        class="pointer-events-none sticky bottom-4 z-20 mx-auto flex max-w-6xl justify-center px-4"
+        class="pointer-events-none sticky bottom-4 z-floating mx-auto flex max-w-6xl justify-center px-4"
       >
         <div class="pointer-events-auto flex flex-wrap items-center gap-3 rounded-xl border border-theme-700 bg-theme-900/95 px-4 py-2.5 shadow-2xl shadow-black/40 backdrop-blur">
           <span

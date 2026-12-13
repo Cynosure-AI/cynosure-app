@@ -316,7 +316,7 @@ const imageGridClass = computed(() => {
       <!-- Action buttons: copy/fork (all normal messages), retry + edit (user only) -->
       <div
         v-if="content && !isStreaming"
-        class="msg-actions absolute -top-3.5 right-2 z-10 flex items-center gap-0.5 rounded-lg border border-theme-700/60 bg-theme-900/90 p-0.5 opacity-0 shadow-md shadow-black/20 backdrop-blur-sm transition-all duration-150 translate-y-0.5 group-hover/msg:translate-y-0 group-hover/msg:opacity-100 focus-within:translate-y-0 focus-within:opacity-100"
+        class="msg-actions absolute -top-3.5 right-2 z-1 flex items-center gap-0.5 rounded-lg border border-theme-700/60 bg-theme-900/90 p-0.5 opacity-0 shadow-md shadow-black/20 backdrop-blur-sm transition-all duration-150 translate-y-0.5 group-hover/msg:translate-y-0 group-hover/msg:opacity-100 focus-within:translate-y-0 focus-within:opacity-100"
       >
         <button
           v-if="isUser && !isEditing && !readonly"

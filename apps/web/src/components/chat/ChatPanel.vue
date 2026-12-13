@@ -631,7 +631,7 @@ onMounted(() => {
       v-if="props.searchOpen"
       role="search"
       aria-label="Search current chat"
-      class="sticky top-0 z-30 flex justify-center px-3 pt-3 pointer-events-none"
+      class="sticky top-0 z-floating flex justify-center px-3 pt-3 pointer-events-none"
     >
       <div class="pointer-events-auto flex w-full max-w-xl items-center gap-1.5 rounded-xl border border-theme-700 bg-theme-950/95 p-1.5 shadow-xl shadow-black/20 backdrop-blur">
         <Icon

@@ -75,7 +75,6 @@ function choose(): void {
     :title="title || 'Choose folder'"
     icon="lucide:folder-open"
     max-width="max-w-lg"
-    layer="nested"
     @close="emit('close')"
   >
     <div class="space-y-3">
