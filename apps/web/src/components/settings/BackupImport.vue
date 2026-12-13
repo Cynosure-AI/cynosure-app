@@ -136,17 +136,17 @@ onBeforeUnmount(() => {
     <!-- Import warning banner — visible only during active import -->
     <div
       v-if="importing"
-      class="flex items-center gap-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30"
+      class="flex items-center gap-3 p-3 rounded-xl bg-status-warning/10 border border-status-warning/30"
     >
       <Icon
         icon="lucide:loader-2"
         class="w-5 h-5 text-status-warning animate-spin shrink-0"
       />
       <div>
-        <p class="text-sm font-medium text-amber-300">
+        <p class="text-sm font-medium text-status-warning">
           Import in progress — please keep this page open
         </p>
-        <p class="text-xs text-status-warning/70 mt-0.5">
+        <p class="text-xs text-status-warning mt-0.5">
           Navigating away or closing the browser may interrupt the restore process.
         </p>
       </div>
@@ -181,7 +181,7 @@ onBeforeUnmount(() => {
             :icon="status === 'completed' ? 'lucide:check-circle' : status === 'failed' ? 'lucide:alert-circle' : status === 'started' ? 'lucide:loader-2' : 'lucide:circle'"
             class="w-3.5 h-3.5 shrink-0"
             :class="[
-              status === 'completed' ? 'text-status-green' : '',
+              status === 'completed' ? 'text-status-success' : '',
               status === 'failed' ? 'text-status-warning' : '',
               status === 'started' ? 'text-accent-fg animate-spin' : '',
               status === 'pending' ? 'text-ink-faint' : ''
@@ -264,12 +264,12 @@ onBeforeUnmount(() => {
             v-for="(info, key) in previewData.modules"
             :key="key"
             class="flex items-center gap-3 p-3 rounded-lg border transition-colors cursor-pointer"
-            :class="importModules[key] ? 'border-green-500/40 bg-green-500/5' : 'border-theme-700 bg-theme-900 hover:border-theme-600'"
+            :class="importModules[key] ? 'border-status-success/40 bg-status-success/5' : 'border-theme-700 bg-theme-900 hover:border-theme-600'"
           >
             <input
               v-model="importModules[key]"
               type="checkbox"
-              class="h-4 w-4 accent-green-600 shrink-0"
+              class="h-4 w-4 accent-status-success shrink-0"
             >
             <Icon
               :icon="moduleLabels[key]?.icon || 'lucide:package'"
@@ -282,33 +282,27 @@ onBeforeUnmount(() => {
           </label>
         </div>
 
-        <div class="flex items-center gap-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20">
+        <div class="flex items-center gap-2 p-2.5 rounded-lg bg-status-warning/10 border border-status-warning/20">
           <Icon
             icon="lucide:alert-triangle"
             class="w-4 h-4 text-status-warning shrink-0"
           />
-          <p class="text-xs text-status-warning/90">
+          <p class="text-xs text-status-warning">
             Restoring will overwrite existing data for the selected modules.
           </p>
         </div>
 
-        <button
-          :disabled="importing || !Object.values(importModules).some(Boolean)"
-          class="w-full px-4 py-2.5 bg-green-600 hover:bg-green-500 disabled:bg-theme-700 disabled:text-ink-muted text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
+        <BaseButton
+          variant="primary"
+          size="lg"
+          icon="lucide:upload"
+          class="w-full"
+          :loading="importing"
+          :disabled="!Object.values(importModules).some(Boolean)"
           @click="doImport"
         >
-          <Icon
-            v-if="importing"
-            icon="lucide:loader-2"
-            class="w-4 h-4 animate-spin"
-          />
-          <Icon
-            v-else
-            icon="lucide:upload"
-            class="w-4 h-4"
-          />
           {{ importing ? 'Restoring...' : 'Restore Selected' }}
-        </button>
+        </BaseButton>
       </template>
 
       <!-- Results -->
@@ -318,7 +312,7 @@ onBeforeUnmount(() => {
             <Icon
               :icon="importHasErrors || importHasWarnings ? 'lucide:alert-circle' : 'lucide:check-circle'"
               class="w-5 h-5"
-              :class="importHasErrors || importHasWarnings ? 'text-status-warning' : 'text-status-green'"
+              :class="importHasErrors || importHasWarnings ? 'text-status-warning' : 'text-status-success'"
             />
             <span class="text-sm font-medium text-theme-200">
               {{ importHasErrors ? 'Restore completed with issues' : importHasWarnings ? 'Restore completed with warnings' : 'Restore Complete' }}
@@ -336,12 +330,12 @@ onBeforeUnmount(() => {
             />
             <div class="flex-1">
               <span class="text-sm text-theme-200">{{ moduleLabels[key]?.label || key }}</span>
-              <span class="text-xs text-status-green ml-2">{{ res.restored }} restored</span>
+              <span class="text-xs text-status-success ml-2">{{ res.restored }} restored</span>
             </div>
             <Icon
               v-if="res.errors.length === 0 && !res.warnings?.length"
               icon="lucide:check"
-              class="w-4 h-4 text-status-green"
+              class="w-4 h-4 text-status-success"
             />
             <Icon
               v-else

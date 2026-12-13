@@ -2,7 +2,8 @@
 /**
  * The standard text button. One `primary` per view or dialog; `secondary` for the
  * other actions, `ghost` for cancel and quiet ones, `danger` to confirm something
- * destructive and `danger-soft` to offer it. With `to` it renders as a link.
+ * destructive and `danger-soft` to offer it, `success` to allow what an agent asks
+ * for. With `to` it renders as a link.
  * For a button that only shows an icon use IconButton.
  */
 import { computed } from 'vue'
@@ -10,7 +11,7 @@ import { Icon } from '@iconify/vue'
 import type { RouteLocationRaw } from 'vue-router'
 
 const props = withDefaults(defineProps<{
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-soft'
+  variant?: 'primary' | 'secondary' | 'ghost' | 'success' | 'danger' | 'danger-soft'
   size?: 'sm' | 'md' | 'lg'
   icon?: string
   /** Shows a spinner in place of the icon and blocks clicks. */
@@ -45,8 +46,9 @@ const shownIcon = computed(() => props.loading ? 'lucide:loader-circle' : props.
         primary: 'accent-action bg-accent-600 text-accent-on not-disabled:hover:bg-accent-500 disabled:bg-theme-700 disabled:text-ink-muted',
         secondary: 'border border-theme-700 bg-control-surface text-theme-200 not-disabled:hover:border-theme-600 not-disabled:hover:bg-theme-800 disabled:opacity-50',
         ghost: 'text-theme-300 not-disabled:hover:bg-theme-800 not-disabled:hover:text-theme-100 disabled:opacity-50',
-        danger: 'bg-red-600 text-white not-disabled:hover:bg-red-500 disabled:opacity-50',
-        'danger-soft': 'text-status-danger not-disabled:hover:bg-red-500/10 disabled:opacity-50',
+        success: 'bg-status-success-solid text-white not-disabled:hover:brightness-110 disabled:opacity-50',
+        danger: 'bg-status-danger-solid text-white not-disabled:hover:brightness-110 disabled:opacity-50',
+        'danger-soft': 'text-status-danger not-disabled:hover:bg-status-danger/10 disabled:opacity-50',
       }[variant],
     ]"
   >

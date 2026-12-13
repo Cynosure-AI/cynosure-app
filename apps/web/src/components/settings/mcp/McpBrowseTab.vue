@@ -606,7 +606,7 @@ onMounted(() => {
           <RouterLink
             v-if="installedServer(item.server)"
             :to="{ name: 'settings-mcp-server', params: { id: installedServer(item.server)!.id } }"
-            class="inline-flex items-center gap-1 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-status-success transition hover:border-emerald-500/40"
+            class="inline-flex items-center gap-1 rounded-lg border border-status-success/20 bg-status-success/10 px-3 py-1.5 text-xs font-medium text-status-success transition hover:border-status-success/40"
             title="Open this server's settings"
           >
             <Icon
@@ -753,7 +753,7 @@ onMounted(() => {
                 <span class="font-mono text-theme-200">{{ env.label || env.name }}</span>
                 <span
                   v-if="env.required"
-                  class="text-[10px] uppercase bg-red-900/30 text-status-danger px-1.5 py-0.5 rounded"
+                  class="text-[10px] uppercase bg-status-danger/15 text-status-danger px-1.5 py-0.5 rounded"
                 >Required</span>
               </div>
               <p
@@ -815,12 +815,12 @@ onMounted(() => {
             <span class="text-ink-muted w-24">Hosting:</span>
             <span
               v-if="(selectedRegistryServer.server as any).isLocal"
-              class="text-status-green"
+              class="text-status-success"
             >Local</span>
             <span v-if="selectedRegistryServer.server.isRemote && (selectedRegistryServer.server as any).isLocal"> / </span>
             <span
               v-if="selectedRegistryServer.server.isRemote"
-              class="text-purple-400"
+              class="text-hue-violet"
             >Remote</span>
           </div>
         </div>

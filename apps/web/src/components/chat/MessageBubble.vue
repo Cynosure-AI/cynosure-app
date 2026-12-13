@@ -309,7 +309,7 @@ const imageGridClass = computed(() => {
         isUser ? 'chat-user-message bg-user-message text-user-message-text md:rounded-tr-sm' : 'text-theme-200 max-md:w-full max-md:max-w-full',
         showBubble ? 'rounded-3xl shadow-sm' : 'bg-transparent max-md:px-0',
         !isUser && showBubble ? 'bg-theme-800/60 border md:rounded-tl-sm' : '',
-        !isUser && showBubble ? (isError ? 'border-red-500/40' : 'border-theme-700/50') : '',
+        !isUser && showBubble ? (isError ? 'border-status-danger/40' : 'border-theme-700/50') : '',
         isEditing ? 'w-[85%] md:w-[80%]' : ''
       ]"
     >
@@ -466,7 +466,7 @@ const imageGridClass = computed(() => {
           ref="editTextareaRef"
           v-model="editContent"
           autofocus
-          class="w-full bg-transparent resize-none outline-none text-white placeholder-white/40 text-[15px] leading-relaxed overflow-hidden"
+          class="w-full bg-transparent resize-none outline-none text-user-message-text placeholder-user-message-text/40 text-[15px] leading-relaxed overflow-hidden"
           @input="autoResizeEdit"
           @keydown.enter.meta.prevent="submitEdit"
           @keydown.enter.ctrl.prevent="submitEdit"
@@ -480,7 +480,7 @@ const imageGridClass = computed(() => {
             v-for="(url, idx) in imageDataUrls"
             :key="idx"
             :src="url"
-            class="h-24 rounded-lg object-cover border border-white/20"
+            class="h-24 rounded-lg object-cover border border-user-message-text/20"
             alt="Attached image"
           >
         </div>
@@ -507,8 +507,8 @@ const imageGridClass = computed(() => {
             :href="file.href"
             :target="file.href ? '_blank' : undefined"
             :rel="file.href ? 'noopener noreferrer' : undefined"
-            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-black/25 text-white/90 border border-white/15"
-            :class="file.href ? 'cursor-pointer hover:bg-black/35 focus-visible:outline-2 focus-visible:outline-white/70' : ''"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-user-message-text/15 text-user-message-text border border-user-message-text/15"
+            :class="file.href ? 'cursor-pointer hover:bg-user-message-text/25 focus-visible:outline-2 focus-visible:outline-user-message-text/70' : ''"
             :title="file.href ? `Open ${file.name}` : file.name"
           >
             <Icon
@@ -520,13 +520,13 @@ const imageGridClass = computed(() => {
         </div>
         <div class="flex gap-2 mt-2 justify-end">
           <button
-            class="px-2.5 py-1 rounded-lg text-xs text-white/60 hover:text-white/90 transition-colors"
+            class="px-2.5 py-1 rounded-lg text-xs text-user-message-text/75 hover:text-user-message-text transition-colors"
             @click="cancelEdit"
           >
             Cancel
           </button>
           <button
-            class="px-2.5 py-1 rounded-lg text-xs bg-white/20 hover:bg-white/30 text-white font-medium transition-colors"
+            class="px-2.5 py-1 rounded-lg text-xs bg-user-message-text/20 hover:bg-user-message-text/30 text-user-message-text font-medium transition-colors"
             @click="submitEdit"
           >
             Send
@@ -550,7 +550,7 @@ const imageGridClass = computed(() => {
             v-for="(url, idx) in imageDataUrls"
             :key="idx"
             :src="url"
-            class="h-32 rounded-lg object-cover border border-white/20 cursor-pointer hover:opacity-80 transition-opacity"
+            class="h-32 rounded-lg object-cover border border-user-message-text/20 cursor-pointer hover:opacity-80 transition-opacity"
             title="Click to enlarge"
             @click="lightboxSrc = url"
           >
@@ -579,8 +579,8 @@ const imageGridClass = computed(() => {
             :href="file.href"
             :target="file.href ? '_blank' : undefined"
             :rel="file.href ? 'noopener noreferrer' : undefined"
-            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-black/25 text-white/90 backdrop-blur-sm border border-white/15"
-            :class="file.href ? 'cursor-pointer hover:bg-black/35 focus-visible:outline-2 focus-visible:outline-white/70' : ''"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-user-message-text/15 text-user-message-text backdrop-blur-sm border border-user-message-text/15"
+            :class="file.href ? 'cursor-pointer hover:bg-user-message-text/25 focus-visible:outline-2 focus-visible:outline-user-message-text/70' : ''"
             :title="file.href ? `Open ${file.name}` : file.name"
           >
             <Icon

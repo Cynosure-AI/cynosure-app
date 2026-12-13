@@ -40,9 +40,9 @@ describe('HITLDialog', () => {
     expect(badges.map((badge) => badge.text())).toEqual([
       'Read', 'Write', 'Destructive', 'Unclassified',
     ])
-    expect(badges[0].classes()).toContain('border-sky-500/30')
-    expect(badges[1].classes()).toContain('border-amber-500/30')
-    expect(badges[2].classes()).toContain('border-red-500/30')
+    expect(badges[0].classes()).toContain('border-status-info/30')
+    expect(badges[1].classes()).toContain('border-status-warning/30')
+    expect(badges[2].classes()).toContain('border-status-danger/30')
     expect(wrapper.findAll('[data-content-kind="json"]')).toHaveLength(4)
   })
 

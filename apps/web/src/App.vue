@@ -291,14 +291,16 @@ onUnmounted(() => {
         >
           Open Authorization Page
         </a>
-        <button
+        <BaseButton
           v-if="mcpAuthOpened.has(mcpAuthRequests[0]?.serverId)"
-          class="w-full px-4 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-center font-medium transition-colors shadow-lg shadow-emerald-500/20"
+          variant="primary"
+          size="lg"
+          class="w-full"
           :disabled="mcpAuthReconnecting === mcpAuthRequests[0]?.serverId"
           @click="reconnectAfterAuth(mcpAuthRequests[0]?.serverId)"
         >
           {{ mcpAuthReconnecting === mcpAuthRequests[0]?.serverId ? 'Connecting...' : 'I\'ve Authorized — Reconnect' }}
-        </button>
+        </BaseButton>
         <BaseButton
           size="lg"
           class="w-full"

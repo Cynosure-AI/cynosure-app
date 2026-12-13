@@ -123,7 +123,7 @@ function onMaxCtxSliderInput(event: Event) {
         <ToggleSwitch
           :model-value="agent.autoApproveTools"
           label="Auto-approve all tools"
-          color="amber"
+          color="warning"
           class="mt-0.5"
           @update:model-value="emit('update', 'autoApproveTools', $event)"
         />
@@ -198,7 +198,7 @@ function onMaxCtxSliderInput(event: Event) {
                 :min="MIN_CONTEXT_TOKENS"
                 :max="maxCtxSliderMax"
                 :step="CONTEXT_TOKEN_STEP"
-                class="h-2 min-w-0 flex-1 cursor-pointer accent-amber-400"
+                class="h-2 min-w-0 flex-1 cursor-pointer accent-status-warning"
                 @input="onMaxCtxSliderInput"
               >
               <div class="flex shrink-0 items-center gap-2">
@@ -223,7 +223,7 @@ function onMaxCtxSliderInput(event: Event) {
         <ToggleSwitch
           :model-value="maxCtxEnabled"
           label="Limit context window"
-          color="amber"
+          color="warning"
           class="mt-0.5"
           @update:model-value="onMaxCtxToggle"
         />

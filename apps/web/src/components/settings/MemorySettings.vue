@@ -398,7 +398,7 @@ function cancelDrop() {
 
       <p
         v-if="embError"
-        class="rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-xs text-status-danger"
+        class="rounded-lg border border-status-danger/25 bg-status-danger/10 px-3 py-2 text-xs text-status-danger"
         role="alert"
       >
         {{ embError }}
@@ -560,14 +560,14 @@ function cancelDrop() {
       class="p-6 space-y-4 bg-dream-card"
     >
       <div>
-        <h3 class="text-sm font-medium text-gray-200 flex items-center gap-2">
+        <h3 class="text-sm font-medium text-white flex items-center gap-2">
           <Icon
             icon="lucide:moon-star"
             class="w-5 h-5"
           />
           Dream Mode
         </h3>
-        <p class="text-xs text-gray-500 mt-1">
+        <p class="text-xs text-white/75 mt-1">
           Automatically reviews new conversations to learn useful facts and update memory. Whether a conversation is reviewed follows the
           Dreaming option of its agent or the default chat, which scheduled runs and projects inherit.
           Checks every minute after a conversation has been inactive for 5 minutes, while the server is running.
@@ -600,7 +600,7 @@ function cancelDrop() {
       :show="showDropConfirm"
       title="Embedding Model Changed"
       icon="lucide:alert-triangle"
-      icon-color="amber"
+      icon-color="warning"
       @close="cancelDrop"
     >
       <p class="text-ink-secondary leading-relaxed">
@@ -636,13 +636,15 @@ function cancelDrop() {
         >
           {{ embSaving ? 'Re-Embedding...' : 'Re-Embed All Memories' }}
         </BaseButton>
-        <button
+        <BaseButton
+          variant="danger"
+          size="lg"
+          class="w-full"
           :disabled="embSaving"
-          class="w-full px-4 py-3 bg-amber-600 hover:bg-amber-500 disabled:bg-theme-700 text-white rounded-xl text-center font-medium transition-colors"
           @click="confirmDrop"
         >
           {{ embSaving ? 'Saving...' : 'Drop & Save' }}
-        </button>
+        </BaseButton>
         <BaseButton
           size="lg"
           class="w-full"

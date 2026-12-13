@@ -203,7 +203,7 @@ defineExpose({ reload: () => load() })
     <div
       v-if="error"
       role="alert"
-      class="flex items-start gap-2 whitespace-pre-line rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300"
+      class="flex items-start gap-2 whitespace-pre-line rounded-lg border border-status-danger/30 bg-status-danger/10 px-3 py-2 text-sm text-status-danger"
     >
       <Icon
         icon="lucide:circle-alert"

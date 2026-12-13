@@ -15,7 +15,7 @@
       <div
         v-for="provider in providerStore.providers"
         :key="provider.id"
-        class="flex items-center gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-4 py-3"
+        class="flex items-center gap-3 rounded-xl border border-status-success/25 bg-status-success/5 px-4 py-3"
       >
         <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-theme-900 p-1.5 ring-1 ring-theme-700">
           <img

@@ -336,7 +336,7 @@ describe('PreTurnContextTimeline', () => {
     })
     const status = wrapper.get('[role="status"]')
     expect(status.text()).toBe('Memory reranking failed')
-    expect(status.classes()).toContain('text-red-300')
+    expect(status.classes()).toContain('text-status-danger')
     await wrapper.get('.pre-turn-card > button').trigger('click')
     const text = wrapper.text()
     expect(text).toContain('Reranking failed')

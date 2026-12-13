@@ -12,8 +12,8 @@ const props = defineProps<{
   hideHeader?: boolean
   /** Iconify icon name for the header badge */
   icon?: string
-  /** Color theme for the icon badge: 'accent' | 'red' | 'amber' */
-  iconColor?: 'accent' | 'red' | 'amber'
+  /** Color theme for the icon badge: 'accent' | 'danger' | 'warning' */
+  iconColor?: 'accent' | 'danger' | 'warning'
   /** Max width class (default: 'max-w-md') */
   maxWidth?: string
   /** Max height class for the dialog panel (default: 'max-h-[90vh]') */
@@ -77,8 +77,8 @@ const { layerStyle } = useDialog({ open: () => props.show, panel: panelRef, onEs
                 class="p-2 rounded-lg"
                 :class="{
                   'bg-accent-500/20 text-accent-fg': iconColor === 'accent' || !iconColor,
-                  'bg-red-500/20 text-status-danger': iconColor === 'red',
-                  'bg-amber-500/20 text-status-warning': iconColor === 'amber',
+                  'bg-status-danger/20 text-status-danger': iconColor === 'danger',
+                  'bg-status-warning/20 text-status-warning': iconColor === 'warning',
                 }"
               >
                 <Icon

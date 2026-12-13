@@ -34,7 +34,7 @@ withDefaults(defineProps<{
       {
         ghost: 'not-disabled:hover:bg-theme-800 not-disabled:hover:text-theme-100',
         outline: 'border border-theme-700 not-disabled:hover:border-theme-600 not-disabled:hover:bg-theme-800 not-disabled:hover:text-theme-100',
-        danger: 'not-disabled:hover:bg-red-500/10 not-disabled:hover:text-status-danger',
+        danger: 'not-disabled:hover:bg-status-danger/10 not-disabled:hover:text-status-danger',
       }[variant],
       active ? 'bg-theme-800 text-theme-100' : 'text-ink-muted',
     ]"

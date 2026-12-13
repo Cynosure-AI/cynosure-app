@@ -282,7 +282,7 @@ onUnmounted(() => {
 
     <p
       v-if="error"
-      class="mb-3 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300"
+      class="mb-3 rounded-lg bg-status-danger/10 px-3 py-2 text-sm text-status-danger"
     >
       {{ error }}
     </p>
@@ -307,11 +307,11 @@ onUnmounted(() => {
         <Icon
           :icon="mode === 'trash' ? 'lucide:file-x-2' : hasRecentDreamUpdate(row) ? 'lucide:moon' : documentTypeStyle(fileExtension(row.fileName)).icon"
           class="mb-3 h-10 w-10"
-          :class="mode === 'trash' ? 'text-status-danger' : hasRecentDreamUpdate(row) ? 'text-[#f4c072]' : documentTypeStyle(fileExtension(row.fileName)).text"
+          :class="mode === 'trash' ? 'text-status-danger' : hasRecentDreamUpdate(row) ? 'text-hue-amber' : documentTypeStyle(fileExtension(row.fileName)).text"
         />
         <span
           class="w-full truncate text-sm font-medium"
-          :class="hasRecentDreamUpdate(row) ? 'text-[#f4c072]' : 'text-theme-200'"
+          :class="hasRecentDreamUpdate(row) ? 'text-hue-amber' : 'text-theme-200'"
         >{{ row.fileName }}</span>
         <span class="mt-1 w-full truncate text-[11px] text-ink-faint">{{ row.folderName }}</span>
         <span class="mt-1 text-[11px] text-ink-muted">{{ new Date('deletedAt' in row ? row.deletedAt : row.modifiedAt).toLocaleString() }}</span>
@@ -368,10 +368,10 @@ onUnmounted(() => {
           <Icon
             :icon="mode === 'trash' ? 'lucide:file-x-2' : hasRecentDreamUpdate(row) ? 'lucide:moon' : documentTypeStyle(fileExtension(row.fileName)).icon"
             class="h-5 w-5 shrink-0"
-            :class="mode === 'trash' ? 'text-status-danger' : hasRecentDreamUpdate(row) ? 'text-[#f4c072]' : documentTypeStyle(fileExtension(row.fileName)).text"
+            :class="mode === 'trash' ? 'text-status-danger' : hasRecentDreamUpdate(row) ? 'text-hue-amber' : documentTypeStyle(fileExtension(row.fileName)).text"
           /><span
             class="truncate text-sm font-medium"
-            :class="hasRecentDreamUpdate(row) ? 'text-[#f4c072]' : 'text-theme-200'"
+            :class="hasRecentDreamUpdate(row) ? 'text-hue-amber' : 'text-theme-200'"
           >{{ row.fileName }}</span>
         </div>
       </template>
@@ -458,7 +458,7 @@ onUnmounted(() => {
         </div>
         <p
           v-else-if="diffError"
-          class="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300"
+          class="rounded-lg bg-status-danger/10 px-3 py-2 text-sm text-status-danger"
         >
           {{ diffError }}
         </p>

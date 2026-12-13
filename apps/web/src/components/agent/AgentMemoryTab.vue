@@ -137,7 +137,7 @@ onMounted(() => loadFolders())
 
       <div
         v-if="missingFolderIds.length"
-        class="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3"
+        class="mb-3 rounded-lg border border-status-warning/30 bg-status-warning/5 px-4 py-3"
       >
         <div class="flex items-start gap-2">
           <Icon
@@ -145,17 +145,17 @@ onMounted(() => loadFolders())
             class="mt-0.5 h-4 w-4 shrink-0 text-status-warning"
           />
           <div class="min-w-0 flex-1">
-            <p class="text-xs font-medium text-amber-300">
+            <p class="text-xs font-medium text-status-warning">
               {{ missingFolderIds.length }} assigned memory folder{{ missingFolderIds.length > 1 ? 's' : '' }} unavailable
             </p>
-            <p class="mt-0.5 text-[11px] text-status-warning/60">
+            <p class="mt-0.5 text-[11px] text-status-warning">
               These folders are assigned to this agent but no longer found in Memory.
             </p>
             <div class="mt-2 flex flex-wrap gap-1.5">
               <span
                 v-for="id in missingFolderIds"
                 :key="id"
-                class="inline-flex max-w-full items-center gap-1 break-all rounded bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-300/80"
+                class="inline-flex max-w-full items-center gap-1 break-all rounded bg-status-warning/10 px-2 py-0.5 font-mono text-[10px] text-status-warning"
               >
                 <Icon
                   icon="lucide:folder-x"
@@ -165,7 +165,7 @@ onMounted(() => loadFolders())
               </span>
             </div>
             <button
-              class="mt-2.5 flex items-center gap-1 text-[11px] font-medium text-status-warning transition-colors hover:text-amber-300"
+              class="mt-2.5 flex items-center gap-1 text-[11px] font-medium text-status-warning transition-colors hover:underline"
               @click="removeMissingFolders"
             >
               <Icon

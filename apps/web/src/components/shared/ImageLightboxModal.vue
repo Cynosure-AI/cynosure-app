@@ -54,7 +54,7 @@ const downloadName = computed(() => {
         <a
           :href="src"
           :download="downloadName"
-          class="inline-flex items-center gap-2 rounded-full bg-theme-800/80 px-3 py-2 text-sm text-theme-300 transition-colors hover:bg-theme-700 hover:text-white"
+          class="inline-flex items-center gap-2 rounded-full bg-theme-800/80 px-3 py-2 text-sm text-theme-300 transition-colors hover:bg-theme-700 hover:text-theme-100"
           title="Download image"
           aria-label="Download image"
           @click.stop
@@ -66,7 +66,7 @@ const downloadName = computed(() => {
           <span class="hidden sm:inline">Download</span>
         </a>
         <button
-          class="rounded-full bg-theme-800/80 p-2 text-theme-300 transition-colors hover:bg-theme-700 hover:text-white"
+          class="rounded-full bg-theme-800/80 p-2 text-theme-300 transition-colors hover:bg-theme-700 hover:text-theme-100"
           title="Close"
           aria-label="Close image preview"
           @click="emit('close')"

@@ -122,7 +122,7 @@ function jobKindLabel(kind: MemoryIndexJob["kind"]): string {
         <div class="font-medium">
           {{ jobKindLabel(job.kind) }} failed for {{ job.fileName }}
         </div>
-        <div class="mt-0.5 break-words text-status-danger/80">
+        <div class="mt-0.5 break-words text-status-danger">
           {{ job.error || "Unknown error" }}
         </div>
       </div>

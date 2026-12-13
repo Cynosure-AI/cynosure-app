@@ -135,7 +135,7 @@ defineExpose({ optionId })
             :class="option.state === 'on'
               ? 'bg-accent-600/20 text-accent-fg'
               : option.state === 'mixed'
-                ? 'bg-amber-500/15 text-status-warning'
+                ? 'bg-status-warning/15 text-status-warning'
                 : 'bg-theme-800 text-ink-muted'"
           >{{ option.state === 'mixed' ? 'Some' : option.state }}</span>
         </div>

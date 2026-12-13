@@ -496,7 +496,7 @@ onBeforeUnmount(() => {
 
       <div
         v-if="error"
-        class="px-5 py-2 bg-red-500/10 border-b border-red-500/20 text-xs text-red-300 shrink-0"
+        class="px-5 py-2 bg-status-danger/10 border-b border-status-danger/20 text-xs text-status-danger shrink-0"
       >
         {{ error }}
       </div>

@@ -6,8 +6,8 @@ import ModalDialog from './ModalDialog.vue'
 import { confirmRequest } from '../../composables/useConfirm'
 
 const LOOKS = {
-  danger: { icon: 'lucide:trash-2', iconColor: 'red', button: 'danger' },
-  warning: { icon: 'lucide:triangle-alert', iconColor: 'amber', button: 'primary' },
+  danger: { icon: 'lucide:trash-2', iconColor: 'danger', button: 'danger' },
+  warning: { icon: 'lucide:triangle-alert', iconColor: 'warning', button: 'primary' },
   default: { icon: 'lucide:circle-help', iconColor: 'accent', button: 'primary' },
 } as const
 
@@ -68,7 +68,7 @@ async function confirm(): Promise<void> {
     </p>
     <p
       v-if="error"
-      class="mt-3 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-xs text-status-danger"
+      class="mt-3 rounded-lg border border-status-danger/25 bg-status-danger/10 px-3 py-2 text-xs text-status-danger"
       role="alert"
     >
       {{ error }}

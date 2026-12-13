@@ -27,14 +27,14 @@ const badges = computed<BehaviorBadge[]>(() => {
           key: 'read-only',
           label: 'read only',
           icon: 'lucide:eye',
-          classes: 'bg-green-500/10 text-status-green',
+          classes: 'bg-status-success/10 text-status-success',
           title: 'Server-declared hint: this tool does not modify its environment.',
         }
       : {
           key: 'writes',
           label: 'writes',
           icon: 'lucide:pencil',
-          classes: 'bg-amber-500/10 text-status-warning',
+          classes: 'bg-status-warning/10 text-status-warning',
           title: 'Server-declared hint: this tool may modify its environment.',
         })
   }
@@ -46,14 +46,14 @@ const badges = computed<BehaviorBadge[]>(() => {
           key: 'destructive',
           label: 'destructive',
           icon: 'lucide:triangle-alert',
-          classes: 'bg-red-500/10 text-status-danger',
+          classes: 'bg-status-danger/10 text-status-danger',
           title: 'Server-declared hint: this tool may delete or overwrite existing state.',
         }
       : {
           key: 'additive',
           label: 'additive',
           icon: 'lucide:plus',
-          classes: 'bg-blue-500/10 text-blue-400',
+          classes: 'bg-status-info/10 text-status-info',
           title: 'Server-declared hint: this tool performs only additive updates.',
         })
   }
@@ -64,14 +64,14 @@ const badges = computed<BehaviorBadge[]>(() => {
           key: 'idempotent',
           label: 'idempotent',
           icon: 'lucide:repeat-2',
-          classes: 'bg-cyan-500/10 text-cyan-400',
+          classes: 'bg-hue-cyan/10 text-hue-cyan',
           title: 'Server-declared hint: repeating the same call has no additional effect.',
         }
       : {
           key: 'repeat-effects',
           label: 'repeat effects',
           icon: 'lucide:repeat',
-          classes: 'bg-orange-500/10 text-orange-400',
+          classes: 'bg-status-warning/10 text-status-warning',
           title: 'Server-declared hint: repeating the same call may cause additional effects.',
         })
   }
@@ -82,7 +82,7 @@ const badges = computed<BehaviorBadge[]>(() => {
           key: 'open-world',
           label: 'external',
           icon: 'lucide:globe-2',
-          classes: 'bg-violet-500/10 text-status-violet',
+          classes: 'bg-hue-violet/10 text-hue-violet',
           title: 'Server-declared hint: this tool may interact with external systems or data.',
         }
       : {

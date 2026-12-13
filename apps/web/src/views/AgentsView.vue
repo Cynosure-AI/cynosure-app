@@ -444,7 +444,7 @@ function formatDate(timestamp: number): string {
             >
               <span
                 class="flex items-center gap-1 rounded px-1.5 py-0.5"
-                :class="item.autoToolRouting ? 'bg-emerald-500/15 text-status-success' : 'bg-theme-700/50 text-ink-muted'"
+                :class="item.autoToolRouting ? 'bg-status-success/15 text-status-success' : 'bg-theme-700/50 text-ink-muted'"
               ><Icon
                 icon="lucide:wrench"
                 class="h-3 w-3"
@@ -526,7 +526,7 @@ function formatDate(timestamp: number): string {
             >
               <span
                 class="flex items-center rounded px-1.5 py-1"
-                :class="item.autoMemory ? 'bg-emerald-500/15 text-status-success' : 'bg-theme-700/50 text-ink-faint'"
+                :class="item.autoMemory ? 'bg-status-success/15 text-status-success' : 'bg-theme-700/50 text-ink-faint'"
               ><Icon
                 icon="lucide:database"
                 class="h-3 w-3"

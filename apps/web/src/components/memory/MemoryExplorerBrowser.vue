@@ -155,7 +155,7 @@ function onRowDrop(item: ExplorerRow, event: DragEvent): void {
     <template #col-status="{ item: file }">
       <span
         class="inline-flex items-center gap-1.5 text-xs"
-        :class="file.status === 'indexed' ? 'text-status-green' : 'text-ink-muted'"
+        :class="file.status === 'indexed' ? 'text-status-success' : 'text-ink-muted'"
       >
         <Icon
           :icon="statusIcon(file.status)"
@@ -291,7 +291,7 @@ function onRowDrop(item: ExplorerRow, event: DragEvent): void {
       <span class="mt-1 text-xs text-ink-faint sm:text-sm">{{ formatFileSize(file.size) }}</span>
       <span
         class="mt-2 inline-flex items-center gap-1 text-xs sm:text-sm"
-        :class="isJobActive('reindex', file.fileName) ? 'text-status-warning' : file.status === 'indexed' ? 'text-status-green' : 'text-ink-muted'"
+        :class="isJobActive('reindex', file.fileName) ? 'text-status-warning' : file.status === 'indexed' ? 'text-status-success' : 'text-ink-muted'"
       >
         <Icon
           :icon="isJobActive('reindex', file.fileName) ? 'lucide:loader-2' : statusIcon(file.status)"
@@ -399,7 +399,7 @@ function onRowDrop(item: ExplorerRow, event: DragEvent): void {
       <span
         v-else
         class="inline-flex items-center gap-1.5 text-xs"
-        :class="item.status === 'indexed' ? 'text-status-green' : 'text-ink-muted'"
+        :class="item.status === 'indexed' ? 'text-status-success' : 'text-ink-muted'"
       ><Icon
         :icon="statusIcon(item.status)"
         class="h-3.5 w-3.5"

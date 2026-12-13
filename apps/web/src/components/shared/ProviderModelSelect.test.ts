@@ -188,7 +188,7 @@ describe('ProviderModelSelect favorites', () => {
 
     const row = wrapper.findAll('[role="option"]')
       .find((option) => (option.attributes('data-value') || '').includes('video/model'))!
-    expect(row.find('.text-amber-400').exists()).toBe(true)
+    expect(row.find('.text-hue-amber').exists()).toBe(true)
   })
 
   test('shortens agent and provider defaults only in the collapsed trigger', async () => {
@@ -305,8 +305,8 @@ describe('ProviderModelSelect favorites', () => {
       .find((row) => (row.attributes('data-value') || '').includes('image/model'))!
     const transcription = wrapper.findAll('[role="option"]')
       .find((row) => (row.attributes('data-value') || '').includes('transcription/model'))!
-    expect(image.html()).toContain('bg-emerald-500/10')
-    expect(transcription.html()).toContain('bg-blue-500/10')
+    expect(image.html()).toContain('bg-hue-green/10')
+    expect(transcription.html()).toContain('bg-hue-blue/10')
   })
 
   test('does not let another mounted selector overwrite a versioned favorite', async () => {

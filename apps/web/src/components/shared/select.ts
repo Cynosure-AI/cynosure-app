@@ -9,7 +9,7 @@ export interface SelectOption<T extends string | number = string> {
   disabled?: boolean
   /** Small badge to the right of the label. */
   tag?: string
-  tagVariant?: 'default' | 'cyan' | 'green' | 'blue' | 'amber' | 'rose'
+  tagVariant?: 'default' | 'green' | 'blue' | 'amber' | 'red'
   /** Shows this icon instead of the tag text. */
   tagIconName?: string
   /** A button at the end of the row, such as a favorite star. */

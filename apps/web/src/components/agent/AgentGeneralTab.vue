@@ -129,7 +129,7 @@ function insertSystemPromptTag(tag: string): void {
         <ToggleSwitch
           :model-value="agent.favorite"
           label="Favorite this agent"
-          color="amber"
+          color="warning"
           size="md"
           @update:model-value="emit('update', 'favorite', $event)"
         />
@@ -186,7 +186,7 @@ function insertSystemPromptTag(tag: string): void {
       <div class="flex items-center gap-2 mb-1">
         <Icon
           icon="lucide:lightbulb"
-          class="w-4 h-4 text-status-indigo"
+          class="w-4 h-4 text-hue-indigo"
         />
         <h3 class="text-sm font-medium text-theme-200">
           Thinking / Reasoning

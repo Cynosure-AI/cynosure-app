@@ -100,10 +100,10 @@ const originConfig: Record<
   { icon: string; color: string; label: string }
 > = {
   cron: { icon: "lucide:calendar-clock", color: "text-status-info", label: "Schedule" },
-  channel: { icon: "lucide:send", color: "text-teal-400", label: "Channel" },
+  channel: { icon: "lucide:send", color: "text-hue-teal", label: "Channel" },
   "multi-agent": {
     icon: "lucide:network",
-    color: "text-purple-400",
+    color: "text-hue-violet",
     label: "Multi-Agent",
   },
 };

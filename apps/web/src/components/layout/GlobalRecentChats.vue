@@ -387,7 +387,7 @@ onBeforeUnmount(() => {
         :class="{
           'bg-theme-800': conversation.id === chatStore.activeConversationId,
           'bg-accent-500/10 hover:bg-accent-500/15': selection.isSelected(conversation.id),
-          'bg-amber-500/20 hover:bg-amber-500/25': awaitingIds.has(conversation.id),
+          'bg-status-warning/20 hover:bg-status-warning/25': awaitingIds.has(conversation.id),
         }"
         @click="openConversation(conversation, $event)"
         @mousedown.shift.prevent
@@ -449,7 +449,7 @@ onBeforeUnmount(() => {
           </span>
           <span
             v-if="awaitingIds.has(conversation.id)"
-            class="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-theme-900 animate-pulse"
+            class="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-status-warning ring-2 ring-theme-900 animate-pulse"
             title="Waiting for your approval"
           />
           <DreamingBadge v-else-if="dreamingIds.has(conversation.id)" />
@@ -476,7 +476,7 @@ onBeforeUnmount(() => {
             <span
               v-else
               class="truncate text-xs"
-              :class="awaitingIds.has(conversation.id) ? 'font-medium text-amber-200' : 'text-theme-300'"
+              :class="awaitingIds.has(conversation.id) ? 'font-medium text-status-warning' : 'text-theme-300'"
             >{{ conversation.title }}</span>
           </span>
           <span

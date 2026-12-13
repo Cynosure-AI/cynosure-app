@@ -237,7 +237,7 @@ const tabs = computed<TabDef<AgentSectionId>[]>(() => {
       <template #icon>
         <div
           class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg"
-          :class="{ 'bg-linear-to-br from-accent-500/20 to-purple-500/20': headerIconUrl }"
+          :class="{ 'bg-linear-to-br from-accent-500/20 to-hue-violet/20': headerIconUrl }"
         >
           <AgentAvatar
             :name="agent.name"

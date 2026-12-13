@@ -393,9 +393,9 @@ async function toggleMic(): Promise<void> {
         class="relative p-1.5 rounded-lg transition-all duration-300 shrink-0"
         :class="
           whisperStatus === 'recording'
-            ? 'bg-red-600 text-white hover:bg-red-500 animate-pulse shadow-[0_0_12px_rgba(239,68,68,0.5)]'
+            ? 'bg-status-danger-solid text-white hover:brightness-110 animate-pulse shadow-[0_0_12px] shadow-status-danger/50'
             : whisperStatus === 'transcribing'
-              ? 'bg-amber-500/20 text-status-warning shadow-[0_0_16px_rgba(245,158,11,0.4)] animate-whisper-glow cursor-wait'
+              ? 'bg-status-warning/20 text-status-warning animate-whisper-glow cursor-wait'
               : whisperStatus === 'loading'
                 ? 'text-status-warning cursor-wait'
                 : 'text-ink-muted hover:text-theme-300'
@@ -445,7 +445,7 @@ async function toggleMic(): Promise<void> {
         <!-- Transcribing badge with animated dots -->
         <span
           v-if="whisperStatus === 'transcribing'"
-          class="absolute -top-1.5 -right-1.5 flex h-4 min-w-14 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[9px] font-bold text-black tracking-wide"
+          class="absolute -top-1.5 -right-1.5 flex h-4 min-w-14 items-center justify-center rounded-full bg-status-warning px-1.5 text-[9px] font-bold text-theme-950 tracking-wide"
         >
           <span class="inline-flex">
             <span class="animate-dot1">.</span>
@@ -468,7 +468,7 @@ async function toggleMic(): Promise<void> {
     <button
       v-if="showCancelButton"
       type="button"
-      class="group/stop inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-red-500/45 bg-red-500/10 px-2.5 text-red-700 transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400/70 dark:border-red-500/70 dark:bg-red-500/25 dark:text-red-100"
+      class="group/stop inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-status-danger/50 bg-status-danger/15 px-2.5 text-status-danger transition-colors hover:border-status-danger-solid hover:bg-status-danger-solid hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-status-danger/70"
       title="Stop the current response"
       aria-label="Stop current response"
       @click="onCancelClick"
@@ -478,7 +478,7 @@ async function toggleMic(): Promise<void> {
       <span class="flex h-4 w-4 items-center justify-center">
         <Icon
           icon="mdi:square-rounded"
-          class="h-3.5 w-3.5 text-red-600 transition-colors group-hover/stop:text-white dark:text-red-400"
+          class="h-3.5 w-3.5"
         />
       </span>
       <span class="hidden sm:inline text-xs font-medium">Stop</span>
@@ -547,10 +547,10 @@ async function toggleMic(): Promise<void> {
 @keyframes whisper-glow {
   0%,
   100% {
-    box-shadow: 0 0 8px rgba(245, 158, 11, 0.3);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--color-status-warning) 30%, transparent);
   }
   50% {
-    box-shadow: 0 0 20px rgba(245, 158, 11, 0.6);
+    box-shadow: 0 0 20px color-mix(in srgb, var(--color-status-warning) 60%, transparent);
   }
 }
 .animate-whisper-glow {

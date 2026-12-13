@@ -101,12 +101,12 @@ async function doReset(): Promise<void> {
         v-for="module in resetModules"
         :key="module.key"
         class="flex items-start gap-3 p-3 rounded-lg border transition-colors cursor-pointer"
-        :class="selectedModules[module.key] ? 'border-red-500/40 bg-red-500/5' : 'border-theme-700 bg-theme-900 hover:border-theme-600'"
+        :class="selectedModules[module.key] ? 'border-status-danger/40 bg-status-danger/5' : 'border-theme-700 bg-theme-900 hover:border-theme-600'"
       >
         <input
           v-model="selectedModules[module.key]"
           type="checkbox"
-          class="mt-0.5 h-4 w-4 accent-red-600 shrink-0"
+          class="mt-0.5 h-4 w-4 accent-status-danger shrink-0"
         >
         <Icon
           :icon="module.icon"
@@ -119,12 +119,12 @@ async function doReset(): Promise<void> {
       </label>
     </div>
 
-    <div class="flex items-center gap-2 p-2.5 rounded-lg bg-red-500/10 border border-red-500/20">
+    <div class="flex items-center gap-2 p-2.5 rounded-lg bg-status-danger/10 border border-status-danger/20">
       <Icon
         icon="lucide:alert-triangle"
         class="w-4 h-4 text-status-danger shrink-0"
       />
-      <p class="text-xs text-status-danger/90">
+      <p class="text-xs text-status-danger">
         Selected reset actions are irreversible. Export a backup first if you may need this data later.
       </p>
     </div>
@@ -148,7 +148,7 @@ async function doReset(): Promise<void> {
         <Icon
           :icon="resetResults[module.key].errors.length === 0 ? 'lucide:check' : 'lucide:alert-circle'"
           class="w-3.5 h-3.5"
-          :class="resetResults[module.key].errors.length === 0 ? 'text-status-green' : 'text-status-warning'"
+          :class="resetResults[module.key].errors.length === 0 ? 'text-status-success' : 'text-status-warning'"
         />
         <span>{{ module.label }} {{ resetResults[module.key].errors.length === 0 ? 'cleared' : 'completed with errors' }}</span>
       </div>
@@ -170,7 +170,7 @@ async function doReset(): Promise<void> {
     :show="showResetConfirm"
     title="Reset Selected Data"
     icon="lucide:alert-triangle"
-    icon-color="red"
+    icon-color="danger"
     @close="closeConfirm"
   >
     <p class="text-sm text-ink-secondary mb-4">
@@ -180,7 +180,7 @@ async function doReset(): Promise<void> {
       <span
         v-for="module in resetModules.filter((item) => selectedModules[item.key])"
         :key="module.key"
-        class="px-2 py-1 rounded bg-red-500/10 text-red-300 text-xs"
+        class="px-2 py-1 rounded bg-status-danger/10 text-status-danger text-xs"
       >
         {{ module.label }}
       </span>

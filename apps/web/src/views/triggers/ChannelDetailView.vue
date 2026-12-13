@@ -87,8 +87,8 @@ const stateMeta = computed(() => {
       description: 'This channel is online and listening for messages.',
       icon: 'lucide:radio',
       color: 'text-status-success',
-      bg: 'bg-emerald-500/10',
-      border: 'border-emerald-500/25',
+      bg: 'bg-status-success/10',
+      border: 'border-status-success/25',
       spin: false,
     }
   }
@@ -98,8 +98,8 @@ const stateMeta = computed(() => {
       description: channel.value.status.error,
       icon: 'lucide:circle-alert',
       color: 'text-status-danger',
-      bg: 'bg-red-500/10',
-      border: 'border-red-500/25',
+      bg: 'bg-status-danger/10',
+      border: 'border-status-danger/25',
       spin: false,
     }
   }
@@ -108,8 +108,8 @@ const stateMeta = computed(() => {
     description: 'This channel is enabled and waiting for a connection.',
     icon: 'lucide:loader-2',
     color: 'text-status-warning',
-    bg: 'bg-amber-500/10',
-    border: 'border-amber-500/25',
+    bg: 'bg-status-warning/10',
+    border: 'border-status-warning/25',
     spin: true,
   }
 })
@@ -255,12 +255,12 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
         <template #icon>
           <div
             class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg"
-            :class="channel.type === 'telegram' ? 'bg-sky-500/20' : channel.type === 'discord' ? 'bg-indigo-500/20' : 'bg-purple-500/20'"
+            :class="channel.type === 'telegram' ? 'bg-hue-sky/20' : channel.type === 'discord' ? 'bg-hue-indigo/20' : 'bg-hue-violet/20'"
           >
             <Icon
               :icon="channelTypeMeta.icon"
               class="h-6 w-6"
-              :class="channel.type === 'telegram' ? 'text-status-info' : channel.type === 'discord' ? 'text-status-indigo' : 'text-purple-400'"
+              :class="channel.type === 'telegram' ? 'text-hue-sky' : channel.type === 'discord' ? 'text-hue-indigo' : 'text-hue-violet'"
             />
           </div>
         </template>
@@ -302,7 +302,7 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
           <div class="flex items-center gap-2 mb-1">
             <Icon
               icon="lucide:plug"
-              class="w-4 h-4 text-status-violet"
+              class="w-4 h-4 text-hue-violet"
             />
             <h3 class="text-sm font-medium text-theme-200">
               Platform
@@ -491,7 +491,7 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
                 v-model="dlgEnabled"
                 label="Enable channel"
                 size="md"
-                color="emerald"
+                color="success"
                 class="mt-0.5 shrink-0"
               />
             </div>
@@ -526,9 +526,9 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
               :disabled="testing || Boolean(problem)"
               class="flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-colors disabled:opacity-40 shrink-0"
               :class="testResult?.success
-                ? 'border-emerald-500/30 bg-emerald-500/5 text-status-success'
+                ? 'border-status-success/30 bg-status-success/5 text-status-success'
                 : testResult && !testResult.success
-                  ? 'border-red-500/30 bg-red-500/5 text-status-danger'
+                  ? 'border-status-danger/30 bg-status-danger/5 text-status-danger'
                   : 'border-theme-700 bg-theme-900 text-ink-secondary hover:text-theme-200 hover:border-theme-600'"
               @click="testConnection"
             >
@@ -554,7 +554,7 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
 
           <div
             v-if="channel.status?.error"
-            class="mt-3 rounded-lg border border-red-500/20 bg-red-500/5 px-3 py-2 text-sm text-red-300"
+            class="mt-3 rounded-lg border border-status-danger/20 bg-status-danger/5 px-3 py-2 text-sm text-status-danger"
           >
             {{ channel.status.error }}
           </div>

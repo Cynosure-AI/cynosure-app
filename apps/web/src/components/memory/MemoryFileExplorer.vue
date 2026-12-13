@@ -970,7 +970,7 @@ function folderIndexSummary(folder: MemoryFolder): {
     return {
       label: `${indexed}/${total} Partially Indexed · Indexing…`,
       icon: "lucide:loader-2",
-      colorClass: "text-orange-400",
+      colorClass: "text-status-warning",
       ratio: total ? indexed / total : 0,
     };
   }
@@ -979,7 +979,7 @@ function folderIndexSummary(folder: MemoryFolder): {
     return { label: "Empty", icon: "lucide:circle-dashed", colorClass: "text-ink-faint", ratio: 0 };
   }
   if (indexed >= total) {
-    return { label: "Indexed", icon: "lucide:check-circle", colorClass: "text-status-green", ratio: 1 };
+    return { label: "Indexed", icon: "lucide:check-circle", colorClass: "text-status-success", ratio: 1 };
   }
   if (indexed > 0) {
     return {

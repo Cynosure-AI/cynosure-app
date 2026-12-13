@@ -106,9 +106,9 @@ function getProviderIcon(type: string): string {
         class="px-2.5 py-1 text-xs rounded-md transition-colors"
         :class="
           testStatus === true
-            ? 'bg-green-600/20 text-status-green'
+            ? 'bg-status-success/20 text-status-success'
             : testStatus === false
-              ? 'bg-red-600/20 text-status-danger'
+              ? 'bg-status-danger/20 text-status-danger'
               : 'bg-theme-700 hover:bg-theme-600 text-theme-300'
         "
         @click="emit('test', provider.id)"

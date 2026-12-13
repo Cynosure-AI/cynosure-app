@@ -332,7 +332,7 @@ onUnmounted(() => {
     <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <p
         v-if="actionError"
-        class="mb-4 flex items-start justify-between gap-3 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-sm text-status-danger"
+        class="mb-4 flex items-start justify-between gap-3 rounded-lg border border-status-danger/25 bg-status-danger/10 px-3 py-2 text-sm text-status-danger"
         role="alert"
       >
         <span>{{ actionError }}</span>
@@ -424,7 +424,7 @@ onUnmounted(() => {
                 :key="job.id"
                 class="grid cursor-pointer grid-cols-[1rem_4.5rem_2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 sm:gap-x-4 gap-y-3 rounded-xl border border-l-2 border-theme-700/70 bg-theme-900/60 px-4 py-3 transition-colors hover:border-theme-600 hover:bg-theme-800/60 lg:grid-cols-[1rem_5rem_2.75rem_minmax(0,1fr)_11rem_6rem_auto_auto] 2xl:grid-cols-[1rem_5rem_2.75rem_minmax(0,1fr)_13rem_9rem_auto_auto]"
                 :class="[
-                  job.isRunning ? 'border-l-emerald-500/80' : job.enabled ? 'border-l-accent-500/70' : 'border-l-theme-600',
+                  job.isRunning ? 'border-l-status-success/80' : job.enabled ? 'border-l-accent-500/70' : 'border-l-theme-600',
                   { 'ring-1 ring-accent-500/60': selection.isSelected(job.id) },
                 ]"
                 @click="openCronJob(job)"
@@ -525,7 +525,7 @@ onUnmounted(() => {
                     </div>
                     <div
                       v-if="job.enabled && job.nextRunAt && !job.isRunning"
-                      class="mt-1 flex items-center gap-1.5 tabular-nums text-status-success/80"
+                      class="mt-1 flex items-center gap-1.5 tabular-nums text-status-success"
                     >
                       <Icon
                         icon="lucide:timer"
@@ -539,11 +539,11 @@ onUnmounted(() => {
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span
                       v-if="job.isRunning"
-                      class="rounded-md px-2 py-0.5 text-[10px] font-semibold tracking-wider bg-emerald-500/15 text-status-success ring-1 ring-inset ring-emerald-500/30"
+                      class="rounded-md px-2 py-0.5 text-[10px] font-semibold tracking-wider bg-status-success/15 text-status-success ring-1 ring-inset ring-status-success/30"
                     >EXECUTING</span>
                     <span
                       v-else-if="job.enabled"
-                      class="rounded-md px-2 py-0.5 text-[10px] font-semibold tracking-wider bg-sky-500/15 text-status-info ring-1 ring-inset ring-sky-500/30"
+                      class="rounded-md px-2 py-0.5 text-[10px] font-semibold tracking-wider bg-status-info/15 text-status-info ring-1 ring-inset ring-status-info/30"
                     >SCHEDULED</span>
                     <span
                       v-else
@@ -552,7 +552,7 @@ onUnmounted(() => {
                     <button
                       v-if="job.conversationId"
                       type="button"
-                      class="rounded-md px-2 py-0.5 text-[10px] font-medium bg-sky-500/10 text-status-info ring-1 ring-inset ring-sky-500/20 transition-colors hover:bg-sky-500/20"
+                      class="rounded-md px-2 py-0.5 text-[10px] font-medium bg-status-info/10 text-status-info ring-1 ring-inset ring-status-info/20 transition-colors hover:bg-status-info/20"
                       title="Resumes its conversation. Click to open it."
                       @click.stop="router.push(`/chat/${encodeURIComponent(job.conversationId)}`)"
                     >
@@ -560,7 +560,7 @@ onUnmounted(() => {
                     </button>
                     <span
                       v-else-if="job.oneOff"
-                      class="rounded-md px-2 py-0.5 text-[10px] font-medium bg-amber-500/10 text-status-warning ring-1 ring-inset ring-amber-500/25"
+                      class="rounded-md px-2 py-0.5 text-[10px] font-medium bg-status-warning/10 text-status-warning ring-1 ring-inset ring-status-warning/25"
                     >One-off</span>
                   </div>
 
@@ -568,7 +568,7 @@ onUnmounted(() => {
                   <div class="flex items-center gap-1">
                     <button
                       type="button"
-                      class="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-emerald-500/10 hover:text-status-success disabled:opacity-40"
+                      class="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-status-success/10 hover:text-status-success disabled:opacity-40"
                       title="Execute now"
                       aria-label="Execute now"
                       :disabled="runningNow.has(job.id) || job.isRunning"
@@ -587,7 +587,7 @@ onUnmounted(() => {
                     />
                     <button
                       type="button"
-                      class="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-sky-500/10 hover:text-status-info disabled:opacity-40"
+                      class="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-status-info/10 hover:text-status-info disabled:opacity-40"
                       title="Duplicate schedule"
                       aria-label="Duplicate schedule"
                       :disabled="duplicatingNow.has(job.id)"
@@ -614,7 +614,7 @@ onUnmounted(() => {
                     :model-value="job.enabled"
                     :label="job.enabled ? `Pause ${job.name}` : `Enable ${job.name}`"
                     size="sm"
-                    color="emerald"
+                    color="success"
                     :title="job.enabled ? 'Pause schedule' : 'Enable schedule'"
                     @update:model-value="toggleCronJob(job.id, !job.enabled)"
                     @click.stop
@@ -717,7 +717,7 @@ onUnmounted(() => {
 
         <p
           v-if="createError"
-          class="rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-sm text-status-danger"
+          class="rounded-lg border border-status-danger/25 bg-status-danger/10 px-3 py-2 text-sm text-status-danger"
           role="alert"
         >
           {{ createError }}

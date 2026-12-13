@@ -28,7 +28,7 @@ Build each component, then migrate screen by screen.
 
 Notes on the menu: use `Menu` with `MenuItem` for actions and choices, and `PopoverPanel` for anything else that floats next to a button. Both are in `src/components/shared/`, with the behaviour in `popover.ts`. Chat rows share `ChatActionsMenu`. `HoverMenu` is gone, so the reasoning level, activity filter and schedule frequency now open on click. The `/` command list still positions itself. `z-popover` is the first named layer of the z-index scale.
 
-Notes on the buttons: use `BaseButton` for buttons with text (pass `to` for a link) and `IconButton` for icon-only ones, where `label` is required. Their `type` defaults to `button`, so a button that submits a form needs `type="submit"`. 224 plain `<button>` elements remain. Most are list rows, cards, tabs, switches, filter chips and text links, which are not standard buttons. The approval dialog, the green, amber and blue buttons, and view toggles still have their own styles; the coloured ones belong with the status colours in Step 5. Buttons and fields are both 36px high by default.
+Notes on the buttons: use `BaseButton` for buttons with text (pass `to` for a link) and `IconButton` for icon-only ones, where `label` is required. Their `type` defaults to `button`, so a button that submits a form needs `type="submit"`. 224 plain `<button>` elements remain. Most are list rows, cards, tabs, switches, filter chips and text links, which are not standard buttons. View toggles still have their own styles, and so do the approval dialog's deny and split Allow buttons. Buttons and fields are both 36px high by default.
 
 Notes on the fields: put a `TextField`, `TextAreaField`, `SelectField` or `MultiSelect` into a `FormField`, which shows the label, hint and error and links them to the control without ids. Use one control per `FormField`. `class` on a field only sizes it; everything else goes to the input. `SelectField` replaced `CustomSelect` and all native selects, and opens in a `PopoverPanel`, so scrolling areas and dialogs no longer cut the list off. `AgentSelect` and `ProviderModelSelect` build on it, and both cron forms share `CronScheduleEditor`. The table's quick editor is now a `PopoverPanel` too. Tests find and operate fields with `src/test/fields.ts`. Still separate on purpose: the composer, message editing, the inline rename fields, the command palette, the approval dialog's input, and the search boxes in the chat, the tool picker and the folder picker.
 
@@ -64,8 +64,10 @@ Notes on saving: a setting that stands on its own saves on every change, goes ba
 
 ## Step 5: Remaining colours and theme artwork
 
-- [ ] Status colours for backgrounds and borders, not only text
-- [ ] Replace fixed Tailwind palette colours (661 uses in 85 files). Start with the 55 or more pale texts that have no light-theme variant
-- [ ] Lint rule against fixed palette colours
+- [x] Status colours for backgrounds and borders, not only text
+- [x] Replace fixed Tailwind palette colours (661 uses in 85 files), including the 55 or more pale texts that had no light-theme variant
+- [x] Lint rule against fixed palette colours
 - [ ] Split `theme-decorations.css` (891 lines) per theme and document a small set of supported hooks
 - [ ] Larger small targets and text (Tools: 35 of 59 controls under 24px; Activity: 33 of 46 text items under 12px)
+
+Notes on the colours: `status-*` says how something is doing, `hue-*` tells kinds of things apart (file types, platforms, activity), and `status-*-solid` is for fills with white text; `THEMING.md` has the table. One class serves text, dots, tints and borders in every theme, so `dark:` pairs are not needed. ESLint rejects palette colours with a number. Still fixed on purpose: the paper documents in `DocumentTypeArt`, project and artifact type colours, the thinking levels, and white on images and dialog backdrops. Switches take `color="success"` or `"warning"`, dialogs `icon-color="danger"` or `"warning"`, and `BaseButton` has a `success` variant for allowing what an agent asks for.

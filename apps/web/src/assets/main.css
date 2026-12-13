@@ -64,9 +64,24 @@
   --color-status-success: #34d399;
   --color-status-warning: #fbbf24;
   --color-status-danger: #f87171;
-  --color-status-green: #4ade80;
-  --color-status-indigo: #818cf8;
-  --color-status-violet: #a78bfa;
+  /* Fills that carry white text. The same in every theme. */
+  --color-status-success-solid: #05825f;
+  --color-status-warning-solid: #b45309;
+  --color-status-danger-solid: #dc2626;
+  /* Tell kinds of things apart (file types, platforms); they carry no judgement. */
+  --color-hue-red: #fb7185;
+  --color-hue-orange: #fb923c;
+  --color-hue-amber: #fbbf24;
+  --color-hue-yellow: #facc15;
+  --color-hue-green: #34d399;
+  --color-hue-teal: #2dd4bf;
+  --color-hue-cyan: #22d3ee;
+  --color-hue-sky: #38bdf8;
+  --color-hue-blue: #60a5fa;
+  --color-hue-indigo: #929dfb;
+  --color-hue-violet: #a78bfa;
+  --color-hue-pink: #e879f9;
+  --color-hue-gray: #94a3b8;
   --color-quote-surface: color-mix(in srgb, var(--color-theme-800) 70%, var(--color-theme-900));
   --color-code-surface: var(--color-theme-900);
   --color-code-text: var(--color-theme-200);
@@ -381,6 +396,7 @@ button:hover {
 .msg-markdown .hljs-section,
 .msg-markdown .hljs-link { color: var(--syntax-keyword); }
 .msg-markdown .hljs-string,
+.msg-markdown .hljs-regexp,
 .msg-markdown .hljs-title,
 .msg-markdown .hljs-name,
 .msg-markdown .hljs-type,
@@ -398,6 +414,10 @@ button:hover {
 .msg-markdown .hljs-built_in,
 .msg-markdown .hljs-doctag,
 .msg-markdown .hljs-number,
+.msg-markdown .hljs-attr,
+.msg-markdown .hljs-selector-class,
+.msg-markdown .hljs-selector-attr,
+.msg-markdown .hljs-selector-pseudo,
 .msg-markdown .hljs-params { color: var(--syntax-number); }
 .msg-markdown .hljs-title.class_,
 .msg-markdown .hljs-class .hljs-title { color: var(--syntax-class); }

@@ -337,7 +337,7 @@ onMounted(() => {
                     <Icon
                       v-if="isNamespaceAllSelected(group) || isNamespacePartiallySelected(group)"
                       :icon="isNamespaceAllSelected(group) ? 'lucide:check' : 'lucide:minus'"
-                      class="h-3.5 w-3.5 text-white"
+                      class="h-3.5 w-3.5 text-accent-on"
                     />
                   </button>
                   <div
@@ -402,14 +402,14 @@ onMounted(() => {
                           <span
                             v-if="isAutoManagedTool(tool)"
                             class="ml-1 rounded bg-theme-700 px-1 py-0.5 text-[11px] font-normal text-ink-secondary"
-                            :class="automaticToolState(tool).active ? 'bg-emerald-500/10 text-emerald-300' : ''"
+                            :class="automaticToolState(tool).active ? 'bg-status-success/10 text-status-success' : ''"
                           >
                             {{ automaticToolBadge(tool) }}
                           </span>
                           <span
                             v-else-if="toolRequirement(tool)"
                             class="ml-1 rounded px-1 py-0.5 text-[11px] font-normal"
-                            :class="toolRequirement(tool)?.met ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'"
+                            :class="toolRequirement(tool)?.met ? 'bg-status-success/10 text-status-success' : 'bg-status-warning/10 text-status-warning'"
                           >
                             {{ requirementBadge(tool) }}
                           </span>
@@ -423,14 +423,14 @@ onMounted(() => {
                         <div
                           v-if="isAutoManagedTool(tool)"
                           class="mb-2 rounded border  bg-theme-900/70 px-2 py-1.5 text-xs leading-relaxed pt-1.5 border-t border-theme-800"
-                          :class="automaticToolState(tool).active ? 'text-emerald-300' : 'text-ink-secondary'"
+                          :class="automaticToolState(tool).active ? 'text-status-success' : 'text-ink-secondary'"
                         >
                           {{ automaticToolState(tool).active ? 'Active' : 'Inactive' }} automatically when {{ automaticToolState(tool).criteria }}.
                         </div>
                         <div
                           v-else-if="toolRequirement(tool)"
                           class="mb-2 rounded border bg-theme-900/70 px-2 py-1.5 text-xs leading-relaxed"
-                          :class="toolRequirement(tool)?.met ? 'border-emerald-500/20 text-emerald-300' : 'border-amber-500/20 text-amber-300'"
+                          :class="toolRequirement(tool)?.met ? 'border-status-success/20 text-status-success' : 'border-status-warning/20 text-status-warning'"
                         >
                           {{ toolRequirement(tool)?.met ? 'Requirement met' : 'Unavailable' }}: {{ toolRequirement(tool)?.criteria }}.
                         </div>
@@ -449,8 +449,8 @@ onMounted(() => {
                     class="flex shrink-0 items-center gap-1.5 self-end rounded-md px-2.5 py-1.5 text-xs transition-colors sm:self-auto"
                     :class="
                       agentStore.isToolAutoApproved(approvalName(tool))
-                        ? 'bg-green-500/15 text-status-green hover:bg-green-500/25'
-                        : 'bg-amber-500/10 text-status-warning/80 hover:bg-amber-500/20'
+                        ? 'bg-status-success/15 text-status-success hover:bg-status-success/25'
+                        : 'bg-status-warning/10 text-status-warning hover:bg-status-warning/20'
                     "
                     :title="
                       agentStore.isToolAutoApproved(approvalName(tool))

@@ -48,6 +48,9 @@ All notable changes to Cynosure are documented in this file.
 - **Composer "+" menu:** split into **Attach** and **Chat setup**. Tools, memory
   and sub-agents that differ from the agent's defaults are shown as chips below
   the composer; **×** returns one to its default.
+- **Status colors follow the theme.** Success, warning and error colors, file
+  types and activity use the same shades on every page and stay readable in the
+  Light theme, where many were too pale.
 - **The Cyberpunk theme is now Netrunner**, with blue-black surfaces and cyan
   signal accents. If you had Cyberpunk selected, you are switched automatically.
 - **The server listens on `127.0.0.1` by default** instead of all interfaces.
@@ -115,6 +118,9 @@ All notable changes to Cynosure are documented in this file.
 
 ### Fixed
 
+- Editing your own message, and file names on it, were white on a light bubble in
+  Monochrome and Industrial. The switch knob was invisible in Monochrome, and the
+  Dream Mode text unreadable in Light.
 - **Unsaved edits are no longer lost.** Project settings were reset while typing
   when the project changed elsewhere, for example by an agent, and leaving the
   page or a Memory document dropped edits without asking.

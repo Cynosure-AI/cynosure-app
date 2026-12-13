@@ -43,7 +43,7 @@
 
     <div
       v-if="registryError && !registryLoading"
-      class="mb-3 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-lg px-4 py-3"
+      class="mb-3 text-xs text-status-warning bg-status-warning/10 border border-status-warning/20 rounded-lg px-4 py-3"
     >
       Recommended tools could not be loaded: {{ registryError }}.
     </div>
@@ -57,7 +57,7 @@
         :key="mcp.id"
         class="rounded-xl overflow-hidden border transition-colors"
         :class="installedIds.has(mcp.id)
-          ? 'border-emerald-500/25 bg-emerald-500/5'
+          ? 'border-status-success/25 bg-status-success/5'
           : 'border-theme-700/60 bg-theme-800/50 hover:border-theme-600/70'"
       >
         <div class="flex items-center gap-4 p-4">
@@ -255,18 +255,18 @@ interface McpOption {
 const mcpOptions = ref<McpOption[]>([])
 
 const iconByName: Record<string, Pick<McpOption, 'icon' | 'iconBg' | 'iconColor'>> = {
-  time: { icon: 'lucide:clock', iconBg: 'bg-cyan-500/10', iconColor: 'text-cyan-400' },
-  tavily: { icon: 'lucide:search', iconBg: 'bg-emerald-500/10', iconColor: 'text-status-success' },
-  exa: { icon: 'lucide:search', iconBg: 'bg-blue-500/10', iconColor: 'text-status-info' },
-  weather: { icon: 'lucide:cloud-sun', iconBg: 'bg-sky-500/10', iconColor: 'text-status-info' },
-  chrome: { icon: 'lucide:globe', iconBg: 'bg-amber-500/10', iconColor: 'text-status-warning' },
-  computer: { icon: 'lucide:monitor', iconBg: 'bg-violet-500/10', iconColor: 'text-status-violet' },
+  time: { icon: 'lucide:clock', iconBg: 'bg-hue-cyan/10', iconColor: 'text-hue-cyan' },
+  tavily: { icon: 'lucide:search', iconBg: 'bg-hue-green/10', iconColor: 'text-hue-green' },
+  exa: { icon: 'lucide:search', iconBg: 'bg-hue-blue/10', iconColor: 'text-hue-blue' },
+  weather: { icon: 'lucide:cloud-sun', iconBg: 'bg-hue-sky/10', iconColor: 'text-hue-sky' },
+  chrome: { icon: 'lucide:globe', iconBg: 'bg-hue-amber/10', iconColor: 'text-hue-amber' },
+  computer: { icon: 'lucide:monitor', iconBg: 'bg-hue-violet/10', iconColor: 'text-hue-violet' },
   filesystem: { icon: 'lucide:folder-open', iconBg: 'bg-theme-600/40', iconColor: 'text-theme-300' },
-  gmail: { icon: 'lucide:mail', iconBg: 'bg-red-500/10', iconColor: 'text-status-danger' },
+  gmail: { icon: 'lucide:mail', iconBg: 'bg-hue-red/10', iconColor: 'text-hue-red' },
   github: { icon: 'lucide:github', iconBg: 'bg-theme-600/40', iconColor: 'text-theme-100' },
-  youtube: { icon: 'lucide:youtube', iconBg: 'bg-red-500/10', iconColor: 'text-status-danger' },
+  youtube: { icon: 'lucide:youtube', iconBg: 'bg-hue-red/10', iconColor: 'text-hue-red' },
   cynosure: { icon: 'lucide:sparkles', iconBg: 'bg-accent-500/10', iconColor: 'text-accent-fg' },
-  media: { icon: 'lucide:file-cog', iconBg: 'bg-indigo-500/10', iconColor: 'text-status-indigo' },
+  media: { icon: 'lucide:file-cog', iconBg: 'bg-hue-indigo/10', iconColor: 'text-hue-indigo' },
 }
 
 function slugify(value: string): string {
@@ -284,7 +284,7 @@ function getIcon(srv: McpRegistryServer['server']): Pick<McpOption, 'icon' | 'ic
 }
 
 function getBadge(pkgType: string): Pick<McpOption, 'badge' | 'badgeClass'> {
-  if (pkgType === 'pypi') return { badge: 'PyPI', badgeClass: 'bg-indigo-500/20 text-indigo-300' }
+  if (pkgType === 'pypi') return { badge: 'PyPI', badgeClass: 'bg-hue-indigo/20 text-hue-indigo' }
   return { badge: 'npm', badgeClass: 'bg-theme-600/60 text-theme-300' }
 }
 

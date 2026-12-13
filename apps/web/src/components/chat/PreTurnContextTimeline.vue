@@ -402,7 +402,7 @@ function formatTimestamp(timestamp: number): string {
             <span class="block truncate text-[12px] font-semibold text-theme-200">{{ card.title }}</span>
             <span
               class="block truncate text-[11px]"
-              :class="[card.latest.error ? 'text-red-300' : 'text-ink-secondary', { 'text-shimmer': card.latest.pending }]"
+              :class="[card.latest.error ? 'text-status-danger' : 'text-ink-secondary', { 'text-shimmer': card.latest.pending }]"
               role="status"
               aria-live="polite"
             >{{
@@ -457,11 +457,11 @@ function formatTimestamp(timestamp: number): string {
                 <Icon
                   :icon="item.pending ? 'svg-spinners:ring-resize' : item.icon"
                   class="mt-0.5 h-3.5 w-3.5 shrink-0"
-                  :class="{ 'text-red-300': item.error }"
+                  :class="{ 'text-status-danger': item.error }"
                 />
                 <span class="min-w-0 flex-1"><span
                   class="block text-[11px] font-medium"
-                  :class="item.error ? 'text-red-300' : 'text-theme-300'"
+                  :class="item.error ? 'text-status-danger' : 'text-theme-300'"
                 >{{ item.label
                 }}</span><span
                   v-if="item.summary"

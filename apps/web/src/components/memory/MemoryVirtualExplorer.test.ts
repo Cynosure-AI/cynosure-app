@@ -103,7 +103,7 @@ describe('MemoryVirtualExplorer', () => {
 
     const dreamedCard = wrapper.findAll('article').find(card => card.text().includes('dreamed.md'))!
     expect(dreamedCard.find('[icon="lucide:moon"]').exists()).toBe(true)
-    expect(dreamedCard.find('span.text-\\[\\#f4c072\\]').text()).toBe('dreamed.md')
+    expect(dreamedCard.find('span.text-hue-amber').text()).toBe('dreamed.md')
     const regularCard = wrapper.findAll('article').find(card => card.text().includes('regular.md'))!
     expect(regularCard.find('[icon="lucide:moon"]').exists()).toBe(false)
 

@@ -257,7 +257,7 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
       </div>
       <span
         v-if="!isLatest"
-        class="ml-2 truncate text-[11px] text-amber-600 dark:text-amber-300"
+        class="ml-2 truncate text-[11px] text-status-warning"
       >Earlier version</span>
       <div class="ml-auto flex items-center">
         <button
@@ -342,7 +342,7 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
 
     <div
       v-if="runtimeError && store.tab === 'preview'"
-      class="flex items-start gap-3 border-b border-red-300/40 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-500/20 dark:bg-red-950/30 dark:text-red-200"
+      class="flex items-start gap-3 border-b border-status-danger/25 bg-status-danger/10 px-3 py-2 text-xs text-status-danger"
       role="alert"
     >
       <Icon

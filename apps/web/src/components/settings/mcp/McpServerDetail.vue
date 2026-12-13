@@ -236,7 +236,7 @@ const primaryAction = computed(() => {
             :disabled="busy"
             :label="server.enabled ? `Disable ${server.name}` : `Enable ${server.name}`"
             size="md"
-            color="green"
+            color="success"
             @update:model-value="toggleServer(server.id)"
           />
         </span>
@@ -261,7 +261,7 @@ const primaryAction = computed(() => {
       <template v-else-if="server">
         <div
           v-if="actionError[server.id]"
-          class="mb-5 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-status-danger"
+          class="mb-5 flex items-start gap-2 rounded-xl border border-status-danger/30 bg-status-danger/10 px-4 py-3 text-sm text-status-danger"
           role="alert"
         >
           <Icon
@@ -272,7 +272,7 @@ const primaryAction = computed(() => {
         </div>
         <div
           v-if="missingRequiredEnv(server).length"
-          class="mb-5 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-status-warning"
+          class="mb-5 flex items-start gap-2 rounded-xl border border-status-warning/30 bg-status-warning/10 px-4 py-3 text-sm text-status-warning"
         >
           <Icon
             icon="lucide:key-round"

@@ -6,8 +6,8 @@ defineProps<{
 }>();
 
 function segmentClass(type: MemoryDiffSegment["type"]): string {
-  if (type === "added") return "rounded-sm bg-emerald-500/15 text-emerald-200 shadow-[0_0_0_1px_rgb(16_185_129_/_0.08)]";
-  if (type === "removed") return "rounded-sm bg-red-500/10 text-red-300/80 line-through decoration-red-400/70";
+  if (type === "added") return "rounded-sm bg-status-success/15 text-status-success";
+  if (type === "removed") return "rounded-sm bg-status-danger/10 text-status-danger line-through decoration-status-danger";
   return "text-theme-300";
 }
 </script>
@@ -16,10 +16,10 @@ function segmentClass(type: MemoryDiffSegment["type"]): string {
   <div class="flex min-h-0 flex-col overflow-hidden rounded-xl border border-theme-800/80 bg-theme-950/70">
     <div class="flex items-center gap-4 border-b border-theme-800/70 px-4 py-2 text-[11px] text-ink-muted">
       <span class="flex items-center gap-1.5">
-        <span class="h-2.5 w-2.5 rounded-sm bg-emerald-500/30" /> Added
+        <span class="h-2.5 w-2.5 rounded-sm bg-status-success/30" /> Added
       </span>
       <span class="flex items-center gap-1.5">
-        <span class="h-2.5 w-2.5 rounded-sm bg-red-500/20" /> Replaced
+        <span class="h-2.5 w-2.5 rounded-sm bg-status-danger/20" /> Replaced
       </span>
     </div>
     <pre

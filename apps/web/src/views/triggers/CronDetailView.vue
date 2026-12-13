@@ -106,8 +106,8 @@ const stateMeta = computed(() => {
       description: "A run is currently in progress.",
       icon: "lucide:loader-2",
       color: "text-status-success",
-      bg: "bg-emerald-500/10",
-      border: "border-emerald-500/25",
+      bg: "bg-status-success/10",
+      border: "border-status-success/25",
       spin: true,
     };
   }
@@ -120,8 +120,8 @@ const stateMeta = computed(() => {
       description: `This schedule is enabled and runs at its set times.${enabledChange}`,
       icon: "lucide:calendar-check",
       color: "text-status-info",
-      bg: "bg-sky-500/10",
-      border: "border-sky-500/25",
+      bg: "bg-status-info/10",
+      border: "border-status-info/25",
       spin: false,
     };
   }
@@ -245,7 +245,7 @@ onMounted(loadJob);
             :disabled="saving"
             label="Enable schedule"
             size="md"
-            color="emerald"
+            color="success"
             @update:model-value="!saving && (cronEnabled = $event)"
           />
         </div>
@@ -253,7 +253,7 @@ onMounted(loadJob);
       <template #icon>
         <button
           type="button"
-          class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-linear-to-br from-sky-500/20 to-indigo-500/20 transition-shadow hover:ring-2 hover:ring-accent-500/60"
+          class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-linear-to-br from-status-info/20 to-hue-indigo/20 transition-shadow hover:ring-2 hover:ring-accent-500/60"
           :disabled="saving"
           :title="`Open ${job.agentName} agent details`"
           :aria-label="`Open ${job.agentName} agent details`"
@@ -306,7 +306,7 @@ onMounted(loadJob);
       </div>
       <div
         v-else-if="loadError"
-        class="mx-auto max-w-md rounded-xl border border-red-400/25 bg-red-400/10 px-5 py-8 text-center"
+        class="mx-auto max-w-md rounded-xl border border-status-danger/25 bg-status-danger/10 px-5 py-8 text-center"
         role="alert"
       >
         <p class="text-sm text-status-danger">
@@ -422,7 +422,7 @@ onMounted(loadJob);
                 :disabled="saving"
                 label="Disable after first successful run"
                 size="md"
-                color="amber"
+                color="warning"
                 class="mt-0.5"
                 @update:model-value="!saving && (cronOneOff = $event)"
               />

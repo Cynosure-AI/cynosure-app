@@ -173,13 +173,14 @@ function isSingleField(field: { kind: string }): boolean {
       >
         Decline
       </BaseButton>
-      <button
+      <BaseButton
         type="submit"
-        class="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+        variant="success"
+        size="sm"
         :disabled="elicitation.mode === 'url' && !opened"
       >
         {{ elicitation.mode === 'url' ? 'Continue' : 'Send answer' }}
-      </button>
+      </BaseButton>
     </div>
   </form>
 </template>

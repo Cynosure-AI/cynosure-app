@@ -126,7 +126,7 @@ async function saveAsNewAgent(): Promise<void> {
       />
       <span
         v-if="hasCustomConfig"
-        class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-400"
+        class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-status-warning"
         aria-label="Unsaved configuration changes"
       />
     </button>

@@ -506,7 +506,7 @@ onBeforeUnmount(() => {
                 </span>
                 <span
                   v-if="!expanded.has(entry.key) && awaitingAgentKeys.has(entry.key)"
-                  class="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-theme-900 animate-pulse"
+                  class="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-status-warning ring-2 ring-theme-900 animate-pulse"
                   :title="`A chat with ${entry.name} is waiting for your approval`"
                 />
                 <DreamingBadge
@@ -532,7 +532,7 @@ onBeforeUnmount(() => {
             <span
               v-if="!collapsed"
               class="min-w-0 flex-1 truncate"
-              :class="{ 'text-amber-200': awaitingAgentKeys.has(entry.key) }"
+              :class="{ 'text-status-warning': awaitingAgentKeys.has(entry.key) }"
             >
               {{ entry.name }}
             </span>
@@ -580,7 +580,7 @@ onBeforeUnmount(() => {
                   ? 'bg-theme-800 text-theme-100'
                   : 'text-theme-300',
                 {
-                  'bg-amber-500/20 font-medium text-amber-200 hover:bg-amber-500/25':
+                  'bg-status-warning/20 font-medium text-status-warning hover:bg-status-warning/25':
                     awaitingIds.has(chat.id),
                 },
               ]"
@@ -599,7 +599,7 @@ onBeforeUnmount(() => {
               />
               <span
                 v-if="awaitingIds.has(chat.id)"
-                class="h-2 w-2 shrink-0 rounded-full bg-amber-400 animate-pulse"
+                class="h-2 w-2 shrink-0 rounded-full bg-status-warning animate-pulse"
                 aria-label="Waiting for your approval"
               />
               <Icon

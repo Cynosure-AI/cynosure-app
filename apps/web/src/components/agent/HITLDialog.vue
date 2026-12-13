@@ -8,6 +8,7 @@ import ClampedContent from '../shared/ClampedContent.vue'
 import Menu from '../shared/Menu.vue'
 import MenuItem from '../shared/MenuItem.vue'
 import MenuSeparator from '../shared/MenuSeparator.vue'
+import BaseButton from '../shared/BaseButton.vue'
 import McpQuestion from './McpQuestion.vue'
 import ToolNamespaceIcon from '../chat/ToolNamespaceIcon.vue'
 import { useToolPresentation } from '../../composables/useToolPresentation'
@@ -41,9 +42,9 @@ function toolEffectLabel(toolCall: ToolCallDisplay): string {
 
 function toolEffectBadgeClass(toolCall: ToolCallDisplay): string {
   const effect = toolEffect(toolCall)
-  if (effect === 'destructive') return 'border-red-500/30 bg-red-500/10 text-red-400'
-  if (effect === 'write') return 'border-amber-500/30 bg-amber-500/10 text-amber-400'
-  if (effect === 'read') return 'border-sky-500/30 bg-sky-500/10 text-sky-400'
+  if (effect === 'destructive') return 'border-status-danger/30 bg-status-danger/10 text-status-danger'
+  if (effect === 'write') return 'border-status-warning/30 bg-status-warning/10 text-status-warning'
+  if (effect === 'read') return 'border-status-info/30 bg-status-info/10 text-status-info'
   return 'border-theme-700/60 bg-theme-900/60 text-ink-muted'
 }
 
@@ -112,15 +113,15 @@ function resetState(): void {
     class="hitl-request flex gap-4 px-4 py-3 justify-start"
   >
     <div class="relative shrink-0 mt-1">
-      <div class="relative w-8 h-8 rounded-full flex items-center justify-center bg-amber-500/20 text-amber-500 border border-amber-500/30 shadow-sm">
+      <div class="relative w-8 h-8 rounded-full flex items-center justify-center bg-status-warning/20 text-status-warning border border-status-warning/30 shadow-sm">
         <Icon icon="mdi:warning-circle-outline" />
       </div>
     </div>
 
-    <div class="hitl-card w-full max-w-[92%] rounded-xl border border-amber-500/30 bg-theme-800 shadow-lg shadow-black/20 overflow-hidden flex flex-col">
-      <div class="hitl-card-header flex items-center justify-between gap-3 px-4 py-2.5 bg-amber-500/5 border-b border-theme-700/50">
+    <div class="hitl-card w-full max-w-[92%] rounded-xl border border-status-warning/30 bg-theme-800 shadow-lg shadow-black/20 overflow-hidden flex flex-col">
+      <div class="hitl-card-header flex items-center justify-between gap-3 px-4 py-2.5 bg-status-warning/5 border-b border-theme-700/50">
         <div class="min-w-0">
-          <div class="text-sm font-semibold text-amber-500 tracking-wide uppercase text-[11px]">
+          <div class="text-sm font-semibold text-status-warning tracking-wide uppercase text-[11px]">
             Action Required
           </div>
           <p class="hitl-card-description mt-0.5 text-xs text-ink-muted">
@@ -130,7 +131,7 @@ function resetState(): void {
         <div class="flex items-center gap-2">
           <span
             v-if="agentStore.activeHITLQueue.length > 1"
-            class="text-[10px] font-medium text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20"
+            class="text-[10px] font-medium text-status-warning bg-status-warning/10 px-2 py-0.5 rounded-full border border-status-warning/20"
             :title="`${agentStore.activeHITLQueue.length} approval requests queued for this chat`"
           >
             1 of {{ agentStore.activeHITLQueue.length }}
@@ -246,12 +247,12 @@ function resetState(): void {
             </div>
             <div
               v-if="tc.shell.reasons.length"
-              class="hitl-shell-reasons rounded-lg border border-amber-500/20 bg-amber-500/5 px-2.5 py-2"
+              class="hitl-shell-reasons rounded-lg border border-status-warning/20 bg-status-warning/5 px-2.5 py-2"
             >
-              <p class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-amber-500/90">
+              <p class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-status-warning">
                 Needs approval because
               </p>
-              <ul class="space-y-0.5 text-[11px] text-amber-400">
+              <ul class="space-y-0.5 text-[11px] text-status-warning">
                 <li
                   v-for="reason in tc.shell.reasons"
                   :key="reason"
@@ -288,7 +289,7 @@ function resetState(): void {
             v-model="denyReason"
             type="text"
             placeholder="Why is this being denied? (optional)"
-            class="w-full rounded-lg border border-theme-600 bg-theme-900 px-3 py-2 text-xs text-theme-100 placeholder-theme-500 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 focus:outline-none transition-all shadow-inner"
+            class="w-full rounded-lg border border-theme-600 bg-theme-900 px-3 py-2 text-xs text-theme-100 placeholder-theme-500 focus:border-status-warning focus:ring-1 focus:ring-status-warning focus:outline-none transition-all shadow-inner"
             autofocus
             @keydown.enter="deny"
             @keydown.escape="cancelDeny"
@@ -301,18 +302,19 @@ function resetState(): void {
         class="hitl-card-footer flex items-center justify-end gap-2 px-4 py-2.5 border-t border-theme-700/50 bg-theme-800/80"
       >
         <template v-if="fileAccess">
-          <button
-            class="rounded-lg border border-theme-600 px-4 py-1.5 text-xs font-semibold text-theme-300 hover:bg-theme-700"
+          <BaseButton
+            size="sm"
             @click="denyFileAccess"
           >
             Deny
-          </button>
-          <button
-            class="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+          </BaseButton>
+          <BaseButton
+            variant="success"
+            size="sm"
             @click="approve"
           >
             Allow folder and run
-          </button>
+          </BaseButton>
         </template>
         <template v-else>
           <button
@@ -325,8 +327,8 @@ function resetState(): void {
           <button
             class="rounded-lg px-4 py-1.5 text-xs font-semibold transition-all focus:outline-none focus:ring-2"
             :class="showReasonInput
-              ? 'bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 focus:ring-red-500'
-              : 'bg-theme-700/50 text-theme-300 border border-theme-600/50 hover:bg-theme-700 hover:text-white focus:ring-theme-500'"
+              ? 'bg-status-danger/10 text-status-danger border border-status-danger/20 hover:bg-status-danger/20 focus:ring-status-danger'
+              : 'bg-theme-700/50 text-theme-300 border border-theme-600/50 hover:bg-theme-700 hover:text-theme-100 focus:ring-theme-500'"
             @click="deny"
           >
             {{ showReasonInput ? 'Confirm Deny' : 'Deny Request' }}
@@ -335,17 +337,17 @@ function resetState(): void {
           <div
             v-if="!showReasonInput"
           >
-            <div class="flex items-center rounded-lg bg-emerald-600 border border-emerald-700 dark:bg-emerald-500/10 dark:border-emerald-500/20 overflow-hidden">
+            <div class="flex items-center rounded-lg bg-status-success-solid overflow-hidden">
               <button
-                class="px-4 py-1.5 text-xs font-semibold text-white dark:text-emerald-400 hover:bg-emerald-700 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-300 transition-all focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
+                class="px-4 py-1.5 text-xs font-semibold text-white hover:bg-white/15 transition-all focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
                 @click="approve"
               >
                 Allow
               </button>
-              <span class="w-px h-4 bg-white/30 dark:bg-emerald-500/20 self-center shrink-0" />
+              <span class="w-px h-4 bg-white/30 self-center shrink-0" />
               <button
                 ref="approveMenuButton"
-                class="px-1.5 py-1.5 text-white dark:text-emerald-400 hover:bg-emerald-700 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-300 transition-all focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
+                class="px-1.5 py-1.5 text-white hover:bg-white/15 transition-all focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
                 aria-label="More ways to allow"
                 aria-haspopup="menu"
                 :aria-expanded="showApproveDropdown"

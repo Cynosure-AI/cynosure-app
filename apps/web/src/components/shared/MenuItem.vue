@@ -51,7 +51,7 @@ function choose(): void {
       {
         default: 'text-theme-200 enabled:hover:bg-theme-800 focus:bg-theme-800',
         warning: 'text-status-warning enabled:hover:bg-theme-800 focus:bg-theme-800',
-        danger: 'text-status-danger enabled:hover:bg-red-500/10 focus:bg-red-500/10',
+        danger: 'text-status-danger enabled:hover:bg-status-danger/10 focus:bg-status-danger/10',
       }[tone],
     ]"
     @click="choose"

@@ -323,7 +323,7 @@ function resetMetrics(): void {
             </div>
             <div class="w-full h-1.5 bg-theme-800 rounded-full overflow-hidden">
               <div
-                class="h-full bg-emerald-500/70 rounded-full"
+                class="h-full bg-hue-green/70 rounded-full"
                 :style="{ width: (m.requestCount / maxModelRequests * 100) + '%' }"
               />
             </div>
@@ -331,7 +331,7 @@ function resetMetrics(): void {
               {{ m.provider }} · {{ formatNumber(m.totalPromptTokens + m.totalCompletionTokens) }} tokens
               <span
                 v-if="m.estimatedCost !== null"
-                class="text-status-warning/80 ml-1"
+                class="text-status-warning ml-1"
               >· {{ formatCost(m.estimatedCost) }}</span>
             </div>
           </div>
@@ -363,7 +363,7 @@ function resetMetrics(): void {
             </div>
             <div class="w-full h-1.5 bg-theme-800 rounded-full overflow-hidden">
               <div
-                class="h-full bg-sky-500/70 rounded-full"
+                class="h-full bg-hue-sky/70 rounded-full"
                 :style="{ width: (m.requestCount / maxMemoryRequests * 100) + '%' }"
               />
             </div>
@@ -371,7 +371,7 @@ function resetMetrics(): void {
               {{ auxiliaryKindLabel(m.kind) }} · {{ m.provider }} · {{ formatNumber(m.totalPromptTokens + m.totalCompletionTokens) }} tokens
               <span
                 v-if="m.estimatedCost !== null"
-                class="text-status-warning/80 ml-1"
+                class="text-status-warning ml-1"
               >· {{ formatCost(m.estimatedCost) }}</span>
             </div>
           </div>
@@ -403,7 +403,7 @@ function resetMetrics(): void {
             </div>
             <div class="w-full h-1.5 bg-theme-800 rounded-full overflow-hidden">
               <div
-                class="h-full bg-cyan-500/70 rounded-full"
+                class="h-full bg-hue-cyan/70 rounded-full"
                 :style="{ width: (m.requestCount / maxAutoRoutingRequests * 100) + '%' }"
               />
             </div>
@@ -411,7 +411,7 @@ function resetMetrics(): void {
               {{ auxiliaryKindLabel(m.kind) }} · {{ m.provider }} · {{ formatNumber(m.totalPromptTokens + m.totalCompletionTokens) }} tokens
               <span
                 v-if="m.estimatedCost !== null"
-                class="text-status-warning/80 ml-1"
+                class="text-status-warning ml-1"
               >· {{ formatCost(m.estimatedCost) }}</span>
             </div>
           </div>
@@ -443,7 +443,7 @@ function resetMetrics(): void {
             </div>
             <div class="w-full h-1.5 bg-theme-800 rounded-full overflow-hidden">
               <div
-                class="h-full bg-violet-500/70 rounded-full"
+                class="h-full bg-hue-violet/70 rounded-full"
                 :style="{ width: (t.callCount / maxToolCalls * 100) + '%' }"
               />
             </div>

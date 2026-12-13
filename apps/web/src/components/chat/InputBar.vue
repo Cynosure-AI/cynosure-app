@@ -776,7 +776,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
             placement="above"
             :max-width="220"
           >
-            <span class="absolute -bottom-1.5 -left-1.5 h-5 w-5 rounded-full border border-amber-300/70 bg-amber-500 text-black flex items-center justify-center shadow-lg shadow-black/30">
+            <span class="absolute -bottom-1.5 -left-1.5 h-5 w-5 rounded-full bg-status-warning text-theme-950 flex items-center justify-center shadow-lg shadow-black/30">
               <Icon
                 icon="mdi:alert"
                 class="h-3.5 w-3.5"
@@ -787,7 +787,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
             </template>
           </HoverTooltip>
           <button
-            class="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-red-600 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+            class="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-status-danger-solid text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
             aria-label="Remove image"
             @click="removeImage(idx)"
           >
@@ -821,7 +821,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
           >Processing…</span>
           <span
             v-if="file.status === 'processing'"
-            class="hidden text-[10px] text-red-300 group-hover:inline"
+            class="hidden text-[10px] text-status-danger group-hover:inline"
           >Cancel</span>
           <span
             v-else-if="file.status === 'error'"
@@ -829,7 +829,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
             :title="file.error"
           >Failed</span>
           <button
-            class="ml-1 h-4 w-4 rounded-full bg-red-600 text-white text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+            class="ml-1 h-4 w-4 rounded-full bg-status-danger-solid text-white text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
             :aria-label="file.status === 'processing' ? `Cancel upload of ${file.name}` : `Remove ${file.name}`"
             @click="removeFile(idx)"
           >
@@ -861,7 +861,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
             placement="above"
             :max-width="220"
           >
-            <span class="h-4 w-4 rounded-full border border-amber-300/70 bg-amber-500 text-black flex items-center justify-center shrink-0">
+            <span class="h-4 w-4 rounded-full bg-status-warning text-theme-950 flex items-center justify-center shrink-0">
               <Icon
                 icon="mdi:alert"
                 class="h-3 w-3"
@@ -872,7 +872,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
             </template>
           </HoverTooltip>
           <button
-            class="ml-1 h-4 w-4 rounded-full bg-red-600 text-white text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+            class="ml-1 h-4 w-4 rounded-full bg-status-danger-solid text-white text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
             aria-label="Remove audio"
             @click="removeAudio(idx)"
           >
@@ -913,7 +913,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
           v-else-if="slashNotice"
           role="status"
           class="absolute bottom-full left-0 z-floating mb-2 flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs shadow-lg"
-          :class="slashNotice.error ? 'border-red-500/40 bg-theme-900 text-status-danger' : 'border-theme-700 bg-theme-900 text-theme-200'"
+          :class="slashNotice.error ? 'border-status-danger/40 bg-theme-900 text-status-danger' : 'border-theme-700 bg-theme-900 text-theme-200'"
         >
           <Icon
             :icon="slashNotice.error ? 'lucide:circle-alert' : 'lucide:check'"

@@ -439,8 +439,8 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 const badgeClass: Record<NonNullable<PaletteItem['badge']>['tone'], string> = {
-  ok: 'bg-emerald-500/10 text-emerald-400',
-  warn: 'bg-amber-500/10 text-amber-400',
+  ok: 'bg-status-success/10 text-status-success',
+  warn: 'bg-status-warning/10 text-status-warning',
   muted: 'bg-theme-800 text-ink-muted',
 }
 </script>

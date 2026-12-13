@@ -517,13 +517,13 @@ const lastChatPath = computed(() =>
           <span
             class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-theme-950"
             :class="{
-              'bg-red-500 animate-pulse': !wsConnected,
-              'bg-amber-500 animate-pulse': wsConnected && hasAwaitingApproval,
+              'bg-status-danger animate-pulse': !wsConnected,
+              'bg-status-warning animate-pulse': wsConnected && hasAwaitingApproval,
               'bg-accent-500 animate-pulse':
                 wsConnected &&
                 !hasAwaitingApproval &&
                 (instances.length > 0 || memoryJobsStore.hasRunningJobs || isDreaming),
-              'bg-emerald-500':
+              'bg-status-success':
                 wsConnected &&
                 instances.length === 0 &&
                 !memoryJobsStore.hasRunningJobs &&

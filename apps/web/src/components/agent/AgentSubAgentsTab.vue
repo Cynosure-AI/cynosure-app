@@ -139,7 +139,7 @@ function goToAgents() {
     <!-- Missing sub-agents warning -->
     <div
       v-if="missingSubAgents.length"
-      class="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3"
+      class="rounded-lg border border-status-warning/30 bg-status-warning/5 px-4 py-3"
     >
       <div class="flex items-start gap-2">
         <Icon
@@ -147,17 +147,17 @@ function goToAgents() {
           class="w-4 h-4 text-status-warning shrink-0 mt-0.5"
         />
         <div class="flex-1 min-w-0">
-          <p class="text-xs font-medium text-amber-300">
+          <p class="text-xs font-medium text-status-warning">
             {{ missingSubAgents.length }} assigned sub-agent{{ missingSubAgents.length > 1 ? 's' : '' }} unavailable
           </p>
-          <p class="text-[11px] text-status-warning/60 mt-0.5">
+          <p class="text-[11px] text-status-warning mt-0.5">
             These sub-agents are assigned but no longer found in your agent library.
           </p>
           <div class="mt-2 flex flex-wrap gap-1.5">
             <span
               v-for="sa in missingSubAgents"
               :key="sa.agentId"
-              class="inline-flex max-w-full items-center gap-1 break-all px-2 py-0.5 rounded bg-amber-500/10 text-[10px] font-mono text-amber-300/80"
+              class="inline-flex max-w-full items-center gap-1 break-all px-2 py-0.5 rounded bg-status-warning/10 text-[10px] font-mono text-status-warning"
             >
               <Icon
                 icon="lucide:unplug"
@@ -167,7 +167,7 @@ function goToAgents() {
             </span>
           </div>
           <button
-            class="mt-2.5 text-[11px] font-medium text-status-warning hover:text-amber-300 transition-colors flex items-center gap-1"
+            class="mt-2.5 text-[11px] font-medium text-status-warning hover:underline transition-colors flex items-center gap-1"
             @click="removeMissing"
           >
             <Icon
@@ -415,7 +415,7 @@ function goToAgents() {
                   <Icon
                     v-if="candidate.favorite"
                     icon="lucide:star"
-                    class="h-3 w-3 shrink-0 text-amber-300"
+                    class="h-3 w-3 shrink-0 text-status-warning"
                   />
                   <span class="truncate text-xs font-medium text-theme-200">{{ candidate.name }}</span>
                   <code class="shrink-0 font-mono text-[10px] text-ink-faint">{{ candidate.internalName }}</code>

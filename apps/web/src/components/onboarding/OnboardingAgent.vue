@@ -286,7 +286,7 @@ defineExpose({ createAgent })
     <div
       v-if="error"
       role="alert"
-      class="mt-4 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+      class="mt-4 flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/10 px-4 py-3 text-sm text-status-danger"
     >
       <Icon
         icon="lucide:circle-alert"

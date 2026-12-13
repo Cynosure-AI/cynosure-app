@@ -85,7 +85,7 @@ function describe(entry: ProjectTimelineEntry): { icon: string; tone: string; te
     case 'brief':
       return {
         icon: entry.source === 'restore' ? 'lucide:history' : 'lucide:file-pen-line',
-        tone: entry.source === 'dream' ? 'text-status-indigo' : 'text-accent-fg',
+        tone: entry.source === 'dream' ? 'text-hue-indigo' : 'text-accent-fg',
         text: entry.source === 'restore' ? `Restored an earlier brief as revision ${entry.revisionNumber}` : entry.source === 'initial' ? 'Original brief' : `Updated the brief (revision ${entry.revisionNumber})`,
       }
     case 'task_created':

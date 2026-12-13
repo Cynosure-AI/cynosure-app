@@ -64,8 +64,8 @@ watch(() => props.show, (show) => {
       <template #trailing>
         <span
           v-if="activeWorkCount"
-          class="flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white"
-          :class="hasAwaitingApproval ? 'bg-amber-500' : 'bg-accent-600'"
+          class="flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold"
+          :class="hasAwaitingApproval ? 'bg-status-warning text-theme-950' : 'bg-accent-600 text-accent-on'"
         >
           {{ activeWorkCount > 9 ? '9+' : activeWorkCount }}
         </span>

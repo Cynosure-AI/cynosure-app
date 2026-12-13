@@ -295,10 +295,10 @@ onUnmounted(() => {
         v-else-if="channels.length === 0"
         class="p-12 text-center"
       >
-        <div class="w-16 h-16 rounded-2xl bg-purple-500/10 flex items-center justify-center mx-auto mb-4">
+        <div class="w-16 h-16 rounded-2xl bg-hue-violet/10 flex items-center justify-center mx-auto mb-4">
           <Icon
             icon="lucide:radio"
-            class="w-8 h-8 text-purple-400"
+            class="w-8 h-8 text-hue-violet"
           />
         </div>
         <h3 class="text-lg font-medium text-theme-200 mb-2">
@@ -333,12 +333,12 @@ onUnmounted(() => {
           <div class="shrink-0">
             <div
               class="w-10 h-10 rounded-xl flex items-center justify-center"
-              :class="ch.type === 'telegram' ? 'bg-sky-500/10' : ch.type === 'discord' ? 'bg-indigo-500/10' : ch.type === 'slack' ? 'bg-purple-500/10' : 'bg-theme-800'"
+              :class="ch.type === 'telegram' ? 'bg-hue-sky/10' : ch.type === 'discord' ? 'bg-hue-indigo/10' : ch.type === 'slack' ? 'bg-hue-violet/10' : 'bg-theme-800'"
             >
               <Icon
                 :icon="ch.type === 'telegram' ? 'mdi:telegram' : ch.type === 'discord' ? 'ic:baseline-discord' : ch.type === 'slack' ? 'mdi:slack' : 'lucide:radio'"
                 class="w-5 h-5"
-                :class="ch.type === 'telegram' ? 'text-status-info' : ch.type === 'discord' ? 'text-status-indigo' : ch.type === 'slack' ? 'text-purple-400' : 'text-ink-muted'"
+                :class="ch.type === 'telegram' ? 'text-hue-sky' : ch.type === 'discord' ? 'text-hue-indigo' : ch.type === 'slack' ? 'text-hue-violet' : 'text-ink-muted'"
               />
             </div>
           </div>
@@ -402,7 +402,7 @@ onUnmounted(() => {
                 :model-value="ch.enabled"
                 :label="ch.enabled ? `Disable ${ch.name}` : `Enable ${ch.name}`"
                 size="sm"
-                color="emerald"
+                color="success"
                 :disabled="togglingIds.has(ch.id)"
                 :title="ch.enabled ? 'Disable channel' : 'Enable channel'"
                 @click.stop
@@ -411,15 +411,15 @@ onUnmounted(() => {
 
               <!-- Status -->
               <template v-if="ch.status?.connected">
-                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span class="w-2 h-2 rounded-full bg-status-success animate-pulse" />
                 <span class="text-xs text-status-success">Connected</span>
               </template>
               <template v-else-if="ch.enabled && ch.status?.error">
-                <span class="w-2 h-2 rounded-full bg-red-500" />
+                <span class="w-2 h-2 rounded-full bg-status-danger" />
                 <span class="text-xs text-status-danger">Error</span>
               </template>
               <template v-else-if="ch.enabled">
-                <span class="w-2 h-2 rounded-full bg-amber-500" />
+                <span class="w-2 h-2 rounded-full bg-status-warning" />
                 <span class="text-xs text-status-warning">Starting</span>
               </template>
               <template v-else>
@@ -586,9 +586,9 @@ onUnmounted(() => {
           :disabled="dlgTesting || (!dlgBotToken.trim() && dlgType !== 'slack') || (dlgType === 'slack' && (!dlgBotToken.trim() || !dlgAppToken.trim()))"
           class="flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-colors"
           :class="dlgTestResult?.success
-            ? 'border-emerald-500/30 bg-emerald-500/5 text-status-success'
+            ? 'border-status-success/30 bg-status-success/5 text-status-success'
             : dlgTestResult && !dlgTestResult.success
-              ? 'border-red-500/30 bg-red-500/5 text-status-danger'
+              ? 'border-status-danger/30 bg-status-danger/5 text-status-danger'
               : 'border-theme-700 bg-theme-800 text-ink-secondary hover:text-theme-200 hover:border-theme-600 disabled:opacity-40'"
           @click="testConnection"
         >
@@ -616,7 +616,7 @@ onUnmounted(() => {
             v-model="dlgEnabled"
             label="Enable channel on save"
             size="md"
-            color="emerald"
+            color="success"
           />
           <span class="text-sm text-theme-300">
             Enable on save

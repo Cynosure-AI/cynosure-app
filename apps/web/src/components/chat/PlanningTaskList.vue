@@ -16,7 +16,7 @@ const totalCount = computed(() => state.value?.items.length ?? 0)
 
 function itemClass(item: PlanningTaskItem): string {
   if (item.status === 'completed') return 'text-ink-secondary'
-  if (item.status === 'blocked') return 'text-amber-200'
+  if (item.status === 'blocked') return 'text-status-warning'
   if (item.status === 'cancelled') return 'text-ink-muted'
   return 'text-theme-200'
 }

@@ -124,14 +124,14 @@ async function cancel(): Promise<void> {
       <McpServerForm v-model="form" />
       <div
         v-if="error"
-        class="whitespace-pre-wrap break-words rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-status-danger"
+        class="whitespace-pre-wrap break-words rounded-lg border border-status-danger/30 bg-status-danger/10 px-3 py-2 text-xs text-status-danger"
         role="alert"
       >
         {{ error }}
       </div>
       <div
         v-if="connected"
-        class="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300"
+        class="flex items-center gap-2 rounded-lg border border-status-success/30 bg-status-success/10 px-3 py-2 text-sm text-status-success"
       >
         <Icon
           icon="lucide:circle-check"

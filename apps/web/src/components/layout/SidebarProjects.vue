@@ -395,7 +395,7 @@ onBeforeUnmount(() => {
               title="A chat in this project is waiting for your approval"
               aria-label="A chat in this project is waiting for your approval"
             >
-              <span class="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
+              <span class="h-2 w-2 rounded-full bg-status-warning animate-pulse" />
             </span>
             <Icon
               v-else-if="!expanded.has(project.id) && runningProjectIds.has(project.id)"
@@ -422,7 +422,7 @@ onBeforeUnmount(() => {
             <span
               v-if="!collapsed"
               class="min-w-0 flex-1 truncate"
-              :class="{ 'text-amber-200': awaitingProjectIds.has(project.id) }"
+              :class="{ 'text-status-warning': awaitingProjectIds.has(project.id) }"
             >
               {{ project.name }}
             </span>
@@ -470,7 +470,7 @@ onBeforeUnmount(() => {
                   ? 'bg-theme-800 text-theme-100'
                   : 'text-theme-300',
                 {
-                  'bg-amber-500/20 font-medium text-amber-200 hover:bg-amber-500/25':
+                  'bg-status-warning/20 font-medium text-status-warning hover:bg-status-warning/25':
                     awaitingIds.has(chat.id),
                 },
               ]"
@@ -489,7 +489,7 @@ onBeforeUnmount(() => {
               />
               <span
                 v-if="awaitingIds.has(chat.id)"
-                class="h-2 w-2 shrink-0 rounded-full bg-amber-400 animate-pulse"
+                class="h-2 w-2 shrink-0 rounded-full bg-status-warning animate-pulse"
                 aria-label="Waiting for your approval"
               />
               <Icon

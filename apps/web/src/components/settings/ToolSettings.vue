@@ -420,7 +420,7 @@ onMounted(() => {
 
     <div
       v-if="errorMessage"
-      class="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-status-danger"
+      class="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/10 px-3 py-2 text-xs text-status-danger"
       role="alert"
     >
       <Icon
@@ -442,7 +442,7 @@ onMounted(() => {
         <button
           v-if="isNarrowed"
           type="button"
-          class="ml-2 text-status-info hover:text-sky-300"
+          class="ml-2 text-status-info hover:underline"
           @click="clearFilters"
         >
           Clear filters
@@ -506,9 +506,9 @@ onMounted(() => {
               <span
                 class="rounded px-1.5 py-0.5 text-[10px] uppercase tracking-wide tabular-nums"
                 :class="groupAllowedCount(group) === 0
-                  ? 'bg-amber-500/10 text-status-warning'
+                  ? 'bg-status-warning/10 text-status-warning'
                   : groupAllowedCount(group) === group.tools.length
-                    ? 'bg-green-500/10 text-status-green'
+                    ? 'bg-status-success/10 text-status-success'
                     : 'bg-theme-800 text-ink-secondary'"
               >
                 {{ groupAllowedCount(group) }}/{{ group.tools.length }} allowed

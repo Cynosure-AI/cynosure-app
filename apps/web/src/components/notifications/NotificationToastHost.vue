@@ -58,7 +58,7 @@ function iconFor(priority: NotificationToast['priority']): string {
           >
             <span
               class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-              :class="toast.priority === 'alert' ? 'bg-red-500/15 text-status-danger' : toast.priority === 'action' ? 'bg-amber-500/15 text-status-warning' : 'bg-accent-500/15 text-accent-fg'"
+              :class="toast.priority === 'alert' ? 'bg-status-danger/15 text-status-danger' : toast.priority === 'action' ? 'bg-status-warning/15 text-status-warning' : 'bg-accent-500/15 text-accent-fg'"
             >
               <Icon
                 :icon="iconFor(toast.priority)"
@@ -74,9 +74,9 @@ function iconFor(priority: NotificationToast['priority']): string {
             <div
               class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
               :class="toast.priority === 'alert'
-                ? 'bg-red-500/15 text-status-danger'
+                ? 'bg-status-danger/15 text-status-danger'
                 : toast.priority === 'action'
-                  ? 'bg-amber-500/15 text-status-warning'
+                  ? 'bg-status-warning/15 text-status-warning'
                   : 'bg-accent-500/15 text-accent-fg'"
             >
               <Icon

@@ -27,9 +27,14 @@ Use these Tailwind colors in components:
 | Small text, icons, placeholders | `text-ink-secondary`, `text-ink-muted`, `text-ink-faint` | `--color-ink-*` |
 | Links and accent text | `text-accent-fg` | `--color-accent-fg` |
 | Text on accent fills | `text-accent-on` | `--color-accent-on` |
-| Status text | `text-status-success`, `text-status-warning`, etc. | `--color-status-*` |
+| Status: text, dots, tints, borders | `text-status-danger`, `bg-status-danger/10`, `border-status-danger/30`, also `success`, `warning`, `info` | `--color-status-*` |
+| Status fills with white text | `bg-status-danger-solid`, also `success`, `warning` | `--color-status-*-solid` |
+| Kinds of things, such as file types and platforms | `text-hue-teal`, `bg-hue-teal/10`, 13 hues | `--color-hue-*` |
+| Text on your own chat messages | `text-user-message-text` | `--color-user-message-text` |
 | Rendered quote and code surfaces | shared markdown CSS | `--color-quote-surface`, `--color-code-surface` |
+
+Use a status color only when it means good, bad, careful or in progress, and a hue when it only tells things apart. Do not use Tailwind's own palette (`red-500`, `dark:text-amber-300`): those colors ignore the theme, and ESLint rejects them. Do not fade status text with an opacity. On a `bg-status-*` fill without `-solid`, use `text-theme-950`. The dark themes share the values in `main.css`, and `light.css` overrides them; a theme may set its own.
 
 Buttons come from `BaseButton` and `IconButton` in `src/components/shared/`, which already use the right colors. Text fields and dropdowns come from `TextField`, `TextAreaField`, `SelectField` and `MultiSelect` there; their look is the `field` utility in `main.css`, which is also what theme decorations should target. Use `accent-action` on any other primary filled control when it should receive the theme's optional gradient or shadow. Its fill and text still come from normal Tailwind classes. App shell, content frame, sidebar, and chat composer have explicit component classes for their optional surface effects.
 
-Keep text contrast at 4.5:1 or higher against the raised surface and on both accent fill steps. `theme-contract.test.ts` checks those pairs and enforces one root rule per palette file. Theme specific decorations can be added to `theme-decorations.css` when they cannot be expressed as a color or surface token.
+Keep text contrast at 4.5:1 or higher against the raised surface and on both accent fill steps. `theme-contract.test.ts` checks those pairs, every status color and hue on the surfaces and on its own 10% tint, and white on the solid fills. It also enforces one root rule per palette file. Theme specific decorations can be added to `theme-decorations.css` when they cannot be expressed as a color or surface token.

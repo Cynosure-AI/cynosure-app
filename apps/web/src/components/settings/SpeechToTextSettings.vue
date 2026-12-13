@@ -286,7 +286,7 @@ onMounted(() => {
         <div class="flex items-center gap-2 text-xs">
           <Icon
             icon="lucide:shield-check"
-            class="w-3.5 h-3.5 text-status-green shrink-0"
+            class="w-3.5 h-3.5 text-status-success shrink-0"
           />
           <span class="text-ink-secondary">
             Local mode keeps microphone audio on this device and uses the cached browser Whisper model.
@@ -457,9 +457,9 @@ onMounted(() => {
           class="w-2 h-2 rounded-full shrink-0"
           :class="{
             'bg-theme-600': status === 'idle',
-            'bg-amber-500 animate-pulse': isLoading,
-            'bg-green-500': isModelReady,
-            'bg-red-500': status === 'error',
+            'bg-status-warning animate-pulse': isLoading,
+            'bg-status-success': isModelReady,
+            'bg-status-danger': status === 'error',
           }"
         />
         <span class="text-xs text-ink-secondary">
@@ -498,7 +498,7 @@ onMounted(() => {
               <template v-if="entry.done">
                 <Icon
                   icon="lucide:check"
-                  class="w-3 h-3 text-status-green inline"
+                  class="w-3 h-3 text-status-success inline"
                 />
               </template>
               <template v-else-if="entry.total > 0">
@@ -512,7 +512,7 @@ onMounted(() => {
           <div class="w-full bg-theme-800 rounded-full h-1.5 overflow-hidden">
             <div
               class="h-full rounded-full transition-all duration-300"
-              :class="entry.done ? 'bg-green-500' : 'bg-accent-500'"
+              :class="entry.done ? 'bg-status-success' : 'bg-accent-500'"
               :style="{ width: `${Math.round(entry.progress)}%` }"
             />
           </div>
@@ -556,7 +556,7 @@ onMounted(() => {
         >
           <Icon
             icon="lucide:check-circle-2"
-            class="w-4 h-4 text-status-green shrink-0"
+            class="w-4 h-4 text-status-success shrink-0"
           />
           <span class="text-xs text-theme-300 flex-1 truncate">
             {{ modelLabel(dl.model) }}

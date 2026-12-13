@@ -617,7 +617,7 @@ watch(searchQuery, () => {
           :variant="knownActiveWorkCount > 0 ? 'danger-soft' : 'secondary'"
           icon="lucide:square-stop"
           class="flex-1 sm:flex-none"
-          :class="{ 'border border-red-500/35': knownActiveWorkCount > 0 }"
+          :class="{ 'border border-status-danger/35': knownActiveWorkCount > 0 }"
           @click="stopAllActivity"
         >
           Stop All
@@ -870,9 +870,9 @@ watch(searchQuery, () => {
                     <li
                       v-for="(change, index) in item.dreamChanges"
                       :key="index"
-                      class="overflow-hidden rounded-lg border border-emerald-500/20 bg-emerald-500/5"
+                      class="overflow-hidden rounded-lg border border-status-success/20 bg-status-success/5"
                     >
-                      <div class="flex items-center gap-2 px-3 py-2 text-emerald-300">
+                      <div class="flex items-center gap-2 px-3 py-2 text-status-success">
                         <Icon
                           icon="lucide:circle-check"
                           class="h-3.5 w-3.5 shrink-0"
@@ -880,7 +880,7 @@ watch(searchQuery, () => {
                         <button
                           v-if="change.memoryFolderId && change.memoryFileName"
                           type="button"
-                          class="min-w-0 truncate text-left font-medium hover:text-emerald-200 hover:underline"
+                          class="min-w-0 truncate text-left font-medium hover:underline"
                           @click="openMemoryLocation(change.memoryFolderId, change.memoryFileName)"
                         >
                           {{ change.summary }}
@@ -1039,9 +1039,9 @@ article.cursor-pointer:hover .activity-card {
 }
 
 .attention-pill {
-  color: #fde68a;
-  background: color-mix(in srgb, #fbbf24 18%, transparent);
-  border: 1px solid color-mix(in srgb, #fbbf24 44%, transparent);
+  color: var(--color-status-warning);
+  background: color-mix(in srgb, var(--color-status-warning) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-status-warning) 44%, transparent);
 }
 
 .media-link {
@@ -1063,60 +1063,60 @@ article.cursor-pointer:hover .activity-card {
   --activity-border: color-mix(in srgb, var(--color-accent-500) 35%, var(--color-theme-800));
 }
 
-/* Coral red */
+/* Red */
 .activity-instance {
-  --activity-color: #f87171;
-  --activity-bg: color-mix(in srgb, #f87171 15%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #f87171 42%, var(--color-theme-800));
+  --activity-color: var(--color-hue-red);
+  --activity-bg: color-mix(in srgb, var(--color-hue-red) 15%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-red) 42%, var(--color-theme-800));
 }
 
 .activity-instance .activity-card {
   background:
-    linear-gradient(90deg, color-mix(in srgb, #f87171 12%, transparent), transparent 42%),
+    linear-gradient(90deg, color-mix(in srgb, var(--color-hue-red) 12%, transparent), transparent 42%),
     var(--color-theme-950);
 
-  box-shadow: 0 0 0 1px color-mix(in srgb, #f87171 12%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-hue-red) 12%, transparent);
 }
 
 /* Indigo */
 .activity-cron {
-  --activity-color: #818cf8;
-  --activity-bg: color-mix(in srgb, #818cf8 12%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #818cf8 35%, var(--color-theme-800));
+  --activity-color: var(--color-hue-indigo);
+  --activity-bg: color-mix(in srgb, var(--color-hue-indigo) 12%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-indigo) 35%, var(--color-theme-800));
 }
 
-/* Emerald */
+/* Green */
 .activity-media {
-  --activity-color: #34d399;
-  --activity-bg: color-mix(in srgb, #34d399 12%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #34d399 35%, var(--color-theme-800));
+  --activity-color: var(--color-hue-green);
+  --activity-bg: color-mix(in srgb, var(--color-hue-green) 12%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-green) 35%, var(--color-theme-800));
 }
 
 /* Violet */
 .activity-memory {
-  --activity-color: #a78bfa;
-  --activity-bg: color-mix(in srgb, #a78bfa 12%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #a78bfa 35%, var(--color-theme-800));
+  --activity-color: var(--color-hue-violet);
+  --activity-bg: color-mix(in srgb, var(--color-hue-violet) 12%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-violet) 35%, var(--color-theme-800));
 }
 
-/* Pink */
+/* Amber */
 .activity-dream {
-  --activity-color: #f4c072;
-  --activity-bg: color-mix(in srgb, #f4c072 12%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #f4c772 38%, var(--color-theme-800));
+  --activity-color: var(--color-hue-amber);
+  --activity-bg: color-mix(in srgb, var(--color-hue-amber) 12%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-amber) 38%, var(--color-theme-800));
 }
 
-/* Sky blue */
+/* Sky */
 .activity-chat {
-  --activity-color: #38bdf8;
-  --activity-bg: color-mix(in srgb, #38bdf8 12%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #38bdf8 35%, var(--color-theme-800));
+  --activity-color: var(--color-hue-sky);
+  --activity-bg: color-mix(in srgb, var(--color-hue-sky) 12%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-sky) 35%, var(--color-theme-800));
 }
 
 /* Cyan */
 .activity-channels {
-  --activity-color: #22d3ee;
-  --activity-bg: color-mix(in srgb, #22d3ee 12%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #22d3ee 35%, var(--color-theme-800));
+  --activity-color: var(--color-hue-cyan);
+  --activity-bg: color-mix(in srgb, var(--color-hue-cyan) 12%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-cyan) 35%, var(--color-theme-800));
 }
 </style>

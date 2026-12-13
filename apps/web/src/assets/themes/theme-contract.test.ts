@@ -21,7 +21,25 @@ function contrast(a: string, b: string): number {
   return (values[0]! + 0.05) / (values[1]! + 0.05)
 }
 
+/** The share of `top` painted over `bottom`, as `bg-status-danger/10` does. */
+function mix(top: string, bottom: string, share: number): string {
+  return '#' + [1, 3, 5].map((index) => {
+    const value = parseInt(top.slice(index, index + 2), 16) * share + parseInt(bottom.slice(index, index + 2), 16) * (1 - share)
+    return Math.round(value).toString(16).padStart(2, '0')
+  }).join('')
+}
+
+const mainCss = readFileSync(resolve(process.cwd(), 'src/assets/main.css'), 'utf8')
+const tokenNames = (pattern: RegExp): string[] => [...new Set([...mainCss.matchAll(pattern)].map(match => match[1]!))]
+const SIGNAL_COLORS = tokenNames(/--(color-(?:status|hue)-[a-z]+):/g)
+const SOLID_COLORS = tokenNames(/--(color-status-[a-z]+-solid):/g)
+
 describe('theme palette contract', () => {
+  test('white text is readable on the solid status fills', () => {
+    expect(SOLID_COLORS).toHaveLength(3)
+    for (const token of SOLID_COLORS) expect(contrast('#ffffff', color(mainCss, token)), token).toBeGreaterThanOrEqual(4.5)
+  })
+
   test('every registered theme has one palette file that main.css loads', () => {
     const ids = THEMES.map(theme => theme.id).sort()
     const files = readdirSync(resolve(process.cwd(), 'src/assets/themes')).filter(file => file.endsWith('.css'))
@@ -55,6 +73,15 @@ describe('theme palette contract', () => {
     const surface = color(palette, 'color-theme-800')
     for (const role of ['secondary', 'muted', 'faint']) {
       expect(contrast(color(palette, `color-ink-${role}`), surface)).toBeGreaterThanOrEqual(4.5)
+    }
+    // Status and kind colors are used as text, also on a light tint of themselves.
+    expect(SIGNAL_COLORS).toHaveLength(17)
+    for (const token of SIGNAL_COLORS) {
+      const value = color(mainCss + palette, token)
+      for (const background of [surface, color(palette, 'color-theme-900')]) {
+        expect(contrast(value, background), token).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(value, mix(value, background, 0.1)), `${token} on its tint`).toBeGreaterThanOrEqual(4.5)
+      }
     }
     const onAccent = color(palette, 'color-accent-on')
     for (const step of ['500', '600']) {

@@ -49,7 +49,7 @@ async function copyDetails(): Promise<void> {
       class="w-full max-w-lg rounded-2xl border border-theme-800 bg-theme-900 p-6 shadow-2xl"
     >
       <div class="mb-4 flex items-center gap-3">
-        <div class="rounded-lg bg-red-500/20 p-2 text-status-danger">
+        <div class="rounded-lg bg-status-danger/20 p-2 text-status-danger">
           <Icon
             icon="lucide:database-zap"
             class="h-6 w-6"

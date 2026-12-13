@@ -246,12 +246,11 @@ watch(() => rows.value.length, (count) => {
 })
 
 const TAG_CLASSES: Record<NonNullable<SelectOption['tagVariant']>, string> = {
-  default: 'bg-violet-500/10 text-status-violet',
-  cyan: 'bg-cyan-500/10 text-cyan-400',
-  green: 'bg-emerald-500/10 text-status-success',
-  blue: 'bg-blue-500/10 text-blue-400',
-  amber: 'bg-amber-500/10 text-amber-400',
-  rose: 'bg-rose-500/10 text-rose-400',
+  default: 'bg-hue-violet/10 text-hue-violet',
+  green: 'bg-hue-green/10 text-hue-green',
+  blue: 'bg-hue-blue/10 text-hue-blue',
+  amber: 'bg-hue-amber/10 text-hue-amber',
+  red: 'bg-hue-red/10 text-hue-red',
 }
 </script>
 

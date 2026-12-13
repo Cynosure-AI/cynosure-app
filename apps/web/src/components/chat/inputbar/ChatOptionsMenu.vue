@@ -334,8 +334,8 @@ onMounted(() => {
               class="relative h-5 w-9 shrink-0 rounded-full transition-colors"
               :class="entry.on ? 'bg-accent-600' : 'bg-theme-600'"
             ><span
-              class="absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all"
-              :class="entry.on ? 'left-4.5' : 'left-0.5'"
+              class="absolute top-0.5 h-4 w-4 rounded-full transition-all"
+              :class="entry.on ? 'left-4.5 bg-accent-on' : 'left-0.5 bg-white'"
             /></span>
           </button>
         </div>

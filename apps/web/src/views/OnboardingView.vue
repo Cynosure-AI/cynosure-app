@@ -268,7 +268,7 @@
           <!-- Required step note -->
           <span
             v-if="serverReady && currentStep === STEP_PROVIDER && !canContinue"
-            class="text-xs text-status-warning/80 hidden sm:block"
+            class="text-xs text-status-warning hidden sm:block"
           >
             Add a provider first
           </span>
@@ -283,7 +283,7 @@
 
           <span
             v-if="serverReady && currentStep === STEP_AGENT && agentDraftState.hasDraft && !agentDraftState.valid"
-            class="text-xs text-status-warning/80 hidden sm:block"
+            class="text-xs text-status-warning hidden sm:block"
           >
             Add an agent name
           </span>

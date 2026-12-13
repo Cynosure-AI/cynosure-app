@@ -22,7 +22,7 @@ useMermaidDiagrams(rootRef, () => rendered.value)
     class="rich-content msg-markdown min-w-0 overflow-auto leading-relaxed"
     :class="[
       `rich-content--${formatted.kind}`,
-      tone === 'error' ? 'text-red-700 dark:text-red-300' : tone === 'muted' ? 'text-ink-muted' : 'text-theme-300',
+      tone === 'error' ? 'text-status-danger' : tone === 'muted' ? 'text-ink-muted' : 'text-theme-300',
     ]"
     :data-content-kind="formatted.kind"
     @click="handleMarkdownClick"

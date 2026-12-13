@@ -18,6 +18,6 @@ describe('MemoryInlineDiff', () => {
     expect(wrapper.text()).toContain('Lives in BerlinHamburg.')
     expect(wrapper.text()).not.toContain('@@')
     expect(wrapper.get('span.line-through').text()).toBe('Berlin')
-    expect(wrapper.get('span.text-emerald-200').text()).toBe('Hamburg')
+    expect(wrapper.get('span.text-status-success').text()).toBe('Hamburg')
   })
 })

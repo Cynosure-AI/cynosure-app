@@ -55,7 +55,7 @@ function quickAction(server: McpServerInfo): { label: string; run: () => void; p
     >
       <span>{{ servers.length }} {{ servers.length === 1 ? 'server' : 'servers' }}</span>
       <span class="inline-flex items-center gap-1.5">
-        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+        <span class="h-1.5 w-1.5 rounded-full bg-status-success" />
         {{ connectedCount }} connected
       </span>
       <span
@@ -78,7 +78,7 @@ function quickAction(server: McpServerInfo): { label: string; run: () => void; p
         v-for="server in visibleServers"
         :key="server.id"
         class="mcp-server-card group relative isolate flex min-w-0 items-center gap-3.5 rounded-xl border border-theme-800 bg-theme-950/45 px-4 py-3.5 transition hover:border-theme-600 hover:bg-theme-900/80"
-        :class="{ 'border-red-500/30': actionError[server.id] }"
+        :class="{ 'border-status-danger/30': actionError[server.id] }"
       >
         <McpServerIcon :server="server" />
 
@@ -135,7 +135,7 @@ function quickAction(server: McpServerInfo): { label: string; run: () => void; p
             :disabled="isLoading(server.id)"
             :label="server.enabled ? `Disable ${server.name}` : `Enable ${server.name}`"
             size="sm"
-            color="green"
+            color="success"
             :title="server.enabled ? 'Disable' : 'Enable'"
             @update:model-value="toggleServer(server.id)"
           />

@@ -54,7 +54,7 @@ const contextUsage = computed(() => {
           fill="none"
           stroke="currentColor"
           stroke-width="2.5"
-          :class="contextUsage.hardLimit ? 'text-amber-900/50' : 'text-theme-700/50'"
+          :class="contextUsage.hardLimit ? 'text-status-warning opacity-25' : 'text-theme-700/50'"
         />
         <!-- Progress arc -->
         <circle
@@ -102,7 +102,7 @@ const contextUsage = computed(() => {
               v-if="contextUsage.hardLimit"
               class="text-ink-muted line-through"
             >{{ contextUsage.rawMax.toLocaleString() }}</span>
-            <span :class="contextUsage.hardLimit ? 'text-amber-300' : 'text-theme-300'">{{ contextUsage.max.toLocaleString() }}</span>
+            <span :class="contextUsage.hardLimit ? 'text-status-warning' : 'text-theme-300'">{{ contextUsage.max.toLocaleString() }}</span>
           </span>
         </div>
         <div class="flex justify-between text-ink-secondary">
