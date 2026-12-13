@@ -25,7 +25,10 @@ const props = withDefaults(defineProps<{
   label: string
   placement?: PopoverPlacement
   align?: PopoverAlign
-  role?: 'dialog' | 'menu'
+  /** `none` when the content has its own role, such as a list of options. */
+  role?: 'dialog' | 'menu' | 'none'
+  /** At least as wide as the anchor. */
+  matchWidth?: boolean
   maxHeight?: number
   /** Close when the anchor scrolls or the window resizes, instead of following the anchor. */
   transient?: boolean
@@ -52,6 +55,10 @@ let returnFocus: HTMLElement | null = null
 let removeLayer: (() => void) | null = null
 let observer: ResizeObserver | null = null
 
+function minWidth(): string | undefined {
+  return props.matchWidth && props.anchor instanceof HTMLElement ? `${props.anchor.offsetWidth}px` : undefined
+}
+
 function place(): void {
   const panel = panelRef.value
   if (!panel || !props.anchor) return
@@ -63,6 +70,7 @@ function place(): void {
     props.align,
   )
   style.value = {
+    minWidth: minWidth(),
     left: `${position.left}px`,
     top: position.top === undefined ? undefined : `${position.top}px`,
     bottom: position.bottom === undefined ? undefined : `${position.bottom}px`,
@@ -78,7 +86,7 @@ async function onOpen(): Promise<void> {
   origin = props.anchor instanceof HTMLElement || !props.anchor
     ? props.anchor
     : document.elementFromPoint?.(props.anchor.x, props.anchor.y) ?? document.body
-  style.value = START
+  style.value = { ...START, minWidth: minWidth() }
   removeLayer = addPopoverLayer({
     contains: (target) => Boolean(panelRef.value?.contains(target))
       || (props.anchor instanceof HTMLElement && props.anchor.contains(target)),
@@ -152,7 +160,7 @@ onBeforeUnmount(onClose)
         ref="panelRef"
         v-bind="$attrs"
         :role="role"
-        :aria-label="label"
+        :aria-label="role === 'none' ? undefined : label"
         tabindex="-1"
         class="fixed z-popover overflow-y-auto rounded-xl border border-theme-700 bg-theme-900 text-theme-200 shadow-2xl shadow-black/40 outline-none"
         :style="style"

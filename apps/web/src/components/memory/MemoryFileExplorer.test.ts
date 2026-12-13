@@ -92,7 +92,7 @@ describe('MemoryFileExplorer navigation and search', () => {
     const newFileButton = wrapper.findAll('button').find((button) => button.text().trim() === 'New file')
     expect(newFileButton).toBeDefined()
     await newFileButton!.trigger('click')
-    const nameInput = document.body.querySelector<HTMLInputElement>('#new-memory-file-name')!
+    const nameInput = document.body.querySelector<HTMLInputElement>('[role="dialog"] form input')!
     nameInput.value = 'Project'
     nameInput.dispatchEvent(new Event('input'))
     document.body.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit()
@@ -156,13 +156,13 @@ describe('MemoryFileExplorer navigation and search', () => {
     await flushPromises()
     const input = wrapper.get('input[placeholder="Search this folder and subfolders…"]')
 
-    expect(wrapper.find('[aria-label="Clear document search"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Clear search"]').exists()).toBe(false)
     await input.setValue('notes')
-    expect(wrapper.find('[aria-label="Clear document search"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Clear search"]').exists()).toBe(true)
 
-    await wrapper.get('[aria-label="Clear document search"]').trigger('click')
+    await wrapper.get('[aria-label="Clear search"]').trigger('click')
     expect((input.element as HTMLInputElement).value).toBe('')
-    expect(wrapper.find('[aria-label="Clear document search"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Clear search"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('1 file')
   })
 

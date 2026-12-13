@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { McpElicitation } from '@shared/types'
 import HITLDialog from './HITLDialog.vue'
 import { useAgentStore } from '../../stores/agent-runtime.store'
+import { chooseOption, fieldByLabel } from '../../test/fields'
 
 describe('HITLDialog', () => {
   beforeEach(() => {
@@ -102,7 +103,7 @@ describe('HITLDialog', () => {
     await wrapper.get('[name="minutes"]').setValue('10')
     expect(wrapper.get('[role="alert"]').text()).toBe('At least 15')
     await wrapper.get('[name="minutes"]').setValue('30')
-    await wrapper.get('[name="room"]').setValue('b')
+    await chooseOption(fieldByLabel(wrapper, 'room'), 'b')
     await wrapper.get('form').trigger('submit')
     expect(respond).toHaveBeenCalledWith(true, undefined, 'once', undefined, { title: 'Standup', minutes: 30, room: 'b', notify: true })
   })

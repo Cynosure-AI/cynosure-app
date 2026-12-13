@@ -161,9 +161,8 @@ async function newChat(): Promise<void> {
         :default-img-src="cyno.profile ? agentAvatarSrc(cyno.name, cyno.iconUrl, cyno.avatar) : cyno.brandIconUrl"
         agents-group-label="Agents"
         :placeholder="cyno.name"
-        max-height="max-h-96"
-        size="sm"
-        @change="onAgentChange"
+        aria-label="Agent"
+        @update:model-value="onAgentChange"
       />
     </div>
 

@@ -3,6 +3,8 @@ import { computed, reactive, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../../api/client'
 import { useMcpServers } from '../../../composables/useMcpServers'
+import FormField from '../../shared/FormField.vue'
+import TextField from '../../shared/TextField.vue'
 import BaseButton from '../../shared/BaseButton.vue'
 import ModalDialog from '../../shared/ModalDialog.vue'
 import McpServerForm from './McpServerForm.vue'
@@ -26,7 +28,6 @@ const form = ref(emptyServerForm())
 /** Server created by an attempt that failed to connect; the next attempt updates it instead of adding another. */
 const pendingId = ref<string | null>(null)
 const connected = ref(false)
-const inputClass = 'w-full bg-theme-900 border border-theme-700 text-theme-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500 placeholder:text-ink-faint'
 
 const canSubmit = computed(() => canSubmitServerForm(form.value))
 const error = computed(() => actionError.value['add'])
@@ -107,24 +108,18 @@ async function cancel(): Promise<void> {
   >
     <div class="space-y-4">
       <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div>
-          <label class="mb-1 block text-sm text-ink-secondary">Name</label>
-          <input
+        <FormField label="Name">
+          <TextField
             v-model="details.name"
-            type="text"
             placeholder="Use original MCP name"
-            :class="inputClass"
-          >
-        </div>
-        <div>
-          <label class="mb-1 block text-sm text-ink-secondary">Description</label>
-          <input
+          />
+        </FormField>
+        <FormField label="Description">
+          <TextField
             v-model="details.description"
-            type="text"
             placeholder="What this MCP server is useful for"
-            :class="inputClass"
-          >
-        </div>
+          />
+        </FormField>
       </div>
       <McpServerForm v-model="form" />
       <div

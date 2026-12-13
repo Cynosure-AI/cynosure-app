@@ -4,6 +4,7 @@ import { Icon } from "@iconify/vue";
 import { api } from "../../api/client";
 import { documentTypeStyle } from "../../utils/document-types";
 import type { MemoryDiffSegment, MemoryFileSearchResult, MemoryFolder, MemoryRevisionSummary } from "../../api/types";
+import TextField from "../shared/TextField.vue";
 import BaseButton from "../shared/BaseButton.vue";
 import IconButton from "../shared/IconButton.vue";
 import DataTable, { type Column } from "../shared/DataTable.vue";
@@ -241,18 +242,13 @@ onUnmounted(() => {
     </MemoryExplorerHeader>
 
     <div class="mb-3 flex items-center gap-2 rounded-lg border border-theme-800 bg-theme-950/30 p-2">
-      <div class="relative min-w-0 flex-1">
-        <Icon
-          icon="lucide:search"
-          class="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
-        />
-        <input
-          v-model="query"
-          type="text"
-          :placeholder="`Search ${title.toLocaleLowerCase()}…`"
-          class="w-full rounded-lg border border-theme-800 bg-theme-900/60 py-2 pl-9 pr-3 text-sm text-theme-200 placeholder:text-ink-muted focus:border-theme-600 focus:outline-none"
-        >
-      </div>
+      <TextField
+        v-model="query"
+        type="search"
+        :placeholder="`Search ${title.toLocaleLowerCase()}…`"
+        :aria-label="`Search ${title.toLocaleLowerCase()}…`"
+        class="flex-1"
+      />
       <div
         class="flex items-center rounded-lg border border-theme-800 bg-theme-900/60 p-0.5"
         aria-label="Explorer view"

@@ -5,6 +5,8 @@ import { Icon } from '@iconify/vue'
 import { useChatStore } from '../../stores/chat.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useProviderStore } from '../../stores/provider.store'
+import FormField from '../shared/FormField.vue'
+import TextField from '../shared/TextField.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import Menu from '../shared/Menu.vue'
 import MenuItem from '../shared/MenuItem.vue'
@@ -211,25 +213,22 @@ async function saveAsNewAgent(): Promise<void> {
       Create a new agent from the current session configuration, including tools, sub-agents, memory folders, and system prompt.
     </p>
     <div class="space-y-3">
-      <div>
-        <label class="mb-1 block text-xs text-ink-secondary">Agent Name</label>
-        <input
+      <FormField label="Agent Name">
+        <TextField
           v-model="newAgentName"
-          type="text"
-          class="w-full rounded-lg border border-theme-700 bg-theme-800 px-3 py-2 text-sm text-theme-200 outline-none transition-colors placeholder:text-ink-muted focus:border-accent-500"
           placeholder="e.g. Research Assistant"
           @keydown.enter="saveAsNewAgent"
-        >
-      </div>
-      <div>
-        <label class="mb-1 block text-xs text-ink-secondary">Description (optional)</label>
-        <input
+        />
+      </FormField>
+      <FormField
+        label="Description"
+        optional
+      >
+        <TextField
           v-model="newAgentDescription"
-          type="text"
-          class="w-full rounded-lg border border-theme-700 bg-theme-800 px-3 py-2 text-sm text-theme-200 outline-none transition-colors placeholder:text-ink-muted focus:border-accent-500"
           placeholder="What does this agent do?"
-        >
-      </div>
+        />
+      </FormField>
       <div class="space-y-1.5 rounded-lg border border-theme-800 bg-theme-900/50 p-3 text-xs text-ink-secondary">
         <p class="mb-1 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
           Configuration

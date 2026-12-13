@@ -2,10 +2,12 @@
 import { onMounted, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { usePreferencesStore } from '../../stores/preferences.store'
+import FormField from '../shared/FormField.vue'
+import TextField from '../shared/TextField.vue'
 import OnboardingStepHeader from './OnboardingStepHeader.vue'
 
 const prefs = usePreferencesStore()
-const input = ref<HTMLInputElement | null>(null)
+const input = ref<InstanceType<typeof TextField> | null>(null)
 
 // `autofocus` only applies on page load, not to a step swapped in later.
 onMounted(() => input.value?.focus())
@@ -21,32 +23,21 @@ onMounted(() => input.value?.focus())
         The name Cyno and your agents use when speaking with you. You can change it later in Settings.
       </OnboardingStepHeader>
 
-      <label
-        class="block"
-        for="onboarding-user-name"
+      <FormField
+        label="Your name"
+        optional
       >
-        <span class="mb-2 flex items-center justify-between gap-2 text-sm font-medium text-theme-200">
-          <span>Your name</span>
-          <span class="text-xs font-normal text-ink-faint">Optional</span>
-        </span>
-        <div class="relative">
-          <Icon
-            icon="lucide:user-round"
-            class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-          />
-          <input
-            id="onboarding-user-name"
-            ref="input"
-            v-model="prefs.userName"
-            type="text"
-            maxlength="100"
-            autocomplete="name"
-            data-onboarding-enter
-            placeholder="What should we call you?"
-            class="w-full rounded-xl border border-theme-700 bg-theme-900/80 py-3.5 pl-10 pr-3 text-base text-theme-100 outline-none transition placeholder:text-ink-faint focus:border-accent-500 focus:ring-2 focus:ring-accent-500/40"
-          >
-        </div>
-      </label>
+        <TextField
+          ref="input"
+          v-model="prefs.userName"
+          size="lg"
+          icon="lucide:user-round"
+          maxlength="100"
+          autocomplete="name"
+          data-onboarding-enter
+          placeholder="What should we call you?"
+        />
+      </FormField>
 
       <div class="mt-4 flex items-center gap-3 rounded-xl border border-theme-700/50 bg-theme-900/40 px-4 py-3">
         <Icon

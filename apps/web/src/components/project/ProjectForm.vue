@@ -3,7 +3,11 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import AgentSelect from '../shared/AgentSelect.vue'
 import FolderBrowseButton from '../shared/FolderBrowseButton.vue'
-import CustomSelect, { type SelectOptionGroup } from '../shared/CustomSelect.vue'
+import FormField from '../shared/FormField.vue'
+import SelectField from '../shared/SelectField.vue'
+import TextAreaField from '../shared/TextAreaField.vue'
+import TextField from '../shared/TextField.vue'
+import type { SelectOption } from '../shared/select'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useChatStore } from '../../stores/chat.store'
 import { DEFAULT_PROJECT_ICON, PROJECT_COLORS, PROJECT_ICONS } from '../../utils/project-format'
@@ -34,95 +38,70 @@ const draft = defineModel<ProjectDraft>({ required: true })
 
 const agentDefs = useAgentDefinitionsStore()
 const chatStore = useChatStore()
-const inputClass = 'w-full px-3 py-2 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500'
 
-const memoryFolderOptions = computed<SelectOptionGroup[]>(() => [{
-  options: [
-    { value: '', label: 'No memory folder', iconName: 'lucide:circle-off' },
-    ...chatStore.memoryFolders.map((folder) => ({
-      value: folder.id,
-      label: folder.folderPath || folder.name,
-      iconName: 'lucide:folder',
-    })),
-  ],
-}])
+const memoryFolderOptions = computed<SelectOption[]>(() => [
+  { value: '', label: 'No memory folder', iconName: 'lucide:circle-off' },
+  ...chatStore.memoryFolders.map((folder) => ({
+    value: folder.id,
+    label: folder.folderPath || folder.name,
+    iconName: 'lucide:folder',
+  })),
+])
 </script>
 
 <template>
   <div class="space-y-4">
-    <div>
-      <label
-        for="project-name"
-        class="mb-1.5 block text-sm text-ink-secondary"
-      >Name</label>
-      <input
-        id="project-name"
+    <FormField label="Name">
+      <TextField
         v-model="draft.name"
-        type="text"
         required
         maxlength="80"
         placeholder="e.g. Website relaunch"
-        :class="inputClass"
-      >
-    </div>
+      />
+    </FormField>
 
-    <div>
-      <label
-        for="project-description"
-        class="mb-1.5 block text-sm text-ink-secondary"
-      >Description</label>
-      <textarea
-        id="project-description"
+    <FormField label="Description">
+      <TextAreaField
         v-model="draft.description"
         rows="2"
         placeholder="One or two sentences about the goal"
-        :class="[inputClass, 'resize-none']"
       />
-    </div>
+    </FormField>
 
-    <div v-if="props.showInstructions">
-      <label
-        for="project-instructions"
-        class="mb-1.5 block text-sm text-ink-secondary"
-      >Instructions</label>
-      <p class="mb-2 text-xs text-ink-faint">
-        Added to the system prompt of every chat, sub-agent, and scheduled job in this project.
-      </p>
-      <textarea
-        id="project-instructions"
+    <FormField
+      v-if="props.showInstructions"
+      label="Instructions"
+      hint="Added to the system prompt of every chat, sub-agent, and scheduled job in this project."
+    >
+      <TextAreaField
         v-model="draft.instructions"
+        mono
         rows="6"
         placeholder="Conventions, tone, constraints, links the agents should know about…"
-        :class="[inputClass, 'font-mono text-xs leading-relaxed']"
       />
-    </div>
+    </FormField>
 
-    <div>
-      <label
-        for="project-directory"
-        class="mb-1.5 block text-sm text-ink-secondary"
-      >Project folder <span class="text-ink-faint">(optional)</span></label>
-      <p class="mb-2 text-xs text-ink-faint">
-        File tools in this project can use this folder without asking, and shell commands start there.
-      </p>
+    <FormField
+      label="Project folder"
+      optional
+      hint="File tools in this project can use this folder without asking, and shell commands start there."
+    >
       <div class="flex gap-2">
-        <input
-          id="project-directory"
+        <TextField
           v-model="draft.rootPath"
-          type="text"
+          mono
           placeholder="Absolute folder path"
-          :class="[inputClass, 'font-mono']"
-        >
+          class="flex-1"
+        />
         <FolderBrowseButton
           :initial-path="draft.rootPath"
           @select="draft.rootPath = $event"
         />
       </div>
-    </div>
+    </FormField>
 
     <div class="grid gap-4 sm:grid-cols-2">
-      <div>
-        <span class="mb-1.5 block text-sm text-ink-secondary">Default agent</span>
+      <FormField label="Default agent">
         <AgentSelect
           v-model="draft.defaultAgentId"
           :agents="agentDefs.agents"
@@ -130,19 +109,19 @@ const memoryFolderOptions = computed<SelectOptionGroup[]>(() => [{
           :default-label="cyno.name"
           :default-img-src="cyno.brandIconUrl"
           agents-group-label="Agents"
-          size="sm"
         />
-      </div>
+      </FormField>
 
-      <div v-if="props.mode === 'edit'">
-        <span class="mb-1.5 block text-sm text-ink-secondary">Memory folder</span>
-        <CustomSelect
+      <FormField
+        v-if="props.mode === 'edit'"
+        label="Memory folder"
+      >
+        <SelectField
           v-model="draft.memoryFolderId"
-          :groups="memoryFolderOptions"
+          :options="memoryFolderOptions"
           filterable
-          size="sm"
         />
-      </div>
+      </FormField>
       <label
         v-else
         class="flex items-start gap-2 self-end rounded-lg border border-theme-800 bg-theme-900/50 px-3 py-2 text-sm text-theme-300"

@@ -1,3 +1,8 @@
+<script lang="ts">
+/** Open dialogs, topmost last. Only that one reacts to the keyboard. */
+const openDialogs: symbol[] = []
+</script>
+
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
@@ -33,6 +38,7 @@ const emit = defineEmits<{
 
 const panelRef = ref<HTMLElement | null>(null)
 const titleId = `dialog-title-${useId()}`
+const dialogKey = Symbol('dialog')
 let previouslyFocused: HTMLElement | null = null
 
 const focusableSelector = [
@@ -49,6 +55,7 @@ function close(): void {
 }
 
 function handleKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented || openDialogs.at(-1) !== dialogKey) return
   if (event.key === 'Escape') {
     event.preventDefault()
     close()
@@ -75,23 +82,27 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 }
 
-watch(() => props.show, async (show) => {
-  if (show) {
-    previouslyFocused = document.activeElement as HTMLElement | null
-    await nextTick()
+function onShow(): void {
+  previouslyFocused = document.activeElement as HTMLElement | null
+  openDialogs.push(dialogKey)
+  document.addEventListener('keydown', handleKeydown)
+  void nextTick(() => {
     const first = panelRef.value?.querySelector<HTMLElement>(focusableSelector)
     ;(first || panelRef.value)?.focus()
-    document.addEventListener('keydown', handleKeydown)
-  } else {
-    document.removeEventListener('keydown', handleKeydown)
-    previouslyFocused?.focus()
-    previouslyFocused = null
-  }
-}, { immediate: true })
+  })
+}
 
-onBeforeUnmount(() => {
+function onHide(): void {
+  const index = openDialogs.indexOf(dialogKey)
+  if (index < 0) return
+  openDialogs.splice(index, 1)
   document.removeEventListener('keydown', handleKeydown)
-})
+  previouslyFocused?.focus()
+  previouslyFocused = null
+}
+
+watch(() => props.show, (show) => show ? onShow() : onHide(), { immediate: true })
+onBeforeUnmount(onHide)
 </script>
 
 <template>

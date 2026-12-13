@@ -3,6 +3,8 @@ import { ref, computed, onUnmounted, toRef, watch } from "vue";
 import { api } from "../../api/client";
 import type { MemoryFolder, MemoryFileStatus, MemoryFileSearchResult, MemoryIndexJob } from "../../api/types";
 import { Icon } from "@iconify/vue";
+import FormField from "../shared/FormField.vue";
+import TextField from "../shared/TextField.vue";
 import BaseButton from "../shared/BaseButton.vue";
 import IconButton from "../shared/IconButton.vue";
 import MemoryDocumentEditor from "./MemoryDocumentEditor.vue";
@@ -1360,27 +1362,16 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
       @close="!creatingFile && (showNewFileDialog = false)"
     >
       <form @submit.prevent="createFile">
-        <label
-          for="new-memory-file-name"
-          class="mb-2 block text-sm text-theme-300"
-        >File name</label>
-        <input
-          id="new-memory-file-name"
-          v-model="newFileName"
-          type="text"
-          class="w-full rounded-lg border border-theme-700 bg-theme-950 px-3 py-2 text-sm text-theme-200 focus:outline-none focus:border-accent-500"
-          :disabled="creatingFile"
+        <FormField
+          label="File name"
+          hint="Files are created as Markdown unless you use a .txt extension."
+          :error="newFileError"
         >
-        <p class="mt-2 text-xs text-ink-muted">
-          Files are created as Markdown unless you use a .txt extension.
-        </p>
-        <p
-          v-if="newFileError"
-          role="alert"
-          class="mt-2 text-sm text-status-danger"
-        >
-          {{ newFileError }}
-        </p>
+          <TextField
+            v-model="newFileName"
+            :disabled="creatingFile"
+          />
+        </FormField>
         <div class="mt-5 flex justify-end gap-2">
           <BaseButton
             variant="ghost"

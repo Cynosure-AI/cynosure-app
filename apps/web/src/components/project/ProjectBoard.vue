@@ -2,6 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { ProjectDto, ProjectTaskDto, ProjectTaskStatus } from '@shared/types'
+import FormField from '../shared/FormField.vue'
+import SelectField from '../shared/SelectField.vue'
+import TextAreaField from '../shared/TextAreaField.vue'
+import TextField from '../shared/TextField.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import IconButton from '../shared/IconButton.vue'
 import ModalDialog from '../shared/ModalDialog.vue'
@@ -53,11 +57,11 @@ function selectVisible(): void {
     : [...selectedIds.value, ...visibleIds.value])
 }
 
-function onMoveSelected(event: Event): void {
-  const select = event.target as HTMLSelectElement
-  moveSelected(select.value as ProjectTaskStatus)
-  select.value = ''
-}
+const statusOptions = TASK_COLUMNS.map(({ status, label }) => ({ value: status, label }))
+const assigneeOptions = computed(() => [
+  { value: '', label: 'Project default' },
+  ...agentDefs.agents.map(agent => ({ value: agent.id, label: agent.name })),
+])
 
 function moveSelected(status: ProjectTaskStatus): void {
   const projectId = props.project.id
@@ -65,12 +69,6 @@ function moveSelected(status: ProjectTaskStatus): void {
   void run(async () => {
     for (const task of selection) if (task.status !== status) await projectsStore.updateTask(projectId, task.id, { status })
   })
-}
-
-function onAssignSelected(event: Event): void {
-  const select = event.target as HTMLSelectElement
-  assignSelected(select.value || null)
-  select.selectedIndex = 0
 }
 
 function assignSelected(assigneeAgentId: string | null): void {
@@ -347,14 +345,13 @@ onBeforeUnmount(() => {
       class="mb-4 flex max-w-2xl gap-2"
       @submit.prevent="addTask"
     >
-      <input
+      <TextField
         v-model="newTitle"
-        type="text"
         maxlength="200"
         aria-label="New task title"
         placeholder="Add a task to To do…"
-        class="min-w-0 flex-1 rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
-      >
+        class="flex-1"
+      />
       <BaseButton
         type="submit"
         variant="primary"
@@ -381,61 +378,36 @@ onBeforeUnmount(() => {
       </label>
       <template v-if="selectedTasks.length">
         <span role="status">{{ selectedTasks.length }} selected</span>
-        <select
+        <SelectField
+          :options="statusOptions"
+          placeholder="Move to…"
           aria-label="Move selected tasks"
-          class="rounded border border-theme-700 bg-theme-900 px-2 py-1"
-          :value="''"
-          @change="onMoveSelected"
-        >
-          <option
-            disabled
-            value=""
-          >
-            Move to…
-          </option>
-          <option
-            v-for="column in TASK_COLUMNS"
-            :key="column.status"
-            :value="column.status"
-          >
-            {{ column.label }}
-          </option>
-        </select>
-        <select
+          size="sm"
+          class="w-32"
+          @update:model-value="moveSelected"
+        />
+        <SelectField
+          :options="assigneeOptions"
+          placeholder="Assign agent…"
           aria-label="Assign selected tasks"
-          class="rounded border border-theme-700 bg-theme-900 px-2 py-1"
-          @change="onAssignSelected"
-        >
-          <option
-            disabled
-            selected
-          >
-            Assign agent…
-          </option>
-          <option value="">
-            Project default
-          </option>
-          <option
-            v-for="agent in agentDefs.agents"
-            :key="agent.id"
-            :value="agent.id"
-          >
-            {{ agent.name }}
-          </option>
-        </select>
-        <button
-          type="button"
-          class="text-status-danger"
+          size="sm"
+          class="w-40"
+          @update:model-value="assignSelected($event || null)"
+        />
+        <BaseButton
+          variant="danger-soft"
+          size="sm"
           @click="deleteSelected"
         >
           Delete selected
-        </button>
-        <button
-          type="button"
+        </BaseButton>
+        <BaseButton
+          variant="ghost"
+          size="sm"
           @click="projectsStore.setSelectedTasks(project.id, [])"
         >
           Clear selection
-        </button>
+        </BaseButton>
       </template>
     </div>
 
@@ -710,44 +682,32 @@ onBeforeUnmount(() => {
         class="min-w-0 space-y-5 pr-1"
         @submit.prevent="saveEditor"
       >
-        <div class="space-y-2 border-b border-theme-800 pb-5">
-          <label
-            for="task-title"
-            class="block text-xs font-medium text-ink-secondary"
-          >Title</label>
-          <textarea
-            id="task-title"
+        <FormField
+          label="Title"
+          :hint="editingMeta"
+          class="border-b border-theme-800 pb-5"
+        >
+          <TextAreaField
             v-model="editing.title"
-            rows="2"
+            grow
             maxlength="200"
             required
-            class="block min-h-12 w-full resize-none rounded-lg border border-theme-800 bg-theme-950/30 px-3 py-2.5 text-lg font-medium leading-relaxed text-theme-100 [field-sizing:content] focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+            class="text-lg font-medium"
           />
-          <p class="text-xs leading-5 text-ink-muted">
-            {{ editingMeta }}
-          </p>
-        </div>
+        </FormField>
         <div class="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(0,1fr)_15rem] lg:grid-cols-[minmax(0,1fr)_17rem]">
-          <div class="min-w-0">
-            <label
-              for="task-notes"
-              class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-secondary"
-            >
-              <Icon
-                icon="lucide:align-left"
-                class="h-4 w-4"
-              />
-              Notes
-            </label>
-            <textarea
-              id="task-notes"
+          <FormField
+            label="Notes"
+            class="min-w-0"
+          >
+            <TextAreaField
               v-model="editing.notes"
               rows="12"
               maxlength="4000"
               placeholder="Context an agent needs to do this without the original chat"
-              class="block min-h-48 max-h-[50vh] w-full resize-y rounded-xl border border-theme-700 bg-theme-950/30 px-4 py-3 text-sm leading-relaxed text-theme-200 placeholder:text-ink-faint focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+              class="max-h-[50vh] min-h-48"
             />
-          </div>
+          </FormField>
           <div class="min-w-0 space-y-5 md:col-start-2 md:row-span-2 md:row-start-1">
             <section
               aria-label="Task details"
@@ -756,39 +716,21 @@ onBeforeUnmount(() => {
               <h4 class="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 Task details
               </h4>
-              <div>
-                <label
-                  for="task-status"
-                  class="mb-2 block text-xs font-medium text-ink-secondary"
-                >Status</label>
-                <select
-                  id="task-status"
+              <FormField label="Status">
+                <SelectField
                   v-model="editing.status"
-                  class="h-9 w-full rounded-lg border border-theme-700 bg-theme-900 px-3 text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="column in TASK_COLUMNS"
-                    :key="column.status"
-                    :value="column.status"
-                  >
-                    {{ column.label }}
-                  </option>
-                </select>
-              </div>
-              <fieldset class="min-w-0">
-                <legend class="mb-2 text-xs font-medium text-ink-secondary">
-                  Assigned agent
-                </legend>
+                  :options="statusOptions"
+                />
+              </FormField>
+              <FormField label="Assigned agent">
                 <AgentSelect
                   v-model="editing.assignee"
                   :agents="agentDefs.agents"
                   include-default
                   default-label="Project default"
                   agents-group-label="Agents"
-                  max-height="max-h-48"
-                  size="sm"
                 />
-              </fieldset>
+              </FormField>
             </section>
             <ProjectTaskAttachments
               :project-id="project.id"

@@ -69,6 +69,9 @@ All notable changes to Cynosure are documented in this file.
 - **Buttons share one look:** the same kind of button now has the same size,
   color and disabled state on every page. Confirming a deletion is always solid
   red, and a main button that cannot be used yet is grey.
+- **Text fields and dropdowns share one look and behavior.** Long lists have a
+  search, typing jumps to a match, every search field has a clear button, and
+  passwords and keys can be shown.
 
 ### Fixed
 
@@ -76,6 +79,14 @@ All notable changes to Cynosure are documented in this file.
   work in all of them, and they stay inside the window. Escape did nothing in the
   account menu, the chat "…" menu, the composer's "+" menu and a chat's
   right-click menu.
+- **Scheduled jobs keep their month:** opening and saving a job with a schedule
+  like `0 9 24 12 *` turned the yearly run into a monthly one.
+- Arrow keys skipped dropdown options such as "None" and got stuck on a model
+  that was also a favorite. Long lists were cut off in some dialogs.
+- Escape closes only the topmost dialog, and now also works in the dialogs for a
+  new scheduled job and a new channel.
+- Clicking a field's label focuses the field, and screen readers announce the
+  label, hint and error.
 - Renaming a chat from the global chat list selects the title right away, and
   **Delete** is disabled there for pinned chats, which the server refuses to
   delete.

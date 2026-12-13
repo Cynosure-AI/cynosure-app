@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import TextAreaField from '../components/shared/TextAreaField.vue'
 import BaseButton from '../components/shared/BaseButton.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
 import BaseCard from '../components/shared/BaseCard.vue'
@@ -347,12 +348,12 @@ onBeforeUnmount(stopWaitUpdates)
             class="space-y-3"
             @submit.prevent="saveBrief"
           >
-            <textarea
+            <TextAreaField
               v-model="briefDraft"
               rows="14"
               maxlength="6000"
               aria-label="Project brief"
-              class="w-full rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 font-mono text-xs leading-relaxed text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
+              mono
             />
             <div class="flex justify-end gap-2">
               <BaseButton

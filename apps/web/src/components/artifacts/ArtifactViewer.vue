@@ -6,10 +6,10 @@ import type { ArtifactDetail, ArtifactVersionContent } from '@shared/types'
 import { api } from '../../api/client'
 import { useArtifactsStore } from '../../stores/artifacts.store'
 import { handleMarkdownClick, renderMarkdown } from '../../utils/markdown'
+import SelectField from '../shared/SelectField.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import IconButton from '../shared/IconButton.vue'
-import CustomSelect from '../shared/CustomSelect.vue'
-import type { SelectOptionGroup } from '../shared/CustomSelect.vue'
+import type { SelectOption } from '../shared/select'
 import ArtifactFrame from './ArtifactFrame.vue'
 import ArtifactNativeView from './ArtifactNativeView.vue'
 import { ARTIFACT_TYPE_META, codeFence, rendersInFrame } from './artifact-meta'
@@ -46,14 +46,14 @@ const meta = computed(() => detail.value ? ARTIFACT_TYPE_META[detail.value.type]
 const title = computed(() => content.value?.title ?? detail.value?.title ?? 'Artifact')
 const isLatest = computed(() => !detail.value || shownVersion.value === detail.value.currentVersion)
 
-const versionGroups = computed<SelectOptionGroup[]>(() => [{
-  options: [...(detail.value?.versions ?? [])].reverse().map((entry) => ({
-    value: String(entry.version),
+const versionOptions = computed<SelectOption<number>[]>(() =>
+  [...(detail.value?.versions ?? [])].reverse().map((entry) => ({
+    value: entry.version,
     label: `Version ${entry.version}`,
     tag: entry.version === detail.value?.currentVersion ? 'latest' : undefined,
     tooltip: new Date(entry.createdAt).toLocaleString(),
   })),
-}])
+)
 
 /** Markdown and Mermaid render without the frame. */
 const nativeType = computed(() => content.value?.type === 'mermaid' ? 'mermaid' : 'markdown')
@@ -103,8 +103,7 @@ watch(shownVersion, () => {
 // A tool changed an artifact: refresh the version list so a new version shows.
 watch(() => store.revision, () => { void loadDetail(true) })
 
-function selectVersion(value: string): void {
-  const version = Number(value)
+function selectVersion(version: number): void {
   emit('update:version', version === detail.value?.currentVersion ? null : version)
 }
 
@@ -220,14 +219,14 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
         v-if="detail && detail.versions.length > 1"
         class="w-24 shrink-0"
       >
-        <CustomSelect
-          :model-value="String(shownVersion ?? '')"
-          :groups="versionGroups"
-          size="sm"
-          dropdown-width="min-w-40"
-          align="right"
-          :show-selected-tag="false"
+        <SelectField
+          :model-value="shownVersion ?? undefined"
+          :options="versionOptions"
           :selected-label="`v${shownVersion}`"
+          aria-label="Version"
+          size="sm"
+          panel-class="w-40"
+          align="end"
           @update:model-value="selectVersion"
         />
       </div>

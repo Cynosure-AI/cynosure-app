@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import ChatActionsMenu from '../chat/ChatActionsMenu.vue'
+import TextField from '../shared/TextField.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import DreamingBadge from '../shared/DreamingBadge.vue'
 import { contextMenuAnchor, type PopoverAnchor } from '../shared/popover'
@@ -358,23 +359,17 @@ onBeforeUnmount(() => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
     <div class="px-2 pb-2">
-      <div class="relative">
-        <Icon
-          icon="lucide:search"
-          class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint"
-        />
-        <input
-          v-model="searchQuery"
-          type="search"
-          :placeholder="agentId === undefined
-            ? 'Filter all chats…'
-            : agentId === null
-              ? `Filter ${cyno.name} conversations…`
-              : 'Filter this agent’s chats…'"
-          aria-label="Filter recent chats"
-          class="w-full rounded-lg border border-theme-800 bg-theme-900/70 py-1.5 pl-8 pr-3 text-xs text-theme-300 outline-none transition placeholder:text-ink-faint focus:border-theme-600"
-        >
-      </div>
+      <TextField
+        v-model="searchQuery"
+        type="search"
+        :placeholder="agentId === undefined
+          ? 'Filter all chats…'
+          : agentId === null
+            ? `Filter ${cyno.name} conversations…`
+            : 'Filter this agent’s chats…'"
+        aria-label="Filter recent chats"
+        size="sm"
+      />
     </div>
 
     <div

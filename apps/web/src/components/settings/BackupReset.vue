@@ -2,6 +2,7 @@
 import { computed, reactive, ref } from 'vue'
 import { api } from '../../api/client'
 import { Icon } from '@iconify/vue'
+import TextField from '../shared/TextField.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import ModalDialog from '../shared/ModalDialog.vue'
 
@@ -188,12 +189,12 @@ async function doReset(): Promise<void> {
     <p class="text-sm text-ink-secondary mb-2">
       Type <strong class="text-status-danger">{{ confirmationWord }}</strong> to confirm:
     </p>
-    <input
+    <TextField
       v-model="resetConfirmText"
-      type="text"
       :placeholder="`Type ${confirmationWord}`"
-      class="w-full px-3 py-2 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:border-red-500/50"
-    >
+      :aria-label="`Type ${confirmationWord} to confirm`"
+      autocomplete="off"
+    />
     <template #actions>
       <BaseButton
         variant="danger"

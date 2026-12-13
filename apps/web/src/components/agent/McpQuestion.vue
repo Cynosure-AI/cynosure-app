@@ -2,8 +2,11 @@
 import { computed, reactive, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { McpElicitation } from '@shared/types'
-import { elicitationAnswer, elicitationFields, type ElicitationContent, type ElicitationValue } from '../../utils/elicitation-form'
+import { elicitationAnswer, elicitationFields, type ElicitationContent, type ElicitationField, type ElicitationValue } from '../../utils/elicitation-form'
 import BaseButton from '../shared/BaseButton.vue'
+import FormField from '../shared/FormField.vue'
+import SelectField from '../shared/SelectField.vue'
+import TextField from '../shared/TextField.vue'
 
 /** A question an MCP server asks while one of its tools runs: a short form, or a page to visit first. */
 const props = defineProps<{ elicitation: McpElicitation }>()
@@ -22,7 +25,10 @@ const attempted = ref(false)
 const opened = ref(false)
 const host = computed(() => props.elicitation.url && URL.canParse(props.elicitation.url) ? new URL(props.elicitation.url).host : '')
 
-const inputClass = 'w-full rounded-lg border border-theme-600 bg-theme-900 px-3 py-2 text-sm text-theme-100 placeholder-theme-500 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500'
+/** An optional question can be left open again after choosing something. */
+function choiceOptions(field: ElicitationField) {
+  return field.required ? field.options : [{ value: '', label: 'No answer' }, ...field.options]
+}
 
 function send(): void {
   if (props.elicitation.mode === 'url') {
@@ -36,6 +42,11 @@ function send(): void {
 function toggleChoice(name: string, option: string): void {
   const selected = values[name] as string[]
   values[name] = selected.includes(option) ? selected.filter(item => item !== option) : [...selected, option]
+}
+
+/** These sit in a FormField, which shows the description and the problem itself. */
+function isSingleField(field: { kind: string }): boolean {
+  return field.kind !== 'boolean' && field.kind !== 'choices'
 }
 </script>
 
@@ -111,53 +122,35 @@ function toggleChoice(name: string, option: string): void {
             >{{ option.label }}
           </label>
         </fieldset>
-        <label
+        <FormField
           v-else
-          class="block"
+          :label="field.label"
+          :required="field.required"
+          :hint="field.description"
+          :error="attempted ? result.problems[field.name] : undefined"
         >
-          <span class="mb-1 block text-xs font-medium text-ink-secondary">
-            {{ field.label }}<span
-              v-if="field.required"
-              class="text-status-danger"
-            > *</span>
-          </span>
-          <select
+          <SelectField
             v-if="field.kind === 'choice'"
-            v-model="values[field.name]"
-            :name="field.name"
-            :class="inputClass"
-          >
-            <option
-              value=""
-              :disabled="field.required"
-            >
-              Choose…
-            </option>
-            <option
-              v-for="option in field.options"
-              :key="option.value"
-              :value="option.value"
-            >
-              {{ option.label }}
-            </option>
-          </select>
-          <input
+            v-model="(values[field.name] as string)"
+            :options="choiceOptions(field)"
+            placeholder="Choose…"
+          />
+          <TextField
             v-else
-            v-model="values[field.name]"
+            v-model="(values[field.name] as string)"
             :name="field.name"
             :type="field.inputType"
             :step="field.kind === 'number' ? (field.integer ? 1 : 'any') : undefined"
-            :class="inputClass"
-          >
-        </label>
+          />
+        </FormField>
         <p
-          v-if="field.description"
+          v-if="field.description && !isSingleField(field)"
           class="mt-1 text-xs text-ink-muted"
         >
           {{ field.description }}
         </p>
         <p
-          v-if="attempted && result.problems[field.name]"
+          v-if="attempted && result.problems[field.name] && !isSingleField(field)"
           class="mt-1 text-xs text-status-danger"
           role="alert"
         >

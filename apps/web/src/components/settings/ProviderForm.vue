@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../api/client'
 import { useProviderLogos } from '../../composables/useProviderLogos'
 import BaseButton from '../shared/BaseButton.vue'
-import IconButton from '../shared/IconButton.vue'
-import CustomSelect, { type SelectOptionGroup } from '../shared/CustomSelect.vue'
+import FormField from '../shared/FormField.vue'
+import SelectField from '../shared/SelectField.vue'
+import TextField from '../shared/TextField.vue'
 import {
   DEFAULT_PROVIDER_BASE_URLS,
   DEFAULT_PROVIDER_MODELS,
@@ -59,7 +60,6 @@ const emit = defineEmits<{
 }>()
 
 const { providerLogos } = useProviderLogos()
-const fieldId = useId()
 
 function startingDraft(): ProviderDraft {
   const type = props.initial?.type ?? 'openai'
@@ -77,7 +77,6 @@ const baseline = JSON.stringify(draft)
 const dirty = computed(() => JSON.stringify(draft) !== baseline)
 watch(dirty, (value) => emit('dirty-change', value), { immediate: true })
 
-const showApiKey = ref(false)
 const fetchedModels = ref<string[]>([])
 const loadingModels = ref(false)
 const modelsError = ref('')
@@ -111,14 +110,15 @@ watch(credentialsKey, () => {
 }, { immediate: true })
 onBeforeUnmount(() => clearTimeout(autoLoadTimer))
 
-const modelGroups = computed<SelectOptionGroup[]>(() => {
+const modelOptions = computed(() => {
   const models = draft.defaultModel && !fetchedModels.value.includes(draft.defaultModel)
     ? [draft.defaultModel, ...fetchedModels.value]
     : fetchedModels.value
-  return [{ options: models.map((model) => ({ value: model, label: model })) }]
+  return models.map((model) => ({ value: model, label: model }))
 })
 
-function onTypeChange(): void {
+function setType(type: ProviderType): void {
+  draft.type = type
   const previousDefaultName = Object.values(PROVIDER_DISPLAY_NAMES).includes(draft.name)
   if (!draft.name.trim() || previousDefaultName) draft.name = PROVIDER_DISPLAY_NAMES[draft.type]
   draft.baseUrl = DEFAULT_PROVIDER_BASE_URLS[draft.type]
@@ -169,9 +169,6 @@ function submit(): void {
     defaultModel: draft.defaultModel.trim(),
   })
 }
-
-const inputClass = 'w-full rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm text-theme-200 placeholder:text-ink-faint focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500'
-const labelClass = 'mb-1.5 block text-xs font-medium text-ink-secondary'
 </script>
 
 <template>
@@ -184,11 +181,10 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-ink-secondary'
       class="grid gap-4"
       :class="{ 'sm:grid-cols-2': !hideType }"
     >
-      <div v-if="!hideType">
-        <label
-          :for="`${fieldId}-type`"
-          :class="labelClass"
-        >Provider type</label>
+      <FormField
+        v-if="!hideType"
+        label="Provider type"
+      >
         <div class="flex items-center gap-2">
           <span
             v-if="providerLogos[draft.type]"
@@ -205,51 +201,35 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-ink-secondary'
               class="block h-full w-full object-contain dark:hidden"
             >
           </span>
-          <select
-            :id="`${fieldId}-type`"
-            v-model="draft.type"
-            :class="inputClass"
-            @change="onTypeChange"
-          >
-            <option
-              v-for="option in PROVIDER_OPTIONS"
-              :key="option.value"
-              :value="option.value"
-            >
-              {{ option.label }}
-            </option>
-          </select>
+          <SelectField
+            :model-value="draft.type"
+            :options="PROVIDER_OPTIONS"
+            class="flex-1"
+            @update:model-value="setType"
+          />
         </div>
-      </div>
+      </FormField>
 
-      <div>
-        <label
-          :for="`${fieldId}-name`"
-          :class="labelClass"
-        >Display name</label>
-        <input
-          :id="`${fieldId}-name`"
+      <FormField label="Display name">
+        <TextField
           v-model="draft.name"
-          type="text"
           autocomplete="off"
           placeholder="e.g. Work OpenAI"
-          :class="inputClass"
-        >
-      </div>
+        />
+      </FormField>
     </div>
 
-    <div v-if="local">
-      <div class="flex items-baseline justify-between gap-3">
-        <label
-          :for="`${fieldId}-base-url`"
-          :class="labelClass"
-        >Server base URL</label>
+    <FormField
+      v-if="local"
+      label="Server base URL"
+    >
+      <template #label-end>
         <a
           v-if="helpLink"
           :href="helpLink.url"
           target="_blank"
           rel="noopener noreferrer"
-          class="mb-1.5 inline-flex items-center gap-1 text-xs text-accent-fg hover:underline"
+          class="inline-flex items-center gap-1 text-xs text-accent-fg hover:underline"
         >
           {{ helpLink.label }}
           <Icon
@@ -257,35 +237,26 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-ink-secondary'
             class="h-3 w-3"
           />
         </a>
-      </div>
-      <input
-        :id="`${fieldId}-base-url`"
+      </template>
+      <TextField
         v-model="draft.baseUrl"
         type="url"
         autocomplete="off"
         :placeholder="DEFAULT_PROVIDER_BASE_URLS[draft.type]"
-        :class="inputClass"
-      >
-    </div>
+      />
+    </FormField>
 
-    <div>
-      <div class="flex items-baseline justify-between gap-3">
-        <label
-          :for="`${fieldId}-api-key`"
-          :class="labelClass"
-        >
-          API key
-          <span
-            v-if="!keyRequired"
-            class="font-normal text-ink-faint"
-          >(optional)</span>
-        </label>
+    <FormField
+      label="API key"
+      :optional="!keyRequired"
+    >
+      <template #label-end>
         <a
           v-if="helpLink && !local"
           :href="helpLink.url"
           target="_blank"
           rel="noopener noreferrer"
-          class="mb-1.5 inline-flex items-center gap-1 text-xs text-accent-fg hover:underline"
+          class="inline-flex items-center gap-1 text-xs text-accent-fg hover:underline"
         >
           {{ helpLink.label }}
           <Icon
@@ -293,54 +264,35 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-ink-secondary'
             class="h-3 w-3"
           />
         </a>
-      </div>
-      <div class="relative">
-        <input
-          :id="`${fieldId}-api-key`"
-          v-model="draft.apiKey"
-          :type="showApiKey ? 'text' : 'password'"
+      </template>
+      <TextField
+        v-model="draft.apiKey"
+        type="password"
+        :placeholder="keyRequired ? 'Paste your API key' : 'Only if your server requires one'"
+      />
+    </FormField>
+
+    <FormField
+      label="Default model"
+      :error="modelsError"
+    >
+      <div class="flex gap-2">
+        <SelectField
+          v-if="fetchedModels.length > 0"
+          v-model="draft.defaultModel"
+          :options="modelOptions"
+          placeholder="Select a model…"
+          filterable
+          class="flex-1"
+        />
+        <TextField
+          v-else
+          v-model="draft.defaultModel"
           autocomplete="off"
           spellcheck="false"
-          :placeholder="keyRequired ? 'Paste your API key' : 'Only if your server requires one'"
-          :class="[inputClass, 'pr-10']"
-        >
-        <IconButton
-          :icon="showApiKey ? 'lucide:eye-off' : 'lucide:eye'"
-          :label="showApiKey ? 'Hide API key' : 'Show API key'"
-          class="absolute right-1.5 top-1/2 -translate-y-1/2"
-          :aria-pressed="showApiKey"
-          @click="showApiKey = !showApiKey"
+          :placeholder="DEFAULT_PROVIDER_MODELS[draft.type] || 'Model name'"
+          class="flex-1"
         />
-      </div>
-    </div>
-
-    <div>
-      <label
-        :for="`${fieldId}-model`"
-        :class="labelClass"
-      >Default model</label>
-      <div class="flex gap-2">
-        <div class="min-w-0 flex-1">
-          <CustomSelect
-            v-if="fetchedModels.length > 0"
-            :model-value="draft.defaultModel"
-            :groups="modelGroups"
-            placeholder="Select a model..."
-            filterable
-            aria-label="Default model"
-            @update:model-value="draft.defaultModel = $event"
-          />
-          <input
-            v-else
-            :id="`${fieldId}-model`"
-            v-model="draft.defaultModel"
-            type="text"
-            autocomplete="off"
-            spellcheck="false"
-            :placeholder="DEFAULT_PROVIDER_MODELS[draft.type] || 'Model name'"
-            :class="inputClass"
-          >
-        </div>
         <BaseButton
           icon="lucide:refresh-cw"
           :loading="loadingModels"
@@ -352,31 +304,26 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-ink-secondary'
           {{ loadingModels ? 'Loading…' : 'Load models' }}
         </BaseButton>
       </div>
-      <p
-        v-if="modelsError"
-        class="mt-1.5 text-xs text-status-danger"
-        role="alert"
+      <template
+        v-if="connected || !canFetchModels"
+        #hint
       >
-        {{ modelsError }}
-      </p>
-      <p
-        v-else-if="connected"
-        class="mt-1.5 flex items-center gap-1.5 text-xs text-status-success"
-        role="status"
-      >
-        <Icon
-          icon="lucide:circle-check"
-          class="h-3.5 w-3.5"
-        />
-        Connected · {{ fetchedModels.length }} {{ fetchedModels.length === 1 ? 'model' : 'models' }} available
-      </p>
-      <p
-        v-else-if="!canFetchModels"
-        class="mt-1.5 text-xs text-ink-faint"
-      >
-        {{ fetchHint }}
-      </p>
-    </div>
+        <span
+          v-if="connected"
+          class="flex items-center gap-1.5 text-status-success"
+          role="status"
+        >
+          <Icon
+            icon="lucide:circle-check"
+            class="h-3.5 w-3.5"
+          />
+          Connected · {{ fetchedModels.length }} {{ fetchedModels.length === 1 ? 'model' : 'models' }} available
+        </span>
+        <template v-else>
+          {{ fetchHint }}
+        </template>
+      </template>
+    </FormField>
 
     <p
       v-if="error"

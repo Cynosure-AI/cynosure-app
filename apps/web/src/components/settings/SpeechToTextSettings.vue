@@ -6,10 +6,11 @@ import { useProviderStore } from '../../stores/provider.store'
 import { useWhisper } from '../../composables/useWhisper'
 import BaseButton from '../shared/BaseButton.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
-import CustomSelect from '../shared/CustomSelect.vue'
+import FormField from '../shared/FormField.vue'
+import SelectField from '../shared/SelectField.vue'
 import ProviderModelSelect from '../shared/ProviderModelSelect.vue'
 import BaseCard from '../shared/BaseCard.vue'
-import type { SelectOptionGroup } from '../shared/CustomSelect.vue'
+import type { SelectOption } from '../shared/select'
 import SettingsSubheading from './SettingsSubheading.vue'
 
 const prefs = usePreferencesStore()
@@ -36,50 +37,41 @@ const whisperModels: { id: string; label: string; size: string; description: str
   { id: 'onnx-community/whisper-large-v3-turbo', label: 'Whisper Large v3 Turbo', size: '~800 MB', description: 'Best accuracy, optimised large model' },
 ]
 
-const quantizationOptions: { id: string; label: string; description: string }[] = [
+const quantizations: { id: string; label: string; description: string }[] = [
   { id: 'q4', label: 'Q4 (4-bit)', description: 'Smallest size, fastest, slightly lower quality' },
   { id: 'q8', label: 'Q8 (8-bit)', description: 'Good balance of size and quality (recommended)' },
   { id: 'fp16', label: 'FP16 (16-bit)', description: 'High quality, larger download' },
   { id: 'fp32', label: 'FP32 (32-bit)', description: 'Full precision, largest download' },
 ]
 
-const modelGroups = computed<SelectOptionGroup[]>(() => [{
-  label: 'Whisper Models (Multilingual)',
-  options: whisperModels.map(m => ({
-    value: m.id,
-    label: `${m.label}  (${m.size})`,
-    tooltip: m.description,
-    iconName: 'lucide:audio-waveform',
-  })),
-}])
+const modelOptions = computed<SelectOption[]>(() => whisperModels.map(m => ({
+  value: m.id,
+  label: `${m.label}  (${m.size})`,
+  tooltip: m.description,
+  iconName: 'lucide:audio-waveform',
+})))
 
-const quantizationGroups = computed<SelectOptionGroup[]>(() => [{
-  label: 'Quantization',
-  options: quantizationOptions.map(q => ({
-    value: q.id,
-    label: q.label,
-    tooltip: q.description,
-    iconName: 'lucide:gauge',
-  })),
-}])
+const quantizationOptions = computed<SelectOption[]>(() => quantizations.map(q => ({
+  value: q.id,
+  label: q.label,
+  tooltip: q.description,
+  iconName: 'lucide:gauge',
+})))
 
-const transcriptionModeGroups = computed<SelectOptionGroup[]>(() => [{
-  label: 'Transcription Engine',
-  options: [
-    {
-      value: 'local',
-      label: 'Local Whisper',
-      tooltip: 'Runs in your browser. Audio stays on this device.',
-      iconName: 'lucide:hard-drive',
-    },
-    {
-      value: 'remote',
-      label: 'Remote model',
-      tooltip: 'Uses a configured provider transcription model. Audio is sent to that provider.',
-      iconName: 'lucide:cloud',
-    },
-  ],
-}])
+const transcriptionModeOptions = computed<SelectOption[]>(() => [
+  {
+    value: 'local',
+    label: 'Local Whisper',
+    tooltip: 'Runs in your browser. Audio stays on this device.',
+    iconName: 'lucide:hard-drive',
+  },
+  {
+    value: 'remote',
+    label: 'Remote model',
+    tooltip: 'Uses a configured provider transcription model. Audio is sent to that provider.',
+    iconName: 'lucide:cloud',
+  },
+])
 
 const languages: { id: string; label: string }[] = [
   { id: 'english', label: 'English' },
@@ -114,14 +106,11 @@ const languages: { id: string; label: string }[] = [
   { id: 'malay', label: 'Malay' },
 ]
 
-const languageGroups = computed<SelectOptionGroup[]>(() => [{
-  label: 'Languages',
-  options: languages.map(l => ({
-    value: l.id,
-    label: l.label,
-    iconName: 'lucide:languages',
-  })),
-}])
+const languageOptions = computed<SelectOption[]>(() => languages.map(l => ({
+  value: l.id,
+  label: l.label,
+  iconName: 'lucide:languages',
+})))
 
 function downloadModel(): void {
   loadModel(prefs.whisperModel)
@@ -187,17 +176,14 @@ async function enumerateMics(): Promise<void> {
   }
 }
 
-const micDeviceGroups = computed<SelectOptionGroup[]>(() => [{
-  label: 'Input Device',
-  options: [
-    { value: '', label: 'Default', iconName: 'lucide:mic' },
-    ...micDevices.value.map(d => ({
-      value: d.deviceId,
-      label: d.label,
-      iconName: 'lucide:mic',
-    })),
-  ],
-}])
+const micDeviceOptions = computed<SelectOption[]>(() => [
+  { value: '', label: 'Default', iconName: 'lucide:mic' },
+  ...micDevices.value.map(d => ({
+    value: d.deviceId,
+    label: d.label,
+    iconName: 'lucide:mic',
+  })),
+])
 
 onMounted(() => {
   if (prefs.whisperEnabled) enumerateMics()
@@ -270,33 +256,28 @@ onMounted(() => {
         </div>
       </div>
 
-      <CustomSelect
+      <SelectField
         v-model="prefs.voiceTranscriptionMode"
-        :groups="transcriptionModeGroups"
-        placeholder="Select transcription engine..."
+        :options="transcriptionModeOptions"
+        aria-label="Transcription engine"
       />
 
-      <div
+      <FormField
         v-if="prefs.voiceTranscriptionMode === 'remote'"
-        class="space-y-1.5"
+        label="Remote model"
+        hint="Audio from the microphone is sent to the selected provider for transcription."
       >
-        <label class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">Remote Model</label>
         <ProviderModelSelect
           v-model:provider-id="prefs.remoteTranscriptionProviderId"
           v-model:model-value="prefs.remoteTranscriptionModel"
           :providers="providerStore.providers"
           model-type="transcription"
-          placeholder="Select transcription provider/model..."
-          max-height="max-h-80"
-          dropdown-width="min-w-full"
+          placeholder="Select transcription provider/model…"
           only-show-available-models
           hide-empty-providers
           :include-provider-default="false"
         />
-        <p class="text-xs text-ink-muted">
-          Audio from the microphone is sent to the selected provider for transcription.
-        </p>
-      </div>
+      </FormField>
 
       <div
         v-else
@@ -337,22 +318,18 @@ onMounted(() => {
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="space-y-1.5">
-          <label class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">Model</label>
-          <CustomSelect
+        <FormField label="Model">
+          <SelectField
             v-model="prefs.whisperModel"
-            :groups="modelGroups"
-            placeholder="Select a model..."
+            :options="modelOptions"
           />
-        </div>
-        <div class="space-y-1.5">
-          <label class="text-[11px] font-medium text-ink-muted uppercase tracking-wider">Quantization</label>
-          <CustomSelect
+        </FormField>
+        <FormField label="Quantization">
+          <SelectField
             v-model="prefs.whisperQuantization"
-            :groups="quantizationGroups"
-            placeholder="Select quantization..."
+            :options="quantizationOptions"
           />
-        </div>
+        </FormField>
       </div>
 
       <div
@@ -396,10 +373,11 @@ onMounted(() => {
         </div>
       </div>
 
-      <CustomSelect
+      <SelectField
         v-model="prefs.whisperLanguage"
-        :groups="languageGroups"
-        placeholder="Select language..."
+        :options="languageOptions"
+        aria-label="Language"
+        filterable
       />
     </BaseCard>
 
@@ -425,10 +403,10 @@ onMounted(() => {
         </div>
       </div>
 
-      <CustomSelect
+      <SelectField
         v-model="prefs.whisperMicDeviceId"
-        :groups="micDeviceGroups"
-        placeholder="Select microphone..."
+        :options="micDeviceOptions"
+        aria-label="Microphone"
       />
 
       <div

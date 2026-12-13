@@ -6,6 +6,7 @@ import type { AgentDefinition } from '../api/types'
 import { useAgentDefinitionsStore } from '../stores/agent-definitions.store'
 import { useCynoStore } from '../stores/cyno.store'
 import AgentDetailView from './AgentDetailView.vue'
+import { fieldByLabel } from '../test/fields'
 import cynosureLogoRed from '../assets/img/app-logo/cynosure-logo-red.png'
 
 const mocks = vi.hoisted(() => ({ update: vi.fn(), updateCyno: vi.fn(), setActiveAgent: vi.fn() }))
@@ -61,7 +62,7 @@ async function setup(path = '/agents/one') {
   } })
   wrappers.push(wrapper)
   await flushPromises()
-  const name = () => wrapper.get('#agent-name')
+  const name = () => fieldByLabel(wrapper, 'Name')
   return { wrapper, router, definitions, name, cyno }
 }
 

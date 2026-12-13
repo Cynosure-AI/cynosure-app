@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import TextField from '../../components/shared/TextField.vue'
 import BaseButton from '../../components/shared/BaseButton.vue'
 import IconButton from '../../components/shared/IconButton.vue'
 import ProviderSettings from '../../components/settings/ProviderSettings.vue'
@@ -42,7 +43,7 @@ interface SettingsSection {
 const route = useRoute()
 const router = useRouter()
 
-const searchInputRef = ref<HTMLInputElement | null>(null)
+const searchInputRef = ref<InstanceType<typeof TextField> | null>(null)
 const settingsPanelRef = ref<HTMLElement | null>(null)
 const contentScrollRef = ref<HTMLElement | null>(null)
 const mobileDetailOpen = ref(false)
@@ -493,7 +494,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
     if (owningDialog && owningDialog !== settingsPanelRef.value) return
     if (isSearching.value) {
       clearSearch()
-      searchInputRef.value?.blur()
+      searchInputRef.value?.input?.blur()
     } else {
       closeSettings()
     }
@@ -649,17 +650,13 @@ function scoreSection(section: SettingsSection, query: string): number {
                     Configure Cynosure, AI behavior, and your workspace.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-theme-700 bg-theme-900/90 text-ink-secondary transition hover:bg-theme-800 hover:text-theme-100 lg:hidden"
-                  aria-label="Close settings"
+                <IconButton
+                  icon="lucide:x"
+                  label="Close settings"
+                  variant="outline"
+                  size="lg"
                   @click="closeSettings"
-                >
-                  <Icon
-                    icon="lucide:x"
-                    class="h-4 w-4"
-                  />
-                </button>
+                />
               </div>
             </header>
             <nav class="space-y-1 p-4">
@@ -707,33 +704,22 @@ function scoreSection(section: SettingsSection, query: string): number {
             <div class="z-10 border-b border-theme-800/60 bg-theme-950/95 backdrop-blur-sm px-4 py-3 sm:sticky sm:top-0 sm:px-6 lg:px-8">
               <div class="mx-auto flex max-w-5xl items-start gap-2">
                 <div class="min-w-0 flex-1">
-                  <div class="relative">
-                    <Icon
-                      icon="lucide:search"
-                      class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                    />
-                    <input
-                      ref="searchInputRef"
-                      v-model="searchQuery"
-                      type="text"
-                      placeholder="Search settings..."
-                      class="w-full rounded-lg border border-theme-700 bg-theme-900/80 px-9 py-2.5 text-sm text-theme-100 placeholder:text-ink-faint outline-none transition focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
-                    >
-                    <kbd
-                      v-if="!isSearching"
-                      class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-ink-faint bg-theme-800 border border-theme-700 rounded"
-                    >
-                      /
-                    </kbd>
-                    <IconButton
-                      v-if="isSearching"
-                      icon="lucide:x"
-                      label="Clear settings search"
-                      size="sm"
-                      class="absolute right-2 top-1/2 -translate-y-1/2"
-                      @click="clearSearch"
-                    />
-                  </div>
+                  <TextField
+                    ref="searchInputRef"
+                    v-model="searchQuery"
+                    type="search"
+                    aria-label="Search settings"
+                    placeholder="Search settings…"
+                  >
+                    <template #suffix>
+                      <kbd
+                        v-if="!isSearching"
+                        class="pointer-events-none hidden items-center rounded border border-theme-700 bg-theme-800 px-1.5 py-0.5 font-mono text-[10px] text-ink-faint lg:inline-flex"
+                      >
+                        /
+                      </kbd>
+                    </template>
+                  </TextField>
                   <p
                     v-if="isSearching"
                     class="mt-2 text-xs text-ink-muted"

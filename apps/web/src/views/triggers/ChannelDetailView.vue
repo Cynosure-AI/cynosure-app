@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../api/client'
 import type { AgentDefinition, ChannelDefinition, ChannelType } from '../../api/types'
+import FormField from '../../components/shared/FormField.vue'
+import TextField from '../../components/shared/TextField.vue'
 import BaseButton from '../../components/shared/BaseButton.vue'
 import IconButton from '../../components/shared/IconButton.vue'
 import AgentSelect from '../../components/shared/AgentSelect.vue'
@@ -316,17 +318,13 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
               Identity
             </h3>
           </div>
-          <div>
-            <label class="block text-xs text-ink-secondary mb-1.5">Name</label>
-            <input
+          <FormField label="Name">
+            <TextField
               v-model="dlgName"
-              type="text"
               placeholder="e.g. Support Bot"
-              class="w-full bg-theme-900 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500"
-            >
-          </div>
-          <div>
-            <label class="block text-xs text-ink-secondary mb-1.5">Agent</label>
+            />
+          </FormField>
+          <FormField label="Agent">
             <AgentSelect
               v-model="dlgAgentId"
               :agents="allAgents"
@@ -334,9 +332,9 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
               :default-label="cyno.name"
               :default-img-src="cyno.brandIconUrl"
               agents-group-label="Agents"
-              placeholder="Select an agent..."
+              placeholder="Select an agent…"
             />
-          </div>
+          </FormField>
         </BaseCard>
 
         <!-- Platform (read-only) -->
@@ -386,84 +384,72 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
           </div>
 
           <template v-if="channel.type === 'telegram'">
-            <div>
-              <label class="block text-xs text-ink-secondary mb-1.5">Allowed Telegram User IDs</label>
-              <input
+            <FormField
+              label="Allowed Telegram User IDs"
+              hint="Required. Only these numeric Telegram user IDs can use the bot. Separate multiple IDs with commas. Group chats are blocked."
+            >
+              <TextField
                 v-model="dlgAllowedUserIds"
-                type="text"
                 inputmode="numeric"
                 placeholder="e.g. 123456789"
-                class="w-full bg-theme-900 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-accent-500"
-              >
-              <p class="text-[11px] text-ink-faint mt-1.5">
-                Required. Only these numeric Telegram user IDs can use the bot. Separate multiple IDs with commas. Group chats are blocked.
-              </p>
-            </div>
-            <div>
-              <label class="block text-xs text-ink-secondary mb-1.5">Bot Token</label>
-              <input
+                mono
+              />
+            </FormField>
+            <FormField label="Bot Token">
+              <template #hint>
+                Get your bot token from <span class="text-ink-secondary">@BotFather</span> on Telegram.
+              </template>
+              <TextField
                 v-model="dlgBotToken"
                 type="password"
-                placeholder="123456:ABC-DEF..."
-                class="w-full bg-theme-900 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-accent-500"
-              >
-              <p class="text-[11px] text-ink-faint mt-1.5">
-                Get your bot token from <span class="text-ink-secondary">@BotFather</span> on Telegram.
-              </p>
-            </div>
+                placeholder="123456:ABC-DEF…"
+              />
+            </FormField>
           </template>
 
           <template v-else-if="channel.type === 'discord'">
-            <div>
-              <label class="block text-xs text-ink-secondary mb-1.5">Allowed Discord User IDs</label>
-              <input
+            <FormField
+              label="Allowed Discord User IDs"
+              hint="Required. Only these Discord user IDs can message the bot or approve tools, in servers and DMs. Separate multiple IDs with commas."
+            >
+              <TextField
                 v-model="dlgAllowedUserIds"
-                type="text"
                 inputmode="numeric"
                 placeholder="e.g. 123456789012345678"
-                class="w-full bg-theme-900 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-accent-500"
-              >
-              <p class="text-[11px] text-ink-faint mt-1.5">
-                Required. Only these Discord user IDs can message the bot or approve tools, in servers and DMs. Separate multiple IDs with commas.
-              </p>
-            </div>
-            <div>
-              <label class="block text-xs text-ink-secondary mb-1.5">Bot Token</label>
-              <input
+                mono
+              />
+            </FormField>
+            <FormField
+              label="Bot Token"
+              hint="Ensure the Message Content intent is enabled in the Discord Developer Portal."
+            >
+              <TextField
                 v-model="dlgBotToken"
                 type="password"
                 autocomplete="off"
-                placeholder="MTIz...abc"
-                class="w-full bg-theme-900 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-accent-500"
-              >
-              <p class="text-[11px] text-ink-faint mt-1.5">
-                Ensure the Message Content intent is enabled in the Discord Developer Portal.
-              </p>
-            </div>
+                placeholder="MTIz…abc"
+              />
+            </FormField>
           </template>
 
           <template v-else-if="channel.type === 'slack'">
-            <div>
-              <label class="block text-xs text-ink-secondary mb-1.5">Bot Token</label>
-              <input
+            <FormField label="Bot Token">
+              <TextField
                 v-model="dlgBotToken"
                 type="password"
-                placeholder="xoxb-..."
-                class="w-full bg-theme-900 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-accent-500"
-              >
-            </div>
-            <div>
-              <label class="block text-xs text-ink-secondary mb-1.5">App Token</label>
-              <input
+                placeholder="xoxb-…"
+              />
+            </FormField>
+            <FormField label="App Token">
+              <template #hint>
+                Enable Socket Mode and generate an app-level token with <span class="text-ink-secondary">connections:write</span> scope.
+              </template>
+              <TextField
                 v-model="dlgAppToken"
                 type="password"
-                placeholder="xapp-..."
-                class="w-full bg-theme-900 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-accent-500"
-              >
-              <p class="text-[11px] text-ink-faint mt-1.5">
-                Enable Socket Mode and generate an app-level token with <span class="text-ink-secondary">connections:write</span> scope.
-              </p>
-            </div>
+                placeholder="xapp-…"
+              />
+            </FormField>
           </template>
         </BaseCard>
 
@@ -485,6 +471,7 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
             v-model="dlgAllowedAgentIds"
             :options="agentOptions"
             placeholder="All agents"
+            aria-label="Allowed agents"
           />
         </BaseCard>
 
@@ -503,19 +490,16 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
             A chat ends on its own after this many hours without a message from you, so old topics don't carry into new ones.
             Reply to an earlier message to pick that conversation back up. Set 0 to keep chats until <span class="font-mono text-ink-secondary">/new</span>.
           </p>
-          <label
-            for="channel-session-idle-hours"
-            class="block text-xs text-ink-secondary mb-1.5"
-          >Start a new chat after (hours idle)</label>
-          <input
-            id="channel-session-idle-hours"
-            v-model.number="dlgSessionIdleHours"
-            type="number"
-            min="0"
-            step="0.5"
-            inputmode="decimal"
-            class="w-32 bg-theme-900 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500"
-          >
+          <FormField label="Start a new chat after (hours idle)">
+            <TextField
+              v-model.number="dlgSessionIdleHours"
+              type="number"
+              min="0"
+              step="0.5"
+              inputmode="decimal"
+              class="w-32"
+            />
+          </FormField>
         </BaseCard>
 
         <!-- Status & Connection -->

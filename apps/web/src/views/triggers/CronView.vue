@@ -11,13 +11,12 @@ import ModalDialog from '../../components/shared/ModalDialog.vue'
 import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
 import BaseCard from '../../components/shared/BaseCard.vue'
 import AgentSelect from '../../components/shared/AgentSelect.vue'
-import CustomSelect from '../../components/shared/CustomSelect.vue'
+import FormField from '../../components/shared/FormField.vue'
+import TextAreaField from '../../components/shared/TextAreaField.vue'
+import TextField from '../../components/shared/TextField.vue'
+import CronScheduleEditor from '../../components/cron/CronScheduleEditor.vue'
 import ProjectIcon from '../../components/project/ProjectIcon.vue'
-import {
-  buildCronExpr, cronToHuman,
-  WEEKDAYS, HOUR_OPTIONS, MINUTE_OPTIONS, INTERVAL_MINUTES, FREQUENCY_OPTIONS,
-  type CronFrequency
-} from '../../utils/cron-helpers'
+import { buildCronExpr, cronToHuman, parseCronExpr } from '../../utils/cron-helpers'
 import { groupByNextRun, type ScheduleGroup } from '../../utils/schedule-groups'
 import { useCynoStore } from '../../stores/cyno.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
@@ -60,45 +59,14 @@ function errorText(action: string, error: unknown): string {
   return `${action}: ${error instanceof Error ? error.message : 'unknown error'}`
 }
 
-// Schedule builder refs
-const dlgFrequency = ref<CronFrequency>('daily')
-const dlgEveryMinutes = ref(30)
-const dlgAtMinute = ref(0)
-const dlgAtHour = ref(9)
-const dlgWeekday = ref(1)
-const dlgMonthDay = ref(1)
-const dlgCustomExpr = ref('')
-const dlgFrequencyValue = computed({
-  get: () => dlgFrequency.value,
-  set: (value: string) => { dlgFrequency.value = value as CronFrequency },
-})
-const frequencyGroups = [{
-  options: FREQUENCY_OPTIONS.map(option => ({
-    value: option.value,
-    label: option.label,
-    iconName: option.icon,
-  })),
-}]
-
-const dlgParts = computed(() => ({
-  frequency: dlgFrequency.value, everyMinutes: dlgEveryMinutes.value,
-  atMinute: dlgAtMinute.value, atHour: dlgAtHour.value,
-  weekday: dlgWeekday.value, monthDay: dlgMonthDay.value, customExpr: dlgCustomExpr.value
-}))
-const dlgGeneratedExpr = computed(() => buildCronExpr(dlgParts.value))
-const dlgHumanReadable = computed(() => cronToHuman(dlgParts.value))
+const schedule = ref(parseCronExpr(''))
+const scheduleExpression = computed(() => buildCronExpr(schedule.value).trim())
 
 function resetDlg() {
   cronName.value = ''
   cronAgentId.value = ''
   cronPrompt.value = ''
-  dlgFrequency.value = 'daily'
-  dlgEveryMinutes.value = 30
-  dlgAtMinute.value = 0
-  dlgAtHour.value = 9
-  dlgWeekday.value = 1
-  dlgMonthDay.value = 1
-  dlgCustomExpr.value = ''
+  schedule.value = parseCronExpr('')
 }
 
 async function openAddCronDialog() {
@@ -115,15 +83,14 @@ async function openAddCronDialog() {
 }
 
 async function saveCronJob() {
-  const expr = dlgGeneratedExpr.value
-  if (!expr.trim()) return
+  if (!scheduleExpression.value) return
   cronSaving.value = true
   createError.value = ''
   try {
     const created = await api.cronJobs.create({
       name: cronName.value.trim(),
       agentId: cronAgentId.value,
-      schedule: expr.trim(),
+      schedule: scheduleExpression.value,
       prompt: cronPrompt.value,
       enabled: true,
     })
@@ -316,19 +283,13 @@ onUnmounted(() => {
           </p>
         </div>
         <div class="flex w-full min-w-0 items-center gap-2 sm:w-auto">
-          <label class="relative min-w-0 flex-1 sm:w-80 sm:flex-none">
-            <span class="sr-only">Search scheduled jobs</span>
-            <Icon
-              icon="lucide:search"
-              class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-            />
-            <input
-              v-model="cronFilter"
-              type="search"
-              placeholder="Filter scheduled jobs..."
-              class="h-10 w-full rounded-xl border border-theme-700 bg-theme-950/70 pl-9 pr-3 text-sm text-theme-200 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:ring-2 focus:ring-accent-500/10"
-            >
-          </label>
+          <TextField
+            v-model="cronFilter"
+            type="search"
+            placeholder="Filter scheduled jobs…"
+            aria-label="Search scheduled jobs"
+            class="flex-1 sm:w-80 sm:flex-none"
+          />
           <BaseButton
             variant="primary"
             icon="lucide:plus"
@@ -630,301 +591,85 @@ onUnmounted(() => {
       </template>
     </div>
 
-    <!-- Add Cron Job Dialog (simplified) -->
-    <Teleport to="body">
-      <div
-        v-if="showAddCron"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-        @click.self="showAddCron = false"
-      >
-        <div class="w-full max-w-lg bg-theme-900 border border-theme-800 rounded-2xl shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
-          <h2 class="text-lg font-semibold text-theme-100 mb-4">
-            New Scheduled Job
-          </h2>
+    <ModalDialog
+      :show="showAddCron"
+      title="New Scheduled Job"
+      icon="lucide:calendar-clock"
+      max-width="max-w-lg"
+      @close="showAddCron = false"
+    >
+      <div class="space-y-4">
+        <FormField label="Name">
+          <TextField
+            v-model="cronName"
+            placeholder="e.g. Daily health check"
+          />
+        </FormField>
 
-          <div class="space-y-4">
-            <!-- Job name -->
-            <div>
-              <label class="block text-sm text-ink-secondary mb-1">Name</label>
-              <input
-                v-model="cronName"
-                type="text"
-                placeholder="e.g. Daily health check"
-                class="w-full px-3 py-2 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
-              >
-            </div>
+        <FormField label="Agent">
+          <AgentSelect
+            v-model="cronAgentId"
+            :agents="allAgents"
+            include-default
+            :default-label="cyno.name"
+            :default-img-src="cyno.brandIconUrl"
+            agents-group-label="Agents"
+          />
+        </FormField>
 
-            <!-- Agent picker -->
-            <div>
-              <label class="block text-sm text-ink-secondary mb-1">Agent</label>
-              <AgentSelect
-                v-model="cronAgentId"
-                :agents="allAgents"
-                include-default
-                :default-label="cyno.name"
-                :default-img-src="cyno.brandIconUrl"
-                agents-group-label="Agents"
-                placeholder="Select an agent…"
-                max-height="max-h-96"
-                size="sm"
-              />
-            </div>
-
-            <!-- Schedule builder -->
-            <div>
-              <label class="block text-sm text-ink-secondary mb-2">Schedule</label>
-              <CustomSelect
-                v-model="dlgFrequencyValue"
-                :groups="frequencyGroups"
-                placeholder="Select a frequency…"
-                placeholder-icon="lucide:calendar-clock"
-                size="sm"
-                class="mb-3"
-              />
-
-              <!-- Every X minutes -->
-              <div
-                v-if="dlgFrequency === 'minutes'"
-                class="flex items-center gap-2 mb-3"
-              >
-                <span class="text-sm text-ink-secondary">Every</span>
-                <select
-                  v-model.number="dlgEveryMinutes"
-                  class="px-3 py-1.5 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="m in INTERVAL_MINUTES"
-                    :key="m"
-                    :value="m"
-                  >
-                    {{ m }}
-                  </option>
-                </select>
-                <span class="text-sm text-ink-secondary">minutes</span>
-              </div>
-
-              <!-- Hourly -->
-              <div
-                v-else-if="dlgFrequency === 'hourly'"
-                class="flex items-center gap-2 mb-3"
-              >
-                <span class="text-sm text-ink-secondary">Every hour at minute</span>
-                <select
-                  v-model.number="dlgAtMinute"
-                  class="px-3 py-1.5 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="m in MINUTE_OPTIONS"
-                    :key="m"
-                    :value="m"
-                  >
-                    :{{ String(m).padStart(2, '0') }}
-                  </option>
-                </select>
-              </div>
-
-              <!-- Daily -->
-              <div
-                v-else-if="dlgFrequency === 'daily'"
-                class="flex items-center gap-2 mb-3"
-              >
-                <span class="text-sm text-ink-secondary">Every day at</span>
-                <select
-                  v-model.number="dlgAtHour"
-                  class="px-3 py-1.5 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="h in HOUR_OPTIONS"
-                    :key="h"
-                    :value="h"
-                  >
-                    {{ String(h).padStart(2, '0') }}
-                  </option>
-                </select>
-                <span class="text-sm text-ink-secondary">:</span>
-                <select
-                  v-model.number="dlgAtMinute"
-                  class="px-3 py-1.5 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="m in MINUTE_OPTIONS"
-                    :key="m"
-                    :value="m"
-                  >
-                    {{ String(m).padStart(2, '0') }}
-                  </option>
-                </select>
-              </div>
-
-              <!-- Weekly -->
-              <div
-                v-else-if="dlgFrequency === 'weekly'"
-                class="flex items-center gap-2 flex-wrap mb-3"
-              >
-                <span class="text-sm text-ink-secondary">Every</span>
-                <select
-                  v-model.number="dlgWeekday"
-                  class="px-3 py-1.5 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="(label, i) in WEEKDAYS"
-                    :key="i"
-                    :value="i"
-                  >
-                    {{ label }}
-                  </option>
-                </select>
-                <span class="text-sm text-ink-secondary">at</span>
-                <select
-                  v-model.number="dlgAtHour"
-                  class="px-3 py-1.5 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="h in HOUR_OPTIONS"
-                    :key="h"
-                    :value="h"
-                  >
-                    {{ String(h).padStart(2, '0') }}
-                  </option>
-                </select>
-                <span class="text-sm text-ink-secondary">:</span>
-                <select
-                  v-model.number="dlgAtMinute"
-                  class="px-3 py-1.5 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="m in MINUTE_OPTIONS"
-                    :key="m"
-                    :value="m"
-                  >
-                    {{ String(m).padStart(2, '0') }}
-                  </option>
-                </select>
-              </div>
-
-              <!-- Monthly -->
-              <div
-                v-else-if="dlgFrequency === 'monthly'"
-                class="flex items-center gap-2 flex-wrap mb-3"
-              >
-                <span class="text-sm text-ink-secondary">On day</span>
-                <select
-                  v-model.number="dlgMonthDay"
-                  class="px-3 py-1.5 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="d in 28"
-                    :key="d"
-                    :value="d"
-                  >
-                    {{ d }}
-                  </option>
-                </select>
-                <span class="text-sm text-ink-secondary">at</span>
-                <select
-                  v-model.number="dlgAtHour"
-                  class="px-3 py-1.5 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="h in HOUR_OPTIONS"
-                    :key="h"
-                    :value="h"
-                  >
-                    {{ String(h).padStart(2, '0') }}
-                  </option>
-                </select>
-                <span class="text-sm text-ink-secondary">:</span>
-                <select
-                  v-model.number="dlgAtMinute"
-                  class="px-3 py-1.5 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="m in MINUTE_OPTIONS"
-                    :key="m"
-                    :value="m"
-                  >
-                    {{ String(m).padStart(2, '0') }}
-                  </option>
-                </select>
-              </div>
-
-              <!-- Custom -->
-              <div
-                v-else-if="dlgFrequency === 'custom'"
-                class="mb-3"
-              >
-                <input
-                  v-model="dlgCustomExpr"
-                  type="text"
-                  placeholder="*/30 * * * *"
-                  class="w-full px-3 py-1.5 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500 font-mono"
-                >
-                <p class="text-[11px] text-ink-faint mt-1">
-                  Standard cron: minute hour day-of-month month day-of-week
-                </p>
-              </div>
-
-              <!-- Schedule summary -->
-              <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-theme-800/50 border border-theme-800">
-                <Icon
-                  icon="lucide:calendar-clock"
-                  class="w-3.5 h-3.5 text-status-info shrink-0"
-                />
-                <span class="text-xs text-theme-300">{{ dlgHumanReadable }}</span>
-                <code class="ml-auto text-[11px] text-ink-faint font-mono">{{ dlgGeneratedExpr }}</code>
-              </div>
-            </div>
-
-            <!-- Prompt -->
-            <div>
-              <label
-                for="new-scheduled-job-instructions"
-                class="block text-sm text-ink-secondary mb-1"
-              >Instructions <span class="text-ink-faint">(optional)</span></label>
-              <textarea
-                id="new-scheduled-job-instructions"
-                v-model="cronPrompt"
-                rows="3"
-                placeholder="Describe what the agent should do on each run…"
-                aria-describedby="new-scheduled-job-instructions-hint"
-                class="w-full bg-theme-800 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500 resize-none"
-              />
-              <p
-                id="new-scheduled-job-instructions-hint"
-                class="mt-1 text-xs text-ink-muted"
-              >
-                Without instructions, the agent follows its own system prompt.
-              </p>
-            </div>
-          </div>
-
+        <div
+          role="group"
+          aria-labelledby="new-scheduled-job-schedule"
+        >
           <p
-            v-if="createError"
-            class="mt-4 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-sm text-status-danger"
-            role="alert"
+            id="new-scheduled-job-schedule"
+            class="mb-1.5 text-sm text-ink-secondary"
           >
-            {{ createError }}
+            Schedule
           </p>
-
-          <!-- Actions -->
-          <div class="flex justify-end gap-3 mt-6">
-            <BaseButton
-              variant="ghost"
-              @click="showAddCron = false"
-            >
-              Cancel
-            </BaseButton>
-            <BaseButton
-              variant="primary"
-              :disabled="!dlgGeneratedExpr.trim() || cronSaving"
-              @click="saveCronJob"
-            >
-              {{ cronSaving ? 'Creating…' : 'Create' }}
-            </BaseButton>
-          </div>
+          <CronScheduleEditor v-model="schedule" />
         </div>
+
+        <FormField
+          label="Instructions"
+          optional
+          hint="Without instructions, the agent follows its own system prompt."
+        >
+          <TextAreaField
+            v-model="cronPrompt"
+            rows="3"
+            placeholder="Describe what the agent should do on each run…"
+          />
+        </FormField>
+
+        <p
+          v-if="createError"
+          class="rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-sm text-status-danger"
+          role="alert"
+        >
+          {{ createError }}
+        </p>
       </div>
-    </Teleport>
+
+      <template #actions>
+        <div class="flex justify-end gap-3">
+          <BaseButton
+            variant="ghost"
+            @click="showAddCron = false"
+          >
+            Cancel
+          </BaseButton>
+          <BaseButton
+            variant="primary"
+            :disabled="!scheduleExpression"
+            :loading="cronSaving"
+            @click="saveCronJob"
+          >
+            {{ cronSaving ? 'Creating…' : 'Create' }}
+          </BaseButton>
+        </div>
+      </template>
+    </ModalDialog>
 
     <!-- Delete Confirmation -->
     <ModalDialog

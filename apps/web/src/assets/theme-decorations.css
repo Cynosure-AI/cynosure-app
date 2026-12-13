@@ -569,7 +569,7 @@
   :is(
     input:not([type="checkbox"], [type="radio"], [type="range"]),
     textarea,
-    select
+    .field
   ):hover {
   border-color: rgba(255, 46, 59, 0.45);
 }
@@ -577,8 +577,8 @@
   :is(
     input:not([type="checkbox"], [type="radio"], [type="range"]),
     textarea,
-    select
-  ):focus {
+    .field
+  ):focus-within {
   border-color: rgba(255, 46, 59, 0.8);
 }
 

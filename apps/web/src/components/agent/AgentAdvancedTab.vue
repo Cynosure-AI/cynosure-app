@@ -2,6 +2,8 @@
 import { ref, watch, computed, onMounted } from "vue";
 import type { AgentDefinition } from "../../api/types";
 import { Icon } from "@iconify/vue";
+import FormField from "../shared/FormField.vue";
+import TextField from "../shared/TextField.vue";
 import ToggleSwitch from "../shared/ToggleSwitch.vue";
 import ProviderModelSelect from "../shared/ProviderModelSelect.vue";
 import { useProviderStore } from "../../stores/provider.store";
@@ -148,8 +150,10 @@ function onMaxCtxSliderInput(event: Event) {
         By default, uses the current agent / selected chat model.
       </p>
 
-      <div class="mt-4">
-        <label class="block text-xs text-ink-secondary mb-1.5">Provider / Model</label>
+      <FormField
+        class="mt-4"
+        label="Provider / Model"
+      >
         <ProviderModelSelect
           :provider-id="agent.autoRouterProviderId || AGENT_ROUTER_PROVIDER"
           :model-value="agent.autoRouterModel || AGENT_ROUTER_MODEL"
@@ -158,7 +162,7 @@ function onMaxCtxSliderInput(event: Event) {
           placeholder="Use agent model"
           @change="onAutoRouterSelection"
         />
-      </div>
+      </FormField>
     </div>
 
     <!-- Max Context Tokens -->
@@ -198,15 +202,15 @@ function onMaxCtxSliderInput(event: Event) {
                 @input="onMaxCtxSliderInput"
               >
               <div class="flex shrink-0 items-center gap-2">
-                <input
+                <TextField
                   v-model.number="maxCtxInput"
                   type="number"
                   :min="MIN_CONTEXT_TOKENS"
                   :step="CONTEXT_TOKEN_STEP"
                   placeholder="e.g. 16384"
-                  class="w-28 bg-theme-900 border border-theme-600 rounded-lg px-3 py-1.5 text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:border-amber-500/50"
+                  class="w-28"
                   @blur="onMaxCtxBlur"
-                >
+                />
                 <span class="text-xs text-ink-faint">tokens</span>
               </div>
             </div>

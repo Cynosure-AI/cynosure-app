@@ -1,6 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+/** A dropdown for several choices. Works like SelectField, but stays open while choosing. */
+import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue'
+import PopoverPanel from './PopoverPanel.vue'
+import { useFieldAttrs } from './formField'
+import { matchesSearch } from './select'
+
+defineOptions({ inheritAttrs: false })
 
 export interface MultiSelectOption {
   value: string
@@ -17,8 +23,6 @@ const props = withDefaults(
     /** Minimum number of selected items (default: 0) */
     minSelected?: number
     disabled?: boolean
-    /** Max height CSS class for the dropdown list (default: 'max-h-52') */
-    maxHeight?: string
     /** Show Select All / Unselect All actions inside the dropdown. */
     showBulkActions?: boolean
     /** Summary shown when every available option is selected. */
@@ -27,7 +31,6 @@ const props = withDefaults(
   {
     placeholder: 'Select...',
     minSelected: 0,
-    maxHeight: 'max-h-52',
     allSelectedLabel: '',
   },
 )
@@ -37,16 +40,13 @@ const emit = defineEmits<{
 }>()
 
 const isOpen = ref(false)
-const containerRef = ref<HTMLElement | null>(null)
+const trigger = ref<HTMLButtonElement | null>(null)
+const fieldAttrs = useFieldAttrs()
 const filterQuery = ref('')
 
-const filteredOptions = computed(() => {
-  if (!filterQuery.value.trim()) return props.options
-  const q = filterQuery.value.toLowerCase()
-  return props.options.filter(
-    (o) => o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q),
-  )
-})
+const filteredOptions = computed(() => filterQuery.value.trim()
+  ? props.options.filter(option => matchesSearch(`${option.label} ${option.value}`, filterQuery.value))
+  : props.options)
 
 const summary = computed(() => {
   if (
@@ -85,49 +85,68 @@ function unselectAll() {
   emit('update:modelValue', props.options.slice(0, props.minSelected).map((option) => option.value))
 }
 
-function handleClickOutside(e: MouseEvent) {
-  if (containerRef.value && !containerRef.value.contains(e.target as Node)) {
-    isOpen.value = false
-  }
+function open() {
+  filterQuery.value = ''
+  isOpen.value = true
 }
 
-onMounted(() => document.addEventListener('mousedown', handleClickOutside))
-onBeforeUnmount(() => document.removeEventListener('mousedown', handleClickOutside))
+function checkboxes(panel: Element): HTMLElement[] {
+  return [...panel.querySelectorAll<HTMLElement>('input')]
+}
+
+/** Arrow keys move between the filter and the choices; Space switches one. */
+function onKeydown(event: KeyboardEvent) {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  const list = checkboxes(event.currentTarget as Element)
+  const index = list.indexOf(document.activeElement as HTMLElement)
+  event.preventDefault()
+  list[(index + (event.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus()
+}
 </script>
 
 <template>
   <div
-    ref="containerRef"
-    class="relative w-full"
+    class="min-w-0"
+    :class="$attrs.class"
+    :style="($attrs.style as string)"
   >
-    <!-- Trigger -->
     <button
+      ref="trigger"
+      v-bind="fieldAttrs"
       type="button"
-      v-bind="$attrs"
+      aria-haspopup="dialog"
+      :aria-expanded="isOpen"
       :disabled="disabled"
-      class="w-full flex items-center justify-between bg-theme-900 border border-theme-700 rounded px-2.5 py-1.5 text-sm text-theme-200 hover:border-theme-500 focus:outline-none focus:border-accent-500 disabled:opacity-50 disabled:cursor-not-allowed"
-      @click="isOpen = !isOpen"
+      class="field flex h-9 w-full items-center gap-2 px-3 text-left text-sm"
+      @click="isOpen ? (isOpen = false) : open()"
+      @keydown.down.prevent="open"
     >
-      <span class="truncate">{{ summary }}</span>
+      <span class="min-w-0 flex-1 truncate">{{ summary }}</span>
       <Icon
         icon="lucide:chevron-down"
-        class="w-4 h-4 text-ink-secondary shrink-0 ml-2 transition-transform"
-        :class="isOpen ? 'rotate-180' : ''"
+        class="h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform duration-150"
+        :class="{ 'rotate-180': isOpen }"
       />
     </button>
 
-    <!-- Dropdown -->
-    <div
-      v-if="isOpen"
-      class="absolute z-10 mt-1 w-full rounded border border-theme-700 bg-theme-900 shadow-lg"
+    <PopoverPanel
+      :open="isOpen"
+      :anchor="trigger"
+      label="Options"
+      match-width
+      :max-height="320"
+      :initial-focus="panel => checkboxes(panel)[0] ?? panel"
+      class="flex max-w-[min(28rem,calc(100vw-1rem))] flex-col overflow-hidden!"
+      @close="isOpen = false"
+      @keydown="onKeydown"
     >
       <div
         v-if="showBulkActions && options.length"
-        class="flex items-center justify-between gap-2 border-b border-theme-700 px-2 py-1.5"
+        class="flex shrink-0 items-center justify-between gap-2 border-b border-theme-800 px-3 py-2"
       >
         <button
           type="button"
-          class="text-xs text-accent-fg hover:text-accent-fg"
+          class="text-xs text-accent-fg hover:underline"
           @click="selectAll"
         >
           Select All
@@ -141,28 +160,28 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', handleClickOutsi
         </button>
       </div>
 
-      <!-- Filter input -->
       <div
         v-if="options.length > 8"
-        class="p-1.5 border-b border-theme-700"
+        class="flex shrink-0 items-center gap-2 border-b border-theme-800 px-3"
       >
+        <Icon
+          icon="lucide:search"
+          class="h-3.5 w-3.5 shrink-0 text-ink-muted"
+        />
         <input
           v-model="filterQuery"
           type="text"
-          placeholder="Filter..."
-          class="w-full bg-theme-800 border border-theme-700 rounded px-2 py-1 text-xs text-theme-300 focus:outline-none focus:border-accent-500"
+          placeholder="Search…"
+          aria-label="Search options"
+          class="w-full min-w-0 bg-transparent py-2 text-sm text-theme-100 outline-none placeholder:text-ink-muted"
         >
       </div>
 
-      <!-- Options list -->
-      <div
-        class="overflow-y-auto"
-        :class="maxHeight"
-      >
+      <div class="min-h-0 overflow-y-auto p-1">
         <label
           v-for="opt in filteredOptions"
           :key="opt.value"
-          class="flex items-center gap-2 px-3 py-1.5 hover:bg-theme-800 cursor-pointer text-sm text-theme-300"
+          class="flex h-8.5 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-theme-300 hover:bg-theme-800 has-focus-visible:bg-theme-800"
         >
           <input
             type="checkbox"
@@ -170,19 +189,19 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', handleClickOutsi
             class="accent-accent-500"
             @change="toggle(opt.value)"
           >
-          <span>{{ opt.label }}</span>
+          <span class="min-w-0 flex-1 truncate">{{ opt.label }}</span>
           <span
             v-if="opt.hint"
-            class="text-ink-muted text-xs ml-auto"
+            class="shrink-0 text-xs text-ink-muted"
           >{{ opt.hint }}</span>
         </label>
-        <div
-          v-if="filteredOptions.length === 0"
-          class="px-3 py-2 text-xs text-ink-muted"
+        <p
+          v-if="!filteredOptions.length"
+          class="px-2.5 py-2 text-sm text-ink-muted"
         >
-          No matches
-        </div>
+          {{ filterQuery ? 'No results' : 'Nothing to choose from' }}
+        </p>
       </div>
-    </div>
+    </PopoverPanel>
   </div>
 </template>

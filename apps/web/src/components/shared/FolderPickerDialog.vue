@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../api/client'
+import TextField from './TextField.vue'
 import BaseButton from './BaseButton.vue'
 import IconButton from './IconButton.vue'
 import ModalDialog from './ModalDialog.vue'
@@ -93,13 +94,13 @@ function choose(): void {
           :disabled="!homePath || loading"
           @click="load(homePath)"
         />
-        <input
+        <TextField
           v-model="pathInput"
-          type="text"
           aria-label="Current folder"
-          class="min-w-0 flex-1 rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 font-mono text-xs text-theme-100 focus:border-accent-500 focus:outline-none"
+          mono
+          class="flex-1"
           @keydown.enter.prevent="goToInput"
-        >
+        />
       </div>
 
       <p

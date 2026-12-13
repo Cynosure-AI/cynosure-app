@@ -136,24 +136,18 @@
             v-if="mcp.oauthApp"
             :app="mcp.oauthApp"
           />
-          <div
+          <FormField
             v-for="envVar in mcp.envVars"
             :key="envVar.name"
+            :label="envVar.label"
+            :required="envVar.required"
           >
-            <label class="block text-xs text-ink-muted mb-1">
-              {{ envVar.label }}
-              <span
-                v-if="envVar.required"
-                class="text-status-danger"
-              > *</span>
-            </label>
-            <input
+            <TextField
               v-model="envValues[mcp.id + ':' + envVar.name]"
               :type="envVar.secret ? 'password' : 'text'"
               :placeholder="envVar.placeholder"
-              class="w-full bg-theme-900 border border-theme-600 text-theme-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500 placeholder:text-ink-faint"
-            >
-          </div>
+            />
+          </FormField>
           <div class="flex gap-2">
             <BaseButton
               variant="primary"
@@ -206,6 +200,8 @@ import { api } from '../../api/client'
 import type { McpRegistryServer } from '../../api/types'
 import { useMcpServers } from '../../composables/useMcpServers'
 import { planRemoteInputs } from '../settings/mcp/registry-remote-headers'
+import FormField from '../shared/FormField.vue'
+import TextField from '../shared/TextField.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import McpOAuthAppNote from '../settings/mcp/McpOAuthAppNote.vue'
 import OnboardingStepHeader from './OnboardingStepHeader.vue'

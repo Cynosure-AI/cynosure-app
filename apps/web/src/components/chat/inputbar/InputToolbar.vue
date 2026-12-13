@@ -263,12 +263,10 @@ async function toggleMic(): Promise<void> {
             :default-label="agentDefaultLabel"
             default-tag="Default"
             placeholder="Select provider/model"
-            max-height="max-h-96"
-            dropdown-width="min-w-full"
-            :drop-up="true"
+            aria-label="Model"
+            placement="above"
             align="center"
-            size="sm"
-            :bare-trigger="true"
+            bare
             @change="onModelProviderOverride"
             @open-change="modelDropdownOpen = $event"
           />

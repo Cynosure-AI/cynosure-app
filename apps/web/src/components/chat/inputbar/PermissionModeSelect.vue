@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PermissionMode } from '@shared/types'
 import { useChatStore } from '../../../stores/chat.store'
-import CustomSelect from '../../shared/CustomSelect.vue'
+import SelectField from '../../shared/SelectField.vue'
 
 const chatStore = useChatStore()
 const modeColors: Record<PermissionMode, string> = {
@@ -28,17 +28,18 @@ function setPermissionMode(value: string): void {
 </script>
 
 <template>
-  <CustomSelect
-    class="!w-auto shrink-0"
+  <SelectField
     title="Tool permissions"
+    aria-label="Tool permissions"
     :model-value="chatStore.permissionMode"
     :groups="groups"
     :chevron-class="modeColors[chatStore.permissionMode]"
-    bare-trigger
+    bare
     mobile-icon-only
-    drop-up
-    dropdown-width="w-48"
-    size="xs"
+    placement="above"
+    panel-class="w-48"
+    size="sm"
+    class="shrink-0"
     @update:model-value="setPermissionMode"
   />
 </template>

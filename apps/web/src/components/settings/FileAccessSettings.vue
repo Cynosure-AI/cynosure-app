@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../api/client'
+import TextField from '../shared/TextField.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import FolderBrowseButton from '../shared/FolderBrowseButton.vue'
@@ -69,13 +70,12 @@ onMounted(refresh)
       class="flex flex-col gap-2 sm:flex-row"
       @submit.prevent="addFolder"
     >
-      <input
+      <TextField
         v-model="folderPath"
-        type="text"
         aria-label="Folder path"
         placeholder="Absolute folder path"
-        class="min-w-0 flex-1 rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm text-theme-100 placeholder:text-ink-muted focus:border-accent-500 focus:outline-none"
-      >
+        class="flex-1"
+      />
       <FolderBrowseButton
         :initial-path="folderPath"
         @select="folderPath = $event"

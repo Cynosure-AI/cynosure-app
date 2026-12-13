@@ -12,6 +12,7 @@ import { TableHeader } from "@tiptap/extension-table-header";
 import { TableRow } from "@tiptap/extension-table-row";
 import { api } from "../../api/client";
 import type { MemoryDiffSegment, MemoryDocumentChunks, MemoryRevisionSummary } from "../../api/types";
+import TextField from "../shared/TextField.vue";
 import BaseButton from "../shared/BaseButton.vue";
 import IconButton from "../shared/IconButton.vue";
 import MemoryInlineDiff from "./MemoryInlineDiff.vue";
@@ -344,13 +345,13 @@ onBeforeUnmount(() => {
           @click="close"
         />
         <label class="text-xs text-ink-muted shrink-0">Name</label>
-        <input
+        <TextField
           v-model="editableTitle"
           aria-label="Document name"
-          class="flex-1 min-w-0 bg-theme-950 border border-theme-700 rounded-lg px-3 py-1.5 text-sm text-theme-200 focus:outline-none focus:border-accent-500"
           :disabled="loading || saving"
+          class="flex-1"
           @keydown.enter.prevent="saveContent"
-        >
+        />
         <BaseButton
           icon="lucide:save"
           :loading="saving"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TextField from '../components/shared/TextField.vue'
 import BaseButton from '@/components/shared/BaseButton.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
@@ -392,29 +393,12 @@ onMounted(() => {
     <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <div class="space-y-3">
         <div class="flex flex-col gap-3 rounded-xl border border-theme-800 bg-theme-900 p-4">
-          <div class="relative">
-            <Icon
-              icon="lucide:search"
-              class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-            />
-            <input
-              v-model="filterText"
-              type="text"
-              placeholder="Search tools, descriptions, or MCP servers..."
-              aria-label="Search tools"
-              class="w-full rounded-lg border border-theme-700 bg-theme-950 py-2 pl-9 pr-9 text-sm text-theme-200 placeholder:text-ink-muted focus:outline-none focus:ring-1 focus:ring-accent-500"
-              @keydown.esc="filterText = ''"
-            >
-            <IconButton
-              v-if="filterText"
-              icon="lucide:x"
-              label="Clear search"
-              size="sm"
-              class="absolute right-2 top-1/2 -translate-y-1/2"
-              title="Clear search (Esc)"
-              @click="filterText = ''"
-            />
-          </div>
+          <TextField
+            v-model="filterText"
+            type="search"
+            placeholder="Search tools, descriptions, or MCP servers…"
+            aria-label="Search tools"
+          />
 
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div

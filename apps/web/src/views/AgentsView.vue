@@ -9,6 +9,10 @@ import { useProviderStore } from '../stores/provider.store'
 import { useProviderLogos } from '../composables/useProviderLogos'
 import { useCynoStore } from '../stores/cyno.store'
 import { useMcpServers } from '../composables/useMcpServers'
+import FormField from '../components/shared/FormField.vue'
+import TextAreaField from '../components/shared/TextAreaField.vue'
+import SelectField from '../components/shared/SelectField.vue'
+import TextField from '../components/shared/TextField.vue'
 import BaseButton from '../components/shared/BaseButton.vue'
 import IconButton from '../components/shared/IconButton.vue'
 import DataTable from '../components/shared/DataTable.vue'
@@ -19,6 +23,7 @@ import AgentAvatar from '../components/shared/AgentAvatar.vue'
 import ProviderModelSelect from '../components/shared/ProviderModelSelect.vue'
 import type { Column } from '../components/shared/DataTable.vue'
 import type { AgentDefinition } from '../api/types'
+import type { SelectOption } from '../components/shared/select'
 import { NEW_AGENT_BEHAVIOR } from '../utils/agent-defaults'
 
 const agentDefs = useAgentDefinitionsStore()
@@ -38,7 +43,13 @@ const showDeleteConfirm = ref(false)
 const pendingDeleteId = ref<string | null>(null)
 const pendingDeleteName = ref('')
 const searchQuery = ref('')
-const stateFilter = ref<'all' | 'ready' | 'warning'>('all')
+type StateFilter = 'all' | 'ready' | 'warning'
+const stateFilter = ref<StateFilter>('all')
+const STATE_FILTERS: SelectOption<StateFilter>[] = [
+  { value: 'all', label: 'All states' },
+  { value: 'ready', label: 'Ready' },
+  { value: 'warning', label: 'Needs attention' },
+]
 const page = ref(0)
 const selectedAgentIds = ref<string[]>([])
 const activeSortKey = ref<string | null>(null)
@@ -233,45 +244,21 @@ function formatDate(timestamp: number): string {
           </p>
         </div>
         <div class="flex w-full min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap lg:w-auto lg:shrink-0">
-          <label
+          <TextField
             v-if="hasAnyAgents"
-            class="relative min-w-0 flex-1 basis-full sm:w-80 sm:basis-auto sm:flex-none"
-          >
-            <span class="sr-only">Search agents</span>
-            <Icon
-              icon="lucide:search"
-              class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-            />
-            <input
-              v-model="searchQuery"
-              type="search"
-              placeholder="Search agents, providers, or models..."
-              class="h-10 w-full rounded-xl border border-theme-700 bg-theme-950/70 pl-9 pr-9 text-sm text-theme-200 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:ring-2 focus:ring-accent-500/10"
-            >
-            <IconButton
-              v-if="searchQuery"
-              icon="lucide:x"
-              label="Clear search"
-              size="sm"
-              class="absolute right-2.5 top-1/2 -translate-y-1/2"
-              @click="searchQuery = ''"
-            />
-          </label>
-          <label
+            v-model="searchQuery"
+            type="search"
+            aria-label="Search agents"
+            placeholder="Search agents, providers, or models…"
+            class="flex-1 basis-full sm:w-80 sm:flex-none sm:basis-auto"
+          />
+          <SelectField
             v-if="hasAnyAgents"
-            class="min-w-0 shrink-0"
-          >
-            <span class="sr-only">Filter agents by state</span>
-            <select
-              v-model="stateFilter"
-              aria-label="Filter agents by state"
-              class="h-10 rounded-xl border border-theme-700 bg-theme-950/70 px-3 text-sm text-theme-300 outline-none focus:border-accent-500/60 focus:ring-2 focus:ring-accent-500/10"
-            >
-              <option value="all">All states</option>
-              <option value="ready">Ready</option>
-              <option value="warning">Needs attention</option>
-            </select>
-          </label>
+            v-model="stateFilter"
+            :options="STATE_FILTERS"
+            aria-label="Filter agents by state"
+            class="w-40"
+          />
           <BaseButton
             variant="primary"
             icon="lucide:plus"
@@ -414,16 +401,13 @@ function formatDate(timestamp: number): string {
             </div>
           </div>
         </template>
-        <template #edit-col-model="{ items, placement, finish, cancel }">
+        <template #edit-col-model="{ items, finish, cancel }">
           <ProviderModelSelect
             v-model:provider-id="editProviderId"
             v-model="editModel"
             :providers="providerStore.providers"
             :model-types="['llm', 'image', 'video', 'transcription']"
-            :drop-up="placement === 'top'"
             placeholder="Choose the new model"
-            size="sm"
-            dropdown-width="w-full"
           />
           <div class="mt-3 flex justify-end gap-2">
             <BaseButton
@@ -622,31 +606,24 @@ function formatDate(timestamp: number): string {
         @close="showCreateDialog = false"
       >
         <div class="space-y-4">
-          <div>
-            <label
-              for="new-agent-name"
-              class="mb-1.5 block text-sm text-ink-secondary"
-            >Name</label><input
-              id="new-agent-name"
+          <FormField label="Name">
+            <TextField
               v-model="newName"
-              type="text"
               autocomplete="off"
               placeholder="My Agent"
-              class="w-full rounded-lg border border-theme-700 bg-theme-800 px-3 py-2 text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
               @keydown.enter="createAgent"
-            >
-          </div>
-          <div>
-            <label
-              for="new-agent-description"
-              class="mb-1.5 block text-sm text-ink-secondary"
-            >Description <span class="text-ink-faint">(optional)</span></label><textarea
-              id="new-agent-description"
+            />
+          </FormField>
+          <FormField
+            label="Description"
+            optional
+          >
+            <TextAreaField
               v-model="newDescription"
               placeholder="What does this agent do?"
-              class="h-20 w-full resize-none rounded-lg border border-theme-700 bg-theme-800 px-3 py-2 text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
+              class="h-20"
             />
-          </div>
+          </FormField>
         </div>
         <template #actions>
           <div class="flex justify-end gap-2">

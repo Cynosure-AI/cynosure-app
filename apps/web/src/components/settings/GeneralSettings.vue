@@ -3,6 +3,8 @@ import { Icon } from '@iconify/vue'
 import { useRouter } from 'vue-router'
 import { usePreferencesStore } from '../../stores/preferences.store'
 import { useOnboardingStore } from '../../stores/onboarding.store'
+import TextAreaField from '../shared/TextAreaField.vue'
+import TextField from '../shared/TextField.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import SettingsSubheading from './SettingsSubheading.vue'
@@ -121,20 +123,17 @@ watch(() => prefs.userSettingsLoaded, (loaded) => {
             for="settings-user-name"
             class="text-sm font-medium text-theme-200"
           >What should Cyno call you?</label>
-          <span class="flex items-center gap-2 sm:w-72">
-            <input
-              id="settings-user-name"
-              v-model="prefs.userName"
-              type="text"
-              maxlength="100"
-              :disabled="prefs.userSettingsSaving"
-              autocomplete="name"
-              placeholder="Your name"
-              class="w-full rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm text-theme-100 outline-none transition placeholder:text-ink-faint focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
-              @change="saveName"
-              @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-            >
-          </span>
+          <TextField
+            id="settings-user-name"
+            v-model="prefs.userName"
+            maxlength="100"
+            :disabled="prefs.userSettingsSaving"
+            autocomplete="name"
+            placeholder="Your name"
+            class="sm:w-72"
+            @change="saveName"
+            @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+          />
         </div>
         <p
           v-if="nameSaveError"
@@ -153,14 +152,14 @@ watch(() => prefs.userSettingsLoaded, (loaded) => {
           Cyno and your agents follow these in every chat, so you don't have to repeat them,
           for example how you like things explained or how long answers should be.
         </p>
-        <textarea
+        <TextAreaField
           id="settings-user-instructions"
           v-model="prefs.userInstructions"
           rows="4"
           :maxlength="MAX_INSTRUCTIONS_LENGTH"
           :disabled="!prefs.userSettingsLoaded"
           placeholder="e.g. Keep explanations short and precise"
-          class="mt-3 block w-full resize-y rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm leading-6 text-theme-100 outline-none transition placeholder:text-ink-faint focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
+          class="mt-3"
           @change="saveInstructions"
         />
         <div class="mt-1.5 flex items-start justify-between gap-3">

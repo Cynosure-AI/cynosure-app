@@ -30,6 +30,14 @@ describe('cron schedule helpers', () => {
     expect(parseCronExpr('invalid')).toMatchObject({ frequency: 'custom', customExpr: 'invalid' })
   })
 
+  test('keeps the month, which the editor has no field for', () => {
+    expect(parseCronExpr('0 9 24 12 *')).toMatchObject({ frequency: 'custom', customExpr: '0 9 24 12 *' })
+  })
+
+  test('reads both 0 and 7 as Sunday', () => {
+    expect(parseCronExpr('0 9 * * 7')).toMatchObject({ frequency: 'weekly', weekday: 0 })
+  })
+
   test.each([
     [{ ...defaults, frequency: 'minutes', everyMinutes: 10 }, '*/10 * * * *', 'Every 10 min'],
     [{ ...defaults, frequency: 'hourly' }, '5 * * * *', 'Hourly at :05'],

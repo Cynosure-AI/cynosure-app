@@ -1,7 +1,8 @@
 <script setup lang="ts" generic="T extends { id: string }">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { CSSProperties } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
+import IconButton from './IconButton.vue'
+import PopoverPanel from './PopoverPanel.vue'
 
 export interface Column<TItem = unknown> {
   key: string
@@ -100,9 +101,6 @@ const sortDirection = ref<'asc' | 'desc'>(props.initialSortDirection)
 const selectionAnchorId = ref<string | null>(null)
 const editingCell = ref<{ itemId: string; columnKey: string } | null>(null)
 const editingAnchorEl = ref<HTMLElement | null>(null)
-const editorEl = ref<HTMLElement | null>(null)
-const editorStyle = ref<CSSProperties>({})
-const editorPlacement = ref<'top' | 'bottom'>('bottom')
 
 // Ensure fr-based column widths have a minimum so they don't collapse to 0
 // when the grid overflows its container (min-width: max-content doesn't expand fr units).
@@ -419,29 +417,12 @@ const editingItems = computed(() => {
   return props.items.filter(item => ids.has(item.id))
 })
 
-function updateEditorPosition(): void {
-  const anchor = editingAnchorEl.value
-  if (!anchor) return
-  const rect = anchor.getBoundingClientRect()
-  const viewportPadding = 12
-  const gap = 6
-  const width = Math.min(Math.max(rect.width, 340), window.innerWidth - viewportPadding * 2)
-  const left = Math.min(Math.max(rect.left, viewportPadding), window.innerWidth - width - viewportPadding)
-  const roomBelow = window.innerHeight - rect.bottom
-  const roomAbove = rect.top
-  editorPlacement.value = roomBelow < 300 && roomAbove > roomBelow ? 'top' : 'bottom'
-  editorStyle.value = editorPlacement.value === 'bottom'
-    ? { position: 'fixed', left: `${left}px`, top: `${rect.bottom + gap}px`, width: `${width}px` }
-    : { position: 'fixed', left: `${left}px`, bottom: `${window.innerHeight - rect.top + gap}px`, width: `${width}px` }
-}
-
 function startEditing(item: T, column: Column<T>, event: MouseEvent | KeyboardEvent): void {
   if (!column.editable) return
   const target = event.target as HTMLElement
   if (event instanceof MouseEvent && target.closest('button, a, input, select, textarea, [role="button"], [role="combobox"]')) return
   editingAnchorEl.value = event.currentTarget as HTMLElement
   editingCell.value = { itemId: item.id, columnKey: column.key }
-  nextTick(updateEditorPosition)
   emit('cell-edit-start', item, column, editingItems.value)
 }
 
@@ -452,6 +433,11 @@ function handleCellKeydown(item: T, column: Column<T>, event: KeyboardEvent): vo
   startEditing(item, column, event)
 }
 
+/** Straight to the field, past the close button. */
+function focusEditor(panel: HTMLElement): HTMLElement {
+  return panel.querySelector<HTMLElement>('input, textarea, [role="combobox"]') ?? panel
+}
+
 function closeEditor(saved = false): void {
   if (editingItem.value && editingColumn.value) {
     emit('cell-edit-end', editingItem.value, editingColumn.value, saved)
@@ -460,33 +446,8 @@ function closeEditor(saved = false): void {
   editingAnchorEl.value = null
 }
 
-function handleDocumentPointerDown(event: MouseEvent): void {
-  if (!editingCell.value) return
-  const target = event.target as Node
-  if (editorEl.value?.contains(target) || editingAnchorEl.value?.contains(target)) return
-  closeEditor(false)
-}
-
-function handleWindowKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && editingCell.value) closeEditor(false)
-}
-
 watch([filteredItems, () => props.columns], () => {
   if (editingCell.value && (!editingItem.value || !editingColumn.value)) closeEditor(false)
-})
-
-onMounted(() => {
-  document.addEventListener('mousedown', handleDocumentPointerDown)
-  window.addEventListener('resize', updateEditorPosition)
-  window.addEventListener('scroll', updateEditorPosition, true)
-  window.addEventListener('keydown', handleWindowKeydown)
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('mousedown', handleDocumentPointerDown)
-  window.removeEventListener('resize', updateEditorPosition)
-  window.removeEventListener('scroll', updateEditorPosition, true)
-  window.removeEventListener('keydown', handleWindowKeydown)
 })
 
 defineExpose({ startEditing, closeEditor })
@@ -696,16 +657,16 @@ defineExpose({ startEditing, closeEditor })
     </div>
   </div>
 
-  <Teleport to="body">
-    <div
-      v-if="editingItem && editingColumn"
-      ref="editorEl"
-      class="z-70 rounded-xl border border-theme-700 bg-theme-900 p-3 shadow-2xl"
-      :style="editorStyle"
-      role="dialog"
-      :aria-label="`Edit ${editingColumn.label}`"
-      @click.stop
-    >
+  <PopoverPanel
+    :open="Boolean(editingItem && editingColumn)"
+    :anchor="editingAnchorEl"
+    :label="`Edit ${editingColumn?.label ?? ''}`"
+    :initial-focus="focusEditor"
+    match-width
+    class="w-85 max-w-[calc(100vw-1rem)] p-3"
+    @close="closeEditor(false)"
+  >
+    <template v-if="editingItem && editingColumn">
       <div class="mb-2 flex items-center justify-between gap-3">
         <div class="min-w-0">
           <p class="truncate text-xs font-semibold text-theme-200">
@@ -718,29 +679,23 @@ defineExpose({ startEditing, closeEditor })
             Applies to {{ editingItems.length }} selected rows
           </p>
         </div>
-        <button
-          type="button"
-          class="shrink-0 rounded-md p-1 text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200"
-          aria-label="Close editor"
+        <IconButton
+          icon="lucide:x"
+          label="Close editor"
+          size="sm"
           @click="closeEditor(false)"
-        >
-          <Icon
-            icon="lucide:x"
-            class="h-3.5 w-3.5"
-          />
-        </button>
+        />
       </div>
       <slot
         :name="`edit-col-${editingColumn.key}`"
         :item="editingItem"
         :items="editingItems"
         :column="editingColumn"
-        :placement="editorPlacement"
         :finish="() => closeEditor(true)"
         :cancel="() => closeEditor(false)"
       />
-    </div>
-  </Teleport>
+    </template>
+  </PopoverPanel>
 </template>
 
 <style scoped>

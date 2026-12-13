@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { Icon } from "@iconify/vue";
 import type { ContextStrategy } from "../../stores/preferences.store";
 import { useProviderStore } from "../../stores/provider.store";
 import { api } from "../../api/client";
 import type { ChatRunSettings } from "@shared/types";
+import type { SelectOption } from "../shared/select";
+import FormField from "../shared/FormField.vue";
+import SelectField from "../shared/SelectField.vue";
 import ProviderModelSelect from "../shared/ProviderModelSelect.vue";
 import ToggleSwitch from "../shared/ToggleSwitch.vue";
 import BaseCard from "../shared/BaseCard.vue";
@@ -37,32 +40,31 @@ function showAnySection(ids: string[]): boolean {
   return ids.some(showSection)
 }
 
-const contextStrategyOptions: {
-  value: ContextStrategy;
-  label: string;
-  description: string;
-}[] = [
+const contextStrategyOptions: SelectOption<ContextStrategy>[] = [
   {
     value: "compact",
     label: "Compact (Summarize)",
-    description: "Summarizes older messages using the active model, then continues from the summary",
+    tooltip: "Summarizes older messages using the active model, then continues from the summary",
   },
   {
     value: "sliding-window",
     label: "Sliding Window",
-    description: "Keeps the most recent messages, trimming older ones",
+    tooltip: "Keeps the most recent messages, trimming older ones",
   },
   {
     value: "truncate-middle",
     label: "Truncate Middle",
-    description: "Keeps the first and last messages, trimming the middle",
+    tooltip: "Keeps the first and last messages, trimming the middle",
   },
   {
     value: "none",
     label: "No Trimming",
-    description: "Sends all messages - may fail if context is exceeded",
+    tooltip: "Sends all messages - may fail if context is exceeded",
   },
 ];
+const contextStrategyHint = computed(() =>
+  contextStrategyOptions.find((option) => option.value === runSettings.value.contextStrategy)?.tooltip,
+);
 
 function onTitleSelection(selection: {
   providerId: string;
@@ -141,18 +143,19 @@ onMounted(async () => {
 
       <div
         v-if="runSettings.generateTitle"
-        class="pt-1 border-t border-theme-700"
+        class="pt-3 border-t border-theme-700"
       >
-        <label class="block text-xs text-ink-secondary mb-1.5">Provider / Model</label>
-        <ProviderModelSelect
-          :provider-id="runSettings.titleProviderId"
-          :model-value="runSettings.titleModel"
-          :providers="providerStore.providers"
-          include-default
-          default-label="Use chat provider"
-          placeholder="Use chat provider"
-          @change="onTitleSelection"
-        />
+        <FormField label="Provider / model">
+          <ProviderModelSelect
+            :provider-id="runSettings.titleProviderId"
+            :model-value="runSettings.titleModel"
+            :providers="providerStore.providers"
+            include-default
+            default-label="Use chat provider"
+            placeholder="Use chat provider"
+            @change="onTitleSelection"
+          />
+        </FormField>
       </div>
       <div
         v-if="runSettingsStatus === 'saving' || runSettingsStatus === 'error'"
@@ -227,34 +230,31 @@ onMounted(async () => {
           </p>
         </div>
       </div>
-      <select
-        :value="runSettings.contextStrategy"
-        class="w-full bg-theme-900 border border-theme-600 rounded-lg px-3 py-2 text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-        @change="updateRunSettings({ contextStrategy: ($event.target as HTMLSelectElement).value as ContextStrategy })"
-      >
-        <option
-          v-for="opt in contextStrategyOptions"
-          :key="opt.value"
-          :value="opt.value"
-        >
-          {{ opt.label }} - {{ opt.description }}
-        </option>
-      </select>
+      <SelectField
+        :model-value="runSettings.contextStrategy"
+        :options="contextStrategyOptions"
+        aria-label="Context strategy"
+        @update:model-value="updateRunSettings({ contextStrategy: $event })"
+      />
+      <p class="text-xs text-ink-muted">
+        {{ contextStrategyHint }}
+      </p>
 
       <div
         v-if="runSettings.contextStrategy === 'compact'"
-        class="pt-1 border-t border-theme-700"
+        class="pt-3 border-t border-theme-700"
       >
-        <label class="block text-xs text-ink-secondary mb-1.5">Summarization Provider / Model</label>
-        <ProviderModelSelect
-          :provider-id="runSettings.compactProviderId"
-          :model-value="runSettings.compactModel"
-          :providers="providerStore.providers"
-          include-default
-          default-label="Use chat provider"
-          placeholder="Use chat provider"
-          @change="onCompactSelection"
-        />
+        <FormField label="Summarization provider / model">
+          <ProviderModelSelect
+            :provider-id="runSettings.compactProviderId"
+            :model-value="runSettings.compactModel"
+            :providers="providerStore.providers"
+            include-default
+            default-label="Use chat provider"
+            placeholder="Use chat provider"
+            @change="onCompactSelection"
+          />
+        </FormField>
       </div>
       <div
         v-if="runSettingsStatus === 'saving' || runSettingsStatus === 'error'"

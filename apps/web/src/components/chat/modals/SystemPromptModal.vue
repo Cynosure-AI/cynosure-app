@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import BaseButton from '../../shared/BaseButton.vue'
 import ModalDialog from '../../shared/ModalDialog.vue'
 import PromptSmartTagPicker from '../../shared/PromptSmartTagPicker.vue'
+import TextAreaField from '../../shared/TextAreaField.vue'
 
 const props = defineProps<{
   modelValue: boolean
@@ -15,7 +16,7 @@ const emit = defineEmits<{
 }>()
 
 const draft = ref('')
-const textareaRef = ref<HTMLTextAreaElement | null>(null)
+const textareaRef = ref<InstanceType<typeof TextAreaField> | null>(null)
 
 watch(() => props.modelValue, (open) => {
   if (open) draft.value = props.systemPrompt
@@ -31,7 +32,7 @@ function close(): void {
 }
 
 function insertSmartTag(tag: string): void {
-  const el = textareaRef.value
+  const el = textareaRef.value?.textarea
   if (!el) {
     draft.value = `${draft.value}${tag}`
     return
@@ -64,12 +65,13 @@ function insertSmartTag(tag: string): void {
       </p>
       <PromptSmartTagPicker @insert="insertSmartTag" />
     </div>
-    <textarea
+    <TextAreaField
       ref="textareaRef"
       v-model="draft"
+      mono
+      aria-label="System prompt"
       placeholder="Optional system instructions..."
       rows="26"
-      class="w-full bg-theme-800 border border-theme-700 rounded-lg px-3 py-2 text-sm text-theme-100 font-mono resize-y focus:outline-none focus:ring-1 focus:ring-accent-500 placeholder:text-ink-faint"
     />
 
     <template #actions>

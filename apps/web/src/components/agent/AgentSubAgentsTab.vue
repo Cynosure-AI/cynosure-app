@@ -5,6 +5,7 @@ import { useAgentHealthStore } from '../../stores/agent-health.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import type { AgentDefinition, SubAgentAssignment } from '../../api/types'
 import { Icon } from '@iconify/vue'
+import TextField from '../shared/TextField.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import IconButton from '../shared/IconButton.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
@@ -370,22 +371,14 @@ function goToAgents() {
           </template>
         </p>
 
-        <div
+        <TextField
           v-if="candidates.length"
-          class="relative mb-2"
-        >
-          <Icon
-            icon="lucide:search"
-            class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
-          />
-          <input
-            v-model="searchText"
-            type="text"
-            placeholder="Search by name, internal name, or description..."
-            aria-label="Search agents"
-            class="w-full rounded-lg border border-theme-700 bg-theme-800 py-1.5 pl-8 pr-3 text-xs text-theme-200 placeholder:text-ink-muted focus:outline-none focus:ring-1 focus:ring-accent-500"
-          >
-        </div>
+          v-model="searchText"
+          type="search"
+          placeholder="Search by name, internal name, or description…"
+          aria-label="Search agents"
+          class="mb-2"
+        />
 
         <ul
           v-if="filteredCandidates.length"

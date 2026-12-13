@@ -2,7 +2,11 @@
 import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../../api/client'
+import FormField from '../../shared/FormField.vue'
 import PopoverPanel from '../../shared/PopoverPanel.vue'
+import SelectField from '../../shared/SelectField.vue'
+import TextField from '../../shared/TextField.vue'
+import type { SelectOption } from '../../shared/select'
 import type { ImageGenerationModelInfo, VideoGenerationModelInfo } from '../../../api/types'
 import type { MediaGenerationSettings } from '@shared/types'
 
@@ -40,13 +44,28 @@ const imageCountOptions = computed(() => {
 const frameOptions = computed(() => {
   const supported = videoModel.value?.supported_frame_images
   return [
+    { value: '', label: 'Automatic' },
     ...(supported == null || supported.includes('first_frame') ? [{ value: 'first', label: 'First frame' }] : []),
     ...(supported == null || supported.includes('last_frame') ? [{ value: 'last', label: 'Last frame' }] : []),
     ...(supported == null || (supported.includes('first_frame') && supported.includes('last_frame'))
       ? [{ value: 'first_last', label: 'First and last frames' }] : []),
     { value: 'reference', label: 'Style references' },
-  ]
+  ] satisfies SelectOption[]
 })
+
+/** The first choice leaves the setting out, so the model decides. */
+function withDefault<T extends string | number>(values: T[], suffix = ''): SelectOption<T | ''>[] {
+  return [{ value: '', label: 'Default' }, ...values.map(value => ({ value, label: `${value}${suffix}` }))]
+}
+const resolutionOptions = computed(() => withDefault(props.kind === 'video' ? videoResolutions.value : imageResolutions.value))
+const ratioOptions = computed(() => withDefault(props.kind === 'video' ? videoRatios.value : imageRatios.value))
+const countOptions = computed(() => withDefault(imageCountOptions.value))
+const durationOptions = computed(() => withDefault(videoModel.value?.supported_durations ?? [], 's'))
+const AUDIO_OPTIONS: SelectOption[] = [
+  { value: '', label: 'Default' },
+  { value: 'true', label: 'On' },
+  { value: 'false', label: 'Off' },
+]
 
 watch(() => [props.kind, props.providerId, props.model] as const, async (_next, _previous, onCleanup) => {
   let cancelled = false
@@ -129,112 +148,74 @@ function reset(): void { emit('change', null) }
         Loading model options…
       </p>
       <div class="grid gap-3 text-xs">
-        <label class="grid gap-1 text-theme-300">
-          Resolution
-          <select
-            :value="value?.resolution || ''"
-            class="rounded-md border border-theme-600 bg-theme-900 px-2 py-1.5 text-theme-100"
+        <FormField label="Resolution">
+          <SelectField
+            :model-value="value?.resolution || ''"
+            :options="resolutionOptions"
             :disabled="kind === 'image' && !imageResolutions.length"
-            @change="update('resolution', ($event.target as HTMLSelectElement).value)"
-          >
-            <option value="">Default</option>
-            <option
-              v-for="resolution in kind === 'video' ? videoResolutions : imageResolutions"
-              :key="resolution"
-              :value="resolution"
-            >{{ resolution }}</option>
-          </select>
-        </label>
-        <label class="grid gap-1 text-theme-300">
-          Aspect ratio
-          <select
-            :value="value?.aspect_ratio || ''"
-            class="rounded-md border border-theme-600 bg-theme-900 px-2 py-1.5 text-theme-100"
+            size="sm"
+            @update:model-value="update('resolution', $event)"
+          />
+        </FormField>
+        <FormField label="Aspect ratio">
+          <SelectField
+            :model-value="value?.aspect_ratio || ''"
+            :options="ratioOptions"
             :disabled="kind === 'image' && !imageRatios.length"
-            @change="update('aspect_ratio', ($event.target as HTMLSelectElement).value)"
-          >
-            <option value="">Default</option>
-            <option
-              v-for="ratio in kind === 'video' ? videoRatios : imageRatios"
-              :key="ratio"
-              :value="ratio"
-            >{{ ratio }}</option>
-          </select>
-        </label>
+            size="sm"
+            @update:model-value="update('aspect_ratio', $event)"
+          />
+        </FormField>
 
-        <template v-if="kind === 'image'">
-          <label class="grid gap-1 text-theme-300">
-            Images per call
-            <select
-              :value="value?.n ?? ''"
-              class="rounded-md border border-theme-600 bg-theme-900 px-2 py-1.5 text-theme-100"
-              :disabled="!imageCountOptions.length"
-              @change="update('n', ($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : undefined)"
-            >
-              <option value="">Default</option>
-              <option
-                v-for="count in imageCountOptions"
-                :key="count"
-                :value="count"
-              >{{ count }}</option>
-            </select>
-          </label>
-        </template>
+        <FormField
+          v-if="kind === 'image'"
+          label="Images per call"
+        >
+          <SelectField
+            :model-value="value?.n ?? ''"
+            :options="countOptions"
+            :disabled="!imageCountOptions.length"
+            size="sm"
+            @update:model-value="update('n', $event)"
+          />
+        </FormField>
 
         <template v-else>
-          <label class="grid gap-1 text-theme-300">
-            Duration (seconds)
-            <select
+          <FormField label="Duration (seconds)">
+            <SelectField
               v-if="videoModel?.supported_durations?.length"
-              :value="value?.duration ?? ''"
-              class="rounded-md border border-theme-600 bg-theme-900 px-2 py-1.5 text-theme-100"
-              @change="update('duration', ($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : undefined)"
-            >
-              <option value="">Default</option>
-              <option
-                v-for="duration in videoModel.supported_durations"
-                :key="duration"
-                :value="duration"
-              >{{ duration }}s</option>
-            </select>
-            <input
+              :model-value="value?.duration ?? ''"
+              :options="durationOptions"
+              size="sm"
+              @update:model-value="update('duration', $event)"
+            />
+            <TextField
               v-else
               type="number"
               min="1"
               step="1"
-              :value="value?.duration ?? ''"
+              :model-value="value?.duration ?? ''"
               placeholder="Default"
-              class="rounded-md border border-theme-600 bg-theme-900 px-2 py-1.5 text-theme-100"
-              @change="update('duration', ($event.target as HTMLInputElement).value ? Number(($event.target as HTMLInputElement).value) : undefined)"
-            >
-          </label>
-          <label class="grid gap-1 text-theme-300">
-            Audio
-            <select
-              :value="value?.generate_audio == null ? '' : String(value.generate_audio)"
-              class="rounded-md border border-theme-600 bg-theme-900 px-2 py-1.5 text-theme-100"
-              @change="update('generate_audio', ($event.target as HTMLSelectElement).value === '' ? undefined : ($event.target as HTMLSelectElement).value === 'true')"
-            >
-              <option value="">Default</option>
-              <option value="true">On</option>
-              <option value="false">Off</option>
-            </select>
-          </label>
-          <label class="grid gap-1 text-theme-300">
-            Attached images
-            <select
-              :value="value?.frame_mode || ''"
-              class="rounded-md border border-theme-600 bg-theme-900 px-2 py-1.5 text-theme-100"
-              @change="update('frame_mode', ($event.target as HTMLSelectElement).value)"
-            >
-              <option value="">Automatic</option>
-              <option
-                v-for="option in frameOptions"
-                :key="option.value"
-                :value="option.value"
-              >{{ option.label }}</option>
-            </select>
-          </label>
+              size="sm"
+              @update:model-value="update('duration', $event ?? undefined)"
+            />
+          </FormField>
+          <FormField label="Audio">
+            <SelectField
+              :model-value="value?.generate_audio == null ? '' : String(value.generate_audio)"
+              :options="AUDIO_OPTIONS"
+              size="sm"
+              @update:model-value="update('generate_audio', $event === '' ? undefined : $event === 'true')"
+            />
+          </FormField>
+          <FormField label="Attached images">
+            <SelectField
+              :model-value="value?.frame_mode || ''"
+              :options="frameOptions"
+              size="sm"
+              @update:model-value="update('frame_mode', $event)"
+            />
+          </FormField>
           <p class="text-ink-muted">
             For first and last frames, attach two images in that order.
           </p>

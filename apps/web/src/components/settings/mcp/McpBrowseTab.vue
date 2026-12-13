@@ -5,6 +5,8 @@ import type { McpRegistryServer, McpServerInfo } from '../../../api/types'
 import { Icon } from '@iconify/vue'
 import { useMcpServers } from '../../../composables/useMcpServers'
 import { planRemoteInputs } from './registry-remote-headers'
+import FormField from '../../shared/FormField.vue'
+import TextField from '../../shared/TextField.vue'
 import BaseButton from '../../shared/BaseButton.vue'
 import IconButton from '../../shared/IconButton.vue'
 import McpOAuthAppNote from './McpOAuthAppNote.vue'
@@ -407,18 +409,12 @@ onMounted(() => {
       </button>
     </div>
 
-    <div class="relative">
-      <Icon
-        icon="lucide:search"
-        class="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-      />
-      <input
-        v-model="registrySearch"
-        type="search"
-        placeholder="Search MCP servers..."
-        class="h-11 w-full rounded-xl border border-theme-800 bg-theme-900/65 pl-10 pr-4 text-sm text-theme-200 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:ring-2 focus:ring-accent-500/10"
-      >
-    </div>
+    <TextField
+      v-model="registrySearch"
+      type="search"
+      placeholder="Search MCP servers…"
+      aria-label="Search MCP servers"
+    />
 
     <div>
       <div class="mb-2 flex items-center justify-between gap-3">
@@ -559,21 +555,18 @@ onMounted(() => {
             v-if="getInstallInfo(item.server)!.oauthApp"
             :app="getInstallInfo(item.server)!.oauthApp!"
           />
-          <div
+          <FormField
             v-for="ev in getInstallInfo(item.server)!.envVars"
             :key="ev.name"
+            :label="ev.label || ev.name"
+            :required="ev.required"
+            :hint="ev.description"
           >
-            <label class="mb-1 block text-[11px] text-ink-secondary">{{ ev.label || ev.name }} <span
-              v-if="ev.required"
-              class="text-status-danger"
-            >*</span></label>
-            <input
+            <TextField
               v-model="registryEnv[ev.name]"
               :type="ev.secret ? 'password' : 'text'"
-              :placeholder="ev.description || ev.label || ev.name"
-              class="w-full rounded-lg border border-theme-700 bg-theme-950 px-2.5 py-2 text-xs text-theme-200 outline-none placeholder:text-ink-faint focus:border-accent-500/60"
-            >
-          </div>
+            />
+          </FormField>
           <div class="flex justify-end gap-2 pt-1">
             <BaseButton
               variant="ghost"

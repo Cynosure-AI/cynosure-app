@@ -5,6 +5,7 @@ import { api } from '../../api/client'
 import type { ProjectFileEntry } from '../../api/types'
 import { formatBytes } from '../../utils/format-bytes'
 import { documentTypeStyle, normalizeExtension } from '../../utils/document-types'
+import TextField from '../shared/TextField.vue'
 import DocumentTypeArt from '../shared/DocumentTypeArt.vue'
 
 type BrowserLayout = 'list' | 'grid'
@@ -131,19 +132,13 @@ defineExpose({ reload: () => load() })
 <template>
   <div class="flex flex-col gap-3">
     <div class="flex shrink-0 items-center gap-2">
-      <label class="relative block min-w-0 flex-1">
-        <span class="sr-only">Search project files</span>
-        <Icon
-          icon="lucide:search"
-          class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-        />
-        <input
-          v-model="query"
-          type="search"
-          placeholder="Search files by path…"
-          class="w-full rounded-lg border border-theme-700 bg-theme-800 py-2.5 pl-9 pr-3 text-sm text-theme-100 outline-none placeholder:text-ink-muted focus:border-accent-500"
-        >
-      </label>
+      <TextField
+        v-model="query"
+        type="search"
+        placeholder="Search files by path…"
+        aria-label="Search project files"
+        class="flex-1"
+      />
       <div
         role="group"
         aria-label="Layout"

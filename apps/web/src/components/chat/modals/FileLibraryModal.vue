@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../../api/client'
 import type { ActivityMediaItem, ActivityItem, ConversationUpload } from '../../../api/types'
+import TextField from '../../shared/TextField.vue'
 import BaseButton from '../../shared/BaseButton.vue'
 import ModalDialog from '../../shared/ModalDialog.vue'
 import TabBar, { type TabDef } from '../../shared/TabBar.vue'
@@ -184,19 +185,13 @@ watch(query, () => {
         @update:model-value="selectTab"
       />
 
-      <label class="relative block shrink-0">
-        <span class="sr-only">Filter {{ activeTab }}</span>
-        <Icon
-          icon="lucide:search"
-          class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-        />
-        <input
-          v-model="query"
-          type="search"
-          :placeholder="activeTab === 'attachments' ? 'Filter uploaded files…' : 'Filter generated files…'"
-          class="w-full rounded-lg border border-theme-700 bg-theme-800 py-2.5 pl-9 pr-3 text-sm text-theme-100 outline-none placeholder:text-ink-muted focus:border-accent-500"
-        >
-      </label>
+      <TextField
+        v-model="query"
+        type="search"
+        :placeholder="activeTab === 'attachments' ? 'Filter uploaded files…' : 'Filter generated files…'"
+        :aria-label="`Filter ${activeTab}`"
+        class="shrink-0"
+      />
 
       <div
         v-if="error"

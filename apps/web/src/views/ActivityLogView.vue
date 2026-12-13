@@ -7,8 +7,8 @@ import type { ActivityItem, ActivityKind, ActivityTotalsByKind, AgentInstance, M
 import { useAgentDefinitionsStore } from "../stores/agent-definitions.store";
 import { useMemoryJobsStore } from "../stores/memory-jobs.store";
 import { SK_ACTIVITY_LOG_FILTERS } from "../utils/storage-keys";
+import TextField from "../components/shared/TextField.vue";
 import BaseButton from "../components/shared/BaseButton.vue";
-import IconButton from "../components/shared/IconButton.vue";
 import Menu from "../components/shared/Menu.vue";
 import MenuItem from "../components/shared/MenuItem.vue";
 import MenuSeparator from "../components/shared/MenuSeparator.vue";
@@ -226,10 +226,6 @@ function toggleAllKinds(): void {
   selectedKinds.value = allKindsSelected.value || defaultKindsSelected.value
     ? []
     : [...defaultSelectedKinds];
-}
-
-function clearSearch(): void {
-  searchQuery.value = "";
 }
 
 function activityRequestOptions(offset = 0) {
@@ -717,26 +713,13 @@ watch(searchQuery, () => {
           </MenuItem>
         </Menu>
 
-        <div class="relative min-w-0 flex-1">
-          <Icon
-            icon="lucide:search"
-            class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint"
-          />
-          <input
-            v-model="searchQuery"
-            type="search"
-            class="w-full rounded-lg border border-theme-800 bg-theme-900/80 py-2 pl-9 pr-10 text-[13px] text-theme-100 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:bg-theme-900"
-            placeholder="Search activity..."
-          >
-          <IconButton
-            v-if="searchQuery"
-            icon="lucide:x"
-            label="Clear search"
-            size="sm"
-            class="absolute right-2 top-1/2 -translate-y-1/2"
-            @click="clearSearch"
-          />
-        </div>
+        <TextField
+          v-model="searchQuery"
+          type="search"
+          placeholder="Search activity…"
+          aria-label="Search activity"
+          class="flex-1"
+        />
       </div>
 
       <div

@@ -9,6 +9,7 @@ import { useArtifactsStore } from '../stores/artifacts.store'
 import { useProjectsStore } from '../stores/projects.store'
 import { useProjectChat } from '../composables/useProjectChat'
 import { ARTIFACT_TYPE_META } from '../components/artifacts/artifact-meta'
+import TextField from '../components/shared/TextField.vue'
 import BaseButton from '../components/shared/BaseButton.vue'
 import IconButton from '../components/shared/IconButton.vue'
 import ArtifactThumbnail from '../components/artifacts/ArtifactThumbnail.vue'
@@ -36,7 +37,7 @@ const loadingMore = ref(false)
 const error = ref<string | null>(null)
 const searchQuery = ref('')
 const searchOpen = ref(false)
-const searchInput = ref<HTMLInputElement | null>(null)
+const searchInput = ref<InstanceType<typeof TextField> | null>(null)
 const typeFilter = ref<ArtifactType | 'all'>('all')
 const viewMode = useLocalStorage<'grid' | 'list'>(SK_ARTIFACT_GALLERY_VIEW, 'grid')
 const startingType = ref<ArtifactType | null>(null)
@@ -147,34 +148,17 @@ function formatDate(ms: number): string {
           </p>
         </div>
         <div class="flex items-center gap-1">
-          <label
+          <TextField
             v-if="searchOpen || searchQuery"
-            class="relative"
-          >
-            <span class="sr-only">Search artifacts</span>
-            <Icon
-              icon="lucide:search"
-              class="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-            />
-            <input
-              ref="searchInput"
-              v-model="searchQuery"
-              type="search"
-              placeholder="Search titles or chats"
-              class="h-9 w-56 rounded-lg border border-theme-700 bg-theme-950/70 pl-8 pr-8 text-sm text-theme-200 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:ring-2 focus:ring-accent-500/10 sm:w-72"
-              @blur="closeSearchIfEmpty"
-              @keydown.esc="clearSearch"
-            >
-            <IconButton
-              v-if="searchQuery"
-              icon="lucide:x"
-              label="Clear search"
-              size="sm"
-              class="absolute right-1.5 top-1/2 -translate-y-1/2"
-              @mousedown.prevent
-              @click="clearSearch"
-            />
-          </label>
+            ref="searchInput"
+            v-model="searchQuery"
+            type="search"
+            placeholder="Search titles or chats"
+            aria-label="Search artifacts"
+            class="w-56 sm:w-72"
+            @blur="closeSearchIfEmpty"
+            @keydown.esc="clearSearch"
+          />
           <IconButton
             v-else
             icon="lucide:search"

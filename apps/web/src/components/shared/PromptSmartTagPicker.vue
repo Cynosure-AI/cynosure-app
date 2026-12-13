@@ -1,8 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import CustomSelect, {
-  type SelectOptionGroup,
-} from "./CustomSelect.vue";
+import SelectField from "./SelectField.vue";
 import {
   PROMPT_SMART_TAGS,
   formatPromptSmartTag,
@@ -12,14 +9,12 @@ const emit = defineEmits<{
   insert: [value: string];
 }>();
 
-const groups = computed<SelectOptionGroup[]>(() => [{
-  options: PROMPT_SMART_TAGS.map((tag) => ({
-    value: tag.name,
-    label: tag.label,
-    tag: formatPromptSmartTag(tag.name),
-    tooltip: tag.description,
-  })),
-}]);
+const options = PROMPT_SMART_TAGS.map((tag) => ({
+  value: tag.name,
+  label: tag.label,
+  tag: formatPromptSmartTag(tag.name),
+  tooltip: tag.description,
+}));
 
 function insertTag(name: string): void {
   emit("insert", formatPromptSmartTag(name));
@@ -27,18 +22,17 @@ function insertTag(name: string): void {
 </script>
 
 <template>
-  <div class="w-44 shrink-0">
-    <CustomSelect
-      model-value=""
-      :groups="groups"
-      placeholder="Insert smart tag"
-      placeholder-icon="lucide:braces"
-      dropdown-width="w-96 max-w-[calc(100vw-2rem)]"
-      max-height="max-h-80"
-      align="right"
-      size="xs"
-      filterable
-      @change="insertTag"
-    />
-  </div>
+  <SelectField
+    model-value=""
+    :options="options"
+    placeholder="Insert smart tag"
+    placeholder-icon="lucide:braces"
+    aria-label="Insert smart tag"
+    panel-class="w-96 max-w-[calc(100vw-1rem)]"
+    align="end"
+    size="sm"
+    filterable
+    class="w-44 shrink-0"
+    @update:model-value="insertTag"
+  />
 </template>

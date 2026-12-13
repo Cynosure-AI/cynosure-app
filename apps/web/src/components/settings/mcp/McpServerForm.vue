@@ -2,6 +2,9 @@
 import { onMounted, ref, watch } from 'vue'
 import { api } from '../../../api/client'
 import { envToText, textToEnv, type McpServerFormState, type McpTransport } from './mcp-server-form'
+import FormField from '../../shared/FormField.vue'
+import TextAreaField from '../../shared/TextAreaField.vue'
+import TextField from '../../shared/TextField.vue'
 
 type EnvHint = { name: string; description?: string; required: boolean; sensitive?: boolean }
 
@@ -29,8 +32,6 @@ const oauthOpen = ref(false)
 watch(() => Boolean(form.value.oauthClientId || form.value.oauthScope), (used) => {
   if (used) oauthOpen.value = true
 }, { immediate: true })
-
-const inputClass = 'w-full bg-theme-900 border border-theme-700 text-theme-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500 placeholder:text-ink-faint'
 
 function hintValue(name: string): string {
   return textToEnv(form.value.env)[name] ?? ''
@@ -84,96 +85,79 @@ function setExtraEnvText(text: string): void {
     </div>
 
     <template v-if="form.transport === 'stdio'">
-      <div>
-        <label class="block text-sm text-ink-secondary mb-1">Command</label>
-        <input
+      <FormField label="Command">
+        <TextField
           v-model="form.command"
-          type="text"
           placeholder="npx"
-          :class="inputClass"
-        >
-      </div>
-      <div>
-        <label class="block text-sm text-ink-secondary mb-1">Arguments (one per line)</label>
-        <textarea
+        />
+      </FormField>
+      <FormField
+        label="Arguments"
+        hint="One per line"
+      >
+        <TextAreaField
           v-model="form.args"
           rows="3"
           placeholder="-y&#10;@modelcontextprotocol/server-filesystem&#10;/path/to/dir"
-          :class="[inputClass, 'resize-y font-mono']"
+          mono
         />
-      </div>
-      <div>
-        <label class="block text-sm text-ink-secondary mb-1">Environment variables (KEY=value, one per line)</label>
-        <div
+      </FormField>
+      <FormField
+        v-for="hint in envHints ?? []"
+        :key="hint.name"
+        :label="hint.name"
+        :required="hint.required"
+        :hint="hint.description"
+      >
+        <TextField
+          :model-value="hintValue(hint.name)"
+          :type="hint.sensitive ? 'password' : 'text'"
+          @update:model-value="setHintValue(hint.name, String($event ?? ''))"
+        />
+      </FormField>
+      <FormField
+        :label="envHints?.length ? 'Other environment variables' : 'Environment variables'"
+        hint="KEY=value, one per line"
+      >
+        <TextAreaField
           v-if="envHints?.length"
-          class="space-y-2 mb-2"
-        >
-          <div
-            v-for="hint in envHints"
-            :key="hint.name"
-          >
-            <label class="flex items-center gap-1.5 text-xs text-ink-secondary mb-1">
-              <span class="font-mono">{{ hint.name }}</span>
-              <span
-                v-if="hint.required"
-                class="text-status-danger/80"
-              >*</span>
-              <span
-                v-if="hint.description"
-                class="text-ink-secondary/70 font-normal"
-              >- {{ hint.description }}</span>
-            </label>
-            <input
-              :value="hintValue(hint.name)"
-              :type="hint.sensitive ? 'password' : 'text'"
-              :placeholder="hint.name"
-              :class="inputClass"
-              @input="setHintValue(hint.name, ($event.target as HTMLInputElement).value)"
-            >
-          </div>
-        </div>
-        <textarea
-          v-if="envHints?.length"
-          :value="extraEnvText()"
+          :model-value="extraEnvText()"
+          mono
           rows="2"
           placeholder="EXTRA_VAR=value"
-          :class="[inputClass, 'resize-y font-mono']"
           @change="setExtraEnvText(($event.target as HTMLTextAreaElement).value)"
         />
-        <textarea
+        <TextAreaField
           v-else
           v-model="form.env"
+          mono
           rows="2"
-          placeholder="API_KEY=sk-..."
-          :class="[inputClass, 'resize-y font-mono']"
+          placeholder="API_KEY=sk-…"
         />
-      </div>
+      </FormField>
     </template>
 
     <template v-else>
-      <div>
-        <label class="block text-sm text-ink-secondary mb-1">URL</label>
-        <input
+      <FormField label="URL">
+        <TextField
           v-model="form.url"
           type="url"
           :placeholder="form.transport === 'sse' ? 'https://example.com/sse' : 'https://example.com/mcp'"
-          :class="inputClass"
-        >
-      </div>
-      <div>
-        <label class="block text-sm text-ink-secondary mb-1">Headers (Header-Name: value, one per line)</label>
-        <textarea
+        />
+      </FormField>
+      <FormField label="Headers">
+        <template #hint>
+          Header-Name: value, one per line. Leave empty for servers that use OAuth — you will be asked to authorize in the browser if needed.
+          Values can reference environment variables with <span class="font-mono">${VAR}</span>.
+        </template>
+        <TextAreaField
           v-model="form.headers"
           rows="3"
           placeholder="Authorization: Bearer ${API_TOKEN}"
-          :class="[inputClass, 'resize-y font-mono']"
           spellcheck="false"
+          mono
         />
-        <p class="mt-1 text-xs text-ink-muted">
-          Leave empty for servers that use OAuth — you will be asked to authorize in the browser if needed.
-          Values can reference environment variables with <span class="font-mono">${VAR}</span>.
-        </p>
-      </div>
+      </FormField>
       <details
         class="rounded-lg border border-theme-700 px-3 py-2"
         :open="oauthOpen"
@@ -190,28 +174,23 @@ function setExtraEnvText(text: string): void {
             </template>, then enter its details here.
           </p>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label class="block text-sm text-ink-secondary">
-              <span class="mb-1 block">Client ID</span>
-              <input
+            <FormField label="Client ID">
+              <TextField
                 v-model="form.oauthClientId"
                 name="oauth-client-id"
-                type="text"
                 autocomplete="off"
                 spellcheck="false"
-                :class="inputClass"
-              >
-            </label>
-            <label class="block text-sm text-ink-secondary">
-              <span class="mb-1 block">Client secret</span>
-              <input
+              />
+            </FormField>
+            <FormField label="Client secret">
+              <TextField
                 v-model="form.oauthClientSecret"
-                name="oauth-client-secret"
                 type="password"
+                name="oauth-client-secret"
                 autocomplete="off"
                 placeholder="If the service gave you one"
-                :class="inputClass"
-              >
-            </label>
+              />
+            </FormField>
           </div>
           <p
             v-if="form.oauthClientSecret.trim() && !form.oauthClientId.trim()"
@@ -219,18 +198,18 @@ function setExtraEnvText(text: string): void {
           >
             A client secret also needs its client ID.
           </p>
-          <label class="block text-sm text-ink-secondary">
-            <span class="mb-1 block">Scopes (separated by spaces)</span>
-            <input
+          <FormField
+            label="Scopes"
+            hint="Separated by spaces"
+          >
+            <TextField
               v-model="form.oauthScope"
               name="oauth-scope"
-              type="text"
               autocomplete="off"
               spellcheck="false"
               placeholder="Leave empty to use what the server asks for"
-              :class="inputClass"
-            >
-          </label>
+            />
+          </FormField>
         </div>
       </details>
     </template>

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import type { CronJob } from '../../api/types'
 import CronDetailView from './CronDetailView.vue'
+import { chooseOption, fieldByLabel } from '../../test/fields'
 
 const mocks = vi.hoisted(() => ({
   listJobs: vi.fn(),
@@ -45,6 +46,9 @@ function mountView() {
 afterEach(() => mounted.splice(0).forEach(wrapper => wrapper.unmount()))
 
 const saveButton = (wrapper: ReturnType<typeof mountView>) => wrapper.findAll('button').find((button) => /Save Changes|Saving/.test(button.text()))!
+/** The dropdown that lists the projects. */
+const projectSelect = (wrapper: ReturnType<typeof mountView>) => wrapper.findAllComponents({ name: 'SelectField' })
+  .find(select => (select.props('options') as { value: string }[]).some(option => option.value === 'project-1'))!
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -117,7 +121,7 @@ test('the project choice is saved with the job', async () => {
   const wrapper = mountView()
   await flushPromises()
 
-  await wrapper.getComponent({ name: 'CustomSelect' }).vm.$emit('update:modelValue', 'project-1')
+  await chooseOption(fieldByLabel(wrapper, 'Project'), 'project-1')
   await saveButton(wrapper).trigger('click')
   await flushPromises()
 
@@ -144,7 +148,7 @@ test('locks editing and navigation during a save and ignores duplicate submissio
   expect(wrapper.find('[data-test="discard"]').exists()).toBe(false)
   submit.dispatchEvent(new MouseEvent('click', { bubbles: true }))
   // A teleported dropdown already open when Save was clicked cannot alter the draft.
-  wrapper.getComponent({ name: 'CustomSelect' }).vm.$emit('update:modelValue', 'project-1')
+  projectSelect(wrapper).vm.$emit('update:modelValue', 'project-1')
   await flushPromises()
   expect(mocks.update).toHaveBeenCalledTimes(1)
   finish({ ...job, prompt: 'Summarize my week' })
@@ -152,7 +156,7 @@ test('locks editing and navigation during a save and ignores duplicate submissio
   expect(wrapper.get('fieldset').attributes('disabled')).toBeUndefined()
   expect(wrapper.text()).toContain('Saved')
   expect(wrapper.text()).not.toContain('Unsaved changes')
-  expect(wrapper.getComponent({ name: 'CustomSelect' }).props('modelValue')).toBe('')
+  expect(projectSelect(wrapper).props('modelValue')).toBe('')
   expect(mocks.leaveGuard?.({ fullPath: '/cron' })).toBe(true)
   expect(mocks.listJobs).toHaveBeenCalledTimes(1)
 })

@@ -110,14 +110,51 @@ body,
   height: 100%;
 }
 
-/* A consistent keyboard focus treatment across native and custom controls.
-   Kept in the base layer so a control's own utilities (focus:outline-none plus
-   a ring, for example) replace it; unlayered CSS would override every utility. */
 /* Menus and popovers open from inside dialogs (1000), and stay below the command palette (1100). */
 @utility z-popover {
   z-index: 1050;
 }
 
+/* The look shared by TextField, TextAreaField and SelectField. */
+@utility field {
+  border: 1px solid var(--color-theme-700);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-control-surface);
+  color: var(--color-theme-200);
+  outline: none;
+  transition: border-color 150ms, box-shadow 150ms;
+
+  &::placeholder,
+  & ::placeholder {
+    color: var(--color-ink-muted);
+  }
+  &:hover {
+    border-color: var(--color-theme-600);
+  }
+  &:focus-within,
+  &[aria-expanded="true"] {
+    border-color: var(--color-accent-500);
+    box-shadow: 0 0 0 1px var(--color-accent-500);
+  }
+  &[aria-invalid="true"],
+  &:has(> [aria-invalid="true"]) {
+    border-color: var(--color-status-danger);
+  }
+  &:disabled,
+  &:has(> input:disabled) {
+    opacity: 0.6;
+    border-color: var(--color-theme-700);
+  }
+}
+
+/* TextField has its own clear button. */
+input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* A consistent keyboard focus treatment across native and custom controls.
+   Kept in the base layer so a control's own utilities (focus:outline-none plus
+   a ring, for example) replace it; unlayered CSS would override every utility. */
 @layer base {
   :where(button, a, input, textarea, select, [role="button"], [role="tab"], [role="option"]):focus-visible {
     outline: 2px solid var(--color-accent-400);

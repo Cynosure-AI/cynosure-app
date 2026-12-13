@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon } from "@iconify/vue";
+import TextField from "../shared/TextField.vue";
 import IconButton from "../shared/IconButton.vue";
 import ToggleSwitch from "../shared/ToggleSwitch.vue";
 import type { MemoryIndexJob } from "../../api/types";
@@ -42,32 +43,15 @@ function jobKindLabel(kind: MemoryIndexJob["kind"]): string {
     class="mb-3 rounded-lg border border-theme-700/70 bg-control-surface p-2"
   >
     <div class="flex min-w-0 items-center gap-2">
-      <div class="relative min-w-0 flex-1">
-        <Icon
-          icon="lucide:search"
-          class="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
-        />
-        <input
-          v-model="query"
-          type="text"
-          placeholder="Search this folder and subfolders…"
-          class="w-full rounded-lg border border-theme-700/70 bg-control-surface py-2 pl-9 pr-14 text-sm text-theme-200 placeholder:text-ink-muted transition-colors focus:border-accent-500 focus:outline-none"
-          @input="emit('searchInput')"
-        >
-        <Icon
-          v-if="searchLoading"
-          icon="lucide:loader-2"
-          class="absolute right-9 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-ink-muted"
-        />
-        <IconButton
-          v-if="query"
-          icon="lucide:x"
-          label="Clear document search"
-          class="absolute right-1.5 top-1/2 -translate-y-1/2"
-          title="Clear search"
-          @click="query = ''"
-        />
-      </div>
+      <TextField
+        v-model="query"
+        type="search"
+        :loading="searchLoading"
+        aria-label="Search this folder and subfolders"
+        placeholder="Search this folder and subfolders…"
+        class="flex-1"
+        @input="emit('searchInput')"
+      />
       <label
         class="flex h-9 shrink-0 cursor-pointer items-center gap-2 px-1 text-xs font-medium text-ink-secondary"
         :title="semantic ? 'Semantic search is on' : 'Search document vectors by meaning'"

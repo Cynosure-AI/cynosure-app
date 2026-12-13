@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { Icon } from "@iconify/vue";
 import { api } from "../../api/client";
 import type { MemoryFolder } from "../../api/types";
+import FormField from "../shared/FormField.vue";
+import TextField from "../shared/TextField.vue";
 import BaseButton from "../shared/BaseButton.vue";
 import ModalDialog from "../shared/ModalDialog.vue";
 
@@ -136,45 +137,25 @@ defineExpose({ openCreate, openEdit, confirmRemove, toggleAutoMemoryExclusion })
       >
         Inside: <span class="text-theme-300">{{ parentForCreate?.folderPath || parentForCreate?.name || "Memory root" }}</span>
       </div>
-      <div>
-        <label
-          for="memory-folder-name"
-          class="mb-1 block text-xs text-ink-secondary"
-        >Name</label>
-        <input
-          id="memory-folder-name"
+      <FormField
+        label="Name"
+        :hint="editingFolder ? undefined : 'New folders are included in automatic memory routing by default. You can exclude them from the folder menu at any time.'"
+      >
+        <TextField
           v-model="folderName"
-          type="text"
-          class="w-full rounded-lg border border-theme-700 bg-theme-800 px-3 py-2 text-sm text-theme-200 placeholder:text-ink-muted focus:border-theme-500 focus:outline-none"
           placeholder="e.g. Project Notes"
           :disabled="saving"
-        >
-        <div
-          v-if="!editingFolder"
-          class="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-ink-muted"
-        >
-          <Icon
-            icon="lucide:info"
-            class="mt-0.5 h-3 w-3 shrink-0"
-          />
-          <span>
-            New folders are included in automatic memory routing by default. You can exclude them from the folder menu at any time.
-          </span>
-        </div>
-      </div>
-      <div>
-        <label
-          for="memory-folder-description"
-          class="mb-1 block text-xs text-ink-secondary"
-        >Description (optional)</label>
-        <input
-          id="memory-folder-description"
+        />
+      </FormField>
+      <FormField
+        label="Description"
+        optional
+      >
+        <TextField
           v-model="folderDescription"
-          type="text"
-          class="w-full rounded-lg border border-theme-700 bg-theme-800 px-3 py-2 text-sm text-theme-200 placeholder:text-ink-muted focus:border-theme-500 focus:outline-none"
           :disabled="saving"
-        >
-      </div>
+        />
+      </FormField>
       <p
         v-if="saveError"
         role="alert"

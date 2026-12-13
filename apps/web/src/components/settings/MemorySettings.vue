@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useProviderStore } from '../../stores/provider.store'
 import { api } from '../../api/client'
 import { Icon } from '@iconify/vue'
+import FormField from '../shared/FormField.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import ModalDialog from '../shared/ModalDialog.vue'
 import ProviderModelSelect from '../shared/ProviderModelSelect.vue'
@@ -421,8 +422,6 @@ function cancelDrop() {
             hide-empty-providers
             :refresh-key="embModelRefreshKey"
             placeholder="Select embedding model"
-            dropdown-width="min-w-full"
-            max-height="max-h-72"
             @change="updateEmbeddingSelection"
           />
           <button
@@ -505,8 +504,7 @@ function cancelDrop() {
         v-if="rerankEnabled"
         class="space-y-3"
       >
-        <div>
-          <label class="block text-xs text-ink-secondary mb-1">OpenRouter Provider / Model</label>
+        <FormField label="OpenRouter Provider / Model">
           <ProviderModelSelect
             :provider-id="rerankProviderId"
             :model-value="rerankModel"
@@ -514,8 +512,6 @@ function cancelDrop() {
             model-type="reranker"
             :include-provider-default="false"
             placeholder="Select OpenRouter rerank model"
-            dropdown-width="min-w-full"
-            max-height="max-h-72"
             only-show-available-models
             @change="updateRerankerSelection"
           />
@@ -525,11 +521,14 @@ function cancelDrop() {
           >
             Add an OpenRouter provider before enabling reranking.
           </p>
-        </div>
+        </FormField>
       </div>
 
-      <div v-else>
-        <label class="block text-xs text-ink-secondary mb-1">Curation Model</label>
+      <FormField
+        v-else
+        label="Curation Model"
+        hint="Without a reranker, this model reviews the retrieved candidates and picks the memories to inject. OpenRouter decision models are listed too: they judge each candidate directly and are fast and cheap, but cannot suggest a retry query."
+      >
         <ProviderModelSelect
           :provider-id="curationProviderId"
           :model-value="curationModel"
@@ -539,15 +538,9 @@ function cancelDrop() {
           include-default
           default-label="Use conversation model"
           placeholder="Use conversation model"
-          dropdown-width="min-w-full"
-          max-height="max-h-72"
           @change="updateCurationSelection"
         />
-        <p class="text-xs text-ink-muted mt-1">
-          Without a reranker, this model reviews the retrieved candidates and picks the memories to inject.
-          OpenRouter decision models are listed too: they judge each candidate directly and are fast and cheap, but cannot suggest a retry query.
-        </p>
-      </div>
+      </FormField>
 
       <div class="flex items-center justify-between gap-3">
         <SettingsPersistenceStatus
@@ -633,7 +626,6 @@ function cancelDrop() {
         default-label="Off (no Dream model)"
         default-icon="lucide:circle-off"
         placeholder="Select Dream provider and model"
-        dropdown-width="min-w-full"
         @change="(selection) => { dreamProviderId = selection.providerId; dreamModel = selection.model }"
       />
       <p

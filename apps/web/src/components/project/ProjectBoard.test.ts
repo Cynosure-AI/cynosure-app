@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { reactive, ref } from 'vue'
 import type { ProjectDto, ProjectTaskDto } from '@shared/types'
 import ProjectBoard from './ProjectBoard.vue'
+import { chooseOption, selectOptions } from '../../test/fields'
 
 const mocks = vi.hoisted(() => ({
   listInstances: vi.fn(),
@@ -335,12 +336,12 @@ test('selects cards across columns and applies bulk status and delete actions th
   await wrapper.get('input[aria-label="Select Second"]').setValue(true)
   expect(mocks.selectedTaskIdsByProject.p1).toEqual(['a', 'b'])
   expect(wrapper.get('[role="status"]').text()).toBe('2 selected')
-  await wrapper.get('select[aria-label="Move selected tasks"]').setValue('done')
+  await chooseOption(wrapper.get('[role="combobox"][aria-label="Move selected tasks"]'), 'done')
   await flushPromises()
   expect(mocks.updateTask.mock.calls).toEqual([
     ['p1', 'a', { status: 'done' }], ['p1', 'b', { status: 'done' }],
   ])
-  await wrapper.get('[aria-label="Task selection"]').findAll('button')[0]!.trigger('click')
+  await wrapper.get('[aria-label="Task selection"]').findAll('button').find((button) => button.text() === 'Delete selected')!.trigger('click')
   await flushPromises()
   expect(mocks.removeTask.mock.calls).toEqual([['p1', 'a'], ['p1', 'b']])
   wrapper.unmount()
@@ -373,35 +374,38 @@ test('bulk assignment updates selected tasks, skips the current assignee, and cl
   ])
   const wrapper = render()
   await flushPromises()
-  expect(wrapper.find('select[aria-label="Assign selected tasks"]').exists()).toBe(false)
+  expect(wrapper.find('[role="combobox"][aria-label="Assign selected tasks"]').exists()).toBe(false)
   for (const title of ['First', 'Second', 'Already assigned']) {
     await wrapper.get(`input[aria-label="Select ${title}"]`).setValue(true)
   }
-  const select = wrapper.get<HTMLSelectElement>('select[aria-label="Assign selected tasks"]')
-  expect(select.findAll('option').map((option) => [option.attributes('value'), option.text()]))
-    .toEqual([[undefined, 'Assign agent…'], ['', 'Project default'], ['writer', 'Writer'], ['coder', 'Coder']])
+  const select = wrapper.get('[role="combobox"][aria-label="Assign selected tasks"]')
+  expect(select.text()).toBe('Assign agent…')
+  await select.trigger('click')
+  expect(selectOptions(select).map((option) => [option.attributes('data-value'), option.text()]))
+    .toEqual([['', 'Project default'], ['writer', 'Writer'], ['coder', 'Coder']])
+  await select.trigger('click')
 
-  await select.setValue('coder')
+  await chooseOption(select, 'coder')
   await flushPromises()
   expect(mocks.updateTask.mock.calls).toEqual([
     ['p1', 'a', { assigneeAgentId: 'coder' }], ['p1', 'b', { assigneeAgentId: 'coder' }],
   ])
-  expect(select.element.selectedIndex).toBe(0)
+  expect(select.text()).toBe('Assign agent…')
   expect(mocks.selectedTaskIdsByProject.p1).toEqual(['a', 'b', 'c'])
 
   // Reflect the store's updated tasks before applying another bulk action.
   for (const selected of mocks.tasksByProject.p1!.filter((item) => item.id !== 'd')) selected.assigneeAgentId = 'coder'
   mocks.updateTask.mockClear()
-  await select.setValue('')
+  await chooseOption(select, '')
   await flushPromises()
   expect(mocks.updateTask.mock.calls).toEqual([
     ['p1', 'a', { assigneeAgentId: null }], ['p1', 'b', { assigneeAgentId: null }], ['p1', 'c', { assigneeAgentId: null }],
   ])
-  expect(select.element.selectedIndex).toBe(0)
+  expect(select.text()).toBe('Assign agent…')
 
   mocks.tasksByProject.p1![0]!.assigneeAgentId = null
   mocks.updateTask.mockClear()
-  await select.setValue('')
+  await chooseOption(select, '')
   await flushPromises()
   expect(mocks.updateTask.mock.calls).toEqual([
     ['p1', 'b', { assigneeAgentId: null }], ['p1', 'c', { assigneeAgentId: null }],
@@ -415,12 +419,12 @@ test('bulk assignment reports update failures and resets the picker', async () =
   await flushPromises()
   await wrapper.get('input[aria-label="Select First"]').setValue(true)
   mocks.updateTask.mockRejectedValueOnce(new Error('Assignment failed'))
-  const select = wrapper.get<HTMLSelectElement>('select[aria-label="Assign selected tasks"]')
-  await select.setValue('writer')
+  const select = wrapper.get('[role="combobox"][aria-label="Assign selected tasks"]')
+  await chooseOption(select, 'writer')
   await flushPromises()
   expect(wrapper.get('[role="alert"]').text()).toBe('Assignment failed')
-  expect(select.element.selectedIndex).toBe(0)
-  await select.setValue('writer')
+  expect(select.text()).toBe('Assign agent…')
+  await chooseOption(select, 'writer')
   await flushPromises()
   expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   wrapper.unmount()

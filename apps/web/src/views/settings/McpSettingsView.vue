@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import McpAddServerDialog from '../../components/settings/mcp/McpAddServerDialog.vue'
 import McpBrowseTab from '../../components/settings/mcp/McpBrowseTab.vue'
 import McpInstalledTab from '../../components/settings/mcp/McpInstalledTab.vue'
+import TextField from '../../components/shared/TextField.vue'
 import MenuItem from '../../components/shared/MenuItem.vue'
 import SplitButton from '../../components/shared/SplitButton.vue'
 import TabBar, { type TabDef } from '../../components/shared/TabBar.vue'
@@ -88,22 +89,14 @@ function openServer(id: string): void {
           :tabs="tabs"
           class="min-w-0 flex-1"
         />
-        <label
+        <TextField
           v-if="activePanel === 'installed' && servers.length"
-          class="relative mb-3 w-full shrink-0 sm:mb-1.5 sm:w-64"
-        >
-          <span class="sr-only">Filter installed servers</span>
-          <Icon
-            icon="lucide:search"
-            class="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-          />
-          <input
-            v-model="installedFilter"
-            type="search"
-            placeholder="Filter installed servers..."
-            class="h-9 w-full rounded-lg border border-theme-700 bg-theme-950/70 pl-8 pr-3 text-sm text-theme-200 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:ring-2 focus:ring-accent-500/10"
-          >
-        </label>
+          v-model="installedFilter"
+          type="search"
+          placeholder="Filter installed servers…"
+          aria-label="Filter installed servers"
+          class="mb-3 shrink-0 sm:mb-1.5 sm:w-64"
+        />
       </div>
     </header>
 

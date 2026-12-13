@@ -51,7 +51,7 @@ describe('McpBrowseTab registry pagination', () => {
 
     await wrapper.get('[data-source="official"]').trigger('click')
     await flushPromises()
-    await wrapper.get('input[placeholder="Search MCP servers..."]').setValue('weather')
+    await wrapper.get('input[placeholder="Search MCP servers…"]').setValue('weather')
     await new Promise(resolve => setTimeout(resolve, 450))
     await flushPromises()
 

@@ -94,7 +94,6 @@ function onSelectionChange(selection: {
         :default-label="agentDefaultLabel"
         default-tag="Default"
         placeholder="Select provider/model"
-        max-height="max-h-96"
         @change="onSelectionChange"
       />
     </div>

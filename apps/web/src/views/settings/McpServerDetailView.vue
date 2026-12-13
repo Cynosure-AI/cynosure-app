@@ -6,6 +6,8 @@ import { api } from '../../api/client'
 import { useMcpLiveUpdates, useMcpServers } from '../../composables/useMcpServers'
 import { useAgentStore, type ToolInfo } from '../../stores/agent-runtime.store'
 import ApprovalModeControl, { type ApprovalMode } from '../../components/shared/ApprovalModeControl.vue'
+import FormField from '../../components/shared/FormField.vue'
+import TextField from '../../components/shared/TextField.vue'
 import BaseButton from '../../components/shared/BaseButton.vue'
 import IconButton from '../../components/shared/IconButton.vue'
 import ModalDialog from '../../components/shared/ModalDialog.vue'
@@ -310,24 +312,18 @@ const primaryAction = computed(() => {
                 General
               </h2>
               <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <label class="block">
-                  <span class="mb-1 block text-sm text-ink-secondary">Name</span>
-                  <input
+                <FormField label="Name">
+                  <TextField
                     v-model="details.name"
-                    type="text"
                     :placeholder="originalServerName(server)"
-                    class="detail-input"
-                  >
-                </label>
-                <label class="block">
-                  <span class="mb-1 block text-sm text-ink-secondary">Description</span>
-                  <input
+                  />
+                </FormField>
+                <FormField label="Description">
+                  <TextField
                     v-model="details.description"
-                    type="text"
                     :placeholder="server.serverInfo?.description || 'What this MCP server is useful for'"
-                    class="detail-input"
-                  >
-                </label>
+                  />
+                </FormField>
               </div>
               <p class="mt-1.5 text-xs text-ink-muted">
                 Agents see the name and description when they decide which tools to use.
@@ -389,22 +385,14 @@ const primaryAction = computed(() => {
                 {{ server.connected ? 'This server offers no tools.' : 'Connect the server to see its tools.' }}
               </div>
               <template v-else>
-                <label
+                <TextField
                   v-if="tools.length > 8"
-                  class="relative mb-2 block"
-                >
-                  <span class="sr-only">Filter tools</span>
-                  <Icon
-                    icon="lucide:search"
-                    class="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                  />
-                  <input
-                    v-model="toolFilter"
-                    type="search"
-                    placeholder="Filter tools..."
-                    class="detail-input pl-8!"
-                  >
-                </label>
+                  v-model="toolFilter"
+                  type="search"
+                  placeholder="Filter tools…"
+                  aria-label="Filter tools"
+                  class="mb-2"
+                />
                 <ul class="divide-y divide-theme-800/70 overflow-hidden rounded-xl border border-theme-800">
                   <li
                     v-for="tool in visibleTools"
@@ -700,24 +688,5 @@ const primaryAction = computed(() => {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--color-ink-muted);
-}
-
-.detail-input {
-  width: 100%;
-  border-radius: 0.5rem;
-  border: 1px solid var(--color-theme-700);
-  background-color: var(--color-theme-900);
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
-  color: var(--color-theme-200);
-  outline: none;
-}
-
-.detail-input:focus {
-  box-shadow: 0 0 0 1px var(--color-accent-500);
-}
-
-.detail-input::placeholder {
-  color: var(--color-ink-faint);
 }
 </style>

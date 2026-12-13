@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { api } from '../api/client'
 import type { ActivityMediaItem, ActivityItem, ConversationUpload } from '../api/types'
+import TextField from '../components/shared/TextField.vue'
 import BaseButton from '../components/shared/BaseButton.vue'
 import IconButton from '../components/shared/IconButton.vue'
 import DocumentTypeArt from '../components/shared/DocumentTypeArt.vue'
@@ -239,10 +240,6 @@ function handleScroll(event: Event): void {
   }
 }
 
-function clearSearch(): void {
-  searchQuery.value = ''
-}
-
 watch(
   () => route.params.section,
   (sectionParam) => {
@@ -282,41 +279,21 @@ onUnmounted(() => {
         </div>
 
         <div class="flex w-full shrink-0 items-center gap-2 sm:w-auto">
-          <label class="relative min-w-0 flex-1 sm:w-80 sm:flex-none">
-            <span class="sr-only">Search {{ activePanel === 'uploads' ? 'uploads' : 'generated files' }}</span>
-            <Icon
-              icon="lucide:search"
-              class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-            />
-            <input
-              v-model="searchQuery"
-              type="search"
-              :placeholder="activePanel === 'uploads' ? 'Search uploads or chats' : 'Search files, agents, or chats'"
-              class="h-10 w-full rounded-xl border border-theme-700 bg-theme-950/70 pl-9 pr-9 text-sm text-theme-200 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:ring-2 focus:ring-accent-500/10"
-            >
-            <IconButton
-              v-if="searchQuery"
-              icon="lucide:x"
-              label="Clear search"
-              size="sm"
-              class="absolute right-2.5 top-1/2 -translate-y-1/2"
-              @click="clearSearch"
-            />
-          </label>
-          <button
-            type="button"
-            :title="`Refresh ${activePanel}`"
-            :aria-label="`Refresh ${activePanel}`"
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-theme-700 bg-theme-950/70 text-ink-secondary transition hover:border-theme-600 hover:text-theme-100"
-            :disabled="loading"
+          <TextField
+            v-model="searchQuery"
+            type="search"
+            :placeholder="activePanel === 'uploads' ? 'Search uploads or chats' : 'Search files, agents, or chats'"
+            :aria-label="`Search ${activePanel === 'uploads' ? 'uploads' : 'generated files'}`"
+            class="flex-1 sm:w-80 sm:flex-none"
+          />
+          <IconButton
+            icon="lucide:refresh-cw"
+            :label="`Refresh ${activePanel}`"
+            variant="outline"
+            size="lg"
+            :loading="loading"
             @click="loadEntries(true)"
-          >
-            <Icon
-              icon="lucide:refresh-cw"
-              class="h-4 w-4"
-              :class="{ 'animate-spin': loading }"
-            />
-          </button>
+          />
         </div>
       </div>
 

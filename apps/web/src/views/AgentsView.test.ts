@@ -6,6 +6,7 @@ import type { AgentDefinition } from '../api/types'
 import { useAgentDefinitionsStore } from '../stores/agent-definitions.store'
 import { useAgentStore } from '../stores/agent-runtime.store'
 import AgentsView from './AgentsView.vue'
+import { chooseOption } from '../test/fields'
 
 const mocks = vi.hoisted(() => ({
   listFolders: vi.fn(),
@@ -94,12 +95,12 @@ describe('AgentsView assignment warnings', () => {
     const table = wrapper.getComponent({ name: 'DataTable' })
     expect((table.props('columns') as Array<{ key: string }>).some(column => column.key === 'state')).toBe(false)
 
-    const filter = wrapper.get('select[aria-label="Filter agents by state"]')
-    await filter.setValue('warning')
+    const filter = wrapper.get('[role="combobox"][aria-label="Filter agents by state"]')
+    await chooseOption(filter, 'warning')
     expect((table.props('items') as AgentDefinition[]).map(item => item.id)).toEqual([
       'missing-agent', 'missing-folder', 'missing-tool',
     ])
-    await filter.setValue('ready')
+    await chooseOption(filter, 'ready')
     expect((table.props('items') as AgentDefinition[]).map(item => item.id)).toEqual(['ready'])
     await wrapper.findAll('button').find(button => button.text().trim() === 'Clear filters')!.trigger('click')
     expect((table.props('items') as AgentDefinition[])).toHaveLength(4)
