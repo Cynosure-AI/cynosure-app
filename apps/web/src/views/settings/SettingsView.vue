@@ -284,7 +284,7 @@ const sections: SettingsSection[] = [
     categoryId: 'appearance',
     label: 'Theme',
     description: 'Choose your visual style.',
-    terms: ['theme', 'themes', 'visual style', 'dark', 'midnight', 'light', 'blackwall', 'hud', 'scanlines', 'crimson', 'red', 'glyphs', 'gold', 'green', 'cyberpunk', 'emerald', 'industrial', 'amber', 'monochrome', 'palette', 'appearance']
+    terms: ['theme', 'themes', 'visual style', 'dark', 'midnight', 'light', 'blackwall', 'hud', 'scanlines', 'crimson', 'red', 'glyphs', 'gold', 'green', 'netrunner', 'cyberpunk', 'emerald', 'industrial', 'amber', 'monochrome', 'palette', 'appearance']
   },
   {
     id: 'ai-message-bubbles',

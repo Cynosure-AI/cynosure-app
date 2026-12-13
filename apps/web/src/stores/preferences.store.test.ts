@@ -115,15 +115,18 @@ describe('preferences profile', () => {
     expect(document.documentElement.dataset.theme).toBe('crimson')
   })
 
-  test('migrates the retired VirtualBoy theme to Blackwall', async () => {
-    localStorage.setItem(SK_THEME, 'virtualboy')
+  test.each([
+    ['virtualboy', 'blackwall'],
+    ['cyberpunk', 'netrunner'],
+  ])('migrates the renamed theme %s to %s', async (stored, current) => {
+    localStorage.setItem(SK_THEME, stored)
 
     const store = usePreferencesStore()
     await nextTick()
 
-    expect(store.theme).toBe('blackwall')
-    expect(localStorage.getItem(SK_THEME)).toBe('blackwall')
-    expect(document.documentElement.dataset.theme).toBe('blackwall')
+    expect(store.theme).toBe(current)
+    expect(localStorage.getItem(SK_THEME)).toBe(current)
+    expect(document.documentElement.dataset.theme).toBe(current)
   })
 
   test('defaults to Crimson and toggles between Crimson and Light', () => {

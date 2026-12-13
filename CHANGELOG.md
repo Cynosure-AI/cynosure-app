@@ -35,6 +35,8 @@ All notable changes to Cynosure are documented in this file.
 
 ### Changed
 
+- **The Cyberpunk theme is now Netrunner**, with blue-black surfaces and cyan
+  signal accents. If you had Cyberpunk selected, you are switched automatically.
 - **The server listens on `127.0.0.1` by default** instead of all interfaces.
   Set `HOST=0.0.0.0` to allow other devices on your network again.
 - **Other websites can no longer call the API or WebSocket** from your browser.
@@ -71,20 +73,35 @@ All notable changes to Cynosure are documented in this file.
   models also rejected the automatic tool and memory selection.
 - Tool calls without arguments failed on some models.
 
-## [Unreleased] — Memory System 3.0
+## Memory System 3.0 — 2026-09-15
 
-**Commit:** `01e1fdb0ed7fb01ef538433e61ea1e8e69786b8b` — _Merge branch 'rework/memory-system-3.0'_
+**Commit:** `051de286d2f4652126e51906bf88afd932f28797` — _Merge branch 'rework/memory-system-3.0'_
 **Author:** Andreas Hagen · **Date:** 2026-09-15
 **Scope:** 35 files changed, 1483 insertions(+), 226 deletions(-)
 
-This release reworks memory retrieval around **multi-representation chunks**: every
-indexed chunk can now be searched through its raw text, a generated summary, its
-keywords, and its extracted facts, while the raw chunk remains the single
-authoritative piece of evidence returned to the model.
+### Subsequent changes
 
-### Added
+- **October 5:** Removed Deep Research for memory documents, the Analysis sidebar,
+  the knowledge graph, and retrieval based on generated summaries, keywords, or
+  extracted facts. Migration `v18` drops the analysis tables. Startup cleanup
+  removes old analysis entries from the search index and rebuilds search text
+  from source chunks, document titles, and section paths.
+- Memory retrieval now combines vector search and BM25 over those chunks, with
+  optional reranking. Cross-folder file search matches names and folder paths
+  and offers a semantic search mode for indexed content. Failed indexing jobs
+  can still be dismissed individually or in bulk.
+- **October 29:** Removed the live chunk counter and its WebSocket progress events
+  from chat attachment uploads. Upload cancellation remains available.
 
-#### Memory analysis (summaries)
+### Original changes
+
+The September merge introduced **multi-representation chunks**. Each indexed
+chunk could be found through its raw text, a generated summary, its keywords,
+or its extracted facts. Retrieval returned the original chunk as evidence.
+
+#### Added
+
+##### Memory analysis (summaries)
 
 - Deep Research now extracts a **1–3 sentence summary per source chunk** in the
   source language, alongside the existing tags, entities, and relationships.
@@ -97,7 +114,7 @@ authoritative piece of evidence returned to the model.
 - Pipeline/prompt versions bumped: `knowledge-v4.1.0 → knowledge-v4.2.0`,
   `deep-research-v5 → deep-research-v6`.
 
-#### Multi-representation retrieval
+##### Multi-representation retrieval
 
 - New `representationType` (`raw` | `summary` | `keywords` | `fact`) and
   `sourceChunkId` columns on vector tables, with automatic column backfill for
@@ -115,7 +132,7 @@ authoritative piece of evidence returned to the model.
 - Fact projections are indexed as searchable statements (subject + predicate +
   object, plus the evidence note).
 
-#### Memory file search
+##### Memory file search
 
 - New `GET /api/memory-folders/file-search` endpoint performing **cross-folder**
   search over file names, folder paths, tags, and chunk summaries, with
@@ -125,7 +142,7 @@ authoritative piece of evidence returned to the model.
   folder, path, modified date, and searchability; clicking a result opens the
   document in its own folder.
 
-#### Document analysis sidebar
+##### Document analysis sidebar
 
 - New `GET /api/memory-folders/:id/files/:fileName/analysis` endpoint returning
   per-chunk summaries, tags, and extracted relationships/entities, with a
@@ -136,7 +153,7 @@ authoritative piece of evidence returned to the model.
 - `analysisStatus` added to file status responses; the Deep Research action now
   reads **"Refresh analysis"** with a refresh icon when analysis is stale.
 
-#### Attachment upload progress
+##### Attachment upload progress
 
 - Staging a chat attachment now streams `attachment:stage-progress` WebSocket
   events with chunk counts, and accepts an `AbortSignal`.
@@ -145,7 +162,7 @@ authoritative piece of evidence returned to the model.
 - Aborted or failed staging cleans up the materialized files and any partially
   indexed chunks.
 
-#### Background job failure visibility
+##### Background job failure visibility
 
 - Failed and dead-lettered memory index jobs are surfaced in the document list
   with their error message, individually dismissible or clearable in bulk.
@@ -153,7 +170,7 @@ authoritative piece of evidence returned to the model.
   `folderId`) permanently removes acknowledged failures so they do not
   reappear after a reload.
 
-### Changed
+#### Changed
 
 - Folder actions (add subfolder, rename, delete) are grouped behind an ellipsis
   menu instead of three always-visible icon buttons.
@@ -170,7 +187,7 @@ authoritative piece of evidence returned to the model.
   ("Searching memory representations", "Matched via raw + summary + fact").
 - `post()` in the web HTTP client accepts an `AbortSignal`.
 
-### Fixed
+#### Fixed
 
 - LanceDB appends no longer fail when a batch omits metadata columns that exist
   in the table — defaults are backfilled per row.
@@ -180,7 +197,7 @@ authoritative piece of evidence returned to the model.
   refresh is driven by explicit analysis status.
 - Aborted attachment uploads no longer leave orphaned files or chunks behind.
 
-### Tests
+#### Tests
 
 - New integration test: `apps/server/tests/integration/memory/memory-folder-search.integration.test.ts`.
 - Extended coverage for retrieval policy (`withSearchAnalysis`), revision
