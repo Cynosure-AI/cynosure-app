@@ -30,28 +30,6 @@
   padding-bottom: 1.25rem;
 }
 
-/* Hazard tape resting on the divider, aligned with the wordmark. The square
-   tile keeps the 45° stripes on whole pixels; widths are multiples of the 12px
-   tile so both slanted ends land on a full yellow stripe. */
-[data-theme="netrunner"] .brand-area::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 1.5rem;
-  width: 84px;
-  height: 6px;
-  background: linear-gradient(
-      135deg,
-      var(--nr-yellow) 25%,
-      var(--color-accent-on) 25% 50%,
-      var(--nr-yellow) 50% 75%,
-      var(--color-accent-on) 75%
-    )
-    -6px 0 / 12px 12px;
-  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
-  pointer-events: none;
-}
-
 @media (min-width: 768px) {
   [data-theme="netrunner"] .sidebar-collapsed .brand-area::after {
     left: calc(50% - 18px);
