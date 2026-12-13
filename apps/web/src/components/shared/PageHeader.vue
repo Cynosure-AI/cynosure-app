@@ -3,7 +3,8 @@
  * The header of every page: title and description, search and buttons in `actions`,
  * and a TabBar in `tabs`. With `backTo` it is the header of a detail page: a link
  * back and the actions come first, then the `icon` and the title. The default slot
- * is for messages and details below the title.
+ * is for messages and details below the title. `embedded` is for a detail that
+ * opens inside something else, such as a section of Settings.
  */
 import type { RouteLocationRaw } from 'vue-router'
 import BaseButton from './BaseButton.vue'
@@ -14,15 +15,18 @@ defineProps<{
   /** Where the back link leads, with `backLabel` naming that page. */
   backTo?: RouteLocationRaw
   backLabel?: string
+  embedded?: boolean
 }>()
 </script>
 
 <template>
   <header
-    class="page-header relative z-sticky border-b border-theme-800/60 bg-page-header/95 pt-4 backdrop-blur-sm sm:sticky sm:top-0 sm:pt-5"
-    :class="{ 'pb-4 sm:pb-5': !$slots.tabs }"
+    :class="embedded ? 'mb-6' : [
+      'page-header relative z-sticky border-b border-theme-800/60 bg-page-header/95 pt-4 backdrop-blur-sm sm:sticky sm:top-0 sm:pt-5',
+      { 'pb-4 sm:pb-5': !$slots.tabs },
+    ]"
   >
-    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <div :class="{ 'mx-auto max-w-7xl px-4 sm:px-6 lg:px-8': !embedded }">
       <div
         v-if="backTo"
         class="mb-2 flex flex-wrap items-center justify-between gap-2"
@@ -48,10 +52,13 @@ defineProps<{
         <div class="flex min-w-0 flex-1 basis-72 items-center gap-3">
           <slot name="icon" />
           <div class="min-w-0">
-            <h1 class="flex flex-wrap items-center gap-x-2 text-2xl font-bold leading-tight text-theme-100">
+            <component
+              :is="embedded ? 'h2' : 'h1'"
+              class="flex flex-wrap items-center gap-x-2 text-2xl font-bold leading-tight text-theme-100"
+            >
               <span class="min-w-0 wrap-anywhere">{{ title }}</span>
               <slot name="badge" />
-            </h1>
+            </component>
             <slot name="description">
               <p
                 v-if="description"

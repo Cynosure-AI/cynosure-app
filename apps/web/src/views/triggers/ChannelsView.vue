@@ -37,7 +37,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ 'dirty-change': [dirty: boolean] }>()
 const channels = ref<ChannelDefinition[]>([])
 const loading = ref(true)
-const selectedChannelId = ref<string | null>(null)
+/** The channel being edited. It is in the address, so the browser's Back button works. */
+const selectedChannelId = computed(() => typeof route.query.channel === 'string' ? route.query.channel : '')
 let pollTimer: ReturnType<typeof setInterval> | undefined
 
 // Add dialog state
@@ -106,21 +107,12 @@ function showSection(id: string): boolean {
 }
 
 function openChannelEditor(channelId: string) {
-  selectedChannelId.value = channelId
+  void router.push({ query: { category: 'channels', channel: channelId } })
 }
 
-async function closeChannelEditor() {
-  selectedChannelId.value = null
+function closeChannelEditor() {
   detailDirty.value = false
-  if (typeof route.query.channel === 'string') {
-    await router.replace({
-      query: {
-        ...route.query,
-        channel: undefined,
-      },
-    })
-  }
-  await loadChannels()
+  void router.push({ name: 'settings-channels' })
 }
 
 function resetDialog() {
@@ -248,11 +240,11 @@ onMounted(() => {
   pollTimer = setInterval(loadChannels, 5_000)
 })
 
-watch(() => route.query.channel, (channelId) => {
-  if (typeof channelId === 'string' && channelId) {
-    selectedChannelId.value = channelId
-  }
-}, { immediate: true })
+watch(selectedChannelId, (channelId) => {
+  if (channelId) return
+  detailDirty.value = false
+  void loadChannels()
+})
 
 onUnmounted(() => {
   clearInterval(pollTimer)
@@ -333,7 +325,7 @@ onUnmounted(() => {
           v-for="ch in channels"
           :key="ch.id"
           data-testid="channel-row"
-          class="flex items-center gap-4 px-5 py-4 rounded-xl border bg-theme-800/60 group cursor-pointer hover:border-theme-600 transition-colors"
+          class="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 rounded-xl border bg-theme-800/60 group sm:flex-nowrap cursor-pointer hover:border-theme-600 transition-colors"
           :class="ch.enabled ? 'border-theme-700' : 'border-theme-700/50 opacity-60'"
           @click="openChannelEditor(ch.id)"
         >
@@ -352,7 +344,7 @@ onUnmounted(() => {
           </div>
 
           <!-- Info -->
-          <div class="flex-1 min-w-0">
+          <div class="flex-1 min-w-0 basis-40">
             <div class="flex items-center gap-2 mb-0.5">
               <span class="text-sm font-medium text-theme-200 truncate">
                 {{ ch.name }}
@@ -387,9 +379,9 @@ onUnmounted(() => {
           </div>
 
           <!-- Actions -->
-          <div class="shrink-0 flex items-center gap-3">
-            <!-- Edit / Delete (hover) -->
-            <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          <div class="flex w-full shrink-0 flex-row-reverse items-center justify-between gap-3 sm:w-auto sm:flex-row">
+            <!-- Edit / Delete: always visible where there is no hover -->
+            <div class="flex items-center gap-1 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
               <IconButton
                 icon="lucide:pencil"
                 :label="`Edit ${ch.name}`"
@@ -404,35 +396,37 @@ onUnmounted(() => {
               />
             </div>
 
-            <!-- Toggle -->
-            <ToggleSwitch
-              :model-value="ch.enabled"
-              :label="ch.enabled ? `Disable ${ch.name}` : `Enable ${ch.name}`"
-              size="sm"
-              color="emerald"
-              :disabled="togglingIds.has(ch.id)"
-              :title="ch.enabled ? 'Disable channel' : 'Enable channel'"
-              @click.stop
-              @update:model-value="toggleChannel(ch.id)"
-            />
+            <!-- Toggle and status -->
+            <div class="flex items-center gap-3">
+              <ToggleSwitch
+                :model-value="ch.enabled"
+                :label="ch.enabled ? `Disable ${ch.name}` : `Enable ${ch.name}`"
+                size="sm"
+                color="emerald"
+                :disabled="togglingIds.has(ch.id)"
+                :title="ch.enabled ? 'Disable channel' : 'Enable channel'"
+                @click.stop
+                @update:model-value="toggleChannel(ch.id)"
+              />
 
-            <!-- Status -->
-            <template v-if="ch.status?.connected">
-              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span class="text-xs text-status-success">Connected</span>
-            </template>
-            <template v-else-if="ch.enabled && ch.status?.error">
-              <span class="w-2 h-2 rounded-full bg-red-500" />
-              <span class="text-xs text-status-danger">Error</span>
-            </template>
-            <template v-else-if="ch.enabled">
-              <span class="w-2 h-2 rounded-full bg-amber-500" />
-              <span class="text-xs text-status-warning">Starting</span>
-            </template>
-            <template v-else>
-              <span class="w-2 h-2 rounded-full bg-theme-600" />
-              <span class="text-xs text-ink-muted">Disabled</span>
-            </template>
+              <!-- Status -->
+              <template v-if="ch.status?.connected">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span class="text-xs text-status-success">Connected</span>
+              </template>
+              <template v-else-if="ch.enabled && ch.status?.error">
+                <span class="w-2 h-2 rounded-full bg-red-500" />
+                <span class="text-xs text-status-danger">Error</span>
+              </template>
+              <template v-else-if="ch.enabled">
+                <span class="w-2 h-2 rounded-full bg-amber-500" />
+                <span class="text-xs text-status-warning">Starting</span>
+              </template>
+              <template v-else>
+                <span class="w-2 h-2 rounded-full bg-theme-600" />
+                <span class="text-xs text-ink-muted">Disabled</span>
+              </template>
+            </div>
           </div>
         </div>
       </div>

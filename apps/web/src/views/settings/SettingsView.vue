@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import TextField from '../../components/shared/TextField.vue'
 import IconButton from '../../components/shared/IconButton.vue'
@@ -15,13 +15,15 @@ import FileAccessSettings from '../../components/settings/FileAccessSettings.vue
 import BackupSettings from '../../components/settings/BackupSettings.vue'
 import ResetDataSettings from '../../components/settings/ResetDataSettings.vue'
 import AboutSettings from '../../components/settings/AboutSettings.vue'
+import McpSettings from '../../components/settings/McpSettings.vue'
+import ToolSettings from '../../components/settings/ToolSettings.vue'
 import ResponsiveSectionLayout from '../../components/shared/ResponsiveSectionLayout.vue'
 import ChannelsView from '../triggers/ChannelsView.vue'
 import { THEMES } from '../../themes'
 import { askDiscard } from '../../composables/useConfirm'
 import { useDialog } from '../../composables/useDialog'
 
-type SettingsCategoryId = 'providers' | 'memory' | 'chat' | 'speech-to-text' | 'channels' | 'general' | 'appearance' | 'file-access' | 'desktop-application' | 'backup' | 'reset-data' | 'about'
+type SettingsCategoryId = 'providers' | 'mcp' | 'tools' | 'memory' | 'chat' | 'speech-to-text' | 'channels' | 'general' | 'appearance' | 'file-access' | 'desktop-application' | 'backup' | 'reset-data' | 'about'
 
 interface SettingsCategory {
   id: SettingsCategoryId
@@ -29,6 +31,8 @@ interface SettingsCategory {
   description: string
   icon: string
   component: unknown
+  /** A long page of its own: search lists its sections as links instead of showing it. */
+  fullPage?: boolean
 }
 
 interface SettingsSection {
@@ -37,10 +41,15 @@ interface SettingsSection {
   label: string
   description: string
   terms: string[]
+  /** What to add to the address to open this part of the category. */
+  query?: LocationQueryRaw
 }
 
 const route = useRoute()
 const router = useRouter()
+
+/** The page behind Settings. Moving between sections must not change where closing leads. */
+const openedFrom: unknown = window.history.state?.back
 
 const searchInputRef = ref<InstanceType<typeof TextField> | null>(null)
 const settingsPanelRef = ref<HTMLElement | null>(null)
@@ -93,6 +102,22 @@ const categories: SettingsCategory[] = [
     description: 'Configure AI providers, API keys, base URLs, default models, and connection tests.',
     icon: 'lucide:cpu',
     component: ProviderSettings
+  },
+  {
+    id: 'mcp',
+    label: 'MCP Servers',
+    description: 'Connect apps and services that give your agents extra tools.',
+    icon: 'lucide:plug',
+    component: McpSettings,
+    fullPage: true
+  },
+  {
+    id: 'tools',
+    label: 'Tools',
+    description: 'Choose which MCP and built-in tools agents may use without asking you.',
+    icon: 'lucide:shield-check',
+    component: ToolSettings,
+    fullPage: true
   },
   {
     id: 'channels',
@@ -172,6 +197,28 @@ const sections: SettingsSection[] = [
     label: 'Provider management',
     description: 'Add, edit, test, enable or disable, remove, and configure LLM providers.',
     terms: ['ai', 'llm', 'provider', 'providers', 'add provider', 'edit provider', 'remove provider', 'enable provider', 'disable provider', 'hide provider', 'test connection', 'api key', 'base url', 'default model', 'models', 'openai', 'anthropic', 'google', 'gemini', 'grok', 'lm studio', 'ollama', 'openrouter', 'requesty', 'groq', 'mistral', 'unsloth', 'unsloth studio']
+  },
+  {
+    id: 'mcp-servers',
+    categoryId: 'mcp',
+    label: 'Installed servers',
+    description: 'Configure, sign in to, turn off or remove the servers you have added.',
+    terms: ['mcp', 'mcp servers', 'servers', 'tools', 'integrations', 'plugins', 'connectors', 'connected apps', 'oauth', 'sign in', 'environment variables', 'reconnect']
+  },
+  {
+    id: 'mcp-discover',
+    categoryId: 'mcp',
+    label: 'Discover servers',
+    description: 'Find and add servers from the directory.',
+    terms: ['mcp', 'add server', 'install tools', 'add tools', 'registry', 'directory', 'marketplace', 'browse'],
+    query: { panel: 'browse' }
+  },
+  {
+    id: 'tool-approval',
+    categoryId: 'tools',
+    label: 'Tool approval',
+    description: 'Set for each tool whether it is allowed, asks first, or follows its default.',
+    terms: ['tools', 'tool policy', 'approval', 'approvals', 'approve', 'allow', 'ask', 'permissions', 'auto approve', 'built-in tools']
   },
   {
     id: 'embedding-model',
@@ -346,15 +393,11 @@ const sectionsByCategory = computed(() => {
 
 const searchQuery = computed({
   get: () => String(route.query.search || ''),
-  set: (value: string) => {
-    const updateSearch = () => router.replace({
-      query: { ...route.query, search: value.trim() ? value : undefined }
-    })
-    if (hasUnsavedChanges.value && !isSearching.value && value.trim()) {
-      requestDiscard(updateSearch)
-      return
-    }
-    updateSearch()
+  set: async (value: string) => {
+    const search = value.trim() ? value : undefined
+    const failure = await router.replace({ query: { category: activeCategoryId.value, search } })
+    // Kept the unsaved changes, so there is no search.
+    if (failure && searchInputRef.value?.input) searchInputRef.value.input.value = searchQuery.value
   }
 })
 
@@ -371,19 +414,23 @@ const isSearching = computed(() => normalizedSearch.value.length > 0)
 const matchingSections = computed(() => {
   if (!isSearching.value) return sections
 
-  return sections
-    .map((section) => ({
-      section,
-      score: scoreSection(section, normalizedSearch.value)
-    }))
-    .filter((result) => result.score > 0)
-    .sort((a, b) => b.score - a.score || a.section.label.localeCompare(b.section.label))
+  const results = sections.map((section) => ({
+    section,
+    score: scoreSection(section, normalizedSearch.value)
+  }))
+  // Loose matches ("mcp" in "microphone") only help when nothing contains the words.
+  const threshold = results.some((result) => result.score >= CONTAINS_QUERY) ? CONTAINS_QUERY : 1
+  return results
+    .filter((result) => result.score >= threshold)
+    .sort((a, b) => b.score - a.score)
     .map((result) => result.section)
 })
 
 const visibleCategoryGroups = computed(() => {
+  // The category with the best match comes first.
   const visibleCategories = isSearching.value
-    ? categories
+    ? [...new Set(matchingSections.value.map((section) => section.categoryId))]
+      .flatMap((id) => categories.find((category) => category.id === id) ?? [])
     : categories.filter((category) => category.id === activeCategoryId.value)
 
   return visibleCategories
@@ -416,6 +463,9 @@ const matchCountByCategory = computed(() => {
   return counts
 })
 
+/** A single server or channel is open and brings its own header. */
+const itemOpen = computed(() => Boolean(route.query.server || route.query.channel) && !isSearching.value)
+
 // Read before the watcher below fills in the default category.
 const openedWithCategory = typeof route.query.category === 'string'
 
@@ -423,6 +473,11 @@ watch(activeCategoryId, (category) => {
   if (route.query.category === category) return
   router.replace({ query: { ...route.query, category } })
 }, { immediate: true })
+
+watch(() => [activeCategoryId.value, route.query.server, route.query.channel, isSearching.value].join(), () => {
+  mobileDetailOpen.value = true
+  void showCategoryFromTop()
+})
 
 onMounted(() => {
   document.addEventListener('keydown', onGlobalKeydown)
@@ -440,20 +495,9 @@ onUnmounted(() => {
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
-function selectCategory(category: SettingsCategoryId): void {
-  if (category === activeCategoryId.value && !isSearching.value) return
-  requestDiscard(async () => {
-    mobileDetailOpen.value = true
-    await router.replace({
-      query: {
-        ...route.query,
-        category,
-        channel: category === 'channels' ? route.query.channel : undefined,
-        search: undefined
-      }
-    })
-    void showCategoryFromTop()
-  })
+function selectCategory(category: SettingsCategoryId, query: LocationQueryRaw = {}): void {
+  if (category === activeCategoryId.value && !isSearching.value) mobileDetailOpen.value = true
+  void router.replace({ query: { category, ...query } })
 }
 
 // Outside search only one category is rendered, directly below the sticky
@@ -465,7 +509,7 @@ async function showCategoryFromTop(): Promise<void> {
 }
 
 function clearSearch(): void {
-  requestDiscard(() => { searchQuery.value = '' })
+  searchQuery.value = ''
 }
 
 function categoryButtonClass(id: SettingsCategoryId): string {
@@ -499,11 +543,10 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 
 function closeSettings(): void {
   // Leaving asks about unsaved changes.
-  const previousPath = window.history.state?.back
-  const canReturn = typeof previousPath === 'string'
-    && previousPath.startsWith('/')
-    && !previousPath.startsWith('/settings')
-  void router.push(canReturn ? previousPath : '/chat')
+  const canReturn = typeof openedFrom === 'string'
+    && openedFrom.startsWith('/')
+    && !openedFrom.startsWith('/settings')
+  void router.push(canReturn ? openedFrom : '/chat')
 }
 
 function setDirtySource(category: SettingsCategoryId, dirty: boolean): void {
@@ -517,10 +560,6 @@ async function confirmDiscard(): Promise<boolean> {
   return true
 }
 
-async function requestDiscard(action: () => unknown): Promise<void> {
-  if (await confirmDiscard()) await action()
-}
-
 function onBeforeUnload(event: BeforeUnloadEvent): void {
   if (!hasUnsavedChanges.value) return
   event.preventDefault()
@@ -528,6 +567,11 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
 }
 
 onBeforeRouteLeave(confirmDiscard)
+onBeforeRouteUpdate((to, from) => {
+  const sameView = ['category', 'server', 'channel'].every(key => (to.query[key] ?? '') === (from.query[key] ?? ''))
+    && Boolean(to.query.search) === Boolean(from.query.search)
+  return sameView || confirmDiscard()
+})
 
 function normalize(value: string): string {
   return value
@@ -556,12 +600,15 @@ function isSubsequence(needle: string, haystack: string): boolean {
   return false
 }
 
+/** The score of a text that contains the query as typed. */
+const CONTAINS_QUERY = 110
+
 function scoreText(query: string, text: string, allowSubsequence = true): number {
   const normalizedText = normalize(text)
   if (!normalizedText) return 0
   if (normalizedText === query) return 160
   if (normalizedText.startsWith(query)) return 130
-  if (normalizedText.includes(query)) return 110
+  if (normalizedText.includes(query)) return CONTAINS_QUERY
 
   const queryTokens = query.split(' ').filter(Boolean)
   const textTokens = normalizedText.split(' ').filter(Boolean)
@@ -590,10 +637,12 @@ function scoreSection(section: SettingsSection, query: string): number {
     section.description
   ]
 
-  return Math.max(
+  const score = Math.max(
     ...preciseTargets.map((text) => scoreText(query, text, true)),
     ...broadTargets.map((text) => scoreText(query, text, false))
   )
+  // The section that has this very name wins over others that only mention it.
+  return normalize(category?.label ?? '') === query ? score + 10 : score
 }
 </script>
 
@@ -738,11 +787,14 @@ function scoreSection(section: SettingsSection, query: string): number {
                 class="space-y-10"
               >
                 <section
-                  v-for="{ category, visibleSectionIds } in visibleCategoryGroups"
+                  v-for="{ category, visibleSections, visibleSectionIds } in visibleCategoryGroups"
                   :id="`settings-${category.id}`"
                   :key="category.id"
                 >
-                  <div class="mb-5 flex items-start gap-3">
+                  <div
+                    v-if="!itemOpen"
+                    class="mb-5 flex items-start gap-3"
+                  >
                     <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-theme-900 text-ink-secondary ring-1 ring-theme-800">
                       <Icon
                         :icon="category.icon"
@@ -759,9 +811,31 @@ function scoreSection(section: SettingsSection, query: string): number {
                     </div>
                   </div>
 
+                  <div
+                    v-if="category.fullPage && isSearching"
+                    class="space-y-2"
+                  >
+                    <button
+                      v-for="section in visibleSections"
+                      :key="section.id"
+                      type="button"
+                      class="flex w-full items-center gap-3 rounded-xl border border-theme-800 bg-theme-900 px-4 py-3 text-left transition-colors hover:border-theme-700 hover:bg-theme-800/70"
+                      @click="selectCategory(category.id, section.query)"
+                    >
+                      <span class="min-w-0 flex-1">
+                        <span class="block text-sm font-medium text-theme-100">{{ section.label }}</span>
+                        <span class="mt-0.5 block text-sm text-ink-muted">{{ section.description }}</span>
+                      </span>
+                      <Icon
+                        icon="lucide:chevron-right"
+                        class="h-4 w-4 shrink-0 text-ink-faint"
+                      />
+                    </button>
+                  </div>
                   <component
                     :is="category.component"
-                    :visible-sections="visibleSectionIds"
+                    v-else
+                    v-bind="category.fullPage ? {} : { visibleSections: visibleSectionIds }"
                     @dirty-change="setDirtySource(category.id, $event)"
                   />
                 </section>

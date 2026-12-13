@@ -72,4 +72,20 @@ describe('router onboarding guard', () => {
       channel: 'channel-1',
     })
   })
+
+  test.each([
+    ['/settings/mcp', { category: 'mcp' }],
+    ['/settings/mcp?panel=browse', { category: 'mcp', panel: 'browse' }],
+    ['/settings/mcp/github', { category: 'mcp', server: 'github' }],
+    ['/settings/tools', { category: 'tools' }],
+    ['/tools-policy', { category: 'tools' }],
+  ])('%s opens its section in Settings', async (path, query) => {
+    localStorage.setItem(SK_ONBOARDING_COMPLETE, 'true')
+    const { default: router } = await import('./index')
+
+    await router.push(path)
+
+    expect(router.currentRoute.value.name).toBe('settings')
+    expect(router.currentRoute.value.query).toEqual(query)
+  })
 })

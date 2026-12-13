@@ -1,35 +1,35 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useRoute, useRouter } from 'vue-router'
-import McpAddServerDialog from '../../components/settings/mcp/McpAddServerDialog.vue'
-import McpBrowseTab from '../../components/settings/mcp/McpBrowseTab.vue'
-import McpInstalledTab from '../../components/settings/mcp/McpInstalledTab.vue'
-import TextField from '../../components/shared/TextField.vue'
-import PageHeader from '../../components/shared/PageHeader.vue'
-import MenuItem from '../../components/shared/MenuItem.vue'
-import SplitButton from '../../components/shared/SplitButton.vue'
-import TabBar, { type TabDef } from '../../components/shared/TabBar.vue'
+import McpAddServerDialog from './mcp/McpAddServerDialog.vue'
+import McpBrowseTab from './mcp/McpBrowseTab.vue'
+import McpInstalledTab from './mcp/McpInstalledTab.vue'
+import McpServerDetail from './mcp/McpServerDetail.vue'
+import TextField from '../shared/TextField.vue'
+import MenuItem from '../shared/MenuItem.vue'
+import SplitButton from '../shared/SplitButton.vue'
+import TabBar, { type TabDef } from '../shared/TabBar.vue'
 import { useMcpLiveUpdates, useMcpServers } from '../../composables/useMcpServers'
 
 type McpPanel = 'installed' | 'browse'
 
+/** MCP servers in Settings. `?server=` opens one of them and `?panel=browse` the directory. */
+const emit = defineEmits<{ 'dirty-change': [dirty: boolean] }>()
+
 const { servers } = useMcpServers()
-useMcpLiveUpdates()
+const { ready } = useMcpLiveUpdates()
 const route = useRoute()
 const router = useRouter()
-const activePanel = ref<McpPanel>(route.query.panel === 'browse' ? 'browse' : 'installed')
 const installedFilter = ref('')
 const showAddDialog = ref(false)
 
-// The global search palette links here with ?filter=<server name>.
-watch(() => route.query.filter, (filter) => {
-  if (typeof filter !== 'string') return
-  activePanel.value = 'installed'
-  installedFilter.value = filter
-}, { immediate: true })
-watch(() => route.query.panel, (panel) => {
-  if (panel === 'browse' || panel === 'installed') activePanel.value = panel
+const serverId = computed(() => typeof route.query.server === 'string' ? route.query.server : '')
+const activePanel = computed<McpPanel>({
+  get: () => route.query.panel === 'browse' ? 'browse' : 'installed',
+  set: (panel) => {
+    void router.replace({ query: { ...route.query, panel: panel === 'browse' ? panel : undefined } })
+  },
 })
 
 const tabs = computed<TabDef<McpPanel>[]>(() => [
@@ -43,19 +43,30 @@ function openServer(id: string): void {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto">
-    <PageHeader
-      title="MCP Servers"
-      description="Connect apps and services that give your agents extra tools."
-    >
-      <template #actions>
+  <McpServerDetail
+    v-if="serverId"
+    :server-id="serverId"
+    :ready="ready"
+    @dirty-change="emit('dirty-change', $event)"
+    @close="router.push({ name: 'settings-mcp' })"
+  />
+
+  <div v-else>
+    <div class="mb-5 flex flex-wrap-reverse items-end gap-x-4 gap-y-3 border-b border-theme-800">
+      <div class="min-w-60 flex-1 [&>[role=tablist]]:border-b-0">
+        <TabBar
+          v-model="activePanel"
+          :tabs="tabs"
+        />
+      </div>
+      <div class="flex w-full items-center gap-2 sm:w-auto sm:pb-2">
         <TextField
           v-if="activePanel === 'installed' && servers.length"
           v-model="installedFilter"
           type="search"
-          placeholder="Filter installed servers…"
+          placeholder="Filter servers…"
           aria-label="Filter installed servers"
-          class="flex-1 sm:w-72 sm:flex-initial"
+          class="flex-1 sm:w-52 sm:flex-initial"
         />
         <SplitButton
           class="h-9 text-sm font-medium"
@@ -85,27 +96,19 @@ function openServer(id: string): void {
             </MenuItem>
           </template>
         </SplitButton>
-      </template>
-      <template #tabs>
-        <TabBar
-          v-model="activePanel"
-          :tabs="tabs"
-        />
-      </template>
-    </PageHeader>
-
-    <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      <McpBrowseTab
-        v-if="activePanel === 'browse'"
-        @go-to-installed="activePanel = 'installed'"
-      />
-      <McpInstalledTab
-        v-else
-        :filter="installedFilter"
-        @go-to-browse="activePanel = 'browse'"
-        @add-server="showAddDialog = true"
-      />
+      </div>
     </div>
+
+    <McpBrowseTab
+      v-if="activePanel === 'browse'"
+      @go-to-installed="activePanel = 'installed'"
+    />
+    <McpInstalledTab
+      v-else
+      :filter="installedFilter"
+      @go-to-browse="activePanel = 'browse'"
+      @add-server="showAddDialog = true"
+    />
 
     <McpAddServerDialog
       :show="showAddDialog"

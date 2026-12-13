@@ -40,11 +40,13 @@ Notes on the layers: the scale is in `src/assets/main.css` and gives classes suc
 
 ## Step 3: Navigation and naming
 
-- [ ] Settings, MCP Servers and Tools in one place, all found by settings search (searching "mcp" or "tools" misses both pages)
+- [x] Settings, MCP Servers and Tools in one place, all found by settings search (searching "mcp" or "tools" missed both pages)
 - [ ] Sidebar "Chat" returns to the last chat; "New chat" is its own button. Today "Chat" starts a new chat and resets the agent to Cyno
 - [ ] One name per thing: Cron / Schedules / Scheduled Jobs, Memory / Memories, Tools / Tools (MCPs)
 - [ ] Decide whether Artifacts and Library become one page with tabs
 - [ ] Split the composer "+" menu into "Attach" and "Chat setup", with active choices shown as chips
+
+Notes on Settings: a section is an entry in `categories` in `SettingsView.vue`, with its searchable parts in `sections`. Set `fullPage` for long sections, so a search lists their parts as links. What is open inside a section is in the address (`?server=`, `?channel=`, `?panel=`), and its editor uses `PageHeader` with `embedded`. Sections report unsaved changes with `dirty-change`, and Settings alone asks before they are lost. Link by route name (`settings-mcp`, `settings-mcp-server`, `settings-tools`, `settings-channels`).
 
 ## Step 4: Selection, undo and saving
 

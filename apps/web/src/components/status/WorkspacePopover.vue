@@ -29,7 +29,7 @@ const isElectron = typeof electron?.quitApp === 'function'
 const setupLinks = [
   { path: '/settings', label: 'Settings', icon: 'lucide:settings' },
   { path: '/settings/mcp', label: 'MCP Servers', icon: 'lucide:plug' },
-  { path: '/tools-policy', label: 'Tools', icon: 'lucide:shield-check' },
+  { path: '/settings/tools', label: 'Tools', icon: 'lucide:shield-check' },
 ]
 
 async function fetchVersion() {

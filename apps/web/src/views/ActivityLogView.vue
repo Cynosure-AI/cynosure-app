@@ -435,7 +435,7 @@ function agentLabel(item: ActivityItem): string {
 
 async function openItem(item: ActivityItem) {
   if (item.sourceLabel === "Tool indexing") {
-    router.push("/tools-policy");
+    router.push({ name: "settings-tools" });
     return;
   }
   const dreamMemoryChange = item.kind === "dream"

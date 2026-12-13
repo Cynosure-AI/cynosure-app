@@ -112,8 +112,7 @@ const router = createRouter({
     },
     {
       path: '/tools-policy',
-      name: 'tools-policy',
-      component: () => import('@/views/ToolsPolicyView.vue')
+      redirect: { name: 'settings-tools' }
     },
     // Usage
     {
@@ -144,12 +143,17 @@ const router = createRouter({
     {
       path: '/settings/mcp',
       name: 'settings-mcp',
-      component: () => import('@/views/settings/McpSettingsView.vue')
+      redirect: (to) => ({ name: 'settings', query: { ...to.query, category: 'mcp' } })
     },
     {
       path: '/settings/mcp/:id',
       name: 'settings-mcp-server',
-      component: () => import('@/views/settings/McpServerDetailView.vue')
+      redirect: (to) => ({ name: 'settings', params: {}, query: { category: 'mcp', server: String(to.params.id) } })
+    },
+    {
+      path: '/settings/tools',
+      name: 'settings-tools',
+      redirect: { name: 'settings', query: { category: 'tools' } }
     },
     {
       path: '/settings/channels',
@@ -161,6 +165,7 @@ const router = createRouter({
       name: 'settings-channel-detail',
       redirect: (to) => ({
         name: 'settings',
+        params: {},
         query: {
           ...to.query,
           category: 'channels',

@@ -22,11 +22,19 @@ function segmentClass(type: MemoryDiffSegment["type"]): string {
         <span class="h-2.5 w-2.5 rounded-sm bg-red-500/20" /> Replaced
       </span>
     </div>
-    <pre v-if="segments.length" class="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-xs leading-6"><span
+    <pre
+      v-if="segments.length"
+      class="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-xs leading-6"
+    ><span
       v-for="(segment, index) in segments"
       :key="index"
       :class="segmentClass(segment.type)"
     >{{ segment.text }}</span></pre>
-    <div v-else class="p-6 text-center text-sm text-ink-muted">No changes.</div>
+    <div
+      v-else
+      class="p-6 text-center text-sm text-ink-muted"
+    >
+      No changes.
+    </div>
   </div>
 </template>

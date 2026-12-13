@@ -50,6 +50,8 @@ const SETTINGS_SECTIONS: Array<{ category: string; label: string; icon: string }
   { category: 'memory', label: 'Memory', icon: 'lucide:brain' },
   { category: 'speech-to-text', label: 'Voice', icon: 'lucide:mic' },
   { category: 'providers', label: 'Providers', icon: 'lucide:server' },
+  { category: 'mcp', label: 'MCP Servers', icon: 'lucide:plug' },
+  { category: 'tools', label: 'Tools', icon: 'lucide:shield-check' },
   { category: 'channels', label: 'Channels', icon: 'lucide:radio-tower' },
   { category: 'file-access', label: 'File Access', icon: 'lucide:folder-lock' },
   { category: 'backup', label: 'Backup & Restore', icon: 'lucide:archive-restore' },
@@ -418,13 +420,6 @@ export function useSlashCommands(actions: SlashCommandActions) {
           icon: section.icon,
           run: async () => { await router.push({ name: 'settings', query: { category: section.category } }) },
         })),
-        {
-          key: 'mcp',
-          label: 'MCP servers',
-          value: 'mcp',
-          icon: 'lucide:plug',
-          run: async () => { await router.push({ name: 'settings-mcp' }) },
-        },
       ], query),
     })
 

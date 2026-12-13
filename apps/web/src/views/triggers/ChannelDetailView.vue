@@ -6,7 +6,7 @@ import type { AgentDefinition, ChannelDefinition, ChannelType } from '../../api/
 import FormField from '../../components/shared/FormField.vue'
 import TextField from '../../components/shared/TextField.vue'
 import BaseButton from '../../components/shared/BaseButton.vue'
-import IconButton from '../../components/shared/IconButton.vue'
+import PageHeader from '../../components/shared/PageHeader.vue'
 import AgentSelect from '../../components/shared/AgentSelect.vue'
 import MultiSelect from '../../components/shared/MultiSelect.vue'
 import type { MultiSelectOption } from '../../components/shared/MultiSelect.vue'
@@ -14,7 +14,6 @@ import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
 import BaseCard from '../../components/shared/BaseCard.vue'
 import SettingsPersistenceStatus, { type SettingsPersistenceState } from '../../components/settings/SettingsPersistenceStatus.vue'
 import { useCynoStore } from '../../stores/cyno.store'
-import { askDiscard } from '../../composables/useConfirm'
 
 const cyno = useCynoStore()
 
@@ -218,10 +217,6 @@ async function save() {
   }
 }
 
-async function requestClose(): Promise<void> {
-  if (!isDirty.value || await askDiscard('This channel has changes that have not been saved.')) emit('close')
-}
-
 async function testConnection() {
   if (!channel.value) return
   testing.value = true
@@ -253,35 +248,26 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
     </div>
 
     <template v-else-if="channel">
-      <!-- Back + Title -->
-      <div class="flex items-center justify-between mb-6">
-        <div class="flex items-center gap-3">
-          <IconButton
-            icon="lucide:arrow-left"
-            label="Back to channels"
-            @click="requestClose"
-          />
+      <PageHeader
+        embedded
+        :title="channel.name || 'Unnamed channel'"
+        :description="`Agent: ${selectedAgent?.name || channel.agentId || cyno.name}`"
+        :back-to="{ name: 'settings-channels' }"
+        back-label="Channels"
+      >
+        <template #icon>
           <div
-            class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg"
             :class="channel.type === 'telegram' ? 'bg-sky-500/20' : channel.type === 'discord' ? 'bg-indigo-500/20' : 'bg-purple-500/20'"
           >
             <Icon
               :icon="channelTypeMeta.icon"
-              class="w-5 h-5"
+              class="h-6 w-6"
               :class="channel.type === 'telegram' ? 'text-status-info' : channel.type === 'discord' ? 'text-status-indigo' : 'text-purple-400'"
             />
           </div>
-          <div>
-            <h1 class="text-2xl font-bold text-theme-100">
-              {{ channel.name || 'Unnamed channel' }}
-            </h1>
-            <p class="text-sm text-ink-secondary mt-0.5">
-              Agent: {{ selectedAgent?.name || channel.agentId || cyno.name }}
-            </p>
-          </div>
-        </div>
-
-        <div class="flex items-center gap-3">
+        </template>
+        <template #actions>
           <SettingsPersistenceStatus
             mode="manual"
             :state="saveStatus === 'error' ? 'error' : saving ? 'saving' : isDirty ? 'dirty' : saveStatus"
@@ -293,8 +279,8 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
           >
             {{ saving ? 'Saving...' : 'Save changes' }}
           </BaseButton>
-        </div>
-      </div>
+        </template>
+      </PageHeader>
 
       <div class="space-y-4">
         <!-- Identity: Name + Agent -->
@@ -341,7 +327,7 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
           <p class="text-xs text-ink-muted leading-relaxed mb-4">
             The messaging platform for this channel. Cannot be changed after creation.
           </p>
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
             <button
               v-for="opt in channelTypeOptions"
               :key="opt.value"

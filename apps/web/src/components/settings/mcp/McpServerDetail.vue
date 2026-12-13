@@ -1,20 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { api } from '../../api/client'
-import { useMcpLiveUpdates, useMcpServers } from '../../composables/useMcpServers'
-import { useAgentStore, type ToolInfo } from '../../stores/agent-runtime.store'
-import ApprovalModeControl, { type ApprovalMode } from '../../components/shared/ApprovalModeControl.vue'
-import FormField from '../../components/shared/FormField.vue'
-import TextField from '../../components/shared/TextField.vue'
-import BaseButton from '../../components/shared/BaseButton.vue'
-import IconButton from '../../components/shared/IconButton.vue'
-import PageHeader from '../../components/shared/PageHeader.vue'
-import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
-import McpServerForm from '../../components/settings/mcp/McpServerForm.vue'
-import McpServerIcon from '../../components/settings/mcp/McpServerIcon.vue'
-import { canSubmitServerForm, configFromForm, emptyServerForm, formFromServer } from '../../components/settings/mcp/mcp-server-form'
+import { api } from '../../../api/client'
+import { useMcpServers } from '../../../composables/useMcpServers'
+import { useAgentStore, type ToolInfo } from '../../../stores/agent-runtime.store'
+import ApprovalModeControl, { type ApprovalMode } from '../../shared/ApprovalModeControl.vue'
+import FormField from '../../shared/FormField.vue'
+import TextField from '../../shared/TextField.vue'
+import BaseButton from '../../shared/BaseButton.vue'
+import IconButton from '../../shared/IconButton.vue'
+import PageHeader from '../../shared/PageHeader.vue'
+import ToggleSwitch from '../../shared/ToggleSwitch.vue'
+import McpServerForm from './McpServerForm.vue'
+import McpServerIcon from './McpServerIcon.vue'
+import { canSubmitServerForm, configFromForm, emptyServerForm, formFromServer } from './mcp-server-form'
 import {
   STATUS_DOT_CLASS,
   STATUS_TEXT_CLASS,
@@ -28,22 +27,24 @@ import {
   serverStatus,
   serverTransport,
   supportsReauth,
-} from '../../components/settings/mcp/mcp-server-display'
-import { useMcpServerActions } from '../../components/settings/mcp/useMcpServerActions'
-import { askConfirm, askDiscard, askRiskyTools } from '../../composables/useConfirm'
+} from './mcp-server-display'
+import { useMcpServerActions } from './useMcpServerActions'
+import { askConfirm, askRiskyTools } from '../../../composables/useConfirm'
 
 /** One MCP server's full settings: connection, tools and their approval, and removal. */
-const route = useRoute()
-const router = useRouter()
+const props = defineProps<{
+  serverId: string
+  /** The server list has been loaded. */
+  ready: boolean
+}>()
+const emit = defineEmits<{ 'dirty-change': [dirty: boolean]; close: [] }>()
 const agentStore = useAgentStore()
 const { servers, actionError, authInProgress, isLoading, setLoading, refreshAll } = useMcpServers()
-const { ready } = useMcpLiveUpdates()
 const { toggleServer, reconnectServer, reauthServer, startAuth, finishAuth, removeServer } = useMcpServerActions()
 
-const serverId = computed(() => String(route.params.id ?? ''))
-const server = computed(() => servers.value.find(candidate => candidate.id === serverId.value) ?? null)
+const server = computed(() => servers.value.find(candidate => candidate.id === props.serverId) ?? null)
 const status = computed(() => server.value ? serverStatus(server.value) : null)
-const busy = computed(() => isLoading(serverId.value))
+const busy = computed(() => isLoading(props.serverId))
 
 // ── Editable settings ──
 const details = reactive({ name: '', description: '' })
@@ -110,10 +111,10 @@ async function save(): Promise<void> {
   }
 }
 
-onBeforeRouteLeave(() => !dirty.value || askDiscard('This server has changes that have not been saved.'))
+watch(dirty, value => emit('dirty-change', value))
 
 // ── Tools ──
-const tools = computed(() => agentStore.availableTools.filter(tool => tool.namespace.id === `mcp:${serverId.value}`))
+const tools = computed(() => agentStore.availableTools.filter(tool => tool.namespace.id === `mcp:${props.serverId}`))
 const toolFilter = ref('')
 const visibleTools = computed(() => {
   const query = toolFilter.value.trim().toLowerCase()
@@ -183,7 +184,9 @@ async function remove(): Promise<void> {
   })
   if (!removed) return
   saved.value = ''
-  await router.push({ name: 'settings-mcp' })
+  // Settings must hear that nothing is unsaved before it is asked to leave.
+  await nextTick()
+  emit('close')
 }
 
 async function copyEndpoint(): Promise<void> {
@@ -207,8 +210,9 @@ const primaryAction = computed(() => {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto">
+  <div>
     <PageHeader
+      embedded
       :title="server ? displayServerName(server) : ready ? 'Server not found' : 'MCP server'"
       :description="server
         ? [originLabel(server.origin), serverDescription(server)].filter(Boolean).join(' · ')
@@ -252,16 +256,16 @@ const primaryAction = computed(() => {
       </template>
     </PageHeader>
 
-    <div class="mx-auto max-w-7xl px-4 pt-1 pb-28 sm:px-6 lg:px-8">
+    <div class="pb-20">
       <div
         v-if="!server && !ready"
-        class="mt-5 h-24 animate-pulse rounded-2xl bg-theme-900/50"
+        class="h-24 animate-pulse rounded-2xl bg-theme-900/50"
       />
 
       <template v-else-if="server">
         <div
           v-if="actionError[server.id]"
-          class="mt-5 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-status-danger"
+          class="mb-5 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-status-danger"
           role="alert"
         >
           <Icon
@@ -272,7 +276,7 @@ const primaryAction = computed(() => {
         </div>
         <div
           v-if="missingRequiredEnv(server).length"
-          class="mt-5 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-status-warning"
+          class="mb-5 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-status-warning"
         >
           <Icon
             icon="lucide:key-round"
@@ -281,7 +285,7 @@ const primaryAction = computed(() => {
           <span>Add {{ missingRequiredEnv(server).join(', ') }} under Connection so the server can start.</span>
         </div>
 
-        <div class="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <div class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_17rem]">
           <div class="min-w-0 space-y-8">
             <section aria-labelledby="mcp-general">
               <h2
@@ -573,7 +577,7 @@ const primaryAction = computed(() => {
     >
       <div
         v-if="server && (dirty || saveError || justSaved)"
-        class="pointer-events-none sticky bottom-4 z-floating mx-auto flex max-w-6xl justify-center px-4"
+        class="pointer-events-none sticky bottom-4 z-floating flex justify-center"
       >
         <div class="pointer-events-auto flex flex-wrap items-center gap-3 rounded-xl border border-theme-700 bg-theme-900/95 px-4 py-2.5 shadow-2xl shadow-black/40 backdrop-blur">
           <span

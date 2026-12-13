@@ -69,6 +69,11 @@ All notable changes to Cynosure are documented in this file.
 - **Buttons share one look:** the same kind of button now has the same size,
   color and disabled state on every page. Confirming a deletion is always solid
   red, and a main button that cannot be used yet is grey.
+- **MCP Servers and Tools are now sections of Settings**, and the settings search
+  finds them. Old links and bookmarks still work. Searching lists the best match
+  first and leaves out loose matches when there are exact ones.
+- The browser's Back button closes an open MCP server or channel in Settings, and
+  closing Settings returns to the page you came from.
 - **Notifications appear above Settings and dialogs** instead of behind them.
 - **All pages share one header:** the title, search, buttons and tabs are always
   in the same place, and the header stays visible while you scroll.
@@ -93,6 +98,10 @@ All notable changes to Cynosure are documented in this file.
   restoring a revision warns about unsaved changes.
 - Details of an MCP server under **Discover** open as a regular dialog: it closes
   with Escape and no longer leaves the sidebar usable beside it.
+- On phones, the channel list shows each channel's name again, and its Delete
+  button is no longer an invisible spot in the middle of the row.
+- On phones, tapping the current section in the settings list opens it. Tapping
+  **General** right after opening Settings did nothing.
 - Closing Settings returns the focus to where it was, and Tab stays inside.
   Settings no longer shows two close buttons in wide windows.
 - The choices next to **Allow** in an approval work with the keyboard.

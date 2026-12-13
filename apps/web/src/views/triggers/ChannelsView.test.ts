@@ -1,5 +1,6 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import type { ChannelDefinition } from '../../api/types'
 import ChannelDetailView from './ChannelDetailView.vue'
@@ -8,9 +9,9 @@ import ChannelsView from './ChannelsView.vue'
 const mocks = vi.hoisted(() => ({
   listChannels: vi.fn(),
   listAgents: vi.fn(),
-  replace: vi.fn(),
-  route: { query: {} as Record<string, string | undefined> },
+  push: vi.fn(),
 }))
+const route = reactive({ query: {} as Record<string, string> })
 
 vi.mock('../../api/client', () => ({
   api: {
@@ -27,8 +28,8 @@ vi.mock('../../api/client', () => ({
 }))
 
 vi.mock('vue-router', () => ({
-  useRoute: () => mocks.route,
-  useRouter: () => ({ replace: mocks.replace }),
+  useRoute: () => route,
+  useRouter: () => ({ push: mocks.push }),
 }))
 
 const channel: ChannelDefinition = {
@@ -46,32 +47,36 @@ const channel: ChannelDefinition = {
 describe('ChannelsView editing', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    mocks.route.query = {}
-    mocks.replace.mockReset()
+    route.query = {}
+    mocks.push.mockReset()
     mocks.listChannels.mockReset().mockResolvedValue([channel])
     mocks.listAgents.mockReset().mockResolvedValue([])
   })
 
-  test('opens and closes the channel editor in place without navigating', async () => {
+  test('opens the channel editor through the address, so Back returns to the list', async () => {
     const wrapper = shallowMount(ChannelsView)
     await flushPromises()
 
     await wrapper.get('[data-testid="channel-row"]').trigger('click')
+    expect(mocks.push).toHaveBeenCalledWith({ query: { category: 'channels', channel: 'channel-1' } })
 
-    const editor = wrapper.getComponent(ChannelDetailView)
-    expect(editor.props('channelId')).toBe('channel-1')
-    expect(mocks.replace).not.toHaveBeenCalled()
-
-    editor.vm.$emit('close')
+    route.query = { category: 'channels', channel: 'channel-1' }
     await flushPromises()
+    const editor = wrapper.getComponent(ChannelDetailView)
+    editor.vm.$emit('dirty-change', true)
+    await flushPromises()
+    expect(wrapper.emitted('dirty-change')?.at(-1)).toEqual([true])
 
+    route.query = { category: 'channels' }
+    await flushPromises()
     expect(wrapper.findComponent(ChannelDetailView).exists()).toBe(false)
     expect(wrapper.find('[data-testid="channel-row"]').exists()).toBe(true)
-    expect(mocks.replace).not.toHaveBeenCalled()
+    expect(wrapper.emitted('dirty-change')?.at(-1)).toEqual([false])
+    expect(mocks.listChannels).toHaveBeenCalledTimes(2)
   })
 
   test('opens a deep-linked channel inside settings', async () => {
-    mocks.route.query = { channel: 'channel-1' }
+    route.query = { channel: 'channel-1' }
 
     const wrapper = shallowMount(ChannelsView)
     await flushPromises()

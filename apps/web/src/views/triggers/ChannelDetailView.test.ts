@@ -4,7 +4,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import type { ChannelDefinition } from '../../api/types'
 import SettingsPersistenceStatus from '../../components/settings/SettingsPersistenceStatus.vue'
 import ChannelDetailView from './ChannelDetailView.vue'
-import { mountConfirmDialog } from '../../test/confirm'
 
 const mocks = vi.hoisted(() => ({
   getChannel: vi.fn(),
@@ -47,7 +46,7 @@ describe('ChannelDetailView persistence', () => {
     mocks.updateChannel.mockRejectedValue(new Error('offline'))
     const wrapper = shallowMount(ChannelDetailView, {
       props: { channelId: channel.id },
-      global: { stubs: { BaseCard: false, BaseButton: false, IconButton: false, FormField: false, TextField: false } },
+      global: { stubs: { BaseCard: false, BaseButton: false, PageHeader: false, FormField: false, TextField: false } },
     })
     await flushPromises()
 
@@ -67,27 +66,5 @@ describe('ChannelDetailView persistence', () => {
     expect((nameInput.element as HTMLInputElement).value).toBe('Renamed bot')
     expect(wrapper.getComponent(SettingsPersistenceStatus).props('state')).toBe('error')
     expect(wrapper.emitted('dirty-change')?.at(-1)).toEqual([true])
-  })
-
-  test('asks before closing a dirty editor', async () => {
-    const wrapper = shallowMount(ChannelDetailView, {
-      props: { channelId: channel.id },
-      global: { stubs: { BaseCard: false, BaseButton: false, IconButton: false, FormField: false, TextField: false } },
-    })
-    const question = mountConfirmDialog()
-    await flushPromises()
-
-    await wrapper.get('input[type="text"]').setValue('Renamed bot')
-    await wrapper.get('button[aria-label="Back to channels"]').trigger('click')
-    await flushPromises()
-
-    expect(wrapper.emitted('close')).toBeUndefined()
-    await question.click('Keep editing')
-    expect(wrapper.emitted('close')).toBeUndefined()
-
-    await wrapper.get('button[aria-label="Back to channels"]').trigger('click')
-    await flushPromises()
-    await question.click('Discard changes')
-    expect(wrapper.emitted('close')).toHaveLength(1)
   })
 })

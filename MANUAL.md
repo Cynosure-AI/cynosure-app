@@ -130,14 +130,14 @@ The router provides these main destinations. Navigation presentation can vary wi
 | Library, `/library/generated` and `/library/uploads` | Generated files and reusable uploads |
 | Scheduled jobs, `/cron` | Recurring jobs, one-off jobs, and waits |
 | Activity, `/activity` | Active work and histories including chat, cron, memory, and Dream |
-| Tool policy, `/tools-policy` | Per-tool approval behavior |
 | Usage, `/usage` | Usage reporting |
-| Settings, `/settings` | Profile, appearance, providers, memory, chat, voice, channels, file access, backup, reset, and About |
-| MCP settings, `/settings/mcp` | MCP server configuration and discovery |
+| Settings, `/settings` | Profile, appearance, providers, MCP servers, tools, memory, chat, voice, channels, file access, backup, reset, and About |
+| Settings → MCP Servers, `/settings/mcp` | MCP server configuration and discovery |
+| Settings → Tools, `/settings/tools` | Per-tool approval behavior |
 
 Settings supports search. Some settings save as a group and warn about unsaved changes when you leave; use the page's save controls where present.
 
-Before 1.0.2 the Library was called Artifacts; `/artifacts/generated` and `/artifacts/uploads` bookmarks still redirect to it, while `/artifacts` is now the Artifacts gallery. Former relationship and visual-graph memory URLs redirect to documents; those graph views are no longer current features.
+Before 1.0.2 the Library was called Artifacts; `/artifacts/generated` and `/artifacts/uploads` bookmarks still redirect to it, while `/artifacts` is now the Artifacts gallery. `/tools-policy` opens Settings → Tools. Former relationship and visual-graph memory URLs redirect to documents; those graph views are no longer current features.
 
 Source: [web router](../apps/web/src/router/index.ts), [settings view](../apps/web/src/views/settings/SettingsView.vue), and the views in the [source inventory](#25-verification-notes-and-source-inventory).
 
@@ -1507,7 +1507,7 @@ apps/web/src/views/ProjectsView.vue
 apps/web/src/views/ProjectDetailView.vue
 apps/web/src/views/MemoryView.vue
 apps/web/src/views/LibraryView.vue
-apps/web/src/views/ToolsPolicyView.vue
+apps/web/src/components/settings/ToolSettings.vue
 apps/web/src/views/ActivityLogView.vue
 apps/web/src/views/UsageView.vue
 apps/web/src/views/settings/SettingsView.vue
