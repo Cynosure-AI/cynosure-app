@@ -30,6 +30,7 @@ import { isConversationHistoryToolName } from '../tools/builtin/conversation-his
 import { mergeProjectMemoryScope, resolveProjectExecutionContext } from '../projects/project-context.js'
 import { getPermissionMode } from '../chat/permission-mode.js'
 import { isReadOnlyModeTool } from '../tools/tool-policy.js'
+import { resolveMediaOutput } from '../media/media-output.js'
 import { buildMcpInstructionsPrompt } from '../tools/mcp/mcp-instructions.js'
 
 const MEMORY_STEWARDSHIP_PROMPT = `When maintaining memory, treat canonical files as the source of truth and retrieval chunks as search-only indexes. Search before creating, patch matching files instead of duplicating facts or appending change logs, and include enough unchanged context for every patch hunk to resolve uniquely. Use Title Case paths: People/<Person> for other people, Projects/<Project> for work with a goal and an end, Areas/<Area> for ongoing parts of life such as Health or Finances, Topics/<Topic> for general knowledge and reference, and Organizations/<Organization> for companies and groups. Keep related information together in coherent files; chunk boundaries are not editing boundaries. Use Uncategorized only when no clear category exists.`
@@ -191,10 +192,14 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
             autoRouterModel: input.autoRouterModel,
         }
         : undefined
-    const autoModes = {
+    const requestedAutoModes = {
         tools: isToolRoutingEnabled(preset, input.autoToolRouting),
         memories: !hasExplicitEmptyMemoryScope(memoryFolderOverrides) && isAutoMemoryEnabled(preset, input.autoMemory),
     }
+    // A media model answers from the prompt alone, so routing tools or memory for it only adds delay and cost.
+    const skipRouting = (requestedAutoModes.tools || requestedAutoModes.memories)
+        && await resolveMediaOutput(gateway, providerModel.model, providerModel.providerId) !== null
+    const autoModes = skipRouting ? { tools: false, memories: false } : requestedAutoModes
     const taskContextRouter = resolveTaskContextRouter({
         gateway,
         preset,
@@ -245,7 +250,7 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         userQuery: toolRoutingQuery,
         // The planned capability query already resolves the conversation.
         standaloneRoutingQuery: Boolean(taskContext?.toolSearchQuery),
-        suppressAutoTools: taskContext?.requiresTools === false,
+        suppressAutoTools: skipRouting || taskContext?.requiresTools === false,
         plannedToolsetIds: taskContext?.toolsetIds,
         scheduleExecutionConfig,
         readOnlyTools,
@@ -256,7 +261,7 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         model: taskContextRouter.model,
         standaloneQuery: taskContext?.memoryQuery,
         retrievalQueries: memoryRoutingQueries,
-        suppressAutoMemory: taskContext?.requiresMemory === false,
+        suppressAutoMemory: skipRouting || taskContext?.requiresMemory === false,
     })])
 
     const promptMessages = await resolveSystemPromptMessages({

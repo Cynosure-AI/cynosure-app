@@ -710,6 +710,8 @@ A run resolves its agent, session choices, provider/model, tools, memory, and pr
 
 With either automatic mode enabled and text present, task-context planning decides whether tools and/or memory are useful. It can rewrite standalone queries, choose toolset IDs, and add up to two complementary memory queries. It can suppress unnecessary automatic passes.
 
+Image, video, and transcription models skip planning, automatic tool routing, and automatic memory retrieval: they answer from your prompt and attachments alone.
+
 This is distinct from visible todo planning. A tool-capable run with execution tools can receive a todo list; project-only tools do not themselves require one. `/goal` starts a goal plan even without ordinary execution tools.
 
 ### 15.2 Automatic memory routing

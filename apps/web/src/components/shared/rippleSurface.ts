@@ -32,8 +32,8 @@ export interface RippleSurface {
   readonly dragY: Float32Array
   /** Touches the surface at (x, y) while moving by (moveX, moveY); keep each move within about a cell. */
   press: (x: number, y: number, moveX: number, moveY: number) => void
-  /** Taps the surface once at (x, y), sending out a ring of ripples. */
-  drop: (x: number, y: number) => void
+  /** Taps the surface once at (x, y), sending out a ring of ripples. Strength scales the tap depth. */
+  drop: (x: number, y: number, strength?: number) => void
   /** Advances one fixed step and reports whether the surface is still moving. */
   step: () => boolean
   reset: () => void
@@ -73,8 +73,8 @@ export function createRippleSurface(cols: number, rows: number): RippleSurface {
     stamp(x, y, PRESS_RADIUS, PRESS_DEPTH * Math.hypot(moveX, moveY), moveX * DRAG_PUSH, moveY * DRAG_PUSH)
   }
 
-  function drop(x: number, y: number) {
-    stamp(x, y, DROP_RADIUS, DROP_DEPTH, 0, 0)
+  function drop(x: number, y: number, strength = 1) {
+    stamp(x, y, DROP_RADIUS, DROP_DEPTH * strength, 0, 0)
   }
 
   function step(): boolean {

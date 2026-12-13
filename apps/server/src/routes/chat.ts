@@ -42,6 +42,7 @@ import { publishExecutionFailure } from '../core/chat/execution-events.js'
 import { persistAssistantTurn } from '../core/chat/persist-assistant.js'
 import { runConversationTurn } from '../core/chat/conversation-turn.js'
 import { persistUserTurn, storeInputMedia, userTurnContent } from '../core/chat/user-turn.js'
+import { resolveMediaOutput } from '../core/media/media-output.js'
 import { executeImageModel, executeTranscriptionModel, executeVideoModel } from '../core/chat/media-execution.js'
 import type { ChatEventDraft, ChatEventPayload, ChatRunSettings, ChatSendRequest, ConversationExecutionConfig } from '@shared/types'
 import type { ChatQueueRequest } from '@shared/types'
@@ -368,34 +369,24 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
             }])
           }
 
-          const resolvedModelInfo = await gateway.getModelInfo(responseModel, responseProvider).catch(() => null)
+          const mediaOutput = await resolveMediaOutput(gateway, responseModel, responseProvider)
           abortController.signal.throwIfAborted()
-          const isVideoOutputModel = resolvedModelInfo?.outputModalities
-            ?.some((modality) => modality.toLowerCase() === 'video') === true
-          const isImageOutputModel = resolvedModelInfo?.outputModalities
-            ?.some((modality) => modality.toLowerCase() === 'image') === true
-          const isDedicatedImageModel = (isImageOutputModel || !resolvedModelInfo?.outputModalities?.length)
-            && gateway.getProvider(responseProvider)?.config.type === 'openrouter'
-            && await gateway.listImageGenerationModels(responseProvider)
-              .then((models) => models.some((item) => item.id === responseModel)).catch(() => false)
-          const isTranscriptionOutputModel = resolvedModelInfo?.outputModalities
-            ?.some((modality) => modality.toLowerCase() === 'transcription') === true
-          if (!isVideoOutputModel && !isDedicatedImageModel && !isTranscriptionOutputModel) return turnMessages
+          if (!mediaOutput) return turnMessages
 
           // Media models answer in one request, outside the agent loop.
-          if (isTranscriptionOutputModel && !providerAudioDataUrls?.length) {
+          if (mediaOutput === 'transcription' && !providerAudioDataUrls?.length) {
             throw new Error('Transcription models require an attached audio file.')
           }
-          attemptedVideoOutput = isVideoOutputModel
+          attemptedVideoOutput = mediaOutput === 'video'
           emitChat({ type: 'stream-start', streamId, scope: 'main', agentId: agentId || undefined,
             agentName: planned.chatAgentName, agentIconUrl: planned.chatAgentIconUrl })
-          if (isTranscriptionOutputModel) {
+          if (mediaOutput === 'transcription') {
             emitChat({ type: 'content-delta', streamId, scope: 'main', block: { type: 'text', text: 'Transcribing audio...' } })
           } else {
             emitChat({ type: 'media-pending', streamId, scope: 'main', media: {
-              kind: isVideoOutputModel ? 'video' : 'image',
+              kind: mediaOutput,
               aspectRatio: reqMediaGeneration?.aspect_ratio,
-              count: isVideoOutputModel ? undefined : reqMediaGeneration?.n,
+              count: mediaOutput === 'video' ? undefined : reqMediaGeneration?.n,
             } })
           }
 
@@ -409,9 +400,9 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
             audioDataUrls: providerAudioDataUrls, mediaSettings: reqMediaGeneration,
             signal: abortController.signal,
           }
-          const media = isVideoOutputModel
+          const media = mediaOutput === 'video'
             ? await executeVideoModel(mediaInput)
-            : isDedicatedImageModel ? await executeImageModel(mediaInput) : await executeTranscriptionModel(mediaInput)
+            : mediaOutput === 'image' ? await executeImageModel(mediaInput) : await executeTranscriptionModel(mediaInput)
           abortController.signal.throwIfAborted()
           if (media.videos?.length) {
             emitChat({ type: 'media-added', streamId, scope: 'main', blocks: media.videos.map((url) => ({ type: 'video', mediaId: url, url })) })

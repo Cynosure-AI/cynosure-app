@@ -51,6 +51,8 @@ All notable changes to Cynosure are documented in this file.
 - Checkboxes look the same everywhere and their check is readable in every theme;
   it was white on yellow in Netrunner.
 - Checkboxes in lists are always visible instead of only on hover.
+- **Image, video and transcription models start right away.** They skip automatic
+  memory and tool selection, which chat results from these models never used.
 - **Deleting a chat asks first.** The sidebar used to delete it right away.
 - **Saving works the same everywhere.** Agents, schedules, channels, MCP servers,
   project settings and Memory documents show one bar with **Save** and **Discard**
