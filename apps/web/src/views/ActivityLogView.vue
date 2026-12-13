@@ -7,7 +7,9 @@ import type { ActivityItem, ActivityKind, ActivityTotalsByKind, AgentInstance, M
 import { useAgentDefinitionsStore } from "../stores/agent-definitions.store";
 import { useMemoryJobsStore } from "../stores/memory-jobs.store";
 import { SK_ACTIVITY_LOG_FILTERS } from "../utils/storage-keys";
-import HoverMenu from "../components/shared/HoverMenu.vue";
+import Menu from "../components/shared/Menu.vue";
+import MenuItem from "../components/shared/MenuItem.vue";
+import MenuSeparator from "../components/shared/MenuSeparator.vue";
 import ModalDialog from "../components/shared/ModalDialog.vue";
 import MemoryInlineDiff from "../components/memory/MemoryInlineDiff.vue";
 
@@ -22,6 +24,8 @@ const loadingMore = ref(false);
 const hasMore = ref(false);
 const totalItems = ref(0);
 const searchQuery = ref("");
+const kindFilterOpen = ref(false);
+const kindFilterButtonRef = ref<HTMLElement | null>(null);
 const now = ref(Date.now());
 const stoppingIds = ref<Set<string>>(new Set());
 const cancellingJobIds = ref<Set<string>>(new Set());
@@ -660,102 +664,66 @@ watch(searchQuery, () => {
 
     <div class="mx-auto max-w-7xl px-4 py-6 pb-12 sm:px-6 lg:px-8">
       <div class="mb-5 mx-auto flex max-w-7xl flex-col gap-2 sm:flex-row sm:items-center">
-        <HoverMenu
-          placement="below"
-          :max-width="292"
-          :close-delay="180"
+        <button
+          ref="kindFilterButtonRef"
+          type="button"
+          class="inline-flex w-full items-center justify-between gap-3 rounded-lg border border-theme-800 bg-theme-900/80 px-3 py-2 text-[13px] text-theme-300 transition hover:border-theme-700 hover:bg-theme-800 hover:text-theme-100 sm:w-48"
+          :class="{ 'filter-chip-active text-accent-700 dark:text-accent-fg': selectedKinds.length > 0 }"
+          aria-haspopup="menu"
+          :aria-expanded="kindFilterOpen"
+          @click="kindFilterOpen = !kindFilterOpen"
         >
-          <template #trigger="{ open, toggle }">
-            <button
-              type="button"
-              class="inline-flex w-full items-center justify-between gap-3 rounded-lg border border-theme-800 bg-theme-900/80 px-3 py-2 text-[13px] text-theme-300 transition hover:border-theme-700 hover:bg-theme-800 hover:text-theme-100 sm:w-48"
-              :class="{ 'filter-chip-active text-accent-700 dark:text-accent-fg': selectedKinds.length > 0 }"
-              aria-haspopup="menu"
-              :aria-expanded="open"
-              @click.stop="toggle"
-            >
-              <span class="inline-flex min-w-0 items-center gap-2">
-                <Icon
-                  icon="lucide:list-filter"
-                  class="h-4 w-4 shrink-0"
-                />
-                <span class="truncate">{{ selectedKindSummary }}</span>
-              </span>
-              <span class="inline-flex shrink-0 items-center gap-1.5">
-                <span class="rounded-full bg-theme-700/55 px-1.5 py-0.5 text-[11px] tabular-nums text-theme-300">
-                  {{ selectedKinds.length }}/{{ filterOptions.length }}
-                </span>
-                <Icon
-                  icon="lucide:chevron-down"
-                  class="h-3.5 w-3.5 text-ink-muted transition"
-                  :class="{ 'rotate-180': open }"
-                />
-              </span>
-            </button>
-          </template>
-
-          <template #content>
-            <div
-              class="w-72"
-              role="menu"
-              @click.stop
-            >
-              <button
-                type="button"
-                class="mb-1 flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-[13px] text-theme-300 transition hover:bg-theme-800 hover:text-theme-100"
-                :class="{ 'filter-menu-active text-accent-700 dark:text-accent-fg': allKindsSelected || defaultKindsSelected }"
-                @click="toggleAllKinds"
-              >
-                <span class="inline-flex items-center gap-2">
-                  <span class="flex h-4 w-4 items-center justify-center rounded border border-theme-600">
-                    <Icon
-                      v-if="allKindsSelected || defaultKindsSelected"
-                      icon="lucide:check"
-                      class="h-3 w-3"
-                    />
-                  </span>
-                  <Icon
-                    icon="lucide:list-filter"
-                    class="h-3.5 w-3.5"
-                  />
-                  All Activity
-                </span>
-                <span class="rounded-full bg-theme-700/55 px-1.5 py-0.5 text-[11px] tabular-nums text-ink-secondary">{{ allActivityTotal }}</span>
-              </button>
-
-              <div class="my-1 h-px bg-theme-800" />
-
-              <label
-                v-for="option in filterOptions"
-                :key="option.value"
-                class="flex cursor-pointer items-center justify-between rounded-md px-2.5 py-2 text-[13px] text-theme-300 transition hover:bg-theme-800 hover:text-theme-100"
-                :class="{ 'filter-menu-active text-accent-700 dark:text-accent-fg': selectedKinds.includes(option.value) }"
-              >
-                <span class="inline-flex min-w-0 items-center gap-2">
-                  <span class="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-theme-600">
-                    <Icon
-                      v-if="selectedKinds.includes(option.value)"
-                      icon="lucide:check"
-                      class="h-3 w-3"
-                    />
-                  </span>
-                  <Icon
-                    :icon="option.icon"
-                    class="h-3.5 w-3.5 shrink-0"
-                  />
-                  <span class="truncate">{{ option.label }}</span>
-                </span>
-                <span class="rounded-full bg-theme-700/55 px-1.5 py-0.5 text-[11px] tabular-nums text-ink-secondary">{{ totalByKind[option.value] }}</span>
-                <input
-                  type="checkbox"
-                  class="sr-only"
-                  :checked="selectedKinds.includes(option.value)"
-                  @change="toggleKind(option.value)"
-                >
-              </label>
-            </div>
-          </template>
-        </HoverMenu>
+          <span class="inline-flex min-w-0 items-center gap-2">
+            <Icon
+              icon="lucide:list-filter"
+              class="h-4 w-4 shrink-0"
+            />
+            <span class="truncate">{{ selectedKindSummary }}</span>
+          </span>
+          <span class="inline-flex shrink-0 items-center gap-1.5">
+            <span class="rounded-full bg-theme-700/55 px-1.5 py-0.5 text-[11px] tabular-nums text-theme-300">
+              {{ selectedKinds.length }}/{{ filterOptions.length }}
+            </span>
+            <Icon
+              icon="lucide:chevron-down"
+              class="h-3.5 w-3.5 text-ink-muted transition"
+              :class="{ 'rotate-180': kindFilterOpen }"
+            />
+          </span>
+        </button>
+        <Menu
+          :open="kindFilterOpen"
+          :anchor="kindFilterButtonRef"
+          label="Activity types"
+          class="w-72"
+          @close="kindFilterOpen = false"
+        >
+          <MenuItem
+            icon="lucide:list-filter"
+            :checked="allKindsSelected || defaultKindsSelected"
+            keep-open
+            @select="toggleAllKinds"
+          >
+            All Activity
+            <template #trailing>
+              <span class="rounded-full bg-theme-700/55 px-1.5 py-0.5 text-[11px] tabular-nums text-ink-secondary">{{ allActivityTotal }}</span>
+            </template>
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem
+            v-for="option in filterOptions"
+            :key="option.value"
+            :icon="option.icon"
+            :checked="selectedKinds.includes(option.value)"
+            keep-open
+            @select="toggleKind(option.value)"
+          >
+            {{ option.label }}
+            <template #trailing>
+              <span class="rounded-full bg-theme-700/55 px-1.5 py-0.5 text-[11px] tabular-nums text-ink-secondary">{{ totalByKind[option.value] }}</span>
+            </template>
+          </MenuItem>
+        </Menu>
 
         <div class="relative min-w-0 flex-1">
           <Icon
@@ -1119,10 +1087,6 @@ watch(searchQuery, () => {
   border-color: color-mix(in srgb, var(--color-accent-500) 50%, transparent);
   background: color-mix(in srgb, var(--color-accent-500) 13%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent-500) 12%, transparent) inset;
-}
-
-.filter-menu-active {
-  background: color-mix(in srgb, var(--color-accent-500) 10%, transparent);
 }
 
 .activity-marker {

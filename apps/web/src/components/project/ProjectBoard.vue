@@ -6,6 +6,7 @@ import ModalDialog from '../shared/ModalDialog.vue'
 import AgentSelect from '../shared/AgentSelect.vue'
 import ProjectTaskWorkLog from './ProjectTaskWorkLog.vue'
 import ProjectTaskAttachments from './ProjectTaskAttachments.vue'
+import { contextMenuAnchor } from '../shared/popover'
 import ProjectTaskContextMenu, { type TaskContextMenu } from './ProjectTaskContextMenu.vue'
 import { api } from '../../api/client'
 import { useProjectsStore } from '../../stores/projects.store'
@@ -254,14 +255,7 @@ function assignTask(task: ProjectTaskDto, assigneeAgentId: string | null): void 
 }
 
 function openContextMenu(task: ProjectTaskDto, event: MouseEvent): void {
-  // The context-menu key reports no pointer position; open at the card instead.
-  const fromKeyboard = event.clientX === 0 && event.clientY === 0
-  const card = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  contextMenu.value = {
-    task,
-    x: fromKeyboard ? card.left + 12 : event.clientX,
-    y: fromKeyboard ? card.top + 12 : event.clientY,
-  }
+  contextMenu.value = { task, anchor: contextMenuAnchor(event) }
 }
 
 function startTaskChat(task: ProjectTaskDto & { assignee?: string }): void {

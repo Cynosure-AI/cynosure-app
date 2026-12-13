@@ -28,6 +28,7 @@ function mountView() {
     attachTo: document.body,
     global: {
       stubs: {
+        teleport: true,
         RouterLink: { template: '<a><slot /></a>' },
         ProjectIcon: true,
         ProjectForm: true,
@@ -59,7 +60,7 @@ describe('ProjectsView card actions', () => {
     await openMenu(wrapper)
     expect(wrapper.find('[role="menu"]').exists()).toBe(true)
 
-    document.body.click()
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     await flushPromises()
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
 

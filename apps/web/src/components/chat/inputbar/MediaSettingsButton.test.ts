@@ -13,7 +13,7 @@ describe('MediaSettingsButton', () => {
     }])
     const wrapper = mount(MediaSettingsButton, {
       props: { kind: 'video', providerId: 'p1', model: 'video-model', value: null },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { teleport: true, Icon: true } },
     })
     await flushPromises()
     await wrapper.get('button[aria-label="Video generation settings"]').trigger('click')
@@ -33,7 +33,7 @@ describe('MediaSettingsButton', () => {
     }])
     const wrapper = mount(MediaSettingsButton, {
       props: { kind: 'image', providerId: 'p1', model: 'image-model', value: null },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { teleport: true, Icon: true } },
     })
     await flushPromises()
     await wrapper.get('button[aria-label="Image generation settings"]').trigger('click')

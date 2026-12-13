@@ -52,7 +52,7 @@ beforeEach(() => {
 async function render() {
   const wrapper = shallowMount(AppSidebar, { global: {
     renderStubDefaultSlot: true,
-    stubs: { RouterLink: { template: '<a><slot /></a>' } },
+    stubs: { teleport: true, Menu: false, MenuItem: false, PopoverPanel: false, RouterLink: { template: '<a><slot /></a>' } },
   } })
   await flushPromises()
   return wrapper
@@ -121,6 +121,7 @@ test('switching views opens a closed section and Escape dismisses its menu', asy
   expect(wrapper.get('.recent-region .region-toggle').attributes('aria-expanded')).toBe('true')
 
   await wrapper.get('[aria-label="Agents options"]').trigger('click')
-  await wrapper.get('[role="menu"]').trigger('keydown', { key: 'Escape' })
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await flushPromises()
   expect(wrapper.find('[role="menu"]').exists()).toBe(false)
 })

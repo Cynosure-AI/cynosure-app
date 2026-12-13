@@ -5,6 +5,10 @@ import { Icon } from '@iconify/vue'
 import { useChatStore } from '../../stores/chat.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useProviderStore } from '../../stores/provider.store'
+import Menu from '../shared/Menu.vue'
+import MenuItem from '../shared/MenuItem.vue'
+import MenuLabel from '../shared/MenuLabel.vue'
+import MenuSeparator from '../shared/MenuSeparator.vue'
 import ModalDialog from '../shared/ModalDialog.vue'
 
 const emit = defineEmits<{ search: [] }>()
@@ -14,6 +18,7 @@ const agentDefs = useAgentDefinitionsStore()
 const providerStore = useProviderStore()
 const router = useRouter()
 
+const buttonRef = ref<HTMLElement | null>(null)
 const menuOpen = ref(false)
 const saveModalOpen = ref(false)
 const newAgentName = ref('')
@@ -42,11 +47,6 @@ const hasActiveChat = computed(() => Boolean(chatStore.activeConversationId))
 const activeConversationPinned = computed(() => activeConversation.value?.pinned === true)
 const hasAgentActions = computed(() => canReset.value || canShowSaveAction.value)
 
-function openSearch(): void {
-  menuOpen.value = false
-  emit('search')
-}
-
 async function togglePin(): Promise<void> {
   const conversationId = chatStore.activeConversationId
   if (!conversationId) return
@@ -54,17 +54,6 @@ async function togglePin(): Promise<void> {
   const pinned = chatStore.activeConversation?.pinned === true
   await chatStore.pinConversation(conversationId, !pinned)
   await chatStore.loadConversations()
-  menuOpen.value = false
-}
-
-async function resetConfig(): Promise<void> {
-  menuOpen.value = false
-  await chatStore.resetToDefaults()
-}
-
-async function applyChanges(): Promise<void> {
-  await chatStore.applyOverridesToAgent()
-  menuOpen.value = false
 }
 
 function openSaveModal(): void {
@@ -72,7 +61,6 @@ function openSaveModal(): void {
   newAgentName.value = currentAgent ? `${currentAgent.name} (copy)` : ''
   newAgentDescription.value = currentAgent?.description || ''
   saveModalOpen.value = true
-  menuOpen.value = false
 }
 
 async function saveAsNewAgent(): Promise<void> {
@@ -120,13 +108,14 @@ async function saveAsNewAgent(): Promise<void> {
 <template>
   <div class="relative shrink-0">
     <button
+      ref="buttonRef"
       type="button"
       class="relative flex h-7 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-theme-800 hover:text-theme-200"
       title="Chat / Agent Settings"
       aria-label="Chat / Agent Settings"
       aria-haspopup="menu"
       :aria-expanded="menuOpen"
-      @click.stop="menuOpen = !menuOpen"
+      @click="menuOpen = !menuOpen"
     >
       <Icon
         icon="lucide:ellipsis"
@@ -139,120 +128,75 @@ async function saveAsNewAgent(): Promise<void> {
       />
     </button>
 
-    <div
-      v-if="menuOpen"
-      role="menu"
-      aria-label="Chat / Agent Settings"
-      class="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-xl border border-theme-700 bg-theme-950 py-1.5 shadow-2xl"
-      @click.stop
+    <Menu
+      :open="menuOpen"
+      :anchor="buttonRef"
+      label="Chat / Agent Settings"
+      align="end"
+      class="w-56"
+      @close="menuOpen = false"
     >
-      <div class="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-        Chat
-      </div>
-      <button
-        v-if="hasActiveChat"
-        type="button"
-        role="menuitem"
-        class="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-theme-300 hover:bg-theme-800"
-        @click="openSearch"
-      >
-        <Icon
+      <MenuLabel>Chat</MenuLabel>
+      <template v-if="hasActiveChat">
+        <MenuItem
           icon="lucide:search"
-          class="h-4 w-4 text-ink-muted"
-        />
-        Search
-      </button>
-      <button
-        v-if="hasActiveChat"
-        type="button"
-        role="menuitem"
-        class="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-theme-300 hover:bg-theme-800"
-        @click="togglePin"
-      >
-        <Icon
+          @select="emit('search')"
+        >
+          Search
+        </MenuItem>
+        <MenuItem
           :icon="activeConversationPinned ? 'lucide:pin-off' : 'lucide:pin'"
-          class="h-4 w-4 text-theme-300"
-        />
-        {{ activeConversationPinned ? 'Unpin Chat' : 'Pin Chat' }}
-      </button>
+          @select="togglePin"
+        >
+          {{ activeConversationPinned ? 'Unpin Chat' : 'Pin Chat' }}
+        </MenuItem>
+      </template>
       <p
         v-else
-        class="px-3 py-2 text-sm text-ink-faint"
+        class="px-2.5 py-2 text-[13px] text-ink-faint"
       >
         No chat selected
       </p>
 
-      <div
-        role="separator"
-        class="mx-3 my-1 border-t border-theme-800"
-      />
-      <div class="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-        Agent
-      </div>
+      <MenuSeparator />
+      <MenuLabel>Agent</MenuLabel>
       <p
         v-if="changedFields.length"
-        class="px-3 py-1.5 text-[10px] leading-relaxed text-ink-muted"
+        class="px-2.5 py-1.5 text-[11px] leading-relaxed text-ink-muted"
       >
         Changed: {{ changedFields.join(', ') }}
       </p>
-      <button
+      <MenuItem
         v-if="hasOverrides"
-        type="button"
-        role="menuitem"
+        icon="lucide:check"
+        tone="warning"
         :title="'Apply Updated: ' + chatStore.agentOverrideFields.join(',')"
-        class="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-amber-300 hover:bg-theme-800"
-        @click="applyChanges"
+        @select="chatStore.applyOverridesToAgent()"
       >
-        <Icon
-          icon="lucide:check"
-          class="h-4 w-4"
-        />
         Apply Changes
-      </button>
-
-      <!-- Reset to Defaults — yellow -->
-      <button
+      </MenuItem>
+      <MenuItem
         v-if="canReset"
-        type="button"
-        role="menuitem"
-        class="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-amber-300 hover:bg-theme-800"
-        @click="resetConfig"
+        icon="lucide:rotate-ccw"
+        tone="warning"
+        @select="chatStore.resetToDefaults()"
       >
-        <Icon
-          icon="lucide:rotate-ccw"
-          class="h-4 w-4 text-amber-300"
-        />
         Reset to Defaults
-      </button>
-
-      <!-- Save as New Agent — white -->
-      <button
+      </MenuItem>
+      <MenuItem
         v-if="canShowSaveAction"
-        type="button"
-        role="menuitem"
-        class="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-theme-300 hover:bg-theme-800"
-        @click="openSaveModal"
+        icon="lucide:bot"
+        @select="openSaveModal"
       >
-        <Icon
-          icon="lucide:bot"
-          class="h-4 w-4 text-theme-100"
-        />
         Save as New Agent
-      </button>
+      </MenuItem>
       <p
         v-if="!hasAgentActions"
-        class="px-3 py-2 text-sm text-ink-faint"
+        class="px-2.5 py-2 text-[13px] text-ink-faint"
       >
         No agent changes
       </p>
-    </div>
-
-    <div
-      v-if="menuOpen"
-      class="fixed inset-0 z-40"
-      aria-hidden="true"
-      @click="menuOpen = false"
-    />
+    </Menu>
   </div>
 
   <ModalDialog

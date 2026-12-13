@@ -64,9 +64,18 @@ All notable changes to Cynosure are documented in this file.
   in an error, and a reply that reaches the output limit is kept and marked.
 - **Icons and fonts ship with the app** instead of loading from Iconify and Google
   Fonts, so the interface works offline.
+- The reasoning level, the activity filter and the schedule frequency open on
+  click instead of on hover.
 
 ### Fixed
 
+- **Menus behave the same everywhere:** Escape, arrow keys and clicking outside
+  work in all of them, and they stay inside the window. Escape did nothing in the
+  account menu, the chat "…" menu, the composer's "+" menu and a chat's
+  right-click menu.
+- Renaming a chat from the global chat list selects the title right away, and
+  **Delete** is disabled there for pinned chats, which the server refuses to
+  delete.
 - Theme previews in **Settings → Appearance** show each theme's real colors, and
   Monochrome has its icon again.
 - Errors when renaming or saving a chat are shown in red.

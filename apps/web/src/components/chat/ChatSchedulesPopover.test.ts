@@ -25,7 +25,7 @@ describe('ChatSchedulesPopover', () => {
   })
 
   it('shows only enabled schedules for the current agent', async () => {
-    const wrapper = mount(ChatSchedulesPopover, { global: { stubs: { Icon: true } } })
+    const wrapper = mount(ChatSchedulesPopover, { global: { stubs: { teleport: true, Icon: true } } })
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Schedules"]').exists()).toBe(true))
     await wrapper.get('button[aria-label="Schedules"]').trigger('click')
     const text = wrapper.get('[role="dialog"]').text()
@@ -41,14 +41,14 @@ describe('ChatSchedulesPopover', () => {
   ])('hides the header button when this agent has no enabled schedules ($jobs)', async ({ jobs }) => {
     mocks.chatStore.activeAgentId = 'agent-2'
     mocks.list.mockResolvedValue(jobs)
-    const wrapper = mount(ChatSchedulesPopover, { global: { stubs: { Icon: true } } })
+    const wrapper = mount(ChatSchedulesPopover, { global: { stubs: { teleport: true, Icon: true } } })
     await vi.waitFor(() => expect(mocks.list).toHaveBeenCalled())
     expect(wrapper.find('button').exists()).toBe(false)
     wrapper.unmount()
   })
 
   it('opens the selected schedule details page', async () => {
-    const wrapper = mount(ChatSchedulesPopover, { global: { stubs: { Icon: true } } })
+    const wrapper = mount(ChatSchedulesPopover, { global: { stubs: { teleport: true, Icon: true } } })
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Schedules"]').exists()).toBe(true))
     await wrapper.get('button[aria-label="Schedules"]').trigger('click')
     await wrapper.get('button[aria-label="Open schedule Enabled"]').trigger('click')

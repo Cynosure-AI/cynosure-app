@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import Menu from '../components/shared/Menu.vue'
+import MenuItem from '../components/shared/MenuItem.vue'
+import MenuSeparator from '../components/shared/MenuSeparator.vue'
 import ModalDialog from '../components/shared/ModalDialog.vue'
 import ProjectForm, { type ProjectDraft } from '../components/project/ProjectForm.vue'
 import { useProjectsStore } from '../stores/projects.store'
@@ -23,7 +26,7 @@ const createOpen = ref(false)
 const creating = ref(false)
 const createError = ref('')
 const draft = ref<ProjectDraft>(emptyDraft())
-const openMenuId = ref<string | null>(null)
+const openMenu = ref<{ project: ProjectDto; anchor: HTMLElement } | null>(null)
 const pendingDelete = ref<ProjectDto | null>(null)
 const actionError = ref('')
 
@@ -86,20 +89,13 @@ function agentIconUrl(agentId: string | null): string | null {
   return agentId ? (agentDefs.get(agentId)?.iconUrl || null) : cyno.brandIconUrl
 }
 
-function toggleMenu(projectId: string): void {
-  openMenuId.value = openMenuId.value === projectId ? null : projectId
-}
-
-function closeMenu(): void {
-  openMenuId.value = null
-}
-
-function closeMenuOnEscape(event: KeyboardEvent): void {
-  if (event.key === 'Escape') closeMenu()
+function toggleMenu(project: ProjectDto, event: MouseEvent): void {
+  openMenu.value = openMenu.value?.project.id === project.id
+    ? null
+    : { project, anchor: event.currentTarget as HTMLElement }
 }
 
 function editProject(project: ProjectDto): void {
-  closeMenu()
   void router.push({ name: 'project-detail', params: { id: project.id }, query: { tab: 'settings' } })
 }
 
@@ -113,12 +109,10 @@ async function runAction(action: () => Promise<unknown>): Promise<void> {
 }
 
 function toggleArchived(project: ProjectDto): void {
-  closeMenu()
   void runAction(() => projectsStore.update(project.id, { archived: !project.archived }))
 }
 
 function requestDelete(project: ProjectDto): void {
-  closeMenu()
   pendingDelete.value = project
 }
 
@@ -133,15 +127,8 @@ watch(() => route.query.new, (value) => {
 }, { immediate: true })
 
 onMounted(() => {
-  document.addEventListener('click', closeMenu)
-  document.addEventListener('keydown', closeMenuOnEscape)
   void projectsStore.load()
   if (!agentDefs.loaded) void agentDefs.load()
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('click', closeMenu)
-  document.removeEventListener('keydown', closeMenuOnEscape)
 })
 </script>
 
@@ -303,62 +290,51 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="flex h-7 w-7 items-center justify-center rounded-md text-ink-muted opacity-0 transition hover:bg-theme-700 hover:text-theme-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 group-hover:opacity-100 max-md:opacity-100"
-              :class="{ 'bg-theme-700 text-theme-100 opacity-100': openMenuId === project.id }"
+              :class="{ 'bg-theme-700 text-theme-100 opacity-100': openMenu?.project.id === project.id }"
               :aria-label="`${project.name} options`"
               aria-haspopup="menu"
-              :aria-expanded="openMenuId === project.id"
-              @click.stop="toggleMenu(project.id)"
+              :aria-expanded="openMenu?.project.id === project.id"
+              @click="toggleMenu(project, $event)"
             >
               <Icon
                 icon="lucide:ellipsis-vertical"
                 class="h-4 w-4"
               />
             </button>
-            <div
-              v-if="openMenuId === project.id"
-              role="menu"
-              class="absolute right-0 top-8 z-30 w-40 overflow-hidden rounded-lg border border-theme-700 bg-theme-900 py-1 shadow-xl"
-              @click.stop
-            >
-              <button
-                type="button"
-                role="menuitem"
-                class="flex w-full items-center gap-2 px-3 py-2 text-xs text-theme-300 hover:bg-theme-800"
-                @click="editProject(project)"
-              >
-                <Icon
-                  icon="lucide:pencil"
-                  class="h-3.5 w-3.5"
-                /> Edit
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                class="flex w-full items-center gap-2 px-3 py-2 text-xs text-theme-300 hover:bg-theme-800"
-                @click="toggleArchived(project)"
-              >
-                <Icon
-                  :icon="project.archived ? 'lucide:archive-restore' : 'lucide:archive'"
-                  class="h-3.5 w-3.5"
-                /> {{ project.archived ? 'Restore' : 'Archive' }}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                class="flex w-full items-center gap-2 border-t border-theme-800 px-3 py-2 text-xs text-red-300 hover:bg-red-500/10"
-                @click="requestDelete(project)"
-              >
-                <Icon
-                  icon="lucide:trash-2"
-                  class="h-3.5 w-3.5"
-                /> Delete
-              </button>
-            </div>
           </div>
         </div>
       </div>
     </main>
 
+    <Menu
+      :open="Boolean(openMenu)"
+      :anchor="openMenu?.anchor"
+      :label="`${openMenu?.project.name} options`"
+      align="end"
+      class="w-40"
+      @close="openMenu = null"
+    >
+      <MenuItem
+        icon="lucide:pencil"
+        @select="editProject(openMenu!.project)"
+      >
+        Edit
+      </MenuItem>
+      <MenuItem
+        :icon="openMenu?.project.archived ? 'lucide:archive-restore' : 'lucide:archive'"
+        @select="toggleArchived(openMenu!.project)"
+      >
+        {{ openMenu?.project.archived ? 'Restore' : 'Archive' }}
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem
+        icon="lucide:trash-2"
+        tone="danger"
+        @select="requestDelete(openMenu!.project)"
+      >
+        Delete
+      </MenuItem>
+    </Menu>
 
     <ModalDialog
       :show="Boolean(pendingDelete)"

@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
+import Menu from '../shared/Menu.vue'
+import MenuItem from '../shared/MenuItem.vue'
+import MenuLabel from '../shared/MenuLabel.vue'
+import MenuSeparator from '../shared/MenuSeparator.vue'
+import type { PopoverAnchor } from '../shared/popover'
 import type { ProjectTaskDto } from '@shared/types'
 import type { AgentDefinition } from '../../api/types'
 
 export interface TaskContextMenu {
   task: ProjectTaskDto
-  x: number
-  y: number
+  anchor: PopoverAnchor
 }
 
 const props = defineProps<{
@@ -24,16 +28,16 @@ const emit = defineEmits<{
   delete: [task: ProjectTaskDto]
 }>()
 
-const EDGE = 8
 /** How long the agent list survives the pointer crossing other items on its way there. */
 const AGENTS_CLOSE_DELAY = 300
 
-const menuRef = ref<HTMLElement | null>(null)
-const assignRef = ref<HTMLElement | null>(null)
-const position = ref({ left: 0, top: 0 })
+const assignItem = ref<InstanceType<typeof MenuItem> | null>(null)
 const agentsOpen = ref(false)
-const agentsStyle = ref<Record<string, string>>({})
+/** Only a list opened by click or keyboard takes focus; hovering must not steal it. */
+const focusAgents = ref(false)
 let agentsCloseTimer: ReturnType<typeof setTimeout> | null = null
+
+const isDone = computed(() => props.menu?.task.status === 'done')
 
 /** Same order as the agent picker: favorites first, then the user's order. */
 const sortedAgents = computed(() => [...props.agents].sort((a, b) => {
@@ -41,46 +45,15 @@ const sortedAgents = computed(() => [...props.agents].sort((a, b) => {
   return (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name)
 }))
 
-function items(container: HTMLElement | null): HTMLElement[] {
-  return container ? [...container.querySelectorAll<HTMLElement>(':scope > [role="menuitem"]:not(:disabled), :scope > [role="menuitemradio"]')] : []
-}
-
-/** Keep the menu inside the window, measured once it has rendered. */
-async function place(): Promise<void> {
-  if (!props.menu) return
-  position.value = { left: props.menu.x, top: props.menu.y }
-  await nextTick()
-  const el = menuRef.value
-  if (!el) return
-  const { width, height } = el.getBoundingClientRect()
-  position.value = {
-    left: Math.max(EDGE, Math.min(props.menu.x, window.innerWidth - width - EDGE)),
-    top: Math.max(EDGE, Math.min(props.menu.y, window.innerHeight - height - EDGE)),
-  }
-  items(el)[0]?.focus()
-}
-
-/** The agent list opens beside the menu, on whichever side has room. */
-async function openAgents(focus = false): Promise<void> {
+function openAgents(focus = false): void {
   cancelCloseAgents()
+  focusAgents.value = focus
   agentsOpen.value = true
-  await nextTick()
-  const trigger = assignRef.value?.getBoundingClientRect()
-  const list = document.querySelector<HTMLElement>('[data-task-agent-menu]')
-  if (!trigger || !list) return
-  const { width, height } = list.getBoundingClientRect()
-  const right = trigger.right + width + EDGE <= window.innerWidth
-  agentsStyle.value = {
-    left: `${right ? trigger.right - 4 : Math.max(EDGE, trigger.left - width + 4)}px`,
-    top: `${Math.max(EDGE, Math.min(trigger.top - 4, window.innerHeight - height - EDGE))}px`,
-  }
-  if (focus) (list.querySelector<HTMLElement>('[aria-checked="true"]') ?? items(list)[0])?.focus()
 }
 
-function closeAgents(refocus = false): void {
+function closeAgents(): void {
   cancelCloseAgents()
   agentsOpen.value = false
-  if (refocus) assignRef.value?.focus()
 }
 
 function cancelCloseAgents(): void {
@@ -90,204 +63,116 @@ function cancelCloseAgents(): void {
 
 function scheduleCloseAgents(): void {
   if (!agentsOpen.value || agentsCloseTimer) return
-  agentsCloseTimer = setTimeout(() => closeAgents(), AGENTS_CLOSE_DELAY)
+  agentsCloseTimer = setTimeout(closeAgents, AGENTS_CLOSE_DELAY)
 }
 
-function pick(action: () => void): void {
-  action()
+function assign(agentId: string | null): void {
+  emit('assign', props.menu!.task, agentId)
   emit('close')
 }
 
-function onKeydown(event: KeyboardEvent, container: 'menu' | 'agents'): void {
-  const list = container === 'menu' ? items(menuRef.value) : items(document.querySelector('[data-task-agent-menu]'))
-  const index = list.indexOf(document.activeElement as HTMLElement)
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault()
-    const step = event.key === 'ArrowDown' ? 1 : -1
-    list[(index + step + list.length) % list.length]?.focus()
-  } else if (container === 'menu' && event.key === 'ArrowRight' && document.activeElement === assignRef.value) {
-    event.preventDefault()
-    void openAgents(true)
-  } else if (container === 'agents' && event.key === 'ArrowLeft') {
-    event.preventDefault()
-    closeAgents(true)
-  }
-}
-
-function onPointerDown(event: MouseEvent): void {
-  if (!(event.target as HTMLElement).closest('[data-task-context-menu]')) emit('close')
-}
-
-function onWindowKeydown(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || !props.menu) return
-  if (agentsOpen.value) closeAgents(true)
-  else emit('close')
-}
-
-function onDismiss(event: Event): void {
-  // Scrolling the menus themselves (the agent list) keeps them open; scrolling the page would strand them.
-  if (event.target instanceof Element && event.target.closest('[data-task-context-menu]')) return
-  if (props.menu) emit('close')
-}
-
-watch(() => props.menu, (menu) => {
-  closeAgents()
-  if (menu) void place()
-})
-
-onMounted(() => {
-  document.addEventListener('mousedown', onPointerDown)
-  window.addEventListener('keydown', onWindowKeydown)
-  window.addEventListener('resize', onDismiss)
-  window.addEventListener('scroll', onDismiss, true)
-})
-onBeforeUnmount(() => {
-  cancelCloseAgents()
-  document.removeEventListener('mousedown', onPointerDown)
-  window.removeEventListener('keydown', onWindowKeydown)
-  window.removeEventListener('resize', onDismiss)
-  window.removeEventListener('scroll', onDismiss, true)
-})
+watch(() => props.menu, closeAgents)
+onBeforeUnmount(cancelCloseAgents)
 </script>
 
 <template>
-  <Teleport to="body">
-    <template v-if="menu">
-      <div
-        ref="menuRef"
-        data-task-context-menu
-        data-testid="task-context-menu"
-        class="fixed z-80 w-52 overflow-hidden rounded-lg border border-theme-700 bg-theme-900 py-1 shadow-2xl shadow-black/50"
-        :style="{ left: `${position.left}px`, top: `${position.top}px` }"
-        role="menu"
-        :aria-label="`Actions for ${menu.task.title}`"
-        @contextmenu.prevent
-        @keydown="onKeydown($event, 'menu')"
-      >
-        <div class="truncate border-b border-theme-800 px-3 py-2 text-[11px] text-ink-muted">
-          {{ menu.task.title }}
-        </div>
-        <button
-          type="button"
-          class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-theme-300 hover:bg-theme-800 focus:bg-theme-800 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-          role="menuitem"
-          :disabled="menu.task.status === 'done'"
-          :title="menu.task.status === 'done' ? 'This task is already done' : 'Start a chat for this task'"
-          @click="pick(() => emit('run', menu!.task))"
-          @mouseenter="scheduleCloseAgents"
-        >
-          <Icon
-            icon="lucide:play"
-            class="h-3.5 w-3.5 text-accent-fg"
-          /> Run
-        </button>
-        <button
-          ref="assignRef"
-          type="button"
-          class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-theme-300 hover:bg-theme-800 focus:bg-theme-800 focus:outline-none"
-          :class="{ 'bg-theme-800': agentsOpen }"
-          role="menuitem"
-          aria-haspopup="menu"
-          :aria-expanded="agentsOpen"
-          @click="agentsOpen ? closeAgents() : openAgents(true)"
-          @mouseenter="openAgents()"
-        >
-          <Icon
-            icon="lucide:bot"
-            class="h-3.5 w-3.5"
-          /> Assign agent
-          <Icon
-            icon="lucide:chevron-right"
-            class="ml-auto h-3.5 w-3.5 text-ink-muted"
-          />
-        </button>
-        <button
-          type="button"
-          class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-theme-300 hover:bg-theme-800 focus:bg-theme-800 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-          role="menuitem"
-          :disabled="menu.task.status === 'done'"
-          @click="pick(() => emit('done', menu!.task))"
-          @mouseenter="scheduleCloseAgents"
-        >
-          <Icon
-            icon="lucide:circle-check"
-            class="h-3.5 w-3.5 text-status-success"
-          /> Mark as done
-        </button>
-        <button
-          type="button"
-          class="flex w-full items-center gap-2 border-t border-theme-800 px-3 py-2 text-left text-xs text-red-300 hover:bg-red-500/10 focus:bg-red-500/10 focus:outline-none"
-          role="menuitem"
-          @click="pick(() => emit('delete', menu!.task))"
-          @mouseenter="scheduleCloseAgents"
-        >
-          <Icon
-            icon="lucide:trash-2"
-            class="h-3.5 w-3.5"
-          /> Delete
-        </button>
-      </div>
-
-      <div
-        v-if="agentsOpen"
-        data-task-context-menu
-        data-task-agent-menu
-        class="fixed z-81 max-h-72 w-56 overflow-y-auto rounded-lg border border-theme-700 bg-theme-900 py-1 shadow-2xl shadow-black/50"
-        :style="agentsStyle"
-        role="menu"
-        aria-label="Assign agent"
-        @mouseenter="cancelCloseAgents"
-        @contextmenu.prevent
-        @keydown="onKeydown($event, 'agents')"
-      >
-        <button
-          type="button"
-          class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-theme-300 hover:bg-theme-800 focus:bg-theme-800 focus:outline-none"
-          role="menuitemradio"
-          :aria-checked="!menu.task.assigneeAgentId"
-          @click="pick(() => emit('assign', menu!.task, null))"
-        >
-          <Icon
-            icon="lucide:message-square"
-            class="h-3.5 w-3.5 shrink-0"
-          />
-          <span class="truncate">Project default</span>
-          <Icon
-            v-if="!menu.task.assigneeAgentId"
-            icon="lucide:check"
-            class="ml-auto h-3.5 w-3.5 shrink-0 text-accent-fg"
-          />
-        </button>
-        <div
-          v-if="sortedAgents.length"
-          class="my-1 border-t border-theme-800"
-          role="separator"
+  <Menu
+    :open="Boolean(menu)"
+    :anchor="menu?.anchor"
+    :label="`Actions for ${menu?.task.title}`"
+    data-task-context-menu
+    data-testid="task-context-menu"
+    class="w-52"
+    @close="emit('close')"
+  >
+    <MenuLabel>{{ menu?.task.title }}</MenuLabel>
+    <MenuItem
+      icon="lucide:play"
+      :disabled="isDone"
+      :title="isDone ? 'This task is already done' : 'Start a chat for this task'"
+      @select="emit('run', menu!.task)"
+      @mouseenter="scheduleCloseAgents"
+    >
+      Run
+    </MenuItem>
+    <MenuItem
+      ref="assignItem"
+      icon="lucide:bot"
+      keep-open
+      aria-haspopup="menu"
+      :aria-expanded="agentsOpen"
+      :class="{ 'bg-theme-800': agentsOpen }"
+      @select="openAgents(true)"
+      @mouseenter="openAgents()"
+      @keydown.right.prevent="openAgents(true)"
+    >
+      Assign agent
+      <template #trailing>
+        <Icon
+          icon="lucide:chevron-right"
+          class="h-4 w-4 shrink-0 text-ink-muted"
         />
-        <button
-          v-for="agent in sortedAgents"
-          :key="agent.id"
-          type="button"
-          class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-theme-300 hover:bg-theme-800 focus:bg-theme-800 focus:outline-none"
-          role="menuitemradio"
-          :aria-checked="menu.task.assigneeAgentId === agent.id"
-          :title="agent.description || undefined"
-          @click="pick(() => emit('assign', menu!.task, agent.id))"
-        >
-          <span class="h-3.5 w-3.5 shrink-0 overflow-hidden rounded">
-            <AgentAvatar
-              :name="agent.name"
-              :icon-url="agent.iconUrl"
-              :avatar="agent.avatar"
-            />
-          </span>
-          <span class="truncate">{{ agent.name }}</span>
-          <Icon
-            v-if="menu.task.assigneeAgentId === agent.id"
-            icon="lucide:check"
-            class="ml-auto h-3.5 w-3.5 shrink-0 text-accent-fg"
+      </template>
+    </MenuItem>
+    <MenuItem
+      icon="lucide:circle-check"
+      :disabled="isDone"
+      @select="emit('done', menu!.task)"
+      @mouseenter="scheduleCloseAgents"
+    >
+      Mark as done
+    </MenuItem>
+    <MenuSeparator />
+    <MenuItem
+      icon="lucide:trash-2"
+      tone="danger"
+      @select="emit('delete', menu!.task)"
+      @mouseenter="scheduleCloseAgents"
+    >
+      Delete
+    </MenuItem>
+  </Menu>
+
+  <Menu
+    :open="Boolean(menu) && agentsOpen"
+    :anchor="assignItem?.element"
+    label="Assign agent"
+    placement="right"
+    :max-height="288"
+    :autofocus="focusAgents"
+    data-task-agent-menu
+    class="w-56"
+    @close="closeAgents"
+    @mouseenter="cancelCloseAgents"
+    @keydown.left.prevent="closeAgents"
+  >
+    <MenuItem
+      icon="lucide:message-square"
+      :checked="!menu?.task.assigneeAgentId"
+      radio
+      @select="assign(null)"
+    >
+      Project default
+    </MenuItem>
+    <MenuSeparator v-if="sortedAgents.length" />
+    <MenuItem
+      v-for="agent in sortedAgents"
+      :key="agent.id"
+      :checked="menu?.task.assigneeAgentId === agent.id"
+      radio
+      :title="agent.description || undefined"
+      @select="assign(agent.id)"
+    >
+      <template #icon>
+        <span class="h-4 w-4 shrink-0 overflow-hidden rounded">
+          <AgentAvatar
+            :name="agent.name"
+            :icon-url="agent.iconUrl"
+            :avatar="agent.avatar"
           />
-        </button>
-      </div>
-    </template>
-  </Teleport>
+        </span>
+      </template>
+      {{ agent.name }}
+    </MenuItem>
+  </Menu>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, toRef, watch } from "vue";
+import { ref, computed, onUnmounted, toRef, watch } from "vue";
 import { api } from "../../api/client";
 import type { MemoryFolder, MemoryFileStatus, MemoryFileSearchResult, MemoryIndexJob } from "../../api/types";
 import { Icon } from "@iconify/vue";
@@ -14,6 +14,7 @@ import MemoryExplorerSearchStatus from "./MemoryExplorerSearchStatus.vue";
 import MemoryExplorerToolbar from "./MemoryExplorerToolbar.vue";
 import MemoryLargeIndexWarning from "./MemoryLargeIndexWarning.vue";
 import ModalDialog from "../shared/ModalDialog.vue";
+import MenuItem from "../shared/MenuItem.vue";
 import SplitButton from "../shared/SplitButton.vue";
 import type {
   DocumentDragPayload,
@@ -329,14 +330,12 @@ function openContextMenu(
   item: MemoryFolder | MemoryFileStatus,
 ): void {
   event.preventDefault();
-  const menuWidth = 240;
-  const menuHeight = kind === "folder" ? 248 : 286;
   contextMenu.value = {
     kind,
     folder: kind === "folder" ? item as MemoryFolder : undefined,
     file: kind === "document" ? item as MemoryFileStatus : undefined,
-    x: Math.min(event.clientX, window.innerWidth - menuWidth - 8),
-    y: Math.min(event.clientY, window.innerHeight - menuHeight - 8),
+    x: event.clientX,
+    y: event.clientY,
   };
 }
 
@@ -1095,27 +1094,12 @@ watch([searchQuery, () => props.folderId, semanticSearch], ([query]) => {
   }, 200);
 }, { immediate: true });
 
-function handleExplorerPointerDown(event: MouseEvent): void {
-  if (!(event.target as HTMLElement).closest("[data-memory-context-menu]")) closeContextMenu();
-}
-
-function handleExplorerKeydown(event: KeyboardEvent): void {
-  if (event.key === "Escape") closeContextMenu();
-}
-
-onMounted(() => {
-  document.addEventListener("mousedown", handleExplorerPointerDown);
-  window.addEventListener("keydown", handleExplorerKeydown);
-});
-
 onUnmounted(() => {
   stopFolderJobPolling();
   if (globalSearchTimer !== null) window.clearTimeout(globalSearchTimer);
   if (pathCopiedTimer !== null) window.clearTimeout(pathCopiedTimer);
   window.clearInterval(dreamIndicatorTimer);
   unsubscribeDreamUpdate();
-  document.removeEventListener("mousedown", handleExplorerPointerDown);
-  window.removeEventListener("keydown", handleExplorerKeydown);
 });
 
 defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
@@ -1221,19 +1205,13 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
             :class="{ 'animate-spin': bulkIndexProcessing }"
           />
           {{ bulkQueueing ? 'Adding to queue…' : bulkIndexProcessing ? 'Processing…' : currentIndexLabel }}
-          <template #menu="{ close }">
-            <button
-              type="button"
-              role="menuitem"
-              class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-theme-200 hover:bg-theme-800 focus:outline-none focus-visible:bg-theme-800"
-              @click="close(); reindexAllIncludingSubfolders()"
+          <template #menu>
+            <MenuItem
+              icon="lucide:folders"
+              @select="reindexAllIncludingSubfolders"
             >
-              <Icon
-                icon="lucide:folders"
-                class="h-4 w-4 shrink-0 text-accent-fg"
-              />
               {{ recursiveIndexLabel }}
-            </button>
+            </MenuItem>
           </template>
         </SplitButton>
         <span

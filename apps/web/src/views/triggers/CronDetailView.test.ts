@@ -34,7 +34,7 @@ const job: CronJob = {
   executionConfig: null,
 }
 
-const stubs = { Icon: true, AgentSelect: true, HoverMenu: true, ModalDialog: { props: ['show'], template: '<div v-if="show" data-test="discard"><slot /><slot name="actions" /></div>' } }
+const stubs = { Icon: true, AgentSelect: true, ModalDialog: { props: ['show'], template: '<div v-if="show" data-test="discard"><slot /><slot name="actions" /></div>' } }
 
 const mounted: ReturnType<typeof mount>[] = []
 function mountView() {

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { onClickOutside } from '@vueuse/core'
 import { Icon } from '@iconify/vue'
 import { api } from '../../../api/client'
+import PopoverPanel from '../../shared/PopoverPanel.vue'
 import type { ImageGenerationModelInfo, VideoGenerationModelInfo } from '../../../api/types'
 import type { MediaGenerationSettings } from '@shared/types'
 
@@ -13,7 +13,7 @@ const props = defineProps<{
   value: MediaGenerationSettings | null
 }>()
 const emit = defineEmits<{ change: [value: MediaGenerationSettings | null] }>()
-const root = ref<HTMLElement | null>(null)
+const buttonRef = ref<HTMLElement | null>(null)
 const open = ref(false)
 const loading = ref(false)
 const videoModel = ref<VideoGenerationModelInfo | null>(null)
@@ -78,18 +78,16 @@ function update(key: keyof MediaGenerationSettings, value: string | number | boo
 }
 
 function reset(): void { emit('change', null) }
-onClickOutside(root, () => { open.value = false })
 </script>
 
 <template>
-  <div
-    ref="root"
-    class="relative shrink-0"
-  >
+  <div class="shrink-0">
     <button
+      ref="buttonRef"
       type="button"
       class="relative flex h-8 w-8 items-center justify-center rounded-full border border-theme-700 text-accent-fg transition-colors hover:border-theme-500 hover:bg-theme-700 hover:text-theme-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
       :aria-label="`${kind === 'video' ? 'Video' : 'Image'} generation settings`"
+      aria-haspopup="dialog"
       :aria-expanded="open"
       :title="`${kind === 'video' ? 'Video' : 'Image'} generation settings`"
       @click="open = !open"
@@ -97,18 +95,20 @@ onClickOutside(root, () => { open.value = false })
       <Icon
         :icon="kind === 'video' ? 'lucide:video' : 'lucide:image'"
         class="h-4 w-4"
-      />      <span
+      />
+      <span
         v-if="hasSettings"
         class="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-accent-500"
       />
     </button>
 
-    <div
-      v-if="open"
-      class="absolute bottom-full left-0 z-50 mb-2 w-[min(20rem,calc(100vw-2rem))] max-h-[65vh] overflow-y-auto rounded-xl border border-theme-700 bg-theme-800 p-3 shadow-2xl shadow-black/50"
-      role="group"
-      :aria-label="`${kind === 'video' ? 'Video' : 'Image'} generation settings`"
-      @keydown.esc="open = false"
+    <PopoverPanel
+      :open="open"
+      :anchor="buttonRef"
+      :label="`${kind === 'video' ? 'Video' : 'Image'} generation settings`"
+      placement="above"
+      class="w-80 max-w-[calc(100vw-1rem)] p-3"
+      @close="open = false"
     >
       <div class="mb-3 flex items-center justify-between gap-2">
         <h3 class="text-sm font-medium text-theme-100">
@@ -240,6 +240,6 @@ onClickOutside(root, () => { open.value = false })
           </p>
         </template>
       </div>
-    </div>
+    </PopoverPanel>
   </div>
 </template>

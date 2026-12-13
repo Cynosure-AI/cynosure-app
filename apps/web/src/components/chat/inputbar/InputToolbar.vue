@@ -8,6 +8,7 @@ import { useWhisper } from "../../../composables/useWhisper";
 import { Icon } from "@iconify/vue";
 import HoverTooltip from "../../shared/HoverTooltip.vue";
 import ProviderModelSelect from "../../shared/ProviderModelSelect.vue";
+import MenuItem from "../../shared/MenuItem.vue";
 import SplitButton from "../../shared/SplitButton.vue";
 import ChatOptionsMenu from "./ChatOptionsMenu.vue";
 import ThinkingModeButton from "./ThinkingModeButton.vue";
@@ -501,22 +502,14 @@ async function toggleMic(): Promise<void> {
         class="h-4 w-4"
       />
       <span class="hidden sm:inline text-xs font-medium">Queue</span>
-      <template #menu="{ close }">
-        <button
-          type="button"
-          class="flex w-64 items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-theme-800 focus:outline-none focus-visible:bg-theme-800"
-          role="menuitem"
-          @click="close(); steerCurrentRun()"
+      <template #menu>
+        <MenuItem
+          icon="lucide:corner-up-left"
+          description="Interrupt the current response and redirect it with this message."
+          @select="steerCurrentRun"
         >
-          <Icon
-            icon="lucide:corner-up-left"
-            class="mt-0.5 h-4 w-4 shrink-0 text-accent-fg"
-          />
-          <span>
-            <span class="block text-xs font-medium text-theme-100">Steer current run</span>
-            <span class="mt-0.5 block text-[11px] leading-4 text-ink-secondary">Interrupt the current response and redirect it with this message.</span>
-          </span>
-        </button>
+          Steer current run
+        </MenuItem>
       </template>
     </SplitButton>
 

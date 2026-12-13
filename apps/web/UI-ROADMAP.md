@@ -19,12 +19,14 @@ Notes: the registry is `src/themes/index.ts`, and the icon and boot-script plugi
 
 Build each component, then migrate screen by screen.
 
-- [ ] `Menu` / `Popover`: one implementation for positioning, outside click, Escape and arrow keys. About a dozen components do this themselves. Escape did nothing in the account menu, chat "…" menu, composer "+" menu and chat right-click menu
+- [x] `Menu` / `Popover`: one implementation for positioning, outside click, Escape and arrow keys. About a dozen components did this themselves. Escape did nothing in the account menu, chat "…" menu, composer "+" menu and chat right-click menu
 - [ ] `Button` and `IconButton` (535 buttons use 397 class combinations)
 - [ ] `TextField`, and `Select` in place of the 38 native selects
 - [ ] `ConfirmDialog` in place of the 6 `window.confirm` calls
 - [ ] `PageHeader` with slots for search, actions and tabs (copied into 15 views, with different heights and title positions)
 - [ ] One z-index scale (19 different values in use)
+
+Notes on the menu: use `Menu` with `MenuItem` for actions and choices, and `PopoverPanel` for anything else that floats next to a button. Both are in `src/components/shared/`, with the behaviour in `popover.ts`. Chat rows share `ChatActionsMenu`. `HoverMenu` is gone, so the reasoning level, activity filter and schedule frequency now open on click. Select-like lists (`CustomSelect`, `MultiSelect`, `AgentSelect`, the approval mode) and the `/` command list still position themselves and belong to the `Select` item. `z-popover` is the first named layer of the z-index scale.
 
 ## Step 3: Navigation and naming
 

@@ -17,6 +17,10 @@ import { useSidebar } from "../../composables/useSidebar";
 import { commandPaletteShortcutLabel, useCommandPalette } from "../../composables/useCommandPalette";
 import WorkspacePopover from "../status/WorkspacePopover.vue";
 import HoverTooltip from "../shared/HoverTooltip.vue";
+import Menu from "../shared/Menu.vue";
+import MenuItem from "../shared/MenuItem.vue";
+import MenuLabel from "../shared/MenuLabel.vue";
+import MenuSeparator from "../shared/MenuSeparator.vue";
 import SidebarAgents from "./SidebarAgents.vue";
 import GlobalRecentChats from "./GlobalRecentChats.vue";
 import SidebarProjects from "./SidebarProjects.vue";
@@ -41,6 +45,7 @@ const recentChatsOpen = ref(true);
 const projectsOpen = ref(true);
 const projectsStore = useProjectsStore();
 const recentFilterMenuOpen = ref(false);
+const recentFilterButtonRef = ref<HTMLElement | null>(null);
 const instances = ref<AgentInstance[]>([]);
 const activeDreamRuns = ref<ActivityItem[]>([]);
 let instancePollTimer: ReturnType<typeof setInterval> | undefined;
@@ -139,7 +144,6 @@ onMounted(() => {
     }
   });
   unsubDreamUpdate = api.memory.onDreamUpdated(() => void loadDreamRuns());
-  document.addEventListener("click", closeRecentFilterMenu);
 });
 
 onUnmounted(() => {
@@ -149,12 +153,7 @@ onUnmounted(() => {
   unsubHITLRequest?.();
   unsubChatEvent?.();
   unsubDreamUpdate?.();
-  document.removeEventListener("click", closeRecentFilterMenu);
 });
-
-function closeRecentFilterMenu(): void {
-  recentFilterMenuOpen.value = false;
-}
 
 const sidebarChatViewOptions: Array<{ value: SidebarChatView; label: string; icon: string }> = [
   { value: "global", label: "Global chats", icon: "lucide:messages-square" },
@@ -164,7 +163,6 @@ const sidebarChatViewOptions: Array<{ value: SidebarChatView; label: string; ico
 function selectSidebarChatView(view: SidebarChatView): void {
   sidebarChatView.value = view;
   recentChatsOpen.value = true;
-  closeRecentFilterMenu();
 }
 
 const recentChatFilterOptions: Array<{ value: RecentChatFilter; label: string; icon: string }> = [
@@ -389,7 +387,6 @@ async function openCynoChat(): Promise<void> {
         <div
           v-if="!sidebarCollapsed"
           class="group/recent-header relative flex items-center"
-          @keydown.escape="closeRecentFilterMenu"
         >
           <button
             type="button"
@@ -405,74 +402,52 @@ async function openCynoChat(): Promise<void> {
             />
           </button>
           <button
+            ref="recentFilterButtonRef"
             type="button"
             class="absolute right-8 z-10 flex h-6 w-6 items-center justify-center rounded-md text-ink-muted opacity-0 transition hover:bg-theme-800 hover:text-theme-200 group-hover/recent-header:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
             :class="{ 'bg-theme-800 text-theme-200 opacity-100': recentFilterMenuOpen }"
             :aria-label="sidebarChatView === 'agents' ? 'Agents options' : 'Chats options'"
             aria-haspopup="menu"
             :aria-expanded="recentFilterMenuOpen"
-            @click.stop="recentFilterMenuOpen = !recentFilterMenuOpen"
+            @click="recentFilterMenuOpen = !recentFilterMenuOpen"
           >
             <Icon
               icon="lucide:ellipsis"
               class="h-4 w-4"
             />
           </button>
-          <div
-            v-if="recentFilterMenuOpen"
-            role="menu"
-            class="absolute right-2 top-7 z-30 w-44 overflow-hidden rounded-lg border border-theme-700 bg-theme-900 py-1 shadow-xl"
-            @click.stop
+          <Menu
+            :open="recentFilterMenuOpen"
+            :anchor="recentFilterButtonRef"
+            :label="sidebarChatView === 'agents' ? 'Agents options' : 'Chats options'"
+            align="end"
+            class="w-48"
+            @close="recentFilterMenuOpen = false"
           >
-            <div class="px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-              View
-            </div>
-            <button
+            <MenuLabel>View</MenuLabel>
+            <MenuItem
               v-for="option in sidebarChatViewOptions"
               :key="option.value"
-              type="button"
-              role="menuitemradio"
-              :aria-checked="sidebarChatView === option.value"
-              class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-theme-300 hover:bg-theme-800"
-              @click="selectSidebarChatView(option.value)"
+              :icon="option.icon"
+              :checked="sidebarChatView === option.value"
+              radio
+              @select="selectSidebarChatView(option.value)"
             >
-              <Icon
-                :icon="option.icon"
-                class="h-3.5 w-3.5 text-ink-muted"
-              />
-              <span class="flex-1">{{ option.label }}</span>
-              <Icon
-                v-if="sidebarChatView === option.value"
-                icon="lucide:check"
-                class="h-3.5 w-3.5 text-accent-fg"
-              />
-            </button>
-            <div class="my-1 border-t border-theme-800" />
-            <div class="px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-              Filter by
-            </div>
-
-            <button
+              {{ option.label }}
+            </MenuItem>
+            <MenuSeparator />
+            <MenuLabel>Filter by</MenuLabel>
+            <MenuItem
               v-for="option in recentChatFilterOptions"
               :key="option.value"
-              type="button"
-              role="menuitemcheckbox"
-              :aria-checked="recentChatFilter.includes(option.value)"
-              class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-theme-300 hover:bg-theme-800"
-              @click="toggleRecentChatFilter(option.value)"
+              :icon="option.icon"
+              :checked="recentChatFilter.includes(option.value)"
+              keep-open
+              @select="toggleRecentChatFilter(option.value)"
             >
-              <Icon
-                :icon="option.icon"
-                class="h-3.5 w-3.5 text-ink-muted"
-              />
-              <span class="flex-1">{{ option.label }}</span>
-              <Icon
-                v-if="recentChatFilter.includes(option.value)"
-                icon="lucide:check"
-                class="h-3.5 w-3.5 text-accent-fg"
-              />
-            </button>
-          </div>
+              {{ option.label }}
+            </MenuItem>
+          </Menu>
         </div>
         <SidebarAgents
           v-if="sidebarChatView === 'agents'"
@@ -568,15 +543,6 @@ async function openCynoChat(): Promise<void> {
         @close="showStatusPopover = false"
       />
     </div>
-
-    <!-- Click-away overlay -->
-    <Teleport to="body">
-      <div
-        v-if="showStatusPopover"
-        class="fixed inset-0 z-40"
-        @click="showStatusPopover = false"
-      />
-    </Teleport>
   </aside>
 </template>
 

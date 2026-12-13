@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import McpAddServerDialog from '../../components/settings/mcp/McpAddServerDialog.vue'
 import McpBrowseTab from '../../components/settings/mcp/McpBrowseTab.vue'
 import McpInstalledTab from '../../components/settings/mcp/McpInstalledTab.vue'
+import MenuItem from '../../components/shared/MenuItem.vue'
 import SplitButton from '../../components/shared/SplitButton.vue'
 import TabBar, { type TabDef } from '../../components/shared/TabBar.vue'
 import { useMcpLiveUpdates, useMcpServers } from '../../composables/useMcpServers'
@@ -62,37 +63,21 @@ function openServer(id: string): void {
             class="h-4 w-4"
           />
           Add server
-          <template #menu="{ close }">
-            <button
-              type="button"
-              role="menuitem"
-              class="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-theme-800"
-              @click="close(); activePanel = 'browse'"
+          <template #menu>
+            <MenuItem
+              icon="lucide:compass"
+              description="Recommended and public registries"
+              @select="activePanel = 'browse'"
             >
-              <Icon
-                icon="lucide:compass"
-                class="mt-0.5 h-4 w-4 shrink-0 text-ink-secondary"
-              />
-              <span>
-                <span class="block text-sm text-theme-100">From the directory</span>
-                <span class="block text-xs text-ink-muted">Recommended and public registries</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-theme-800"
-              @click="close(); showAddDialog = true"
+              From the directory
+            </MenuItem>
+            <MenuItem
+              icon="lucide:terminal"
+              description="A local command or a server URL"
+              @select="showAddDialog = true"
             >
-              <Icon
-                icon="lucide:terminal"
-                class="mt-0.5 h-4 w-4 shrink-0 text-ink-secondary"
-              />
-              <span>
-                <span class="block text-sm text-theme-100">Manually</span>
-                <span class="block text-xs text-ink-muted">A local command or a server URL</span>
-              </span>
-            </button>
+              Manually
+            </MenuItem>
           </template>
         </SplitButton>
       </div>

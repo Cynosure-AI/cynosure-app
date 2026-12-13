@@ -12,7 +12,8 @@ import AgentSelect from "../../components/shared/AgentSelect.vue";
 import CustomSelect, { type SelectOptionGroup } from "../../components/shared/CustomSelect.vue";
 import type { ProjectDto } from "@shared/types";
 import BaseCard from "../../components/shared/BaseCard.vue";
-import HoverMenu from "../../components/shared/HoverMenu.vue";
+import Menu from "../../components/shared/Menu.vue";
+import MenuItem from "../../components/shared/MenuItem.vue";
 import {
   parseCronExpr,
   buildCronExpr,
@@ -81,6 +82,8 @@ const projectOptions = computed<SelectOptionGroup[]>(() => [{
 }]);
 
 // Schedule builder refs
+const frequencyOpen = ref(false);
+const frequencyButtonRef = ref<HTMLElement | null>(null);
 const dlgFrequency = ref<CronFrequency>("daily");
 const dlgEveryMinutes = ref(30);
 const dlgAtMinute = ref(0);
@@ -357,13 +360,13 @@ watch(cronPrompt, resizePrompt, { immediate: true });
             @click="router.push(job.agentId ? `/agents/${job.agentId}` : { name: 'cyno' })"
           >
             <AgentAvatar
-                      :name="job.agentName || cyno.name"
-                      :icon-url="job.agentIconUrl"
-                      :avatar="job.agentId ? agentDefs.get(job.agentId)?.avatar : cyno.avatar"
-                      :pending="job.agentId ? !agentDefs.loaded : !cyno.profile"
-                      :mood="job.conversationId ? 'sleepy' : 'idle'"
-                      animate="always"
-                    />
+              :name="job.agentName || cyno.name"
+              :icon-url="job.agentIconUrl"
+              :avatar="job.agentId ? agentDefs.get(job.agentId)?.avatar : cyno.avatar"
+              :pending="job.agentId ? !agentDefs.loaded : !cyno.profile"
+              :mood="job.conversationId ? 'sleepy' : 'idle'"
+              animate="always"
+            />
           </button>
           <div class="min-w-0">
             <h1 class="break-words text-2xl font-bold leading-tight text-theme-100">
@@ -512,67 +515,46 @@ watch(cronPrompt, resizePrompt, { immediate: true });
             </p>
 
             <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <HoverMenu
-                placement="below"
-                :max-width="240"
-                :close-delay="180"
+              <button
+                ref="frequencyButtonRef"
+                type="button"
+                class="inline-flex w-full items-center justify-between gap-3 rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm text-theme-200 transition hover:border-theme-600 hover:bg-theme-800 sm:w-48"
+                aria-haspopup="menu"
+                :aria-expanded="frequencyOpen"
+                @click="frequencyOpen = !frequencyOpen"
               >
-                <template #trigger="{ open, toggle }">
-                  <button
-                    type="button"
-                    class="inline-flex w-full items-center justify-between gap-3 rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm text-theme-200 transition hover:border-theme-600 hover:bg-theme-800 sm:w-48"
-                    aria-haspopup="menu"
-                    :aria-expanded="open"
-                    @click.stop="toggle"
-                  >
-                    <span class="inline-flex min-w-0 items-center gap-2">
-                      <Icon
-                        :icon="selectedFrequencyOption.icon"
-                        class="w-4 h-4 shrink-0 text-status-indigo"
-                      />
-                      <span class="truncate">{{ selectedFrequencyOption.label }}</span>
-                    </span>
-                    <Icon
-                      icon="lucide:chevron-down"
-                      class="w-4 h-4 shrink-0 text-ink-muted transition"
-                      :class="{ 'rotate-180': open }"
-                    />
-                  </button>
-                </template>
-
-                <template #content="{ close }">
-                  <div
-                    class="w-56"
-                    role="menu"
-                    @click.stop
-                  >
-                    <button
-                      v-for="opt in FREQUENCY_OPTIONS"
-                      :key="opt.value"
-                      type="button"
-                      class="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition hover:bg-theme-800"
-                      :class="
-                        dlgFrequency === opt.value
-                          ? 'text-accent-fg bg-accent-500/10'
-                          : 'text-theme-300 hover:text-theme-100'
-                      "
-                      :disabled="saving"
-                      @click="if (!saving) { dlgFrequency = opt.value; close() }"
-                    >
-                      <Icon
-                        :icon="opt.icon"
-                        class="w-3.5 h-3.5"
-                      />
-                      <span class="flex-1">{{ opt.label }}</span>
-                      <Icon
-                        v-if="dlgFrequency === opt.value"
-                        icon="lucide:check"
-                        class="w-3.5 h-3.5"
-                      />
-                    </button>
-                  </div>
-                </template>
-              </HoverMenu>
+                <span class="inline-flex min-w-0 items-center gap-2">
+                  <Icon
+                    :icon="selectedFrequencyOption.icon"
+                    class="w-4 h-4 shrink-0 text-status-indigo"
+                  />
+                  <span class="truncate">{{ selectedFrequencyOption.label }}</span>
+                </span>
+                <Icon
+                  icon="lucide:chevron-down"
+                  class="w-4 h-4 shrink-0 text-ink-muted transition"
+                  :class="{ 'rotate-180': frequencyOpen }"
+                />
+              </button>
+              <Menu
+                :open="frequencyOpen"
+                :anchor="frequencyButtonRef"
+                label="Frequency"
+                class="w-56"
+                @close="frequencyOpen = false"
+              >
+                <MenuItem
+                  v-for="opt in FREQUENCY_OPTIONS"
+                  :key="opt.value"
+                  :icon="opt.icon"
+                  :checked="dlgFrequency === opt.value"
+                  radio
+                  :disabled="saving"
+                  @select="dlgFrequency = opt.value"
+                >
+                  {{ opt.label }}
+                </MenuItem>
+              </Menu>
 
               <!-- Every X minutes -->
               <div

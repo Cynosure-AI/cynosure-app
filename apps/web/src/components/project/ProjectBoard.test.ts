@@ -149,7 +149,7 @@ function contextMenu(): HTMLElement | null {
 }
 
 function menuItem(label: string): HTMLButtonElement {
-  const item = [...document.body.querySelectorAll<HTMLButtonElement>('[data-task-context-menu] button')]
+  const item = [...document.body.querySelectorAll<HTMLButtonElement>('[data-task-context-menu] button, [data-task-agent-menu] button')]
     .find((button) => button.textContent?.trim() === label)
   if (!item) throw new Error(`No menu item ${label}`)
   return item
@@ -209,7 +209,7 @@ test('the task menu closes on Escape or a click outside, and disables finished-t
   expect(contextMenu()).toBeNull()
 
   await card.trigger('contextmenu', { clientX: 10, clientY: 10 })
-  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+  document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
   await flushPromises()
   expect(contextMenu()).toBeNull()
   wrapper.unmount()

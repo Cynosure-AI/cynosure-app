@@ -113,6 +113,11 @@ body,
 /* A consistent keyboard focus treatment across native and custom controls.
    Kept in the base layer so a control's own utilities (focus:outline-none plus
    a ring, for example) replace it; unlayered CSS would override every utility. */
+/* Menus and popovers open from inside dialogs (1000), and stay below the command palette (1100). */
+@utility z-popover {
+  z-index: 1050;
+}
+
 @layer base {
   :where(button, a, input, textarea, select, [role="button"], [role="tab"], [role="option"]):focus-visible {
     outline: 2px solid var(--color-accent-400);

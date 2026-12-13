@@ -41,7 +41,7 @@ test('the visible Stop button always requests chat cancellation', async () => {
   const wrapper = mount(InputToolbar, {
     props: { canSend: false, hasInput: false, isRunning: true, editingQueue: false },
     global: { stubs: {
-      Icon: true, HoverMenu: true, HoverTooltip: true, ProviderModelSelect: true,
+      Icon: true, HoverTooltip: true, ProviderModelSelect: true,
       SplitButton: true, ModelSelectorModal: true, ChatOptionsMenu: true, ThinkingModeButton: true,
     } },
   })
@@ -53,7 +53,7 @@ function mountRunning(props: { canSend: boolean; hasInput: boolean; editingQueue
   return mount(InputToolbar, {
     props: { isRunning: true, editingQueue: false, ...props },
     global: { stubs: {
-      Icon: true, HoverMenu: true, HoverTooltip: true, ProviderModelSelect: true,
+      Icon: true, HoverTooltip: true, ProviderModelSelect: true,
       ModelSelectorModal: true, ChatOptionsMenu: true, ThinkingModeButton: true,
     } },
   })
@@ -86,7 +86,7 @@ test('places thinking effort immediately before the model selectors', () => {
   const wrapper = mount(InputToolbar, {
     props: { canSend: false, hasInput: false, isRunning: false, editingQueue: false },
     global: { stubs: {
-      Icon: true, HoverMenu: true, HoverTooltip: true, ProviderModelSelect: true,
+      Icon: true, HoverTooltip: true, ProviderModelSelect: true,
       SplitButton: true, ModelSelectorModal: true, ChatOptionsMenu: true, ThinkingModeButton: true,
     } },
   })

@@ -65,6 +65,7 @@ function leaveProject(): void {
 
 async function render(props: { activeConversationIds?: string[]; awaitingConversationIds?: string[] } = {}) {
   const wrapper = mount(SidebarProjects, { props, global: { stubs: {
+    teleport: true,
     RouterLink: { template: '<a><slot /></a>' }, ProjectIcon: true, Icon: true,
   } } })
   await flushPromises()
@@ -255,7 +256,7 @@ test('opens chat actions on right click without selecting the chat and dismisses
     expect(wrapper.text()).toContain('Pin')
     expect(mocks.selectConversation).not.toHaveBeenCalled()
 
-    document.body.click()
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     await flushPromises()
     expect(wrapper.text()).not.toContain('Delete')
     await wrapper.get('[aria-label="Chat options"]').trigger('click')

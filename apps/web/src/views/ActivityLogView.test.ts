@@ -26,7 +26,7 @@ beforeEach(() => {
 })
 afterEach(() => sessionStorage.clear())
 test('a live Dream update immediately appears under Active Now and can be cancelled', async () => {
-  const wrapper = mount(ActivityLogView, { global: { stubs: { Icon: true, HoverMenu: true, ModalDialog: true } } })
+  const wrapper = mount(ActivityLogView, { global: { stubs: { Icon: true, ModalDialog: true } } })
   await flushPromises()
   expect(wrapper.text()).not.toContain('Dream review')
   mocks.list.mockResolvedValue({ items: [running], total: 1 })
@@ -60,7 +60,7 @@ test('memory and Dream change links open the changed document directly', async (
     }],
     total: 1,
   })
-  const wrapper = mount(ActivityLogView, { global: { stubs: { Icon: true, HoverMenu: true, ModalDialog: true } } })
+  const wrapper = mount(ActivityLogView, { global: { stubs: { Icon: true, ModalDialog: true } } })
   await flushPromises()
   await wrapper.get('article').trigger('click')
   expect(mocks.push).toHaveBeenCalledWith({
@@ -87,7 +87,7 @@ test('completed Dream changes render a success summary and inline diff instead o
     }],
     total: 1,
   })
-  const wrapper = mount(ActivityLogView, { global: { stubs: { Icon: true, HoverMenu: true, ModalDialog: true } } })
+  const wrapper = mount(ActivityLogView, { global: { stubs: { Icon: true, ModalDialog: true } } })
   await flushPromises()
   await wrapper.get('summary').trigger('click')
   expect(wrapper.text()).toContain('Updated preferences.md · revision 1 → 2')
@@ -101,7 +101,7 @@ test('completed Dream changes render a success summary and inline diff instead o
   })
 })
 
-const stubs = { Icon: true, HoverMenu: true, ModalDialog: true }
+const stubs = { Icon: true, ModalDialog: true }
 
 test('channel conversations are requested by default and the empty timeline is not described as filtered', async () => {
   const wrapper = mount(ActivityLogView, { global: { stubs } })

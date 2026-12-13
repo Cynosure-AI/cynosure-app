@@ -11,9 +11,13 @@ import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useCynoStore } from '../../stores/cyno.store'
 import { useProviderStore } from '../../stores/provider.store'
 import type { AvatarConfig } from '../../utils/avatar'
+import ChatActionsMenu from '../chat/ChatActionsMenu.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import DreamingBadge from '../shared/DreamingBadge.vue'
 import HoverTooltip from '../shared/HoverTooltip.vue'
+import Menu from '../shared/Menu.vue'
+import MenuItem from '../shared/MenuItem.vue'
+import { contextMenuAnchor, type PopoverAnchor } from '../shared/popover'
 
 /** Recent chats scanned to order agents by last use and to place live chats under them. */
 const RECENT_SCAN_SIZE = 200
@@ -67,9 +71,8 @@ const recentChats = ref<ConversationRow[]>([])
 const recentLoaded = ref(false)
 const chatsByAgent = ref<Record<string, AgentChats>>({})
 const expanded = ref(new Set<string>())
-const openMenuId = ref<string | null>(null)
-const openAgentMenuKey = ref<string | null>(null)
-const agentMenuRef = ref<HTMLElement | null>(null)
+/** The open menu: a chat's when it has an id, otherwise its agent's. */
+const openMenu = ref<{ key: string; id?: string; anchor: PopoverAnchor } | null>(null)
 const editingId = ref<string | null>(null)
 const editingTitle = ref('')
 const titleInputRef = ref<HTMLInputElement | null>(null)
@@ -123,7 +126,10 @@ const agents = computed<AgentEntry[]>(() => {
       a.name.localeCompare(b.name))
 })
 
-const menuAgent = computed(() => agents.value.find((entry) => entry.key === openAgentMenuKey.value))
+const menuAgent = computed(() => openMenu.value?.id ? undefined : agents.value.find((entry) => entry.key === openMenu.value?.key))
+const menuChat = computed(() => openMenu.value?.id
+  ? chatsByAgent.value[openMenu.value.key]?.items.find((chat) => chat.id === openMenu.value?.id)
+  : undefined)
 
 const runningIds = computed(() => {
   const ids = new Set([
@@ -318,59 +324,27 @@ async function startAgentChat(entry: AgentEntry): Promise<void> {
 }
 
 function closeMenu(): void {
-  openMenuId.value = null
-  openAgentMenuKey.value = null
+  openMenu.value = null
 }
 
-// Keep menus outside the scroll area and flip them above rows near the bottom.
-const MENU_WIDTH = 144
-const MENU_HEIGHT = 112
-const menuStyle = ref<Record<string, string>>({})
-
-function placeMenu(left: number, anchorTop: number, anchorBottom: number, height = MENU_HEIGHT): void {
-  const fitsBelow = anchorBottom + 4 + height <= window.innerHeight - 8
-  const top = fitsBelow ? anchorBottom + 4 : Math.max(8, anchorTop - 4 - height)
-  menuStyle.value = {
-    top: `${top}px`,
-    left: `${Math.min(Math.max(8, left), window.innerWidth - MENU_WIDTH - 8)}px`,
-  }
+function toggleMenu(id: string, key: string, event: MouseEvent): void {
+  openMenu.value = openMenu.value?.id === id ? null : { id, key, anchor: event.currentTarget as HTMLElement }
 }
 
-function toggleMenu(chatId: string, event: MouseEvent): void {
-  if (openMenuId.value === chatId) {
-    closeMenu()
-    return
-  }
-  closeMenu()
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  placeMenu(rect.right - MENU_WIDTH, rect.top, rect.bottom)
-  openMenuId.value = chatId
-}
-
-function openContextMenu(chatId: string, event: MouseEvent): void {
-  closeMenu()
+function openContextMenu(id: string, key: string, event: MouseEvent): void {
   editingId.value = null
-  placeMenu(event.clientX, event.clientY, event.clientY)
-  openMenuId.value = chatId
+  openMenu.value = { id, key, anchor: contextMenuAnchor(event) }
 }
 
 function openAgentMenu(entry: AgentEntry, event: MouseEvent | KeyboardEvent): void {
-  closeMenu()
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  const left = event instanceof MouseEvent ? event.clientX : rect.left
-  const top = event instanceof MouseEvent ? event.clientY : rect.bottom
-  placeMenu(left, top, top, entry.key === CYNO_KEY ? 44 : 76)
-  openAgentMenuKey.value = entry.key
-  void nextTick(() => agentMenuRef.value?.querySelector('button')?.focus())
+  openMenu.value = { key: entry.key, anchor: contextMenuAnchor(event) }
 }
 
 async function toggleAgentFavorite(entry: AgentEntry): Promise<void> {
-  closeMenu()
   await agentDefs.update(entry.key, { favorite: !entry.favorite })
 }
 
 async function editAgent(entry: AgentEntry): Promise<void> {
-  closeMenu()
   await router.push(entry.key === CYNO_KEY
     ? { name: 'cyno', query: { returnTo: route.fullPath } }
     : { name: 'agent-detail', params: { id: entry.key }, query: { returnTo: route.fullPath } })
@@ -381,7 +355,6 @@ function setTitleInput(element: unknown): void {
 }
 
 async function togglePin(chat: ConversationRow, key: string): Promise<void> {
-  closeMenu()
   const pinned = !chat.pinned
   await chatStore.pinConversation(chat.id, pinned)
   chat.pinned = Number(pinned)
@@ -389,7 +362,6 @@ async function togglePin(chat: ConversationRow, key: string): Promise<void> {
 }
 
 function startRename(chat: ConversationRow): void {
-  closeMenu()
   editingId.value = chat.id
   editingTitle.value = chat.title
   void nextTick(() => titleInputRef.value?.select())
@@ -405,7 +377,6 @@ async function commitRename(chat: ConversationRow): Promise<void> {
 }
 
 async function deleteConversation(chat: ConversationRow, key: string): Promise<void> {
-  closeMenu()
   if (chat.pinned) return
   await chatStore.deleteConversation(chat.id)
   const chats = chatsByAgent.value[key]
@@ -441,9 +412,6 @@ watch(wsConnected, (connected) => {
 })
 
 onMounted(() => {
-  document.addEventListener('click', closeMenu)
-  document.addEventListener('scroll', closeMenu, true)
-  window.addEventListener('resize', closeMenu)
   liveCleanups.push(
     api.chat.onEvent((event) => {
       if (event.type === 'title-updated' || (event.type === 'transcript-item' && event.item.type === 'message')) {
@@ -459,9 +427,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  document.removeEventListener('click', closeMenu)
-  document.removeEventListener('scroll', closeMenu, true)
-  window.removeEventListener('resize', closeMenu)
   if (refreshTimer) clearTimeout(refreshTimer)
   recentToken++
   liveCleanups.forEach((cleanup) => cleanup())
@@ -625,10 +590,9 @@ onBeforeUnmount(() => {
               ]"
               :title="chat.title"
               @click="openChat(chat)"
-              @contextmenu.prevent.stop="openContextMenu(chat.id, $event)"
+              @contextmenu.prevent.stop="openContextMenu(chat.id, entry.key, $event)"
               @keydown.enter.self.prevent="openChat(chat)"
               @keydown.space.self.prevent="openChat(chat)"
-              @keydown.escape="closeMenu"
             >
               <span
                 v-if="awaitingIds.has(chat.id)"
@@ -683,9 +647,11 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 class="shrink-0 rounded-md p-1 text-ink-muted opacity-0 transition hover:bg-theme-700 hover:text-theme-200 group-hover/chat:opacity-100 focus-visible:opacity-100"
-                :class="{ 'bg-theme-700 text-theme-200 opacity-100': openMenuId === chat.id }"
+                :class="{ 'bg-theme-700 text-theme-200 opacity-100': openMenu?.id === chat.id }"
                 aria-label="Chat options"
-                @click.stop="toggleMenu(chat.id, $event)"
+                aria-haspopup="menu"
+                :aria-expanded="openMenu?.id === chat.id"
+                @click.stop="toggleMenu(chat.id, entry.key, $event)"
               >
                 <Icon
                   icon="lucide:ellipsis"
@@ -693,49 +659,6 @@ onBeforeUnmount(() => {
                 />
               </button>
             </div>
-            <Teleport to="body">
-              <div
-                v-if="openMenuId === chat.id"
-                class="fixed z-200 w-36 overflow-hidden rounded-lg border border-theme-700 bg-theme-900 py-1 shadow-xl"
-                :style="menuStyle"
-                @click.stop
-                @keydown.escape="closeMenu"
-              >
-                <button
-                  type="button"
-                  class="flex w-full items-center gap-2 px-3 py-2 text-xs text-theme-300 hover:bg-theme-800"
-                  @click="togglePin(chat, entry.key)"
-                >
-                  <Icon
-                    :icon="chat.pinned ? 'lucide:pin-off' : 'lucide:pin'"
-                    class="h-3.5 w-3.5 text-status-warning"
-                  />
-                  {{ chat.pinned ? 'Unpin' : 'Pin' }}
-                </button>
-                <button
-                  type="button"
-                  class="flex w-full items-center gap-2 px-3 py-2 text-xs text-theme-300 hover:bg-theme-800"
-                  @click="startRename(chat)"
-                >
-                  <Icon
-                    icon="lucide:pencil"
-                    class="h-3.5 w-3.5"
-                  /> Rename
-                </button>
-                <button
-                  type="button"
-                  class="flex w-full items-center gap-2 border-t border-theme-800 px-3 py-2 text-xs text-red-300 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
-                  :disabled="Boolean(chat.pinned)"
-                  :title="chat.pinned ? 'Unpin this chat before deleting it' : undefined"
-                  @click="deleteConversation(chat, entry.key)"
-                >
-                  <Icon
-                    icon="lucide:trash-2"
-                    class="h-3.5 w-3.5"
-                  /> Delete
-                </button>
-              </div>
-            </Teleport>
           </li>
 
           <!-- Empty state -->
@@ -787,45 +710,38 @@ onBeforeUnmount(() => {
     >
       No matching chats
     </div>
-    <Teleport to="body">
-      <div
-        v-if="menuAgent"
-        ref="agentMenuRef"
-        role="menu"
-        :aria-label="`${menuAgent.name} options`"
-        class="fixed z-200 w-36 overflow-hidden rounded-lg border border-theme-700 bg-theme-900 py-1 shadow-xl"
-        :style="menuStyle"
-        @click.stop
-        @contextmenu.prevent
-        @keydown.escape.stop.prevent="closeMenu"
+
+    <ChatActionsMenu
+      :anchor="menuChat && openMenu ? openMenu.anchor : null"
+      :title="menuChat?.title"
+      :pinned="Boolean(menuChat?.pinned)"
+      @close="closeMenu"
+      @pin="togglePin(menuChat!, openMenu!.key)"
+      @rename="startRename(menuChat!)"
+      @delete="deleteConversation(menuChat!, openMenu!.key)"
+    />
+
+    <Menu
+      :open="Boolean(menuAgent)"
+      :anchor="openMenu?.anchor"
+      :label="`${menuAgent?.name} options`"
+      class="w-40"
+      @close="closeMenu"
+    >
+      <MenuItem
+        v-if="menuAgent?.key !== CYNO_KEY"
+        :icon="menuAgent?.favorite ? 'lucide:star-off' : 'lucide:star'"
+        @select="toggleAgentFavorite(menuAgent!)"
       >
-        <button
-          v-if="menuAgent.key !== CYNO_KEY"
-          type="button"
-          role="menuitem"
-          class="flex w-full items-center gap-2 px-3 py-2 text-xs text-theme-300 hover:bg-theme-800"
-          @click="toggleAgentFavorite(menuAgent)"
-        >
-          <Icon
-            :icon="menuAgent.favorite ? 'lucide:star-off' : 'lucide:star'"
-            class="h-3.5 w-3.5 text-status-warning"
-          />
-          {{ menuAgent.favorite ? 'Unfavorite' : 'Favorite' }}
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          class="flex w-full items-center gap-2 px-3 py-2 text-xs text-theme-300 hover:bg-theme-800"
-          @click="editAgent(menuAgent)"
-        >
-          <Icon
-            icon="lucide:pencil"
-            class="h-3.5 w-3.5"
-          />
-          Edit
-        </button>
-      </div>
-    </Teleport>
+        {{ menuAgent?.favorite ? 'Unfavorite' : 'Favorite' }}
+      </MenuItem>
+      <MenuItem
+        icon="lucide:pencil"
+        @select="editAgent(menuAgent!)"
+      >
+        Edit
+      </MenuItem>
+    </Menu>
   </div>
 </template>
 
