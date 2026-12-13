@@ -28,6 +28,7 @@ let mainWindow: BrowserWindow | null = null
 let uiPrefsStore: ElectronStore<Record<string, string>> | null = null
 let registeredHotkey: string | null = null
 let hotkeyRegistrationError: string | null = null
+let hotkeyEnabled = true
 let isQuitting = false
 let activeTasks = 0
 let trayWs: WebSocket | null = null
@@ -475,11 +476,18 @@ function showMainWindowNearCursor(): void {
     win.focus()
 }
 
+function configuredHotkey(): string {
+    return registeredHotkey || uiPrefsStore?.get(GLOBAL_HOTKEY_PREF) || DEFAULT_GLOBAL_HOTKEY
+}
+
 function registerGlobalHotkey(accelerator: string): { success: boolean; accelerator: string; error?: string } {
+    if (!hotkeyEnabled) {
+        return { success: false, accelerator: configuredHotkey(), error: 'Turn on the shortcut before changing it.' }
+    }
     const next = accelerator.trim()
     if (!next) {
         hotkeyRegistrationError = 'Enter a keyboard shortcut.'
-        return { success: false, accelerator: registeredHotkey || DEFAULT_GLOBAL_HOTKEY, error: hotkeyRegistrationError }
+        return { success: false, accelerator: configuredHotkey(), error: hotkeyRegistrationError }
     }
     if (next === registeredHotkey) return { success: true, accelerator: next }
 
@@ -490,18 +498,40 @@ function registerGlobalHotkey(accelerator: string): { success: boolean; accelera
         if (!globalShortcut.register(next, showMainWindowNearCursor)) {
             if (previous) globalShortcut.register(previous, showMainWindowNearCursor)
             hotkeyRegistrationError = 'That shortcut is unavailable or already used by another application.'
-            return { success: false, accelerator: previous || DEFAULT_GLOBAL_HOTKEY, error: hotkeyRegistrationError }
+            return { success: false, accelerator: configuredHotkey(), error: hotkeyRegistrationError }
         }
     } catch {
         if (previous) globalShortcut.register(previous, showMainWindowNearCursor)
         hotkeyRegistrationError = 'That keyboard shortcut is not valid.'
-        return { success: false, accelerator: previous || DEFAULT_GLOBAL_HOTKEY, error: hotkeyRegistrationError }
+        return { success: false, accelerator: configuredHotkey(), error: hotkeyRegistrationError }
     }
 
     registeredHotkey = next
     hotkeyRegistrationError = null
     uiPrefsStore?.set(GLOBAL_HOTKEY_PREF, next)
     return { success: true, accelerator: next }
+}
+
+/** Registers or releases the shortcut. The chosen key combination is kept while it is off. */
+function applyHotkeyEnabled(enabled: boolean): void {
+    hotkeyEnabled = enabled
+    if (enabled) {
+        registerGlobalHotkey(configuredHotkey())
+        return
+    }
+    if (registeredHotkey) globalShortcut.unregister(registeredHotkey)
+    registeredHotkey = null
+    hotkeyRegistrationError = null
+}
+
+function getHotkeyStatus(): { enabled: boolean; success: boolean; accelerator: string; error?: string } {
+    const success = !hotkeyEnabled || registeredHotkey !== null
+    return {
+        enabled: hotkeyEnabled,
+        success,
+        accelerator: configuredHotkey(),
+        error: success ? undefined : hotkeyRegistrationError || undefined,
+    }
 }
 
 // ── App lifecycle ──────────────────────────────────────────────────────────────
@@ -538,7 +568,7 @@ app.whenReady().then(async () => {
     })
     uiPrefsStore = prefsStore
 
-    const desktopSettingsStore = new ElectronStore<{ autostart: boolean }>({
+    const desktopSettingsStore = new ElectronStore<{ autostart: boolean; globalHotkeyEnabled: boolean }>({
         name: 'desktop-settings',
         cwd: getAppDataDir(),
     })
@@ -585,12 +615,16 @@ app.whenReady().then(async () => {
         event.returnValue = null
     })
 
-    ipcMain.handle('global-hotkey:get', () => ({
-        success: registeredHotkey !== null,
-        accelerator: registeredHotkey || DEFAULT_GLOBAL_HOTKEY,
-        error: hotkeyRegistrationError || undefined,
-    }))
+    ipcMain.handle('global-hotkey:get', () => getHotkeyStatus())
     ipcMain.handle('global-hotkey:set', (_event, accelerator: string) => registerGlobalHotkey(accelerator))
+    ipcMain.handle('global-hotkey:set-enabled', (_event, enabled: boolean) => {
+        if (typeof enabled !== 'boolean') {
+            return { ...getHotkeyStatus(), success: false, error: 'Invalid shortcut setting.' }
+        }
+        desktopSettingsStore.set('globalHotkeyEnabled', enabled)
+        applyHotkeyEnabled(enabled)
+        return getHotkeyStatus()
+    })
     ipcMain.handle('app:quit', () => {
         isQuitting = true
         app.quit()
@@ -600,10 +634,14 @@ app.whenReady().then(async () => {
 
     registerAppProtocol()
 
-    const savedHotkey = prefsStore.get(GLOBAL_HOTKEY_PREF) || DEFAULT_GLOBAL_HOTKEY
-    const hotkeyResult = registerGlobalHotkey(savedHotkey)
-    if (!hotkeyResult.success && savedHotkey !== DEFAULT_GLOBAL_HOTKEY) {
-        registerGlobalHotkey(DEFAULT_GLOBAL_HOTKEY)
+    // On unless the user has explicitly turned the shortcut off.
+    hotkeyEnabled = desktopSettingsStore.get('globalHotkeyEnabled') !== false
+    if (hotkeyEnabled) {
+        const savedHotkey = configuredHotkey()
+        const hotkeyResult = registerGlobalHotkey(savedHotkey)
+        if (!hotkeyResult.success && savedHotkey !== DEFAULT_GLOBAL_HOTKEY) {
+            registerGlobalHotkey(DEFAULT_GLOBAL_HOTKEY)
+        }
     }
 
     // Start the server in the background — the UI handles reconnection.

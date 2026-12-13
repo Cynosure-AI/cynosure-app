@@ -1134,7 +1134,7 @@ Follow [THEMING.md](../apps/web/THEMING.md): palettes define root tokens; `main.
 
 Electron starts Fastify as a child. Development uses TypeScript through `tsx`; packaged builds run compiled server code. Packaged web files use `app://cynosure/`, with API proxying and WebSocket port discovery through preload.
 
-Closing hides the window to the tray and leaves the server running. Quit explicitly to stop it. Desktop controls include a global shortcut, packaged-app autostart, native folder selection, and updates.
+Closing hides the window to the tray and leaves the server running. Quit explicitly to stop it. Desktop controls include a global new-chat shortcut that can be turned off, packaged-app autostart, native folder selection, and updates.
 
 The wrapper resolves a login-shell PATH where supported. If an MCP command works in a terminal but fails in desktop, check the executable path and launch environment.
 

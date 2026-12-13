@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('electron', {
     setUiPrefs: (prefs: Record<string, string>) => ipcRenderer.sendSync('set-ui-prefs', prefs),
     getGlobalHotkey: () => ipcRenderer.invoke('global-hotkey:get'),
     setGlobalHotkey: (accelerator: string) => ipcRenderer.invoke('global-hotkey:set', accelerator),
+    setGlobalHotkeyEnabled: (enabled: boolean) => ipcRenderer.invoke('global-hotkey:set-enabled', enabled),
     getAutostart: () => ipcRenderer.invoke('autostart:get'),
     setAutostart: (enabled: boolean) => ipcRenderer.invoke('autostart:set', enabled),
     onNewChatRequested: (listener: () => void) => {

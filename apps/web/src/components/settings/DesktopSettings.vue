@@ -8,10 +8,12 @@ import { SK_GLOBAL_HOTKEY } from '../../utils/storage-keys'
 import { syncPrefsToElectron } from '../../utils/electron-prefs'
 
 type HotkeyResult = { success: boolean; accelerator: string; error?: string }
+type HotkeyStatus = HotkeyResult & { enabled: boolean }
 type AutostartResult = { enabled: boolean; error?: string }
 type ElectronHotkeyApi = {
-  getGlobalHotkey?: () => Promise<HotkeyResult>
+  getGlobalHotkey?: () => Promise<HotkeyStatus>
   setGlobalHotkey?: (accelerator: string) => Promise<HotkeyResult>
+  setGlobalHotkeyEnabled?: (enabled: boolean) => Promise<HotkeyStatus>
   getAutostart?: () => Promise<AutostartResult>
   setAutostart?: (enabled: boolean) => Promise<AutostartResult>
 }
@@ -23,6 +25,8 @@ const props = withDefaults(defineProps<{ visibleSections?: string[] }>(), {
 const electron = (window as unknown as { electron?: ElectronHotkeyApi }).electron
 const isElectron = computed(() => typeof electron?.getGlobalHotkey === 'function' && typeof electron?.setGlobalHotkey === 'function')
 const accelerator = ref('Control+Space')
+const hotkeyEnabled = ref(false)
+const hotkeyLoading = ref(true)
 const recording = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -46,9 +50,12 @@ onMounted(async () => {
   try {
     const hotkey = await electron!.getGlobalHotkey!()
     accelerator.value = hotkey.accelerator
+    hotkeyEnabled.value = hotkey.enabled
     if (!hotkey.success) error.value = hotkey.error || 'The shortcut could not be registered.'
   } catch {
     error.value = 'Could not load the global shortcut.'
+  } finally {
+    hotkeyLoading.value = false
   }
 
   try {
@@ -75,6 +82,23 @@ async function toggleAutostart(enabled: boolean): Promise<void> {
     autostartError.value = 'Could not change the Autostart setting.'
   } finally {
     autostartSaving.value = false
+  }
+}
+
+async function toggleHotkey(enabled: boolean): Promise<void> {
+  if (!electron?.setGlobalHotkeyEnabled || saving.value) return
+  saving.value = true
+  recording.value = false
+  error.value = ''
+  try {
+    const result = await electron.setGlobalHotkeyEnabled(enabled)
+    hotkeyEnabled.value = result.enabled
+    accelerator.value = result.accelerator
+    if (!result.success) error.value = result.error || 'The shortcut could not be registered.'
+  } catch {
+    error.value = 'Could not change the shortcut setting.'
+  } finally {
+    saving.value = false
   }
 }
 
@@ -203,9 +227,9 @@ function record(event: KeyboardEvent): void {
           <div class="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              class="min-w-36 rounded-lg border px-3 py-2 font-mono text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/70"
+              class="min-w-36 rounded-lg border px-3 py-2 font-mono text-sm transition disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/70"
               :class="recording ? 'border-accent-500 bg-accent-500/10 text-accent-fg' : 'border-theme-700 bg-theme-900 text-theme-200 hover:bg-theme-800'"
-              :disabled="saving"
+              :disabled="saving || !hotkeyEnabled"
               @click="recording = true; error = ''"
               @keydown="record"
               @blur="recording = false"
@@ -215,11 +239,18 @@ function record(event: KeyboardEvent): void {
             <button
               type="button"
               class="rounded-lg border border-theme-700 bg-theme-800 px-3 py-2 text-xs font-medium text-theme-300 transition hover:bg-theme-700 disabled:opacity-50"
-              :disabled="saving || accelerator === 'Control+Space'"
+              :disabled="saving || !hotkeyEnabled || accelerator === 'Control+Space'"
               @click="save('Control+Space')"
             >
               Reset
             </button>
+            <ToggleSwitch
+              class="ml-2"
+              :model-value="hotkeyEnabled"
+              label="New chat shortcut"
+              :disabled="hotkeyLoading || saving"
+              @update:model-value="toggleHotkey"
+            />
           </div>
         </div>
         <p

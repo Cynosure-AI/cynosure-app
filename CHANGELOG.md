@@ -29,6 +29,9 @@ All notable changes to Cynosure are documented in this file.
   a link in the chat.
 - **MCP resources and prompts:** resources are readable through `list_resources`
   and `read_resource`; prompts are in the composer's `/` menu.
+- **Desktop shortcut switch:** the global new-chat shortcut can be turned off
+  under **Settings → Desktop Application**. It stays on by default, and the
+  chosen key combination is kept while it is off.
 
 ### Changed
 
