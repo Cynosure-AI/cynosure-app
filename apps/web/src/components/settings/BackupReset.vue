@@ -14,7 +14,7 @@ const resetModules = [
   { key: 'agents', label: 'Agents', icon: 'lucide:bot', description: 'Agent definitions plus agent-owned schedules and channels.' },
   { key: 'providers', label: 'LLM Providers', icon: 'lucide:cpu', description: 'Provider configs and saved API keys.' },
   { key: 'mcp', label: 'MCP Servers', icon: 'lucide:plug', description: 'MCP server configurations and connection settings.' },
-  { key: 'settings', label: 'Settings', icon: 'lucide:sliders-horizontal', description: 'App settings, tool approvals, cron jobs, and router caches.' },
+  { key: 'settings', label: 'Settings', icon: 'lucide:sliders-horizontal', description: 'App settings, tool approvals, schedules, and router caches.' },
   { key: 'channels', label: 'Channels', icon: 'lucide:radio', description: 'Messaging channel configurations.' },
 ]
 

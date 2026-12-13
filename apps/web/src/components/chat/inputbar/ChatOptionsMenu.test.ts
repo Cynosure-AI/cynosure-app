@@ -62,10 +62,10 @@ describe('ChatOptionsMenu', () => {
   })
 
   test.each([
-    { agentId: 'agent-1', field: 'Tools', label: 'Tools (MCPs)' },
-    { agentId: null, field: 'Memory folders', label: 'Memories' },
-    { agentId: null, field: 'Automatic memory', label: 'Automatic Memories' },
-    { agentId: null, field: 'Automatic tool routing', label: 'Automatic Tools' },
+    { agentId: 'agent-1', field: 'Tools', label: 'Tools' },
+    { agentId: null, field: 'Memory folders', label: 'Memory' },
+    { agentId: null, field: 'Automatic memory', label: 'Automatic memory' },
+    { agentId: null, field: 'Automatic tool routing', label: 'Automatic tools' },
   ])('colors the $label icon and label when $field differs from the preset', async ({ agentId, field, label }) => {
     chatStore.activeAgentId = agentId
     if (agentId) chatStore.agentOverrideFields = [field]
@@ -113,7 +113,7 @@ describe('ChatOptionsMenu', () => {
     const reopened = document.querySelector('[aria-label="Chat options"]') as HTMLElement
     ;[...reopened.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Files')!.click()
     await flushPromises()
-    ;[...reopened.querySelectorAll('button')].find(button => button.textContent?.includes('From memories'))!.click()
+    ;[...reopened.querySelectorAll('button')].find(button => button.textContent?.includes('From Memory'))!.click()
     await flushPromises()
     expect(wrapper.emitted('browseMemories')).toHaveLength(1)
     wrapper.unmount()
@@ -179,7 +179,7 @@ describe('ChatOptionsMenu', () => {
     await wrapper.get('[aria-label="Add and configure chat options"]').trigger('click')
     await flushPromises()
     const menu = document.querySelector('[aria-label="Chat options"]') as HTMLElement
-    ;([...menu.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Tools (MCPs)') as HTMLButtonElement).click()
+    ;([...menu.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Tools') as HTMLButtonElement).click()
     await flushPromises()
     expect(menu.querySelector('img[src="/docs-icon.png"]')).not.toBeNull()
     expect(menu.textContent).not.toContain('memory_search')

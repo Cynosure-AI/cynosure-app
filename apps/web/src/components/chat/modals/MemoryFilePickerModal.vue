@@ -42,7 +42,7 @@ let requestSequence = 0
 
 const unavailableIds = computed(() => new Set(props.alreadySelectedIds || []))
 const folderOptions = computed<SelectOption[]>(() => [
-  { value: '', label: 'All memories' },
+  { value: '', label: 'All folders' },
   ...props.folders.filter(folder => !folder.isUncategorized).map(folder => ({
     value: folder.id,
     label: `${'\u00a0\u00a0'.repeat(folder.depth ?? 0)}${folder.name}`,
@@ -81,7 +81,7 @@ async function load(): Promise<void> {
   } catch (err) {
     if (sequence !== requestSequence) return
     results.value = []
-    error.value = err instanceof Error ? err.message : 'Could not load memories'
+    error.value = err instanceof Error ? err.message : 'Could not load memory documents'
   } finally {
     if (sequence === requestSequence) loading.value = false
   }
@@ -147,7 +147,7 @@ watch([folderId, searchContents], () => { if (props.show) void load() })
 <template>
   <ModalDialog
     :show="show"
-    title="Attach From Memories"
+    title="Attach From Memory"
     icon="lucide:brain"
     max-width="max-w-2xl"
     max-height="max-h-[82vh]"
@@ -208,7 +208,7 @@ watch([folderId, searchContents], () => { if (props.show) void load() })
           <Icon
             icon="lucide:loader-circle"
             class="mr-2 h-4 w-4 animate-spin"
-          /> {{ isSearching ? 'Searching…' : 'Loading memories…' }}
+          /> {{ isSearching ? 'Searching…' : 'Loading documents…' }}
         </div>
         <div
           v-else-if="!results.length"

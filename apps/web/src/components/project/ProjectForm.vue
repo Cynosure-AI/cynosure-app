@@ -71,7 +71,7 @@ const memoryFolderOptions = computed<SelectOption[]>(() => [
     <FormField
       v-if="props.showInstructions"
       label="Instructions"
-      hint="Added to the system prompt of every chat, sub-agent, and scheduled job in this project."
+      hint="Added to the system prompt of every chat, sub-agent, and schedule in this project."
     >
       <TextAreaField
         v-model="draft.instructions"

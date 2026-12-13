@@ -209,7 +209,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
         for (const instance of activeInstances) {
             const typeLabel = instance.type === 'multi-agent'
                 ? 'Multi-agent'
-                : instance.type.charAt(0).toUpperCase() + instance.type.slice(1)
+                : instance.type === 'cron' ? 'Schedule' : instance.type === 'channel' ? 'Channel' : 'Chat'
             items.push({
                 id: `instance:${instance.id}`,
                 kind: 'instance',
@@ -222,7 +222,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
                 conversationId: instance.conversationId,
                 status: instance.status,
                 sourceId: instance.id,
-                sourceLabel: `${typeLabel} instance`,
+                sourceLabel: typeLabel,
                 instanceType: instance.type,
                 model: instance.model,
             })
@@ -236,7 +236,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
                 if (activeConversationIds.has(row.id)) continue
                 const title = row.title && row.title !== 'New Chat'
                     ? row.title
-                    : 'Cron job finished'
+                    : 'Scheduled run'
                 items.push({
                     id: `cron:${row.id}`,
                     kind: 'cron',
@@ -248,7 +248,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
                     conversationId: row.id,
                     status: 'completed',
                     sourceId: row.id,
-                    sourceLabel: 'Cron',
+                    sourceLabel: 'Schedule',
                 })
             }
         }

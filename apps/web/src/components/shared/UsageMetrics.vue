@@ -508,14 +508,14 @@ function resetMetrics(): void {
                 :icon="o.origin === 'chat' ? 'lucide:message-circle'
                   : o.origin === 'heartbeat' ? 'lucide:heart-pulse'
                     : o.origin === 'webhook' ? 'lucide:webhook'
-                      : o.origin === 'cron' ? 'lucide:clock'
+                      : o.origin === 'cron' ? 'lucide:calendar-clock'
                         : o.origin === 'dreaming' ? 'lucide:moon-star'
                           : o.origin === 'discord' ? 'simple-icons:discord'
                             : o.origin === 'slack' ? 'simple-icons:slack'
                               : 'lucide:zap'"
                 class="w-3.5 h-3.5 text-ink-muted"
               />
-              <span class="text-xs text-theme-300 capitalize">{{ o.origin }}</span>
+              <span class="text-xs text-theme-300 capitalize">{{ o.origin === 'cron' ? 'Schedules' : o.origin }}</span>
             </div>
             <span class="text-xs text-ink-muted">{{ formatNumber(o.count) }}</span>
           </div>

@@ -76,7 +76,7 @@ describe('MemoryFilePickerModal', () => {
     expect(rowButton(wrapper, 'attached.md').attributes('disabled')).toBeDefined()
     const folderSelect = wrapper.get('[role="combobox"]')
     await folderSelect.trigger('click')
-    expect(selectOptions(folderSelect).map(option => option.text())).toEqual(['All memories', 'Notes'])
+    expect(selectOptions(folderSelect).map(option => option.text())).toEqual(['All folders', 'Notes'])
   })
 
   test('searches by name, then by contents, scoped to the chosen folder', async () => {

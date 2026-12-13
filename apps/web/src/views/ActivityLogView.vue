@@ -52,10 +52,21 @@ const filterOptions: { value: ActivityKind; label: string; icon: string }[] = [
   { value: "media", label: "Generated files", icon: "lucide:file-output" },
   { value: "chat", label: "Chats", icon: "lucide:message-circle" },
   { value: "channels", label: "Channels", icon: "lucide:radio" },
-  { value: "cron", label: "Cron", icon: "lucide:clock" },
+  { value: "cron", label: "Schedules", icon: "lucide:calendar-clock" },
   { value: "dream", label: "Dream", icon: "lucide:moon-star" },
   { value: "memory", label: "Memory", icon: "lucide:database" },
 ];
+
+/** What one entry of each kind is called. */
+const kindLabels: Record<ActivityKind, string> = {
+  instance: "Active",
+  media: "Generated",
+  chat: "Chat",
+  channels: "Channel",
+  cron: "Schedule",
+  dream: "Dream",
+  memory: "Memory",
+};
 
 const defaultSelectedKinds: ActivityKind[] = filterOptions.map((option) => option.value);
 // The full selection saved while the Channels filter was missing; it still means "everything".
@@ -112,7 +123,7 @@ function instanceIdentity(item: Pick<ActivityItem, "id" | "conversationId" | "so
 function instanceActivityItem(instance: AgentInstance): ActivityItem {
   const typeLabel = instance.type === "multi-agent"
     ? "Multi-agent"
-    : instance.type.charAt(0).toUpperCase() + instance.type.slice(1);
+    : kindLabels[instance.type === "channel" ? "channels" : instance.type];
   return {
     id: `live-instance:${instance.id}`,
     kind: "instance",
@@ -125,7 +136,7 @@ function instanceActivityItem(instance: AgentInstance): ActivityItem {
     conversationId: instance.conversationId,
     status: instance.status,
     sourceId: instance.id,
-    sourceLabel: `${typeLabel} instance`,
+    sourceLabel: typeLabel,
     instanceType: instance.type,
     model: instance.model,
   };
@@ -394,7 +405,7 @@ function kindIcon(kind: ActivityKind): string {
     case "media":
       return "lucide:file-output";
     case "cron":
-      return "lucide:clock-check";
+      return "lucide:calendar-clock";
     case "memory":
       return "lucide:database";
     case "chat":
@@ -780,9 +791,9 @@ watch(searchQuery, () => {
                   <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <div class="flex shrink-0 items-center gap-1 text-[10px] text-ink-faint">
                       <span class="font-bold uppercase tracking-[0.055em] text-[var(--activity-color)]">
-                        {{ item.kind }}
+                        {{ kindLabels[item.kind] }}
                       </span>
-                      <span v-if="item.sourceLabel && item.sourceLabel.toLowerCase() !== item.kind">
+                      <span v-if="item.sourceLabel && item.sourceLabel !== kindLabels[item.kind]">
                         {{ item.sourceLabel }}
                       </span>
                     </div>

@@ -415,7 +415,7 @@ watch(
                   leave-to-class="translate-y-1 opacity-0"
                   move-class="transition-transform duration-200"
                   class="flex w-max min-w-full flex-nowrap items-center gap-1.5 px-0.5"
-                  aria-label="Selected MCPs"
+                  aria-label="Selected MCP servers"
                 >
                   <div
                     v-for="mcp in selectedMcpNamespaces"

@@ -24,16 +24,24 @@ const router = createRouter({
       name: 'conversation',
       component: () => import('@/views/triggers/ChatView.vue')
     },
-    // Scheduled jobs
+    // Schedules
     {
-      path: '/cron',
+      path: '/schedules',
       name: 'triggers-cron',
       component: () => import('@/views/triggers/CronView.vue')
     },
     {
-      path: '/cron/:id',
+      path: '/schedules/:id',
       name: 'cron-detail',
       component: () => import('@/views/triggers/CronDetailView.vue')
+    },
+    {
+      path: '/cron',
+      redirect: '/schedules'
+    },
+    {
+      path: '/cron/:id',
+      redirect: (to) => ({ name: 'cron-detail', params: { id: to.params.id } })
     },
     // Activity
     {

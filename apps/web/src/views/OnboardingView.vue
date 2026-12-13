@@ -392,7 +392,7 @@ const breadcrumbSteps = [
   { id: 'profile', label: 'Profile', globalIndex: STEP_PROFILE },
   { id: 'provider', label: 'AI Provider', globalIndex: STEP_PROVIDER },
   { id: 'memory', label: 'Memory', globalIndex: STEP_MEMORY },
-  { id: 'mcps', label: 'MCP Tools', globalIndex: STEP_MCPS },
+  { id: 'mcps', label: 'Tools', globalIndex: STEP_MCPS },
   { id: 'agent', label: 'First Agent', globalIndex: STEP_AGENT },
 ]
 

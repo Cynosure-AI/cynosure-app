@@ -257,7 +257,7 @@ const groups = computed<PaletteGroup[]>(() => {
     },
     {
       id: 'cron',
-      label: 'Scheduled Jobs',
+      label: 'Schedules',
       items: rankItems(cronJobs.value, q, (j) => [j.name, j.agentName, j.prompt], limit).map(cronItem),
     },
   ]

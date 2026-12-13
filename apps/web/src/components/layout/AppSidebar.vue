@@ -170,7 +170,7 @@ const recentChatFilterOptions: Array<{ value: RecentChatFilter; label: string; i
   { value: "all", label: "All", icon: "lucide:messages-square" },
   { value: "free", label: "Cyno", icon: "lucide:message-square" },
   { value: "agents", label: "Agents", icon: "lucide:bot" },
-  { value: "cron", label: "Cron", icon: "lucide:calendar-clock" },
+  { value: "cron", label: "Schedules", icon: "lucide:calendar-clock" },
   { value: "channel", label: "Channel", icon: "lucide:radio" },
 ];
 
@@ -327,7 +327,7 @@ const lastChatPath = computed(() =>
           <HoverTooltip
             v-for="item in [
               { to: '/projects', icon: 'lucide:folder-kanban', label: 'Projects' },
-              { to: '/cron', icon: 'lucide:calendar-clock', label: 'Scheduled Jobs' },
+              { to: '/schedules', icon: 'lucide:calendar-clock', label: 'Schedules' },
               { to: '/agents', icon: 'lucide:bot', label: 'Agents' },
               { to: '/memory-folders', icon: 'lucide:database', label: 'Memory' },
               { to: '/library', icon: 'lucide:library', label: 'Library' },

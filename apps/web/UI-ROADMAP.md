@@ -43,7 +43,7 @@ Notes on the layers: the scale is in `src/assets/main.css` and gives classes suc
 - [x] Settings, MCP Servers and Tools in one place, all found by settings search (searching "mcp" or "tools" missed both pages)
 - [x] Sidebar "Chat" returns to the last chat; "New chat" is its own button ("Chat" started a new chat and reset the agent to Cyno)
 - [x] Library "Generated" lists only generated files (it guessed from words like "saved" next to any path)
-- [ ] One name per thing: Cron / Schedules / Scheduled Jobs, Memory / Memories, Tools / Tools (MCPs)
+- [x] One name per thing: Schedules (was Cron / Scheduled Jobs; one execution is a scheduled run), Memory ("memories" only for counted items), Tools, and MCP servers as their source (never "MCPs")
 - [x] Artifacts and Library are one page, the Library, with the Artifacts layout and a tab per kind
 - [ ] Split the composer "+" menu into "Attach" and "Chat setup", with active choices shown as chips
 

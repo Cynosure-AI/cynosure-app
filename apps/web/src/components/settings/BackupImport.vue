@@ -23,7 +23,7 @@ const moduleLabels: Record<string, { label: string; icon: string; description: s
   agents: { label: 'Agents', icon: 'lucide:bot', description: 'Agent definitions, system prompts, and configuration files' },
   providers: { label: 'LLM Providers', icon: 'lucide:cpu', description: 'Provider configs and API keys' },
   mcp: { label: 'MCP Servers', icon: 'lucide:plug', description: 'MCP server configurations and connection settings' },
-  settings: { label: 'Settings', icon: 'lucide:sliders-horizontal', description: 'Tool approvals, cron jobs, and app settings' },
+  settings: { label: 'Settings', icon: 'lucide:sliders-horizontal', description: 'Tool approvals, schedules, and app settings' },
   channels: { label: 'Channels', icon: 'lucide:radio', description: 'Channel configurations (Telegram, etc.)' },
   memory: { label: 'Memory Folders', icon: 'lucide:book-open', description: 'Memory folder definitions, agent assignments, and document content (re-embedded on import)' },
   conversations: { label: 'Conversations & Media', icon: 'lucide:message-square', description: 'Chat history, generated media, and uploaded files (only restores for agents present in the DB)' },

@@ -117,7 +117,7 @@ const stateMeta = computed(() => {
   if (job.value?.enabled) {
     return {
       label: "Scheduled",
-      description: `This job is enabled and will run on schedule.${enabledChange}`,
+      description: `This schedule is enabled and runs at its set times.${enabledChange}`,
       icon: "lucide:calendar-check",
       color: "text-status-info",
       bg: "bg-sky-500/10",
@@ -127,7 +127,7 @@ const stateMeta = computed(() => {
   }
   return {
     label: "Paused",
-    description: `This job is disabled and will not run automatically.${enabledChange}`,
+    description: `This schedule is paused and does not run automatically.${enabledChange}`,
     icon: "lucide:pause-circle",
     color: "text-ink-muted",
     bg: "bg-theme-800",
@@ -167,13 +167,13 @@ async function loadJob() {
     allChannels.value = channels;
     const found = jobs.find((j) => j.id === jobId.value);
     if (!found) {
-      router.push("/cron");
+      router.push("/schedules");
       return;
     }
     job.value = found;
     populateFields(found);
   } catch (error) {
-    loadError.value = error instanceof Error ? error.message : "The scheduled job could not be loaded.";
+    loadError.value = error instanceof Error ? error.message : "The schedule could not be loaded.";
   } finally {
     loading.value = false;
   }
@@ -221,7 +221,7 @@ async function save() {
 onBeforeRouteLeave(async () => {
   if (saving.value) return false;
   if (!isDirty.value) return true;
-  return await askDiscard("This scheduled job has changes that have not been saved.") && !saving.value;
+  return await askDiscard("This schedule has changes that have not been saved.") && !saving.value;
 });
 
 onBeforeRouteUpdate(() => !saving.value);
@@ -240,9 +240,9 @@ onMounted(loadJob);
   <div class="h-full overflow-y-auto">
     <PageHeader
       v-if="job"
-      :title="cronName || 'Unnamed scheduled job'"
-      back-to="/cron"
-      back-label="Scheduled Jobs"
+      :title="cronName || 'Unnamed schedule'"
+      back-to="/schedules"
+      back-label="Schedules"
     >
       <template #actions>
         <div class="flex items-center gap-2">
@@ -250,7 +250,7 @@ onMounted(loadJob);
           <ToggleSwitch
             :model-value="cronEnabled"
             :disabled="saving"
-            label="Enable scheduled job"
+            label="Enable schedule"
             size="md"
             color="emerald"
             @update:model-value="!saving && (cronEnabled = $event)"
@@ -420,11 +420,11 @@ onMounted(loadJob);
                 class="w-4 h-4 text-ink-secondary"
               />
               <h3 class="text-sm font-medium text-theme-200">
-                Schedule
+                Timing
               </h3>
             </div>
             <p class="text-xs text-ink-muted leading-relaxed mb-4">
-              Define when this job should run. Choose a frequency and configure the timing below.
+              Choose how often the agent runs, and at what time.
             </p>
 
             <CronScheduleEditor
@@ -446,7 +446,7 @@ onMounted(loadJob);
                   </h3>
                 </div>
                 <p class="text-xs text-ink-muted leading-relaxed">
-                  When enabled, the job will automatically disable itself after the first successful run.
+                  The schedule turns itself off after its first successful run.
                 </p>
               </div>
               <ToggleSwitch

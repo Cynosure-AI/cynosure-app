@@ -210,7 +210,7 @@ watch(() => prefs.userSettingsLoaded, (loaded) => {
               Setup Guide
             </h3>
             <p class="text-xs text-ink-muted mt-0.5">
-              Re-run the onboarding flow to configure providers, memory and MCPs
+              Re-run the onboarding flow to configure providers, memory and tools
             </p>
           </div>
         </div>

@@ -96,9 +96,9 @@ async function saveCronJob() {
       enabled: true,
     })
     showAddCron.value = false
-    router.push(`/cron/${encodeURIComponent(created.id)}`)
+    router.push(`/schedules/${encodeURIComponent(created.id)}`)
   } catch (error) {
-    createError.value = errorText('The job was not created', error)
+    createError.value = errorText('The schedule was not created', error)
   } finally {
     cronSaving.value = false
   }
@@ -109,7 +109,7 @@ async function toggleCronJob(jobId: string, enabled: boolean) {
   try {
     await api.cronJobs.update(jobId, { enabled })
   } catch (error) {
-    actionError.value = errorText(enabled ? 'The job could not be enabled' : 'The job could not be paused', error)
+    actionError.value = errorText(enabled ? 'The schedule could not be enabled' : 'The schedule could not be paused', error)
   }
   // Reload either way so the switch reflects the saved state.
   await loadSchedules()
@@ -125,7 +125,7 @@ async function runJobNow(jobId: string) {
     await api.cronJobs.runNow(jobId)
     await loadSchedules()
   } catch (error) {
-    actionError.value = errorText('The job could not be started', error)
+    actionError.value = errorText('The run could not be started', error)
   } finally {
     runningNow.value.delete(jobId)
     runningNow.value = new Set(runningNow.value)
@@ -149,9 +149,9 @@ async function duplicateCronJob(job: CronJob) {
       executionConfig: job.executionConfig || undefined,
     })
     await loadSchedules()
-    router.push(`/cron/${encodeURIComponent(created.id)}`)
+    router.push(`/schedules/${encodeURIComponent(created.id)}`)
   } catch (error) {
-    actionError.value = errorText('The job could not be duplicated', error)
+    actionError.value = errorText('The schedule could not be duplicated', error)
   } finally {
     duplicatingNow.value.delete(job.id)
     duplicatingNow.value = new Set(duplicatingNow.value)
@@ -162,8 +162,8 @@ function confirmDeleteCron(job: CronJob): void {
   actionError.value = ''
   void askConfirm({
     title: `Delete “${job.name.trim() || `${job.agentName} job`}”?`,
-    message: 'The job is deleted and no longer runs. Chats from earlier runs are kept.',
-    confirmLabel: 'Delete job',
+    message: 'The schedule is deleted and no longer runs. Chats from earlier runs are kept.',
+    confirmLabel: 'Delete schedule',
     tone: 'danger',
     action: () => api.cronJobs.delete(job.id),
   }).then((deleted) => { if (deleted) void loadSchedules() })
@@ -180,7 +180,7 @@ function matchesCronFilter(job: CronJob, q: string): boolean {
 }
 
 function openCronJob(job: CronJob) {
-  router.push(`/cron/${encodeURIComponent(job.id)}`)
+  router.push(`/schedules/${encodeURIComponent(job.id)}`)
 }
 
 function openAgentDetails(agentId: string) {
@@ -258,15 +258,15 @@ onUnmounted(() => {
 <template>
   <div class="h-full overflow-y-auto">
     <PageHeader
-      title="Scheduled Jobs"
-      description="Run agents automatically on a recurring schedule"
+      title="Schedules"
+      description="Run agents automatically, once or repeatedly."
     >
       <template #actions>
         <TextField
           v-model="cronFilter"
           type="search"
-          placeholder="Filter scheduled jobs…"
-          aria-label="Search scheduled jobs"
+          placeholder="Filter schedules…"
+          aria-label="Search schedules"
           class="flex-1 sm:w-72 sm:flex-initial"
         />
         <BaseButton
@@ -275,7 +275,7 @@ onUnmounted(() => {
           class="shrink-0"
           @click="openAddCronDialog"
         >
-          New Scheduled Job
+          New schedule
         </BaseButton>
       </template>
     </PageHeader>
@@ -321,17 +321,17 @@ onUnmounted(() => {
             />
           </div>
           <h3 class="text-lg font-medium text-theme-200 mb-2">
-            No scheduled jobs
+            No schedules yet
           </h3>
           <p class="text-sm text-ink-muted max-w-md mx-auto mb-4">
-            Create a scheduled job to run an agent automatically.
+            Create a schedule to run an agent automatically.
           </p>
           <BaseButton
             variant="primary"
             icon="lucide:plus"
             @click="openAddCronDialog"
           >
-            New Scheduled Job
+            New schedule
           </BaseButton>
         </BaseCard>
 
@@ -339,7 +339,7 @@ onUnmounted(() => {
           v-else-if="jobGroups.length === 0"
           class="p-8 text-center text-sm text-ink-muted"
         >
-          No jobs match the current filter
+          No schedules match the current filter
         </BaseCard>
 
         <div
@@ -438,7 +438,7 @@ onUnmounted(() => {
                 <!-- Name, instructions -->
                 <div class="min-w-0">
                   <RouterLink
-                    :to="`/cron/${encodeURIComponent(job.id)}`"
+                    :to="`/schedules/${encodeURIComponent(job.id)}`"
                     class="block truncate font-medium hover:text-accent-fg"
                     :class="job.enabled ? 'text-theme-100' : 'text-theme-300'"
                     @click.stop
@@ -530,8 +530,8 @@ onUnmounted(() => {
                     <button
                       type="button"
                       class="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-sky-500/10 hover:text-status-info disabled:opacity-40"
-                      title="Duplicate scheduled job"
-                      aria-label="Duplicate scheduled job"
+                      title="Duplicate schedule"
+                      aria-label="Duplicate schedule"
                       :disabled="duplicatingNow.has(job.id)"
                       @click.stop="duplicateCronJob(job)"
                     >
@@ -557,7 +557,7 @@ onUnmounted(() => {
                     :label="job.enabled ? `Pause ${job.name}` : `Enable ${job.name}`"
                     size="sm"
                     color="emerald"
-                    :title="job.enabled ? 'Pause scheduled job' : 'Enable scheduled job'"
+                    :title="job.enabled ? 'Pause schedule' : 'Enable schedule'"
                     @update:model-value="toggleCronJob(job.id, !job.enabled)"
                     @click.stop
                   />
@@ -571,7 +571,7 @@ onUnmounted(() => {
 
     <ModalDialog
       :show="showAddCron"
-      title="New Scheduled Job"
+      title="New schedule"
       icon="lucide:calendar-clock"
       max-width="max-w-lg"
       @close="showAddCron = false"
@@ -597,13 +597,13 @@ onUnmounted(() => {
 
         <div
           role="group"
-          aria-labelledby="new-scheduled-job-schedule"
+          aria-labelledby="new-schedule-timing"
         >
           <p
-            id="new-scheduled-job-schedule"
+            id="new-schedule-timing"
             class="mb-1.5 text-sm text-ink-secondary"
           >
-            Schedule
+            Timing
           </p>
           <CronScheduleEditor v-model="schedule" />
         </div>

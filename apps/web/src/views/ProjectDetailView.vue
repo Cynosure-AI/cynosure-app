@@ -60,7 +60,7 @@ const tabs = computed<TabDef<ProjectTab>[]>(() => [
   { value: 'overview', label: 'Overview', icon: 'lucide:layout-dashboard' },
   { value: 'board', label: 'Board', icon: 'lucide:square-kanban', badge: project.value?.openTaskCount || undefined, badgeTitle: `${project.value?.openTaskCount ?? 0} open tasks` },
   { value: 'chats', label: 'Chats', icon: 'lucide:message-square', badge: project.value?.conversationCount || undefined },
-  { value: 'memories', label: 'Memories', icon: 'lucide:brain', badge: memoryFolder.value ? memoryFileCount.value || undefined : undefined, badgeTitle: `${memoryFileCount.value} memory files` },
+  { value: 'memories', label: 'Memory', icon: 'lucide:brain', badge: memoryFolder.value ? memoryFileCount.value || undefined : undefined, badgeTitle: `${memoryFileCount.value} memory files` },
   ...(project.value?.rootPath ? [{ value: 'folder' as const, label: 'Folder', icon: 'lucide:folder-code' }] : []),
   { value: 'timeline', label: 'Timeline', icon: 'lucide:history' },
   { value: 'settings', label: 'Settings', icon: 'lucide:settings' },
@@ -179,7 +179,7 @@ function newChat(): void {
 
 watch(activeTab, (tab) => {
   if (tab === 'settings') settingsDraft.value = toDraft()
-  // The open memory subfolder only means something on the Memories tab.
+  // The open memory subfolder only means something on the Memory tab.
   void router.replace({ query: { ...route.query, tab: tab === 'overview' ? undefined : tab, folder: tab === 'memories' ? route.query.folder : undefined } })
 })
 
@@ -521,7 +521,7 @@ onBeforeUnmount(stopWaitUpdates)
             class="space-y-2 p-5 text-sm"
           >
             <h2 class="text-base font-semibold text-theme-100">
-              Scheduled jobs
+              Schedules
             </h2>
             <RouterLink
               v-for="job in cronJobs"
@@ -535,7 +535,7 @@ onBeforeUnmount(stopWaitUpdates)
                 :class="job.enabled ? 'text-status-info' : 'text-ink-faint'"
               />
               <span class="min-w-0 flex-1">
-                <span class="block truncate">{{ job.name || job.prompt || 'Scheduled job' }}</span>
+                <span class="block truncate">{{ job.name || job.prompt || 'Unnamed schedule' }}</span>
                 <span
                   class="block truncate text-[11px] text-ink-muted"
                   :title="job.schedule"
@@ -614,7 +614,7 @@ onBeforeUnmount(stopWaitUpdates)
         :project="project"
       />
 
-      <!-- Memories -->
+      <!-- Memory -->
       <ProjectMemoryTab
         v-else-if="activeTab === 'memories'"
         :project="project"
@@ -692,7 +692,7 @@ onBeforeUnmount(stopWaitUpdates)
                 Delete project
               </h3>
               <p class="mt-0.5 text-xs text-ink-muted">
-                Removes the project and its task board. Chats, scheduled jobs, and the memory folder are kept.
+                Removes the project and its task board. Chats, schedules, and the memory folder are kept.
               </p>
             </div>
             <BaseButton

@@ -75,7 +75,7 @@ test('defaults to global chats and switches views from either section menu', asy
   await wrapper.get('[aria-label="Chats options"]').trigger('click')
   expect(wrapper.get('[role="menuitemradio"][aria-checked="true"]').text()).toBe('Global chats')
   // Filters remain available and carry across both views.
-  await wrapper.findAll('[role="menuitemcheckbox"]').find((item) => item.text() === 'Cron')!.trigger('click')
+  await wrapper.findAll('[role="menuitemcheckbox"]').find((item) => item.text() === 'Schedules')!.trigger('click')
   expect(wrapper.getComponent(GlobalRecentChats).props('filters')).toEqual(['cron'])
   await wrapper.findAll('[role="menuitemradio"]')[1].trigger('click')
 

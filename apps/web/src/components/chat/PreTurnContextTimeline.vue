@@ -70,7 +70,7 @@ const STATUS: Record<string, { channel: Channel; label: string; summary: string;
   'filtering-memory': { channel: 'memory', label: 'Fusing memory matches', summary: 'Deduplicates matches found by multiple queries, then drops the weakest', icon: 'lucide:list-filter' },
   'selecting-memory': { channel: 'memory', label: 'Selecting reranked memories', summary: 'Using the highest-ranked evidence', icon: 'lucide:badge-check' },
   'curating-memory': { channel: 'memory', label: 'AI curating memory evidence', summary: 'Final relevance verification', icon: 'lucide:list-checks' },
-  'routing-tools': { channel: 'tools', label: 'Selecting MCPs and toolsets', summary: 'Choosing capability groups', icon: 'lucide:boxes' },
+  'routing-tools': { channel: 'tools', label: 'Selecting toolsets', summary: 'Choosing capability groups', icon: 'lucide:boxes' },
   'indexing-tools': { channel: 'tools', label: 'Indexing tool definitions', summary: 'Preparing semantic tool search', icon: 'lucide:database-zap' },
   'finding-tools': { channel: 'tools', label: 'Ranking tools', summary: 'Selecting tools within each toolset', icon: 'lucide:search-check' },
   'curating-tools': { channel: 'tools', label: 'Selecting final tools', summary: 'Final tool selection', icon: 'lucide:list-checks' },
@@ -205,8 +205,8 @@ function selectionLabel(channel: Channel, calls: ToolCall[], final: boolean): st
   }
   const toolsets = calls.every((call) => args(call).type === 'toolset-router')
   if (toolsets) return visible.length
-    ? `Selected ${plural(visible.length, 'MCP/toolset', 'MCPs/toolsets')}`
-    : 'No MCPs or toolsets selected'
+    ? `Selected ${plural(visible.length, 'toolset')}`
+    : 'No toolsets selected'
   return visible.length ? 'Tool selection complete' : 'No tools selected'
 }
 
@@ -215,7 +215,7 @@ function plural(count: number, singular: string, pluralValue = `${singular}s`): 
 }
 
 function selectedCountLabel(card: ContextCard): string {
-  if (card.channel !== 'memory') return plural(card.selected.length, 'MCP/toolset', 'MCPs/toolsets')
+  if (card.channel !== 'memory') return plural(card.selected.length, 'toolset')
   return plural(card.selected.length, 'memory', 'memories')
 }
 
@@ -550,7 +550,7 @@ function formatTimestamp(timestamp: number): string {
           <div
             v-if="card.channel === 'tools' && groupedAutoSelectedTools(card).length"
             class="mt-3 space-y-2"
-            aria-label="Auto-selected MCPs, toolsets, and tools"
+            aria-label="Auto-selected toolsets and tools"
           >
             <section
               v-for="group in groupedAutoSelectedTools(card)"

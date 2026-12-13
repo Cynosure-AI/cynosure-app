@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Picks how often a scheduled job runs. Used to create and to edit a job. */
+/** Picks how often a schedule runs. Used to create and to edit one. */
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import SelectField from '../shared/SelectField.vue'

@@ -98,7 +98,7 @@ export function useSlashCommands(actions: SlashCommandActions) {
   function setAutoMemory(on: boolean): SlashResult {
     chatStore.sessionAutoMemory = on
     chatStore.markOverridesModified()
-    return `Automatic memories ${on ? 'on' : 'off'}`
+    return `Automatic memory ${on ? 'on' : 'off'}`
   }
 
   function setAutoTools(on: boolean): SlashResult {
@@ -261,7 +261,7 @@ export function useSlashCommands(actions: SlashCommandActions) {
     list.push({
       name: 'memory-file',
       aliases: ['recall'],
-      description: 'Attach a document from your memories',
+      description: 'Attach a document from Memory',
       icon: 'lucide:brain',
       group: 'Chat',
       run: () => actions.browseMemories(),

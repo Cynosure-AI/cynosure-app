@@ -50,7 +50,7 @@ describe('router onboarding guard', () => {
     expect(router.currentRoute.value.params.id).toBe('abc123')
   })
 
-  test('uses clean canonical URLs for chat and scheduled jobs', async () => {
+  test('uses clean canonical URLs for chat and schedules, with old schedule links redirected', async () => {
     localStorage.setItem(SK_ONBOARDING_COMPLETE, 'true')
     const { default: router } = await import('./index')
 
@@ -60,7 +60,9 @@ describe('router onboarding guard', () => {
 
     await router.push('/cron/job-1')
     expect(router.currentRoute.value.name).toBe('cron-detail')
-    expect(router.currentRoute.value.path).toBe('/cron/job-1')
+    expect(router.currentRoute.value.path).toBe('/schedules/job-1')
+    await router.push('/cron')
+    expect(router.currentRoute.value.path).toBe('/schedules')
   })
 
   test('keeps channel details inside the settings dialog', async () => {

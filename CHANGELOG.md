@@ -69,6 +69,10 @@ All notable changes to Cynosure are documented in this file.
 - **Buttons share one look:** the same kind of button now has the same size,
   color and disabled state on every page. Confirming a deletion is always solid
   red, and a main button that cannot be used yet is grey.
+- **One name per thing:** Cron, Schedules and Scheduled Jobs are now all
+  **Schedules**, Memories is **Memory**, and Tools (MCPs) is **Tools**; MCP
+  servers are where extra tools come from. The page moved to `/schedules`; old
+  `/cron` links still work.
 - **Artifacts and the Library are one page.** The Library shows artifacts, images,
   videos, audio and files together or by tab, plus your uploads, and can be
   narrowed to a project. Generated media is listed under its chat's title instead

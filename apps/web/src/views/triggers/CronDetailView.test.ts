@@ -141,7 +141,7 @@ test('locks editing and navigation during a save and ignores duplicate submissio
   await flushPromises()
   expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
   expect(wrapper.get('fieldset').attributes('inert')).toBeDefined()
-  expect(wrapper.get('[aria-label="Enable scheduled job"]').attributes('disabled')).toBeDefined()
+  expect(wrapper.get('[aria-label="Enable schedule"]').attributes('disabled')).toBeDefined()
   expect(saveButton(wrapper).attributes('disabled')).toBeDefined()
   expect(await mocks.leaveGuard?.()).toBe(false)
   expect(mocks.updateGuard?.()).toBe(false)

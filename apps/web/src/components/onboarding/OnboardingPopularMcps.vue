@@ -2,11 +2,11 @@
   <div class="max-w-2xl mx-auto px-4 py-8 w-full">
     <OnboardingStepHeader
       icon="lucide:blocks"
-      title="Add MCP Tools"
+      title="Add Tools"
       optional
     >
       Give your agents superpowers like web search or browser control with one click. You can add more anytime from
-      <strong class="text-ink-secondary">MCP Servers</strong> in the workspace menu.
+      <strong class="text-ink-secondary">Settings → MCP Servers</strong>.
     </OnboardingStepHeader>
 
     <div
@@ -188,7 +188,7 @@
         icon="lucide:info"
         class="w-3.5 h-3.5 mt-0.5 shrink-0"
       />
-      <span>The Filesystem MCP will have access to the directory you specify. You can change it later in MCP Servers.</span>
+      <span>The Filesystem server will have access to the directory you specify. You can change it later in Settings → MCP Servers.</span>
     </div>
   </div>
 </template>

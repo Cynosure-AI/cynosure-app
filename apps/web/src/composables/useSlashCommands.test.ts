@@ -106,7 +106,7 @@ describe('useSlashCommands', () => {
 
   test('/auto-memory toggles bare and accepts on/off', () => {
     const { commands } = useSlashCommands(actions)
-    expect(findSlashCommand(commands.value, 'auto-memory')?.run?.()).toBe('Automatic memories off')
+    expect(findSlashCommand(commands.value, 'auto-memory')?.run?.()).toBe('Automatic memory off')
     expect(chatStore.sessionAutoMemory).toBe(false)
     slashSuggestions(commands.value, '/auto-memory on')[0].run?.()
     expect(chatStore.sessionAutoMemory).toBe(true)

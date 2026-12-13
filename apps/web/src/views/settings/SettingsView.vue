@@ -350,7 +350,7 @@ const sections: SettingsSection[] = [
     id: 'setup-guide',
     categoryId: 'general',
     label: 'Setup Guide',
-    description: 'Re-run onboarding to configure providers, memory, and MCPs.',
+    description: 'Re-run onboarding to configure providers, memory, and tools.',
     terms: ['setup guide', 'onboarding', 'redo setup', 'configure providers', 'memory', 'mcps']
   },
   {

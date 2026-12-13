@@ -116,7 +116,7 @@ function onMaxCtxSliderInput(event: Event) {
           <p class="text-xs text-ink-muted leading-relaxed">
             When enabled, this agent will execute all tool calls without
             requiring manual approval. This applies to chat, sub-agent
-            delegations, and cron jobs. When disabled, tool calls follow
+            delegations, and scheduled runs. When disabled, tool calls follow
             per-tool approval settings (HITL gate).
           </p>
         </div>

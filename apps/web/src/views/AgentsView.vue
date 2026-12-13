@@ -442,7 +442,7 @@ function formatDate(timestamp: number): string {
                 </div>
                 <div v-if="toolNamespaces(item).mcps.length">
                   <div class="mb-1 font-medium text-ink-secondary">
-                    MCPs
+                    MCP servers
                   </div>
                   <div
                     v-for="namespace in toolNamespaces(item).mcps"

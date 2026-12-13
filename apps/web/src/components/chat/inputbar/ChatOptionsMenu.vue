@@ -36,9 +36,9 @@ const toolNamespace = ref<string | null>(null)
 const brokenMcpIcons = ref<Set<string>>(new Set())
 
 const entries = [
-  { id: 'files', label: 'Files', detail: 'Upload or select from library or memories', icon: 'lucide:paperclip' },
-  { id: 'tools', label: 'Tools (MCPs)', detail: 'Enable and configure tools', icon: 'lucide:wrench' },
-  { id: 'memory', label: 'Memories', detail: 'Select memory folders', icon: 'lucide:database' },
+  { id: 'files', label: 'Files', detail: 'Upload, or pick from the Library or Memory', icon: 'lucide:paperclip' },
+  { id: 'tools', label: 'Tools', detail: 'Enable and configure tools', icon: 'lucide:wrench' },
+  { id: 'memory', label: 'Memory', detail: 'Select memory folders', icon: 'lucide:database' },
   { id: 'agents', label: 'Subagents', detail: 'Enable and configure subagents', icon: 'lucide:users' },
   { id: 'project', label: 'Project', detail: 'Run this chat inside a project', icon: 'lucide:folder-kanban' },
 ] as const
@@ -270,7 +270,7 @@ onMounted(() => {
               class="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-theme-800"
               role="switch"
               :aria-checked="chatStore.sessionAutoMemory"
-              aria-label="Automatic memories"
+              aria-label="Automatic memory"
               @click="setAutoMemory"
             >
               <Icon
@@ -280,7 +280,7 @@ onMounted(() => {
               /><span class="min-w-0 flex-1"><span
                 class="block text-sm"
                 :class="changedFields.has('Automatic memory') ? 'text-accent-fg' : ''"
-              >Automatic Memories</span><span class="block text-[11px] text-ink-muted">Retrieve relevant memories</span></span><span
+              >Automatic memory</span><span class="block text-[11px] text-ink-muted">Retrieve relevant memories</span></span><span
                 class="relative h-5 w-9 rounded-full transition-colors"
                 :class="chatStore.sessionAutoMemory ? 'bg-accent-600' : 'bg-theme-600'"
               ><span
@@ -303,7 +303,7 @@ onMounted(() => {
               /><span class="min-w-0 flex-1"><span
                 class="block text-sm"
                 :class="changedFields.has('Automatic tool routing') ? 'text-accent-fg' : ''"
-              >Automatic Tools</span><span class="block text-[11px] text-ink-muted">Auto-select the appropriate toolset</span></span><span
+              >Automatic tools</span><span class="block text-[11px] text-ink-muted">Auto-select the appropriate toolset</span></span><span
                 class="relative h-5 w-9 rounded-full transition-colors"
                 :class="chatStore.sessionAutoToolRouting ? 'bg-accent-600' : 'bg-theme-600'"
               ><span
@@ -338,7 +338,7 @@ onMounted(() => {
           <Icon
             icon="lucide:library"
             class="h-5 w-5"
-          /><span class="flex-1"><span class="block text-sm">Select from library</span><span class="block text-[11px] text-ink-muted">Reuse a previous attachment</span></span>
+          /><span class="flex-1"><span class="block text-sm">From the Library</span><span class="block text-[11px] text-ink-muted">Reuse a previous attachment</span></span>
         </button>
         <button
           type="button"
@@ -348,7 +348,7 @@ onMounted(() => {
           <Icon
             icon="lucide:brain"
             class="h-5 w-5"
-          /><span class="flex-1"><span class="block text-sm">From memories</span><span class="block text-[11px] text-ink-muted">Attach a whole memory document</span></span>
+          /><span class="flex-1"><span class="block text-sm">From Memory</span><span class="block text-[11px] text-ink-muted">Attach a whole memory document</span></span>
         </button>
         <button
           v-if="activeProject?.rootPath"

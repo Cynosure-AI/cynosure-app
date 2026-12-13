@@ -16,7 +16,7 @@ This manual describes the checked-out implementation, whose root, server, web, a
 8. [Tools and MCP](#8-tools-and-mcp)
 9. [Permissions and approvals](#9-permissions-and-approvals)
 10. [Sub-agents](#10-sub-agents)
-11. [Scheduled jobs and waiting](#11-scheduled-jobs-and-waiting)
+11. [Schedules and waiting](#11-schedules-and-waiting)
 12. [Messaging channels](#12-messaging-channels)
 13. [Images, video, audio, and documents](#13-images-video-audio-and-documents)
 14. [Model providers](#14-model-providers)
@@ -49,7 +49,7 @@ A local installation stores its workspace data on the server host. Model request
 | Preserve information beyond any one conversation | Memory files and folders |
 | Read files, run commands, or interact with services | Tools |
 | Delegate a bounded piece of work | A sub-agent |
-| Run work later or repeatedly | A scheduled job |
+| Run work later or repeatedly | A schedule |
 | Talk from Telegram, Discord, or Slack | A messaging channel |
 
 ## 2. Getting started
@@ -84,7 +84,7 @@ These are defaults. Vite proxies `/api` and `/ws` to the server. A custom server
 
 ### 2.3 Connect a provider
 
-On first use, the web router opens the setup guide. Its steps include **Profile**, **AI Provider**, **Memory**, **MCP Tools**, and **First Agent**. Memory, additional tools, and specialist agents can be configured later.
+On first use, the web router opens the setup guide. Its steps include **Profile**, **AI Provider**, **Memory**, **Tools**, and **First Agent**. Memory, additional tools, and specialist agents can be configured later.
 
 To add or change providers after setup, open **Settings → Providers**:
 
@@ -127,7 +127,7 @@ The router provides these main destinations. Navigation presentation can vary wi
 | Projects, `/projects` | Project workspaces |
 | Memory, `/memory-folders/documents` | Memory documents and folder organization |
 | Library, `/library` | Artifacts, generated media and files made in chats, and reusable uploads, each with its own tab |
-| Scheduled jobs, `/cron` | Recurring jobs, one-off jobs, and waits |
+| Schedules, `/schedules` | Recurring and one-off schedules, and waits |
 | Activity, `/activity` | Active work and histories including chat, cron, memory, and Dream |
 | Usage, `/usage` | Usage reporting |
 | Settings, `/settings` | Profile, appearance, providers, MCP servers, tools, memory, chat, voice, channels, file access, backup, reset, and About |
@@ -136,7 +136,7 @@ The router provides these main destinations. Navigation presentation can vary wi
 
 Settings supports search. Some settings save as a group and warn about unsaved changes when you leave; use the page's save controls where present.
 
-`/artifacts`, `/library/generated`, `/artifacts/generated` and `/artifacts/uploads` open the matching Library tab. `/tools-policy` opens Settings → Tools. Former relationship and visual-graph memory URLs redirect to documents; those graph views are no longer current features.
+`/cron` links open Schedules. `/artifacts`, `/library/generated`, `/artifacts/generated` and `/artifacts/uploads` open the matching Library tab. `/tools-policy` opens Settings → Tools. Former relationship and visual-graph memory URLs redirect to documents; those graph views are no longer current features.
 
 Source: [web router](../apps/web/src/router/index.ts), [settings view](../apps/web/src/views/settings/SettingsView.vue), and the views in the [source inventory](#25-verification-notes-and-source-inventory).
 
@@ -254,9 +254,9 @@ A project says **what the work is and where it lives**. An agent says **who does
 
 ### 6.1 Set up a project
 
-Create a project under Projects. Give it a name and description, then configure instructions and, if needed, an existing server-host directory. The detail view provides **Overview**, **Board**, **Chats**, **Memories**, **Timeline**, and **Settings**; **Folder** appears when a root directory is configured.
+Create a project under Projects. Give it a name and description, then configure instructions and, if needed, an existing server-host directory. The detail view provides **Overview**, **Board**, **Chats**, **Memory**, **Timeline**, and **Settings**; **Folder** appears when a root directory is configured.
 
-A project normally creates memory under `Projects/<name>`. The store also supports selecting an existing folder or skipping creation. Conversations and scheduled jobs retain their project ID.
+A project normally creates memory under `Projects/<name>`. The store also supports selecting an existing folder or skipping creation. Conversations and schedules retain their project ID.
 
 The root is an existing absolute directory, validated and canonicalized on the server. It is not the browser device's filesystem unless browser and server run on the same machine.
 
@@ -455,7 +455,7 @@ An agent's **Auto-Approve All Tools** disables its normal HITL gate. Consider it
 
 A native file operation outside effective allowed roots requests folder access. **Allow folder and run** adds the folder to File Access and permits that invocation. Project roots also grant access during their conversations.
 
-Full Access and agent auto-approval do not populate the folder allowlist. File preflight can still ask for a grant. These checks apply to native file tools; shell commands and external MCPs have their own access behavior.
+Full Access and agent auto-approval do not populate the folder allowlist. File preflight can still ask for a grant. These checks apply to native file tools; shell commands and external MCP servers have their own access behavior.
 
 Pending approvals have no surviving executor after restart and are cleared at database startup. Restarting work requires a new execution rather than answering an old prompt.
 
@@ -496,11 +496,11 @@ Each delegation has a **five-minute** execution timeout and at most **30** tool-
 
 Source: [sub-agent implementation](../apps/server/src/core/agent/sub-agent-tools.ts).
 
-## 11. Scheduled jobs and waiting
+## 11. Schedules and waiting
 
 ### 11.1 Recurring and one-off jobs
 
-Jobs store an owner agent or Cyno configuration, schedule, prompt, enabled state, optional project, and optional output channel. The `/cron` list/editor supports creation, editing, enable/disable, deletion, and manual runs.
+Jobs store an owner agent or Cyno configuration, schedule, prompt, enabled state, optional project, and optional output channel. The `/schedules` list/editor supports creation, editing, enable/disable, deletion, and manual runs.
 
 Write a complete prompt: ordinary scheduled runs start without the original chat transcript. State what to inspect, output format, and decision criteria. Configure needed tools and memory before scheduling.
 
@@ -532,7 +532,7 @@ At startup and on a one-minute sweep, the scheduler detects missed due times. Wo
 
 `schedule_wait` pauses a saved conversation for **1–60 whole minutes** and records an instruction for resumption. End the current turn after creating it. Calling it again replaces the pending wait.
 
-It enqueues a turn into the same conversation using saved settings/history. The wait job is deleted when resumption is attempted. It appears with scheduled jobs and can be cancelled using `schedule_delete`; `schedule_update` refuses to edit it as an ordinary job.
+It enqueues a turn into the same conversation using saved settings/history. The wait job is deleted when resumption is attempted. It appears with the schedules and can be cancelled using `schedule_delete`; `schedule_update` refuses to edit it as an ordinary job.
 
 Temporary chats cannot schedule. New user input and queue/wait controls interact with resumption, so inspect queue state before expecting immediate execution.
 
@@ -1209,7 +1209,7 @@ Use Activity to inspect running work, approvals, cron, Dream, and failures. Pres
 No model entitlement is bundled. Configure your own providers; their charges or local runtime requirements are separate.
 
 **Can everything stay local?**  
-Local providers/files/Whisper are supported. Other selected providers, metadata fetches, remote MCPs, messaging, and update checks can use the network. Running locally does not make every configuration offline.
+Local providers/files/Whisper are supported. Other selected providers, metadata fetches, remote MCP servers, messaging, and update checks can use the network. Running locally does not make every configuration offline.
 
 **Is Free Chat another engine?**  
 It is the no-specialist-agent case, represented by the Cyno experience, using the same conversation machinery.
