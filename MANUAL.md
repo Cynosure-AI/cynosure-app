@@ -626,7 +626,7 @@ Local model tracking/cache is separate from server memory embeddings. Clearing W
 
 Uploads retain originals and parsed text. Small text is included inline. Larger text is session content: the model sees its ref (`att-N`), size and first lines, and reads the rest with `session_content_grep` and `session_content_read`. Attachments are not embedded for semantic search; put documents you want searched by meaning in a memory folder. The inline limit uses a 10% context share, bounded from 2,000 to 500,000 text bytes, with a 24,000-byte fallback for an unknown window.
 
-Library separates **Generated** and **Uploads** and reuses previous inputs. Reference-aware cleanup preserves attachments still needed by another conversation.
+Library separates **Generated** and **Uploads** and reuses previous inputs. Generated holds media that models and generation tools made, documents a tool reports creating, and documents a reply links to. Screenshots, downloads and files a tool only read are not listed, nor are files written by `file_write`. Reference-aware cleanup preserves attachments still needed by another conversation.
 
 ### 13.3 Artifacts
 

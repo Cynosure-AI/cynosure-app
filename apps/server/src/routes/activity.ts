@@ -8,13 +8,13 @@ import { listActiveInstances } from './instances.js'
 import { stopAllActivity } from '../core/activity/stop-all.js'
 import { getMemoryRevision, inlineMemoryDiff, listMemoryRevisions, type MemoryDiffSegment } from '../core/memory/memory-revisions.js'
 import { messageRowText } from '../core/chat/transcript.js'
+import { isMediaMakerName, isRetrievalToolName } from '../core/agent/execution/tool-media.js'
+import { extractFilePathFromFileUrl } from '../core/media/media-files.js'
+import { existsSync } from 'fs'
 
 // Tool rows keep their full text only in content blocks. Matching the raw JSON
 // is a cheap superset filter; the exact text is checked per row afterwards.
-function toolTextPrefilter(table = ''): string {
-    const column = (name: string) => table ? `${table}.${name}` : name
-    return `CASE WHEN ${column('role')} = 'tool' THEN COALESCE(${column('content_blocks_json')}, ${column('content')}) ELSE ${column('content')} END`
-}
+const toolTextPrefilter = "CASE WHEN role = 'tool' THEN COALESCE(content_blocks_json, content) ELSE content END"
 import type { ContentBlock } from '@shared/types'
 
 type ActivityKind = 'instance' | 'media' | 'cron' | 'memory' | 'chat' | 'channels' | 'dream'
@@ -105,11 +105,12 @@ const mediaFileExtensionPattern = MEDIA_FILE_EXTENSIONS
     .join('|')
 
 const fileLinkPattern = new RegExp(
-    String.raw`/api/files\?path=([^)\]\s"'<>]+)|(?:^|\s)(/[^\s"'<>]+\.(?:${mediaFileExtensionPattern}))\b`,
+    String.raw`/api/files\?path=([^)\]\s"'<>]+)|(?:^|\s)(/(?!api/files\?)[^\s"'<>]+\.(?:${mediaFileExtensionPattern}))\b`,
     'gi'
 )
 
-const generatedFileTextPattern = /\b(?:creat(?:e|ed|ing)|generat(?:e|ed|ing)|render(?:ed|ing)?|export(?:ed|ing)?|sav(?:e|ed|ing)|writ(?:e|ten|ing))\b/i
+/** Text right before a path that says the file was just made, such as "Created DOCX document: ". */
+const createdFilePrefixPattern = /\b(?:created|generated|exported|rendered|written|saved)\b(?! read-only)(?:(?![.!?]\s)[^\n]){0,80}$/i
 
 function clampLimit(value: string | undefined): number {
     const parsed = Number.parseInt(value || '', 10)
@@ -237,27 +238,69 @@ function mediaKindFromPath(path: string): ActivityMediaItem['kind'] {
     return 'file'
 }
 
-function fileItemsFromText(text: string): ActivityMediaItem[] {
-    const mediaItems: ActivityMediaItem[] = []
-    const seen = new Set<string>()
-    let match: RegExpExecArray | null
-    fileLinkPattern.lastIndex = 0
-
-    while ((match = fileLinkPattern.exec(text || ''))) {
-        const encodedPath = match[1]
-        const rawPath = encodedPath ? decodeURIComponent(encodedPath) : match[2]
-        if (!rawPath) continue
-        const mediaItem = mediaItemFromPath(rawPath, mediaKindFromPath(rawPath))
-        if (seen.has(mediaItem.href)) continue
-        seen.add(mediaItem.href)
-        mediaItems.push(mediaItem)
-    }
-
-    return mediaItems
+interface FileMention {
+    item: ActivityMediaItem
+    /** An /api/files link, not a bare path. */
+    linked: boolean
+    /** The text right before it says the file was just made. */
+    created: boolean
 }
 
-function toolOutputIndicatesGeneratedFile(text: string): boolean {
-    return generatedFileTextPattern.test(text)
+function fileMentionsFromText(text: string): FileMention[] {
+    const mentions: FileMention[] = []
+    for (const match of (text || '').matchAll(fileLinkPattern)) {
+        let path = match[2]
+        if (match[1]) {
+            try {
+                path = decodeURIComponent(match[1])
+            } catch {
+                continue
+            }
+        }
+        if (!path) continue
+        mentions.push({
+            item: mediaItemFromPath(path, mediaKindFromPath(path)),
+            linked: Boolean(match[1]),
+            created: createdFilePrefixPattern.test(text.slice(Math.max(0, match.index - 200), match.index + 1)),
+        })
+    }
+    return mentions
+}
+
+interface MediaMessageRow {
+    id: string
+    conversation_id: string
+    role: string
+    content: string
+    content_blocks_json: string | null
+    tool_call_id: string | null
+    generated_media: number
+    created_at: number
+}
+
+/**
+ * The media and documents a message made. Everything else it names or shows
+ * (downloads, search results, screenshots, files it read) is context.
+ */
+function generatedItems(row: MediaMessageRow, toolName: string | undefined): ActivityMediaItem[] {
+    const media = mediaItemsFromBlocks(row.content_blocks_json)
+    const mentions = fileMentionsFromText(row.content)
+    if (row.role === 'assistant') {
+        // A reply hands a document over with a link; a bare path only talks about one.
+        return dedupeMediaItems([...media, ...mentions.filter((mention) => mention.linked && mention.item.kind === 'file').map((mention) => mention.item)])
+    }
+    if (row.role !== 'tool') return []
+    const retrieval = toolName !== undefined && isRetrievalToolName(toolName)
+    return dedupeMediaItems([
+        ...(row.generated_media === 1 || (toolName !== undefined && isMediaMakerName(toolName)) ? media : []),
+        ...(retrieval ? [] : mentions.filter((mention) => mention.created && mention.item.kind === 'file').map((mention) => mention.item)),
+    ])
+}
+
+/** Whether the file behind a local link is gone; remote and inline media cannot be checked. */
+function isMissingLocalFile(mediaItem: ActivityMediaItem): boolean {
+    const path = extractFilePathFromFileUrl(mediaItem.href)
+    return path !== null && !existsSync(path)
 }
 
 function agentInfo(agentId: string | null): Pick<ActivityItem, 'agentName' | 'agentIconUrl'> {
@@ -370,91 +413,66 @@ const mediaScanCache = new WeakMap<Database.Database, MediaScanCache>()
  */
 function scanMediaSourcesIn(db: Database.Database, conversationId?: string): Map<string, GeneratedMediaSource[]> {
     const params = conversationId ? [conversationId] : []
-    const conversationFilter = (prefix: string) => conversationId ? `${prefix}conversation_id = ? AND ` : ''
-    // Media attached by the user or returned by a tool is context, not a
-    // generated file. Remember when those URLs/paths first appeared so
-    // assistant rows that duplicated tool media are filtered too.
-    const nonGeneratedMediaFirstSeen = new Map<string, number>()
-    const contextMediaRows = db.prepare(
-        `SELECT conversation_id, role, content, content_blocks_json, created_at
+    const conversationFilter = conversationId ? 'conversation_id = ? AND ' : ''
+    const toolNames = new Map<string, Map<string, string>>()
+    const toolNameOf = (row: MediaMessageRow): string | undefined => {
+        if (row.role !== 'tool' || !row.tool_call_id) return undefined
+        let names = toolNames.get(row.conversation_id)
+        if (!names) {
+            names = new Map((db.prepare(
+                `SELECT json_extract(call.value, '$.id') AS id, json_extract(call.value, '$.function.name') AS name
+                 FROM messages m, json_each(CASE WHEN json_valid(m.tool_calls_json) THEN m.tool_calls_json ELSE '[]' END) AS call
+                 WHERE m.conversation_id = ? AND m.tool_calls_json IS NOT NULL`
+            ).all(row.conversation_id) as { id: string | null; name: string | null }[])
+                .flatMap((call) => call.id && call.name ? [[call.id, call.name] as const] : []))
+            toolNames.set(row.conversation_id, names)
+        }
+        return names.get(row.tool_call_id)
+    }
+
+    const rows = db.prepare(
+        `SELECT id, conversation_id, role, content, content_blocks_json, tool_call_id, generated_media, created_at
          FROM messages
-         WHERE ${conversationFilter('')}(role = 'user' OR (role = 'tool' AND generated_media = 0))
+         WHERE ${conversationFilter}role IN ('user', 'assistant', 'tool')
            AND (content_blocks_json LIKE '%"type":"image"%' OR content_blocks_json LIKE '%"type":"video"%' OR content_blocks_json LIKE '%"type":"audio"%'
-             OR ${toolTextPrefilter()} LIKE '%/api/files?path=%' OR ${toolTextPrefilter()} GLOB '*/*.*')`
-    ).all(...params) as {
-        conversation_id: string
-        role: string
-        content: string
-        content_blocks_json: string | null
-        created_at: number
-    }[]
-    for (const row of contextMediaRows) {
+             OR ${toolTextPrefilter} LIKE '%/api/files?path=%' OR ${toolTextPrefilter} GLOB '*/*.*')
+         ORDER BY created_at DESC, id DESC`
+    )
+
+    // Remember when uploads and other context first appeared, so replies that
+    // repeat them are filtered too.
+    const contextFirstSeen = new Map<string, number>()
+    for (const row of rows.iterate(...params) as Iterable<MediaMessageRow>) {
+        if (row.role === 'assistant') continue
         row.content = messageRowText(row)
-        if (row.role === 'tool' && toolOutputIndicatesGeneratedFile(row.content)) continue
-        const contextMediaItems = dedupeMediaItems([
-            ...mediaItemsFromBlocks(row.content_blocks_json),
-            ...fileItemsFromText(row.content),
-        ])
-        for (const mediaItem of contextMediaItems) {
-            const key = `${row.conversation_id}:${mediaItemKey(mediaItem)}`
-            const previous = nonGeneratedMediaFirstSeen.get(key)
-            if (previous === undefined || row.created_at < previous) {
-                nonGeneratedMediaFirstSeen.set(key, row.created_at)
-            }
+        const made = new Set(generatedItems(row, toolNameOf(row)).map(mediaItemKey))
+        for (const mediaItem of [...mediaItemsFromBlocks(row.content_blocks_json), ...fileMentionsFromText(row.content).map((mention) => mention.item)]) {
+            const itemKey = mediaItemKey(mediaItem)
+            if (made.has(itemKey)) continue
+            const key = `${row.conversation_id}:${itemKey}`
+            const previous = contextFirstSeen.get(key)
+            if (previous === undefined || row.created_at < previous) contextFirstSeen.set(key, row.created_at)
         }
     }
 
     const sources = new Map<string, GeneratedMediaSource[]>()
-    const messageMediaKeysByConversation = new Map<string, Set<string>>()
-    // Paginate after artiDeep Research and deduplication. A bounded window
-    // of messages lets ordinary replies push older media out of history
-    // and can incorrectly report hasMore=false before they are reached.
-    const messageRows = db.prepare(
-        `SELECT m.id, m.conversation_id, m.role, m.content, m.content_blocks_json, m.generated_media, m.created_at
-         FROM messages m
-         WHERE ${conversationFilter('m.')}(m.generated_media = 1
-            OR m.role = 'assistant'
-            OR (m.role = 'tool' AND (${toolTextPrefilter('m')} LIKE '%/api/files?path=%' OR ${toolTextPrefilter('m')} GLOB '*/*.*')))
-         ORDER BY m.created_at DESC, m.id DESC`
-    ).iterate(...params) as Iterable<{
-        id: string
-        conversation_id: string
-        role: string
-        content: string
-        content_blocks_json: string | null
-        generated_media: number
-        created_at: number
-    }>
-
-    for (const row of messageRows) {
+    const seenByConversation = new Map<string, Set<string>>()
+    // The whole history is scanned and paginated later. A bounded window of
+    // messages would let ordinary replies push older media out of history and
+    // could report hasMore=false before it is reached.
+    for (const row of rows.iterate(...params) as Iterable<MediaMessageRow>) {
+        if (row.role === 'user') continue
         row.content = messageRowText(row)
-        if (row.role === 'tool' && row.generated_media !== 1 && !toolOutputIndicatesGeneratedFile(row.content)) {
-            continue
-        }
-        const mediaItems = dedupeMediaItems([
-            ...mediaItemsFromBlocks(row.content_blocks_json),
-            // Generated media is persisted in content blocks.
-            // A bare media path in assistant prose may simply describe a
-            // file the model is about to inspect, so only documents from
-            // message text remain eligible here.
-            ...fileItemsFromText(row.content).filter((mediaItem) => mediaItem.kind === 'file'),
-        ]).filter((mediaItem) => {
-            const firstContextUse = nonGeneratedMediaFirstSeen.get(`${row.conversation_id}:${mediaItemKey(mediaItem)}`)
-            return firstContextUse === undefined || firstContextUse > row.created_at
+        const seen = seenByConversation.get(row.conversation_id) ?? new Set<string>()
+        const mediaItems = generatedItems(row, toolNameOf(row)).filter((mediaItem) => {
+            const firstContextUse = contextFirstSeen.get(`${row.conversation_id}:${mediaItemKey(mediaItem)}`)
+            return (firstContextUse === undefined || firstContextUse > row.created_at) && !seen.has(mediaItemKey(mediaItem))
         })
         if (!mediaItems.length) continue
-        let conversationKeys = messageMediaKeysByConversation.get(row.conversation_id)
-        if (!conversationKeys) {
-            conversationKeys = new Set<string>()
-            messageMediaKeysByConversation.set(row.conversation_id, conversationKeys)
-        }
-        const visibleMediaItems = mediaItems.filter((mediaItem) => !conversationKeys.has(mediaItemKey(mediaItem)))
-        if (!visibleMediaItems.length) continue
-        for (const mediaItem of visibleMediaItems) {
-            conversationKeys.add(mediaItemKey(mediaItem))
-        }
+        for (const mediaItem of mediaItems) seen.add(mediaItemKey(mediaItem))
+        seenByConversation.set(row.conversation_id, seen)
         const conversationSources = sources.get(row.conversation_id) ?? []
-        conversationSources.push({ messageId: row.id, conversationId: row.conversation_id, createdAt: row.created_at, mediaItems: visibleMediaItems })
+        conversationSources.push({ messageId: row.id, conversationId: row.conversation_id, createdAt: row.created_at, mediaItems })
         sources.set(row.conversation_id, conversationSources)
     }
     return sources
@@ -661,10 +679,12 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
             for (const source of scanMediaSources(db)) {
                 const conversation = conversationsById.get(source.conversationId)
                 if (!conversation) continue
+                const mediaItems = source.mediaItems.filter((mediaItem) => !isMissingLocalFile(mediaItem))
+                if (!mediaItems.length) continue
                 items.push({
                     id: `media:${source.messageId}`,
                     kind: 'media',
-                    title: source.mediaItems.length === 1 ? `Generated ${source.mediaItems[0].label}` : `Generated ${source.mediaItems.length} files`,
+                    title: mediaItems.length === 1 ? `Generated ${mediaItems[0].label}` : `Generated ${mediaItems.length} files`,
                     description: conversation.title || 'Assistant response',
                     createdAt: source.createdAt,
                     agentId: conversation.agent_id,
@@ -672,7 +692,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
                     conversationId: source.conversationId,
                     sourceId: source.messageId,
                     sourceLabel: 'Generated',
-                    mediaItems: source.mediaItems,
+                    mediaItems,
                 })
             }
         }
