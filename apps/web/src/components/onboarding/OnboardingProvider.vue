@@ -44,19 +44,14 @@
           />
           Added
         </span>
-        <button
-          type="button"
-          class="rounded-md p-1.5 text-ink-faint transition-colors hover:text-status-danger disabled:opacity-50"
-          :aria-label="`Remove ${provider.name}`"
+        <IconButton
+          icon="lucide:x"
+          :loading="removingId === provider.id"
+          :label="`Remove ${provider.name}`"
+          variant="danger"
           :disabled="removingId === provider.id"
           @click="removeProvider(provider.id)"
-        >
-          <Icon
-            :icon="removingId === provider.id ? 'lucide:loader-2' : 'lucide:x'"
-            class="h-3.5 w-3.5"
-            :class="{ 'animate-spin': removingId === provider.id }"
-          />
-        </button>
+        />
       </div>
       <p
         v-if="removeError"
@@ -81,17 +76,13 @@
           A provider is set up. Continue, or add another one.
         </template>
       </p>
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 rounded-lg bg-theme-700 px-3 py-1.5 text-xs font-medium text-theme-200 transition-colors hover:bg-theme-600"
+      <BaseButton
+        size="sm"
+        icon="lucide:plus"
         @click="addingAnother = true"
       >
-        <Icon
-          icon="lucide:plus"
-          class="h-3.5 w-3.5"
-        />
         Add another
-      </button>
+      </BaseButton>
     </div>
 
     <div
@@ -182,6 +173,8 @@ import { ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useProviderStore } from '../../stores/provider.store'
 import { useProviderLogos } from '../../composables/useProviderLogos'
+import BaseButton from '../shared/BaseButton.vue'
+import IconButton from '../shared/IconButton.vue'
 import ProviderForm, { type ProviderDraft } from '../settings/ProviderForm.vue'
 import OnboardingStepHeader from './OnboardingStepHeader.vue'
 import {

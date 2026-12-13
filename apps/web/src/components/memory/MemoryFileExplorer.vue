@@ -3,6 +3,8 @@ import { ref, computed, onUnmounted, toRef, watch } from "vue";
 import { api } from "../../api/client";
 import type { MemoryFolder, MemoryFileStatus, MemoryFileSearchResult, MemoryIndexJob } from "../../api/types";
 import { Icon } from "@iconify/vue";
+import BaseButton from "../shared/BaseButton.vue";
+import IconButton from "../shared/IconButton.vue";
 import MemoryDocumentEditor from "./MemoryDocumentEditor.vue";
 import type { Column } from "../shared/DataTable.vue";
 import { useMemoryDocumentJobs } from "../../composables/useMemoryDocumentJobs";
@@ -1122,73 +1124,50 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
         v-if="!editorFileName"
         #path-actions
       >
-        <button
-          type="button"
-          class="ml-1 shrink-0 rounded p-1 text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200"
+        <IconButton
+          :icon="pathCopied ? 'lucide:check' : 'lucide:clipboard'"
+          label="Copy current folder path"
+          size="sm"
+          class="ml-1"
           :title="pathCopied ? 'Path copied' : 'Copy folder path'"
-          aria-label="Copy current folder path"
           @click="copyCurrentFolderPath"
-        >
-          <Icon
-            :icon="pathCopied ? 'lucide:check' : 'lucide:clipboard'"
-            class="h-3.5 w-3.5"
-          />
-        </button>
-        <button
-          type="button"
+        />
+        <IconButton
+          icon="lucide:pencil"
+          :label="currentSpace?.isUncategorized ? 'Memory root cannot be edited' : currentIsLocked ? `The ${lockedReason} cannot be edited here` : `Edit ${currentSpace?.name || 'folder'}`"
+          size="sm"
           :disabled="currentIsLocked"
           :title="currentIsLocked ? `Cannot edit the ${lockedReason}` : 'Edit folder'"
-          :aria-label="currentSpace?.isUncategorized ? 'Memory root cannot be edited' : currentIsLocked ? `The ${lockedReason} cannot be edited here` : `Edit ${currentSpace?.name || 'folder'}`"
-          class="shrink-0 rounded p-1 text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200 disabled:cursor-not-allowed disabled:opacity-30"
           @click="emit('editSpace')"
-        >
-          <Icon
-            icon="lucide:pencil"
-            class="h-3.5 w-3.5"
-          />
-        </button>
-        <button
-          type="button"
+        />
+        <IconButton
+          icon="lucide:trash-2"
+          :label="currentSpace?.isUncategorized ? 'Uncategorized memory cannot be removed' : currentIsLocked ? `The ${lockedReason} cannot be removed here` : `Remove ${currentSpace?.name || 'folder'}`"
+          variant="danger"
+          size="sm"
           :disabled="currentIsLocked"
           :title="currentIsLocked ? `Cannot remove the ${lockedReason}` : 'Remove folder'"
-          :aria-label="currentSpace?.isUncategorized ? 'Uncategorized memory cannot be removed' : currentIsLocked ? `The ${lockedReason} cannot be removed here` : `Remove ${currentSpace?.name || 'folder'}`"
-          class="shrink-0 rounded p-1 text-ink-muted transition-colors hover:bg-theme-800 hover:text-status-danger disabled:cursor-not-allowed disabled:opacity-30"
           @click="emit('deleteSpace')"
-        >
-          <Icon
-            icon="lucide:trash-2"
-            class="h-3.5 w-3.5"
-          />
-        </button>
+        />
       </template>
       <template
         v-if="!editorFileName"
         #actions
       >
-        <button
+        <BaseButton
           v-if="currentSpace"
-          type="button"
-          class="flex items-center gap-2 rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-sm text-theme-300 transition-colors hover:bg-table-hover"
+          icon="lucide:file-plus-2"
           @click="openNewFileDialog"
         >
-          <Icon
-            icon="lucide:file-plus-2"
-            class="h-4 w-4 text-accent-fg"
-          />
           New file
-        </button>
-        <button
+        </BaseButton>
+        <BaseButton
           v-if="currentSpace"
-          type="button"
-          class="flex items-center gap-2 rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-sm text-theme-300 transition-colors hover:bg-table-hover"
+          icon="lucide:folder-plus"
           @click="emit('createFolder', currentSpace)"
         >
-          <Icon
-            icon="lucide:folder-plus"
-            class="h-4 w-4 text-status-warning"
-          />
           New folder
-        </button>
+        </BaseButton>
         <SplitButton
           v-if="recursiveNeedsAttentionCount > 0 || bulkIndexProcessing"
           title="Indexing files makes them available for semantic searching."
@@ -1219,18 +1198,14 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
           role="status"
           class="text-xs text-accent-fg"
         >{{ bulkIndexFeedback }}</span>
-        <button
+        <BaseButton
+          icon="lucide:upload"
+          :loading="uploading"
           :disabled="uploading"
-          class="flex items-center gap-2 rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-sm text-theme-300 transition-colors hover:bg-table-hover disabled:opacity-50"
           @click="fileInput?.click()"
         >
-          <Icon
-            :icon="uploading ? 'lucide:loader-2' : 'lucide:upload'"
-            class="w-4 h-4"
-            :class="{ 'animate-spin': uploading }"
-          />
           Upload
-        </button>
+        </BaseButton>
       </template>
     </MemoryExplorerHeader>
 
@@ -1260,17 +1235,13 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
         class="mt-0.5 h-3.5 w-3.5 shrink-0"
       />
       <span class="min-w-0 flex-1 break-words">{{ actionError }}</span>
-      <button
-        type="button"
-        class="shrink-0 rounded px-1.5 py-0.5 transition-colors hover:bg-red-500/10"
-        aria-label="Dismiss error"
+      <IconButton
+        icon="lucide:x"
+        label="Dismiss error"
+        variant="danger"
+        size="sm"
         @click="actionError = ''"
-      >
-        <Icon
-          icon="lucide:x"
-          class="h-3.5 w-3.5"
-        />
-      </button>
+      />
     </div>
 
     <MemoryExplorerToolbar
@@ -1411,21 +1382,20 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
           {{ newFileError }}
         </p>
         <div class="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            class="rounded-lg px-3 py-2 text-sm text-ink-secondary hover:bg-theme-800 hover:text-theme-200"
+          <BaseButton
+            variant="ghost"
             :disabled="creatingFile"
             @click="showNewFileDialog = false"
           >
             Cancel
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
             type="submit"
-            class="rounded-lg accent-action bg-accent-500 px-3 py-2 text-sm font-medium text-accent-on hover:bg-accent-400 disabled:opacity-50"
+            variant="primary"
             :disabled="creatingFile"
           >
             {{ creatingFile ? 'Creating…' : 'Create file' }}
-          </button>
+          </BaseButton>
         </div>
       </form>
     </ModalDialog>

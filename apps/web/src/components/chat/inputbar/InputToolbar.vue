@@ -6,6 +6,8 @@ import { useAgentDefinitionsStore } from "../../../stores/agent-definitions.stor
 import { useProviderStore } from "../../../stores/provider.store";
 import { useWhisper } from "../../../composables/useWhisper";
 import { Icon } from "@iconify/vue";
+import BaseButton from "../../shared/BaseButton.vue";
+import IconButton from "../../shared/IconButton.vue";
 import HoverTooltip from "../../shared/HoverTooltip.vue";
 import ProviderModelSelect from "../../shared/ProviderModelSelect.vue";
 import MenuItem from "../../shared/MenuItem.vue";
@@ -360,17 +362,12 @@ async function toggleMic(): Promise<void> {
       v-if="prefs.whisperEnabled && voiceInputUnavailable"
       placement="above"
     >
-      <button
-        class="p-1.5 text-ink-faint rounded-lg shrink-0 cursor-not-allowed"
+      <IconButton
+        icon="mdi:microphone-off"
+        label="Voice input (requires model download)"
         title="Voice input"
         disabled
-        aria-label="Voice input (requires model download)"
-      >
-        <Icon
-          icon="mdi:microphone-off"
-          class="h-4 w-4"
-        />
-      </button>
+      />
       <template #content>
         <div class="flex items-start gap-2">
           <Icon
@@ -453,18 +450,13 @@ async function toggleMic(): Promise<void> {
       </button>
     </div>
 
-    <button
+    <IconButton
       v-if="editingQueue"
-      class="p-1.5 text-ink-secondary hover:text-theme-100 rounded-lg transition-colors"
+      icon="lucide:x"
+      label="Cancel queued message edit"
       title="Cancel edit"
-      aria-label="Cancel queued message edit"
       @click="emit('cancelEdit')"
-    >
-      <Icon
-        icon="lucide:x"
-        class="h-4 w-4"
-      />
-    </button>
+    />
 
     <!-- Stop and Queue share a slot: typing turns Stop into Queue, clearing the input brings Stop back. -->
     <button
@@ -513,21 +505,19 @@ async function toggleMic(): Promise<void> {
       </template>
     </SplitButton>
 
-    <button
+    <BaseButton
       v-if="!isRunning || editingQueue"
-      type="button"
+      variant="primary"
+      size="sm"
+      :icon="editingQueue ? 'lucide:check' : 'lucide:send-horizontal'"
+      class="shrink-0"
       :disabled="!canSend"
-      class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg accent-action bg-accent-600 px-2.5 text-accent-on transition-colors hover:bg-accent-500 disabled:cursor-not-allowed disabled:bg-theme-700 disabled:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-300"
       :title="editingQueue ? 'Save queued message' : 'Send message'"
       :aria-label="editingQueue ? 'Save queued message' : 'Send message'"
       @click="queueMessage"
     >
-      <Icon
-        :icon="editingQueue ? 'lucide:check' : 'lucide:send-horizontal'"
-        class="h-4 w-4"
-      />
-      <span class="hidden sm:inline text-xs font-medium">{{ editingQueue ? 'Save' : 'Send' }}</span>
-    </button>
+      <span class="hidden sm:inline">{{ editingQueue ? 'Save' : 'Send' }}</span>
+    </BaseButton>
   </div>
 
   <ModelSelectorModal v-model="showModelModal" />

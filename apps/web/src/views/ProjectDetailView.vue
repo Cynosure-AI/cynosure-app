@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../components/shared/BaseButton.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
 import BaseCard from '../components/shared/BaseCard.vue'
 import HoverTooltip from '../components/shared/HoverTooltip.vue'
@@ -240,27 +241,21 @@ onBeforeUnmount(stopWaitUpdates)
             />
             Projects
           </RouterLink>
-          <RouterLink
+          <BaseButton
             :to="{ name: 'artifacts', query: { project: project.id } }"
-            class="ml-auto inline-flex shrink-0 items-center gap-2 rounded-lg border border-theme-700 px-3 py-2 text-sm text-theme-200 transition-colors hover:border-theme-600 hover:text-theme-100"
+            icon="lucide:app-window"
+            class="ml-auto shrink-0"
           >
-            <Icon
-              icon="lucide:app-window"
-              class="h-4 w-4"
-            />
             Artifacts
-          </RouterLink>
-          <button
-            type="button"
-            class="inline-flex shrink-0 items-center gap-2 rounded-lg accent-action bg-accent-500 px-3 py-2 text-sm font-semibold text-accent-on transition-colors hover:bg-accent-400"
+          </BaseButton>
+          <BaseButton
+            variant="primary"
+            icon="lucide:message-circle-plus"
+            class="shrink-0"
             @click="newChat"
           >
-            <Icon
-              icon="lucide:message-circle-plus"
-              class="h-4 w-4"
-            />
             New chat
-          </button>
+          </BaseButton>
         </div>
 
         <div class="mt-2 flex min-w-0 items-center gap-3">
@@ -329,29 +324,21 @@ onBeforeUnmount(stopWaitUpdates)
               v-if="!editingBrief"
               class="flex shrink-0 gap-1.5"
             >
-              <button
-                type="button"
-                class="inline-flex items-center gap-1.5 rounded-lg border border-theme-700 px-2.5 py-1.5 text-xs text-theme-300 hover:bg-theme-800"
+              <BaseButton
+                size="sm"
+                icon="lucide:history"
                 title="How the brief and project changed over time"
                 @click="activeTab = 'timeline'"
               >
-                <Icon
-                  icon="lucide:history"
-                  class="h-3.5 w-3.5"
-                />
                 History
-              </button>
-              <button
-                type="button"
-                class="inline-flex items-center gap-1.5 rounded-lg border border-theme-700 px-2.5 py-1.5 text-xs text-theme-300 hover:bg-theme-800"
+              </BaseButton>
+              <BaseButton
+                size="sm"
+                icon="lucide:pencil"
                 @click="startBriefEdit"
               >
-                <Icon
-                  icon="lucide:pencil"
-                  class="h-3.5 w-3.5"
-                />
                 Edit
-              </button>
+              </BaseButton>
             </div>
           </div>
 
@@ -368,20 +355,19 @@ onBeforeUnmount(stopWaitUpdates)
               class="w-full rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 font-mono text-xs leading-relaxed text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
             />
             <div class="flex justify-end gap-2">
-              <button
-                type="button"
-                class="rounded-lg px-3 py-1.5 text-sm text-theme-300 hover:bg-theme-800"
+              <BaseButton
+                variant="ghost"
                 @click="editingBrief = false"
               >
                 Cancel
-              </button>
-              <button
+              </BaseButton>
+              <BaseButton
                 type="submit"
-                class="rounded-lg accent-action bg-accent-500 px-3 py-1.5 text-sm font-semibold text-accent-on hover:bg-accent-400 disabled:opacity-50"
+                variant="primary"
                 :disabled="saving"
               >
                 Save brief
-              </button>
+              </BaseButton>
             </div>
           </form>
           <div
@@ -693,13 +679,13 @@ onBeforeUnmount(stopWaitUpdates)
               >
                 Project saved.
               </p>
-              <button
+              <BaseButton
                 type="submit"
-                class="rounded-lg accent-action bg-accent-500 px-4 py-2 text-sm font-semibold text-accent-on hover:bg-accent-400 disabled:opacity-50"
+                variant="primary"
                 :disabled="saving || !settingsDraft.name.trim()"
               >
                 {{ saving ? 'Saving…' : 'Save changes' }}
-              </button>
+              </BaseButton>
             </div>
           </form>
         </BaseCard>
@@ -714,13 +700,9 @@ onBeforeUnmount(stopWaitUpdates)
                 Archived projects are hidden from the sidebar and the project picker. Their chats keep working.
               </p>
             </div>
-            <button
-              type="button"
-              class="rounded-lg border border-theme-700 px-3 py-2 text-sm text-theme-300 hover:bg-theme-800"
-              @click="toggleArchived"
-            >
+            <BaseButton @click="toggleArchived">
               {{ project.archived ? 'Restore' : 'Archive' }}
-            </button>
+            </BaseButton>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-3 border-t border-theme-800 pt-4">
             <div>
@@ -731,13 +713,12 @@ onBeforeUnmount(stopWaitUpdates)
                 Removes the project and its task board. Chats, scheduled jobs, and the memory folder are kept.
               </p>
             </div>
-            <button
-              type="button"
-              class="rounded-lg border border-status-danger/40 px-3 py-2 text-sm text-status-danger hover:bg-status-danger/10"
+            <BaseButton
+              variant="danger-soft"
               @click="confirmDelete = true"
             >
               Delete
-            </button>
+            </BaseButton>
           </div>
         </BaseCard>
       </div>
@@ -755,20 +736,18 @@ onBeforeUnmount(stopWaitUpdates)
       </p>
       <template #actions>
         <div class="flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            class="rounded-lg px-3 py-2 text-sm text-theme-300 hover:bg-theme-800"
+          <BaseButton
+            variant="ghost"
             @click="confirmDelete = false"
           >
             Cancel
-          </button>
-          <button
-            type="button"
-            class="rounded-lg bg-status-danger px-3 py-2 text-sm font-semibold text-white hover:opacity-90"
+          </BaseButton>
+          <BaseButton
+            variant="danger"
             @click="deleteProject"
           >
             Delete project
-          </button>
+          </BaseButton>
         </div>
       </template>
     </ModalDialog>

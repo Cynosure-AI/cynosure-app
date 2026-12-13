@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import IconButton from '@/components/shared/IconButton.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAgentHealthStore } from '../../stores/agent-health.store'
 import { api } from '../../api/client'
 import type { AgentDefinition, MemoryFolder } from '../../api/types'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../shared/BaseButton.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
 import MemoryFolderPicker from '../memory/MemoryFolderPicker.vue'
@@ -113,27 +115,20 @@ onMounted(() => loadFolders())
           </h3>
         </div>
         <div class="flex items-center gap-2">
-          <button
-            class="px-2 py-1 text-xs text-ink-secondary hover:text-theme-200 transition-colors flex items-center gap-1"
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            icon="lucide:external-link"
             @click="goToMemory"
           >
-            <Icon
-              icon="lucide:external-link"
-              class="w-3 h-3"
-            />
             Manage
-          </button>
-          <button
-            :disabled="spacesLoading"
-            class="px-2 py-1.5 text-xs text-ink-secondary hover:text-theme-200 transition-colors"
+          </BaseButton>
+          <IconButton
+            icon="lucide:refresh-cw"
+            label="Reload memory folders"
+            :loading="spacesLoading"
             @click="loadFolders"
-          >
-            <Icon
-              :icon="spacesLoading ? 'lucide:loader-2' : 'lucide:refresh-cw'"
-              class="w-3.5 h-3.5"
-              :class="{ 'animate-spin': spacesLoading }"
-            />
-          </button>
+          />
         </div>
       </div>
       <p class="text-xs text-ink-muted mb-3">

@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { api } from '../api/client'
 import type { ActivityMediaItem, ActivityItem, ConversationUpload } from '../api/types'
+import BaseButton from '../components/shared/BaseButton.vue'
+import IconButton from '../components/shared/IconButton.vue'
 import DocumentTypeArt from '../components/shared/DocumentTypeArt.vue'
 import LibraryPreviewModal from '../components/shared/LibraryPreviewModal.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
@@ -292,18 +294,14 @@ onUnmounted(() => {
               :placeholder="activePanel === 'uploads' ? 'Search uploads or chats' : 'Search files, agents, or chats'"
               class="h-10 w-full rounded-xl border border-theme-700 bg-theme-950/70 pl-9 pr-9 text-sm text-theme-200 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:ring-2 focus:ring-accent-500/10"
             >
-            <button
+            <IconButton
               v-if="searchQuery"
-              type="button"
-              aria-label="Clear search"
-              class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-ink-muted hover:text-theme-200"
+              icon="lucide:x"
+              label="Clear search"
+              size="sm"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2"
               @click="clearSearch"
-            >
-              <Icon
-                icon="lucide:x"
-                class="h-3.5 w-3.5"
-              />
-            </button>
+            />
           </label>
           <button
             type="button"
@@ -432,13 +430,12 @@ onUnmounted(() => {
         <p class="mt-1 max-w-md text-sm text-ink-muted">
           {{ error }}
         </p>
-        <button
-          type="button"
-          class="mt-4 rounded-lg bg-theme-800 px-4 py-2 text-sm text-theme-200 hover:bg-theme-700"
+        <BaseButton
+          class="mt-4"
           @click="loadEntries(true)"
         >
           Try again
-        </button>
+        </BaseButton>
       </div>
 
       <div
@@ -591,13 +588,9 @@ onUnmounted(() => {
         v-else-if="hasMore"
         class="flex justify-center py-8"
       >
-        <button
-          type="button"
-          class="rounded-xl border border-theme-700 bg-theme-950/50 px-4 py-2 text-sm text-theme-300 hover:border-theme-600 hover:text-theme-100"
-          @click="loadEntries()"
-        >
+        <BaseButton @click="loadEntries()">
           Load more
-        </button>
+        </BaseButton>
       </div>
     </div>
 

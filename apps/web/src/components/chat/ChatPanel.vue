@@ -5,6 +5,7 @@ import { useAgentStore } from '../../stores/agent-runtime.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useAgentHealthStore } from '../../stores/agent-health.store'
 import { wsConnected } from '../../api/http'
+import IconButton from '../shared/IconButton.vue'
 import MessageBubble from '../chat/MessageBubble.vue'
 import ToolExecutionCard from '../chat/ToolExecutionCard.vue'
 import PreTurnContextTimeline from '../chat/PreTurnContextTimeline.vue'
@@ -653,44 +654,26 @@ onMounted(() => {
         >
           {{ searchResultLabel }}
         </span>
-        <button
-          type="button"
-          class="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200 disabled:cursor-default disabled:opacity-30"
+        <IconButton
+          icon="lucide:chevron-up"
+          label="Previous search result"
           title="Previous result"
-          aria-label="Previous search result"
           :disabled="!searchResults.length"
           @click="moveSearchResult(-1)"
-        >
-          <Icon
-            icon="lucide:chevron-up"
-            class="h-3.5 w-3.5"
-          />
-        </button>
-        <button
-          type="button"
-          class="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200 disabled:cursor-default disabled:opacity-30"
+        />
+        <IconButton
+          icon="lucide:chevron-down"
+          label="Next search result"
           title="Next result"
-          aria-label="Next search result"
           :disabled="!searchResults.length"
           @click="moveSearchResult(1)"
-        >
-          <Icon
-            icon="lucide:chevron-down"
-            class="h-3.5 w-3.5"
-          />
-        </button>
-        <button
-          type="button"
-          class="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200"
+        />
+        <IconButton
+          icon="lucide:x"
+          label="Close chat search"
           title="Close search"
-          aria-label="Close chat search"
           @click="closeSearch"
-        >
-          <Icon
-            icon="lucide:x"
-            class="h-3.5 w-3.5"
-          />
-        </button>
+        />
       </div>
     </div>
 

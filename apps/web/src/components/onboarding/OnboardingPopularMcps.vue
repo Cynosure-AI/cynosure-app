@@ -111,19 +111,16 @@
               />
               <span class="text-xs font-medium">Installed</span>
             </div>
-            <button
+            <BaseButton
               v-else
-              class="flex items-center gap-1.5 px-3 py-1.5 border border-accent-500/40 bg-accent-500/10 hover:bg-accent-500/20 disabled:opacity-50 text-accent-fg text-xs font-medium rounded-lg transition-colors"
+              size="sm"
+              icon="lucide:download"
+              :loading="loadingId === mcp.id"
               :disabled="loadingId === mcp.id"
               @click="installMcp(mcp)"
             >
-              <Icon
-                :icon="loadingId === mcp.id ? 'lucide:loader-2' : 'lucide:download'"
-                class="w-3.5 h-3.5"
-                :class="{ 'animate-spin': loadingId === mcp.id }"
-              />
               {{ loadingId === mcp.id ? 'Installing…' : 'Install' }}
-            </button>
+            </BaseButton>
           </div>
         </div>
 
@@ -158,24 +155,23 @@
             >
           </div>
           <div class="flex gap-2">
-            <button
-              class="flex items-center gap-1.5 px-3 py-2 accent-action bg-accent-600 hover:bg-accent-500 disabled:opacity-50 text-accent-on text-xs font-medium rounded-lg transition-colors"
+            <BaseButton
+              variant="primary"
+              size="sm"
+              icon="lucide:download"
+              :loading="loadingId === mcp.id"
               :disabled="loadingId === mcp.id || !canInstallWithEnv(mcp)"
               @click="installWithEnv(mcp)"
             >
-              <Icon
-                :icon="loadingId === mcp.id ? 'lucide:loader-2' : 'lucide:download'"
-                class="w-3.5 h-3.5"
-                :class="{ 'animate-spin': loadingId === mcp.id }"
-              />
               {{ loadingId === mcp.id ? 'Installing…' : 'Install' }}
-            </button>
-            <button
-              class="px-3 py-2 text-ink-muted hover:text-theme-300 text-xs transition-colors"
+            </BaseButton>
+            <BaseButton
+              variant="ghost"
+              size="sm"
               @click="expandedId = null"
             >
               Cancel
-            </button>
+            </BaseButton>
           </div>
         </div>
 
@@ -210,6 +206,7 @@ import { api } from '../../api/client'
 import type { McpRegistryServer } from '../../api/types'
 import { useMcpServers } from '../../composables/useMcpServers'
 import { planRemoteInputs } from '../settings/mcp/registry-remote-headers'
+import BaseButton from '../shared/BaseButton.vue'
 import McpOAuthAppNote from '../settings/mcp/McpOAuthAppNote.vue'
 import OnboardingStepHeader from './OnboardingStepHeader.vue'
 

@@ -66,6 +66,9 @@ All notable changes to Cynosure are documented in this file.
   Fonts, so the interface works offline.
 - The reasoning level, the activity filter and the schedule frequency open on
   click instead of on hover.
+- **Buttons share one look:** the same kind of button now has the same size,
+  color and disabled state on every page. Confirming a deletion is always solid
+  red, and a main button that cannot be used yet is grey.
 
 ### Fixed
 

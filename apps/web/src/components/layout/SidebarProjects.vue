@@ -9,6 +9,7 @@ import { useChatStore } from '../../stores/chat.store'
 import { useAgentStore } from '../../stores/agent-runtime.store'
 import { useProjectsStore } from '../../stores/projects.store'
 import { useProjectChat } from '../../composables/useProjectChat'
+import IconButton from '../shared/IconButton.vue'
 import ChatActionsMenu from '../chat/ChatActionsMenu.vue'
 import ProjectIcon from '../project/ProjectIcon.vue'
 import DreamingBadge from '../shared/DreamingBadge.vue'
@@ -435,19 +436,15 @@ onBeforeUnmount(() => {
         </HoverTooltip>
 
         <!-- New project chat -->
-        <button
+        <IconButton
           v-if="!collapsed"
-          type="button"
-          class="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-ink-muted opacity-0 transition-all hover:bg-theme-700 hover:text-theme-100 hover:opacity-100 group-hover/project:opacity-100 group-focus-within/project:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
-          :aria-label="`New chat in ${project.name}`"
+          icon="lucide:plus"
+          :label="`New chat in ${project.name}`"
+          size="sm"
+          class="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover/project:opacity-100 group-focus-within/project:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
           title="New chat"
           @click="startProjectChat(project)"
-        >
-          <Icon
-            icon="lucide:plus"
-            class="h-3.5 w-3.5"
-          />
-        </button>
+        />
       </div>
 
       <!-- Recent project chats; shown once loaded so the list opens to its full height -->

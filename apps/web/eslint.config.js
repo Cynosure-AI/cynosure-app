@@ -10,6 +10,8 @@ export default [
   {
     rules: {
       'vue/multi-word-component-names': 'off',
+      // A missing import renders an unknown tag, and the type check does not notice.
+      'vue/no-undef-components': ['error', { ignorePatterns: ['RouterLink', 'RouterView'] }],
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
     },

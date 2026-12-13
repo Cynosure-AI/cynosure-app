@@ -4,6 +4,8 @@ import { Icon } from "@iconify/vue";
 import { api } from "../../api/client";
 import { documentTypeStyle } from "../../utils/document-types";
 import type { MemoryDiffSegment, MemoryFileSearchResult, MemoryFolder, MemoryRevisionSummary } from "../../api/types";
+import BaseButton from "../shared/BaseButton.vue";
+import IconButton from "../shared/IconButton.vue";
 import DataTable, { type Column } from "../shared/DataTable.vue";
 import ModalDialog from "../shared/ModalDialog.vue";
 import MemoryInlineDiff from "./MemoryInlineDiff.vue";
@@ -226,17 +228,15 @@ onUnmounted(() => {
       @segment-click="$event === 0 && emit('home')"
     >
       <template #actions>
-        <button
+        <BaseButton
           v-if="mode === 'trash' && trash.length"
-          type="button"
-          class="inline-flex items-center gap-1.5 rounded-lg border border-red-500/25 px-3 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/10"
+          variant="danger-soft"
+          size="sm"
+          icon="lucide:trash-2"
           @click="showEmptyConfirmation = true"
         >
-          <Icon
-            icon="lucide:trash-2"
-            class="h-3.5 w-3.5"
-          /> Empty trash
-        </button>
+          Empty trash
+        </BaseButton>
       </template>
     </MemoryExplorerHeader>
 
@@ -282,18 +282,12 @@ onUnmounted(() => {
           />
         </button>
       </div>
-      <button
-        type="button"
-        class="flex h-8 w-8 items-center justify-center text-ink-secondary hover:text-theme-200"
-        title="Refresh"
+      <IconButton
+        icon="lucide:refresh-cw"
+        :loading="loading"
+        label="Refresh"
         @click="load"
-      >
-        <Icon
-          :icon="loading ? 'lucide:loader-2' : 'lucide:refresh-cw'"
-          class="h-3.5 w-3.5"
-          :class="{ 'animate-spin': loading }"
-        />
-      </button>
+      />
     </div>
 
     <p
@@ -333,33 +327,35 @@ onUnmounted(() => {
         <span class="mt-1 text-[11px] text-ink-muted">{{ new Date('deletedAt' in row ? row.deletedAt : row.modifiedAt).toLocaleString() }}</span>
         <div class="mt-3 flex gap-2">
           <template v-if="mode === 'trash' && 'deletedAt' in row">
-            <button
-              class="rounded-lg border border-theme-700 px-2.5 py-1.5 text-xs text-theme-300 hover:bg-theme-800"
+            <BaseButton
+              size="sm"
               @click.stop="open(row)"
             >
               Open
-            </button>
-            <button
-              class="rounded-lg accent-action bg-accent-600 px-2.5 py-1.5 text-xs font-medium text-accent-on hover:bg-accent-500 disabled:opacity-50"
+            </BaseButton>
+            <BaseButton
+              variant="primary"
+              size="sm"
               :disabled="restoringRef === row.documentRef"
               @click.stop="restore(row)"
             >
               Restore
-            </button>
-            <button
-              class="rounded-lg border border-red-500/25 px-2.5 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
+            </BaseButton>
+            <BaseButton
+              variant="danger-soft"
+              size="sm"
               @click.stop="pendingDelete = row"
             >
               Delete forever
-            </button>
+            </BaseButton>
           </template>
-          <button
+          <BaseButton
             v-else
-            class="rounded-lg border border-theme-700 px-2.5 py-1.5 text-xs text-theme-300 hover:bg-theme-800"
+            size="sm"
             @click.stop="open(row)"
           >
             Open
-          </button>
+          </BaseButton>
         </div>
       </article>
     </div>
@@ -401,33 +397,37 @@ onUnmounted(() => {
           @click.stop
         >
           <template v-if="mode === 'trash' && 'deletedAt' in row">
-            <button
-              class="rounded px-2 py-1 text-xs text-theme-300 hover:bg-theme-800"
+            <BaseButton
+              variant="ghost"
+              size="sm"
               @click="open(row)"
             >
               Open
-            </button>
-            <button
-              class="rounded px-2 py-1 text-xs text-accent-fg hover:bg-accent-500/10 disabled:opacity-50"
+            </BaseButton>
+            <BaseButton
+              variant="ghost"
+              size="sm"
               :disabled="restoringRef === row.documentRef"
               @click="restore(row)"
             >
               Restore
-            </button>
-            <button
-              class="rounded px-2 py-1 text-xs text-red-300 hover:bg-red-500/10"
+            </BaseButton>
+            <BaseButton
+              variant="danger-soft"
+              size="sm"
               @click="pendingDelete = row"
             >
               Delete forever
-            </button>
+            </BaseButton>
           </template>
-          <button
+          <BaseButton
             v-else
-            class="rounded px-2 py-1 text-xs text-theme-300 hover:bg-theme-800"
+            variant="ghost"
+            size="sm"
             @click="open(row)"
           >
             Open
-          </button>
+          </BaseButton>
         </div>
       </template>
     </DataTable>
@@ -495,18 +495,21 @@ onUnmounted(() => {
         Permanently delete <strong class="text-theme-200">{{ pendingDelete?.fileName }}</strong> and all revision history? This cannot be undone.
       </p>
       <template #actions>
-        <button
-          class="w-full rounded-xl bg-red-600 px-4 py-3 font-medium text-white hover:bg-red-500 disabled:opacity-50"
+        <BaseButton
+          variant="danger"
+          size="lg"
+          class="w-full"
           :disabled="Boolean(deletingRef)"
           @click="permanentlyDelete"
         >
           Delete forever
-        </button><button
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 font-medium text-theme-300 hover:bg-theme-700"
+        </BaseButton><BaseButton
+          size="lg"
+          class="w-full"
           @click="pendingDelete = null"
         >
           Cancel
-        </button>
+        </BaseButton>
       </template>
     </ModalDialog>
     <ModalDialog
@@ -520,19 +523,22 @@ onUnmounted(() => {
         Permanently delete all {{ trash.length }} trashed documents and their revision history? This cannot be undone.
       </p>
       <template #actions>
-        <button
-          class="w-full rounded-xl bg-red-600 px-4 py-3 font-medium text-white hover:bg-red-500 disabled:opacity-50"
+        <BaseButton
+          variant="danger"
+          size="lg"
+          class="w-full"
           :disabled="emptying"
           @click="emptyTrash"
         >
           {{ emptying ? 'Emptying…' : 'Empty trash permanently' }}
-        </button><button
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 font-medium text-theme-300 hover:bg-theme-700"
+        </BaseButton><BaseButton
+          size="lg"
+          class="w-full"
           :disabled="emptying"
           @click="showEmptyConfirmation = false"
         >
           Cancel
-        </button>
+        </BaseButton>
       </template>
     </ModalDialog>
   </div>

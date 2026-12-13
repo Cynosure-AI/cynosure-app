@@ -3,6 +3,7 @@ import { ref } from "vue";
 import { Icon } from "@iconify/vue";
 import { api } from "../../api/client";
 import type { MemoryFolder } from "../../api/types";
+import BaseButton from "../shared/BaseButton.vue";
 import ModalDialog from "../shared/ModalDialog.vue";
 
 /** Create, rename, remove, and opt-in dialogs shared by every memory folder browser. */
@@ -182,21 +183,20 @@ defineExpose({ openCreate, openEdit, confirmRemove, toggleAutoMemoryExclusion })
         {{ saveError }}
       </p>
       <div class="flex justify-end gap-2 pt-2">
-        <button
-          type="button"
-          class="rounded-lg px-3 py-1.5 text-sm text-ink-secondary hover:text-theme-200"
+        <BaseButton
+          variant="ghost"
           :disabled="saving"
           @click="closeFolderDialog"
         >
           Cancel
-        </button>
-        <button
+        </BaseButton>
+        <BaseButton
           type="submit"
+          variant="primary"
           :disabled="!folderName.trim() || saving"
-          class="rounded-lg accent-action bg-accent-600 px-4 py-1.5 text-sm text-accent-on hover:bg-accent-500 disabled:opacity-50"
         >
           {{ saving ? "Saving…" : editingFolder ? "Save" : "Create" }}
-        </button>
+        </BaseButton>
       </div>
     </form>
   </ModalDialog>
@@ -212,18 +212,21 @@ defineExpose({ openCreate, openEdit, confirmRemove, toggleAutoMemoryExclusion })
       Remove <strong class="text-theme-200">{{ pendingDeleteFolder?.name }}</strong>? Its folder will be moved to the memory trash and its indexes will be removed.
     </p>
     <template #actions>
-      <button
-        class="w-full rounded-xl bg-red-600 px-4 py-3 text-center font-medium text-white transition-colors hover:bg-red-500"
+      <BaseButton
+        variant="danger"
+        size="lg"
+        class="w-full"
         @click="removeFolder(pendingDeleteFolder!)"
       >
         Remove folder
-      </button>
-      <button
-        class="w-full rounded-xl bg-theme-800 px-4 py-3 text-center font-medium text-theme-300 transition-colors hover:bg-theme-700"
+      </BaseButton>
+      <BaseButton
+        size="lg"
+        class="w-full"
         @click="pendingDeleteFolder = null"
       >
         Cancel
-      </button>
+      </BaseButton>
     </template>
   </ModalDialog>
 </template>

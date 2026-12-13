@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../components/shared/BaseButton.vue'
 import Menu from '../components/shared/Menu.vue'
 import MenuItem from '../components/shared/MenuItem.vue'
 import MenuSeparator from '../components/shared/MenuSeparator.vue'
@@ -144,17 +145,14 @@ onMounted(() => {
             A project groups chats around one goal. Every agent working in it sees the project instructions, its brief and open tasks, its memory folder, and its working folder.
           </p>
         </div>
-        <button
-          type="button"
-          class="inline-flex h-10 shrink-0 items-center gap-2 self-start rounded-lg accent-action bg-accent-600 px-4 text-sm font-medium text-accent-on transition-colors hover:bg-accent-500"
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
+          class="shrink-0 self-start"
           @click="openCreate"
         >
-          <Icon
-            icon="lucide:plus"
-            class="h-4 w-4"
-          />
           New project
-        </button>
+        </BaseButton>
       </div>
     </header>
 
@@ -348,20 +346,18 @@ onMounted(() => {
       </p>
       <template #actions>
         <div class="flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            class="rounded-lg px-3 py-2 text-sm text-theme-300 hover:bg-theme-800"
+          <BaseButton
+            variant="ghost"
             @click="pendingDelete = null"
           >
             Cancel
-          </button>
-          <button
-            type="button"
-            class="rounded-lg bg-status-danger px-3 py-2 text-sm font-semibold text-white hover:opacity-90"
+          </BaseButton>
+          <BaseButton
+            variant="danger"
             @click="confirmDelete"
           >
             Delete project
-          </button>
+          </BaseButton>
         </div>
       </template>
     </ModalDialog>
@@ -392,21 +388,20 @@ onMounted(() => {
       </form>
       <template #actions>
         <div class="flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            class="rounded-lg px-3 py-2 text-sm text-theme-300 hover:bg-theme-800"
+          <BaseButton
+            variant="ghost"
             @click="closeCreate"
           >
             Cancel
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
             type="submit"
+            variant="primary"
             form="create-project-form"
-            class="rounded-lg accent-action bg-accent-500 px-3 py-2 text-sm font-semibold text-accent-on hover:bg-accent-400 disabled:opacity-50"
             :disabled="!draft.name.trim() || creating"
           >
             {{ creating ? 'Creating…' : 'Create project' }}
-          </button>
+          </BaseButton>
         </div>
       </template>
     </ModalDialog>

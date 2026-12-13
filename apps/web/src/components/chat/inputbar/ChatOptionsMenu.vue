@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import type { ToolInfo } from '../../../stores/agent-runtime.store'
 import { Icon } from '@iconify/vue'
+import IconButton from '../../shared/IconButton.vue'
 import AgentAvatar from '../../shared/AgentAvatar.vue'
 import PopoverPanel from '../../shared/PopoverPanel.vue'
 import type { PopoverCloseReason } from '../../shared/popover'
@@ -404,17 +405,12 @@ onMounted(() => {
               <span class="min-w-0 flex-1 truncate text-xs">{{ group.label }}</span>
             </button>
             <span class="text-[10px] text-ink-muted">{{ group.tools.filter(tool => chatStore.selectedToolNames.includes(tool.key)).length }}/{{ group.tools.length }}</span>
-            <button
-              type="button"
-              class="rounded p-1 text-ink-muted hover:bg-theme-700 hover:text-theme-200"
-              :aria-label="`Open ${group.label} tools`"
+            <IconButton
+              icon="lucide:chevron-right"
+              :label="`Open ${group.label} tools`"
+              size="sm"
               @click.stop="toolNamespace = group.id; search = ''"
-            >
-              <Icon
-                icon="lucide:chevron-right"
-                class="h-4 w-4"
-              />
-            </button>
+            />
           </div>
           <div
             v-if="!toolGroups.length"

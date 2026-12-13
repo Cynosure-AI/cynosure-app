@@ -9,6 +9,8 @@ import { useArtifactsStore } from '../stores/artifacts.store'
 import { useProjectsStore } from '../stores/projects.store'
 import { useProjectChat } from '../composables/useProjectChat'
 import { ARTIFACT_TYPE_META } from '../components/artifacts/artifact-meta'
+import BaseButton from '../components/shared/BaseButton.vue'
+import IconButton from '../components/shared/IconButton.vue'
 import ArtifactThumbnail from '../components/artifacts/ArtifactThumbnail.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
 import { formatRelativeTime } from '../utils/project-format'
@@ -163,45 +165,28 @@ function formatDate(ms: number): string {
               @blur="closeSearchIfEmpty"
               @keydown.esc="clearSearch"
             >
-            <button
+            <IconButton
               v-if="searchQuery"
-              type="button"
-              class="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-ink-muted hover:text-theme-200"
-              aria-label="Clear search"
+              icon="lucide:x"
+              label="Clear search"
+              size="sm"
+              class="absolute right-1.5 top-1/2 -translate-y-1/2"
               @mousedown.prevent
               @click="clearSearch"
-            >
-              <Icon
-                icon="lucide:x"
-                class="h-3.5 w-3.5"
-              />
-            </button>
+            />
           </label>
-          <button
+          <IconButton
             v-else
-            type="button"
-            class="gallery-icon-button"
+            icon="lucide:search"
+            label="Search artifacts"
             title="Search"
-            aria-label="Search artifacts"
             @click="openSearch"
-          >
-            <Icon
-              icon="lucide:search"
-              class="h-4.5 w-4.5"
-            />
-          </button>
-          <button
-            type="button"
-            class="gallery-icon-button"
-            :title="viewMode === 'grid' ? 'Show as list' : 'Show as grid'"
-            :aria-label="viewMode === 'grid' ? 'Show as list' : 'Show as grid'"
+          />
+          <IconButton
+            :icon="viewMode === 'grid' ? 'lucide:list' : 'lucide:layout-grid'"
+            :label="viewMode === 'grid' ? 'Show as list' : 'Show as grid'"
             @click="viewMode = viewMode === 'grid' ? 'list' : 'grid'"
-          >
-            <Icon
-              :icon="viewMode === 'grid' ? 'lucide:list' : 'lucide:layout-grid'"
-              class="h-4.5 w-4.5"
-            />
-          </button>
+          />
         </div>
       </div>
 
@@ -356,18 +341,13 @@ function formatDate(ms: number): string {
                   class="h-4 w-4"
                 />
               </RouterLink>
-              <button
-                type="button"
-                class="flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-red-500/10 hover:text-red-500"
+              <IconButton
+                icon="lucide:trash-2"
+                :label="`Delete ${item.title}`"
+                variant="danger"
                 title="Delete"
-                :aria-label="`Delete ${item.title}`"
                 @click="deleteArtifact(item)"
-              >
-                <Icon
-                  icon="lucide:trash-2"
-                  class="h-4 w-4"
-                />
-              </button>
+              />
             </div>
           </li>
         </ul>
@@ -419,18 +399,13 @@ function formatDate(ms: number): string {
                   class="h-4 w-4"
                 />
               </RouterLink>
-              <button
-                type="button"
-                class="flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-red-500/10 hover:text-red-500"
+              <IconButton
+                icon="lucide:trash-2"
+                :label="`Delete ${item.title}`"
+                variant="danger"
                 title="Delete"
-                :aria-label="`Delete ${item.title}`"
                 @click="deleteArtifact(item)"
-              >
-                <Icon
-                  icon="lucide:trash-2"
-                  class="h-4 w-4"
-                />
-              </button>
+              />
             </div>
           </li>
         </ul>
@@ -439,14 +414,12 @@ function formatDate(ms: number): string {
           v-if="hasMore && !loading"
           class="mt-8 flex justify-center"
         >
-          <button
-            type="button"
-            class="rounded-lg border border-theme-700 px-4 py-2 text-sm text-theme-200 hover:border-theme-600"
+          <BaseButton
             :disabled="loadingMore"
             @click="load(false)"
           >
             {{ loadingMore ? 'Loading…' : 'Load more' }}
-          </button>
+          </BaseButton>
         </div>
       </div>
     </div>
@@ -454,21 +427,6 @@ function formatDate(ms: number): string {
 </template>
 
 <style scoped>
-.gallery-icon-button {
-  display: flex;
-  height: 2.25rem;
-  width: 2.25rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.5rem;
-  color: var(--color-ink-muted);
-  transition: background-color 150ms, color 150ms;
-}
-
-.gallery-icon-button:hover {
-  background-color: color-mix(in srgb, var(--color-theme-800) 70%, transparent);
-  color: var(--color-theme-100);
-}
 
 .create-tile-face {
   background:

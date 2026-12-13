@@ -53,7 +53,7 @@ function openServer(id: string): void {
           </p>
         </div>
         <SplitButton
-          class="h-10 self-start text-sm font-medium"
+          class="h-9 self-start text-sm font-medium"
           primary-label="Add a server manually"
           menu-label="More ways to add a server"
           @primary="showAddDialog = true"

@@ -6,6 +6,7 @@ import { useArtifactsStore } from '../stores/artifacts.store'
 import { useProjectsStore } from '../stores/projects.store'
 import { useProjectChat } from '../composables/useProjectChat'
 import { artifactEditDraft } from '../components/artifacts/artifact-meta'
+import BaseButton from '../components/shared/BaseButton.vue'
 import ArtifactViewer from '../components/artifacts/ArtifactViewer.vue'
 
 /** One artifact, full page, opened from the gallery. */
@@ -43,31 +44,24 @@ async function editInNewChat(): Promise<void> {
 <template>
   <div class="flex h-full min-h-0 flex-col">
     <nav class="page-header flex items-center gap-2 border-b border-theme-800/60 bg-theme-950/95 px-3 py-2 text-sm backdrop-blur-sm">
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ink-muted hover:bg-theme-800 hover:text-theme-100"
+      <BaseButton
+        variant="ghost"
+        icon="lucide:arrow-left"
         @click="router.push({ name: 'artifacts' })"
       >
-        <Icon
-          icon="lucide:arrow-left"
-          class="h-4 w-4"
-        />
         Artifacts
-      </button>
-      <button
+      </BaseButton>
+      <BaseButton
         v-if="detail"
-        type="button"
-        class="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ink-muted hover:bg-theme-800 hover:text-theme-100 disabled:opacity-50"
+        variant="ghost"
+        icon="lucide:message-circle-plus"
+        class="ml-auto"
         :disabled="startingChat"
         title="Change this artifact from a new chat"
         @click="editInNewChat"
       >
-        <Icon
-          icon="lucide:message-circle-plus"
-          class="h-4 w-4"
-        />
         Edit in new chat
-      </button>
+      </BaseButton>
       <RouterLink
         v-if="conversationId"
         :to="{ name: 'conversation', params: { conversationId } }"

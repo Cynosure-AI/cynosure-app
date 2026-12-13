@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { McpElicitation } from '@shared/types'
 import { elicitationAnswer, elicitationFields, type ElicitationContent, type ElicitationValue } from '../../utils/elicitation-form'
+import BaseButton from '../shared/BaseButton.vue'
 
 /** A question an MCP server asks while one of its tools runs: a short form, or a page to visit first. */
 const props = defineProps<{ elicitation: McpElicitation }>()
@@ -173,13 +174,12 @@ function toggleChoice(name: string, option: string): void {
     </div>
 
     <div class="flex items-center justify-end gap-2 border-t border-theme-700/50 bg-theme-800/80 px-4 py-2.5">
-      <button
-        type="button"
-        class="rounded-lg border border-theme-600 px-4 py-1.5 text-xs font-semibold text-theme-300 hover:bg-theme-700"
+      <BaseButton
+        size="sm"
         @click="emit('decline')"
       >
         Decline
-      </button>
+      </BaseButton>
       <button
         type="submit"
         class="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"

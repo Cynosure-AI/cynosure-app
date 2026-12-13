@@ -6,6 +6,8 @@ import { api } from '../../api/client'
 import { useMcpLiveUpdates, useMcpServers } from '../../composables/useMcpServers'
 import { useAgentStore, type ToolInfo } from '../../stores/agent-runtime.store'
 import ApprovalModeControl, { type ApprovalMode } from '../../components/shared/ApprovalModeControl.vue'
+import BaseButton from '../../components/shared/BaseButton.vue'
+import IconButton from '../../components/shared/IconButton.vue'
 import ModalDialog from '../../components/shared/ModalDialog.vue'
 import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
 import McpServerForm from '../../components/settings/mcp/McpServerForm.vue'
@@ -456,14 +458,13 @@ const primaryAction = computed(() => {
                       Restart the connection and reload the tool list.
                     </p>
                   </div>
-                  <button
-                    type="button"
+                  <BaseButton
+                    size="sm"
                     :disabled="busy"
-                    class="rounded-lg bg-theme-800 px-3 py-1.5 text-xs text-theme-200 hover:bg-theme-700 disabled:opacity-60"
                     @click="reconnectServer(server.id)"
                   >
                     {{ busy ? 'Connecting...' : 'Reconnect' }}
-                  </button>
+                  </BaseButton>
                 </div>
                 <div
                   v-if="server.enabled && !server.pendingAuthUrl && supportsReauth(server)"
@@ -477,14 +478,13 @@ const primaryAction = computed(() => {
                       Clear saved sign-in tokens, then authorize from scratch.
                     </p>
                   </div>
-                  <button
-                    type="button"
+                  <BaseButton
+                    size="sm"
                     :disabled="busy"
-                    class="rounded-lg bg-theme-800 px-3 py-1.5 text-xs text-theme-200 hover:bg-theme-700 disabled:opacity-60"
                     @click="reauthServer(server.id)"
                   >
                     Re-authorize
-                  </button>
+                  </BaseButton>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <div>
@@ -495,14 +495,14 @@ const primaryAction = computed(() => {
                       Agents lose its tools. This cannot be undone.
                     </p>
                   </div>
-                  <button
-                    type="button"
+                  <BaseButton
+                    variant="danger-soft"
+                    size="sm"
                     :disabled="busy"
-                    class="rounded-lg border border-red-500/40 px-3 py-1.5 text-xs text-status-danger hover:bg-red-500/10 disabled:opacity-60"
                     @click="confirmRemove = true"
                   >
                     Remove
-                  </button>
+                  </BaseButton>
                 </div>
               </div>
             </section>
@@ -541,18 +541,12 @@ const primaryAction = computed(() => {
                 <p class="min-w-0 flex-1 break-all font-mono text-xs leading-relaxed text-theme-300">
                   {{ serverEndpoint(server) }}
                 </p>
-                <button
-                  type="button"
-                  class="shrink-0 rounded p-1 text-ink-muted hover:bg-theme-800 hover:text-theme-200"
-                  :aria-label="copied ? 'Copied' : 'Copy'"
-                  :title="copied ? 'Copied' : 'Copy'"
+                <IconButton
+                  :icon="copied ? 'lucide:check' : 'lucide:copy'"
+                  :label="copied ? 'Copied' : 'Copy'"
+                  size="sm"
                   @click="copyEndpoint"
-                >
-                  <Icon
-                    :icon="copied ? 'lucide:check' : 'lucide:copy'"
-                    class="h-3.5 w-3.5"
-                  />
-                </button>
+                />
               </div>
             </div>
             <div>
@@ -635,35 +629,28 @@ const primaryAction = computed(() => {
             class="text-sm text-theme-200"
           >Unsaved changes</span>
           <template v-if="dirty">
-            <button
-              type="button"
+            <BaseButton
+              variant="ghost"
               :disabled="saving"
-              class="rounded-lg px-3 py-1.5 text-sm text-ink-secondary hover:bg-theme-800"
               @click="resetForm"
             >
               Discard
-            </button>
-            <button
-              type="button"
+            </BaseButton>
+            <BaseButton
+              variant="primary"
               :disabled="!canSave"
-              class="accent-action rounded-lg bg-accent-600 px-3.5 py-1.5 text-sm font-medium text-accent-on hover:bg-accent-500 disabled:bg-theme-700 disabled:text-ink-muted"
               @click="save"
             >
               {{ saving ? 'Saving...' : 'Save & reconnect' }}
-            </button>
+            </BaseButton>
           </template>
-          <button
+          <IconButton
             v-else-if="saveError"
-            type="button"
-            class="rounded p-1 text-ink-muted hover:text-theme-200"
-            aria-label="Dismiss"
+            icon="lucide:x"
+            label="Dismiss"
+            size="sm"
             @click="saveError = null"
-          >
-            <Icon
-              icon="lucide:x"
-              class="h-4 w-4"
-            />
-          </button>
+          />
         </div>
       </div>
     </Transition>
@@ -681,18 +668,15 @@ const primaryAction = computed(() => {
       </p>
       <template #actions>
         <div class="flex justify-end gap-2">
-          <button
-            class="rounded-lg bg-theme-800 px-4 py-2 text-sm text-theme-300 transition-colors hover:bg-theme-700"
-            @click="confirmRemove = false"
-          >
+          <BaseButton @click="confirmRemove = false">
             Cancel
-          </button>
-          <button
-            class="rounded-lg bg-red-600 px-4 py-2 text-sm text-white transition-colors hover:bg-red-500"
+          </BaseButton>
+          <BaseButton
+            variant="danger"
             @click="remove"
           >
             Remove
-          </button>
+          </BaseButton>
         </div>
       </template>
     </ModalDialog>

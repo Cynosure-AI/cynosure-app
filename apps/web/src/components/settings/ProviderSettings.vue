@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useProviderStore } from '../../stores/provider.store'
 import type { LLMProviderConfig } from '../../api/types'
+import BaseButton from '../shared/BaseButton.vue'
 import ProviderCard from './ProviderCard.vue'
 import ProviderForm, { type ProviderDraft } from './ProviderForm.vue'
 import CollapsibleSection from '../shared/CollapsibleSection.vue'
@@ -297,17 +298,14 @@ async function confirmRemove(): Promise<void> {
         <p class="mt-1 max-w-sm text-sm text-ink-muted">
           Connect a hosted service such as OpenAI or Anthropic, or a local server like Ollama or LM Studio, to start chatting.
         </p>
-        <button
-          type="button"
-          class="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on transition-colors accent-action hover:bg-accent-500"
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
+          class="mt-4"
           @click="openForm(null)"
         >
-          <Icon
-            icon="lucide:plus"
-            class="h-4 w-4"
-          />
           Add Provider
-        </button>
+        </BaseButton>
       </div>
     </div>
 
@@ -331,22 +329,23 @@ async function confirmRemove(): Promise<void> {
         {{ removeError }}
       </p>
       <template #actions>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500 disabled:cursor-wait disabled:opacity-60"
+        <BaseButton
+          variant="danger"
+          size="lg"
+          class="w-full"
           :disabled="removingProvider"
           @click="confirmRemove"
         >
           {{ removingProvider ? 'Removing…' : 'Remove provider' }}
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
+        </BaseButton>
+        <BaseButton
+          size="lg"
+          class="w-full"
           :disabled="removingProvider"
           @click="cancelRemove"
         >
           Keep provider
-        </button>
+        </BaseButton>
       </template>
     </ModalDialog>
 
@@ -362,20 +361,21 @@ async function confirmRemove(): Promise<void> {
         The provider form has changes that have not been saved.
       </p>
       <template #actions>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500"
+        <BaseButton
+          variant="danger"
+          size="lg"
+          class="w-full"
           @click="discardDraft"
         >
           Discard changes
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
+        </BaseButton>
+        <BaseButton
+          size="lg"
+          class="w-full"
           @click="keepDraft"
         >
           Keep editing
-        </button>
+        </BaseButton>
       </template>
     </ModalDialog>
   </div>

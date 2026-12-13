@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../api/client'
 import { useProviderLogos } from '../../composables/useProviderLogos'
+import BaseButton from '../shared/BaseButton.vue'
+import IconButton from '../shared/IconButton.vue'
 import CustomSelect, { type SelectOptionGroup } from '../shared/CustomSelect.vue'
 import {
   DEFAULT_PROVIDER_BASE_URLS,
@@ -302,18 +304,13 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-ink-secondary'
           :placeholder="keyRequired ? 'Paste your API key' : 'Only if your server requires one'"
           :class="[inputClass, 'pr-10']"
         >
-        <button
-          type="button"
-          class="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-ink-muted transition-colors hover:text-theme-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
-          :aria-label="showApiKey ? 'Hide API key' : 'Show API key'"
+        <IconButton
+          :icon="showApiKey ? 'lucide:eye-off' : 'lucide:eye'"
+          :label="showApiKey ? 'Hide API key' : 'Show API key'"
+          class="absolute right-1.5 top-1/2 -translate-y-1/2"
           :aria-pressed="showApiKey"
           @click="showApiKey = !showApiKey"
-        >
-          <Icon
-            :icon="showApiKey ? 'lucide:eye-off' : 'lucide:eye'"
-            class="h-4 w-4"
-          />
-        </button>
+        />
       </div>
     </div>
 
@@ -344,20 +341,16 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-ink-secondary'
             :class="inputClass"
           >
         </div>
-        <button
-          type="button"
-          class="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-theme-700 px-3 py-2 text-sm text-theme-200 transition-colors hover:bg-theme-600 disabled:cursor-not-allowed disabled:opacity-50"
+        <BaseButton
+          icon="lucide:refresh-cw"
+          :loading="loadingModels"
+          class="shrink-0"
           :disabled="!canFetchModels || loadingModels"
           :title="canFetchModels ? 'Load the models this provider offers' : fetchHint"
           @click="fetchModels"
         >
-          <Icon
-            :icon="loadingModels ? 'lucide:loader-2' : 'lucide:refresh-cw'"
-            class="h-3.5 w-3.5"
-            :class="{ 'animate-spin': loadingModels }"
-          />
           {{ loadingModels ? 'Loading…' : 'Load models' }}
-        </button>
+        </BaseButton>
       </div>
       <p
         v-if="modelsError"
@@ -404,26 +397,20 @@ const labelClass = 'mb-1.5 block text-xs font-medium text-ink-secondary'
       >
         {{ problem }}
       </p>
-      <button
+      <BaseButton
         v-if="cancellable"
-        type="button"
-        class="rounded-lg bg-theme-700 px-4 py-2 text-sm text-theme-200 transition-colors hover:bg-theme-600"
         @click="emit('cancel')"
       >
         Cancel
-      </button>
-      <button
+      </BaseButton>
+      <BaseButton
         type="submit"
-        class="inline-flex items-center gap-2 rounded-lg bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on transition-colors accent-action hover:bg-accent-500 disabled:cursor-not-allowed disabled:bg-theme-700 disabled:text-ink-muted"
+        variant="primary"
+        :loading="saving"
         :disabled="submitDisabled"
       >
-        <Icon
-          v-if="saving"
-          icon="lucide:loader-2"
-          class="h-4 w-4 animate-spin"
-        />
         {{ saving ? 'Saving…' : submitLabel }}
-      </button>
+      </BaseButton>
     </div>
   </form>
 </template>

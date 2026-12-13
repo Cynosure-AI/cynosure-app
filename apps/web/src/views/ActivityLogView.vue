@@ -7,6 +7,8 @@ import type { ActivityItem, ActivityKind, ActivityTotalsByKind, AgentInstance, M
 import { useAgentDefinitionsStore } from "../stores/agent-definitions.store";
 import { useMemoryJobsStore } from "../stores/memory-jobs.store";
 import { SK_ACTIVITY_LOG_FILTERS } from "../utils/storage-keys";
+import BaseButton from "../components/shared/BaseButton.vue";
+import IconButton from "../components/shared/IconButton.vue";
 import Menu from "../components/shared/Menu.vue";
 import MenuItem from "../components/shared/MenuItem.vue";
 import MenuSeparator from "../components/shared/MenuSeparator.vue";
@@ -622,34 +624,24 @@ watch(searchQuery, () => {
         </div>
         <div class="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end">
           <div class="flex gap-2">
-            <button
-              type="button"
-              class="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-[13px] transition disabled:cursor-wait disabled:opacity-60 sm:flex-none"
-              :class="knownActiveWorkCount > 0
-                ? 'border-red-400/35 bg-red-400/10 font-semibold text-red-300 hover:border-red-300/55 hover:bg-red-400/20 hover:text-red-200'
-                : 'border-theme-800 bg-theme-900/80 text-ink-secondary hover:border-red-400/35 hover:bg-red-400/10 hover:text-red-300'"
-              :disabled="stoppingAll"
+            <BaseButton
+              :variant="knownActiveWorkCount > 0 ? 'danger-soft' : 'secondary'"
+              icon="lucide:square-stop"
+              :loading="stoppingAll"
+              class="flex-1 sm:flex-none"
+              :class="{ 'border border-red-500/35': knownActiveWorkCount > 0 }"
               @click="openStopAllConfirm"
             >
-              <Icon
-                :icon="stoppingAll ? 'lucide:loader-2' : 'lucide:square-stop'"
-                class="h-4 w-4"
-                :class="{ 'animate-spin': stoppingAll }"
-              />
               Stop All
-            </button>
-            <button
-              class="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-theme-800 bg-theme-900/80 px-3 py-2 text-[13px] text-ink-secondary transition hover:border-theme-700 hover:bg-theme-800 hover:text-theme-100 disabled:cursor-wait disabled:opacity-70 sm:flex-none"
-              :disabled="loading"
+            </BaseButton>
+            <BaseButton
+              icon="lucide:refresh-cw"
+              :loading="loading"
+              class="flex-1 sm:flex-none"
               @click="loadActivity"
             >
-              <Icon
-                icon="lucide:refresh-cw"
-                class="w-4 h-4"
-                :class="{ 'animate-spin': loading }"
-              />
               Refresh
-            </button>
+            </BaseButton>
           </div>
           <p
             v-if="stopAllMessage"
@@ -736,17 +728,14 @@ watch(searchQuery, () => {
             class="w-full rounded-lg border border-theme-800 bg-theme-900/80 py-2 pl-9 pr-10 text-[13px] text-theme-100 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:bg-theme-900"
             placeholder="Search activity..."
           >
-          <button
+          <IconButton
             v-if="searchQuery"
-            class="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-ink-muted transition hover:bg-theme-800 hover:text-theme-200"
-            title="Clear search"
+            icon="lucide:x"
+            label="Clear search"
+            size="sm"
+            class="absolute right-2 top-1/2 -translate-y-1/2"
             @click="clearSearch"
-          >
-            <Icon
-              icon="lucide:x"
-              class="h-3.5 w-3.5"
-            />
-          </button>
+          />
         </div>
       </div>
 
@@ -842,34 +831,25 @@ watch(searchQuery, () => {
                   </div>
 
                   <div class="flex shrink-0 items-center gap-1.5 pl-1">
-                    <button
+                    <BaseButton
                       v-if="isActiveInstance(item)"
-                      type="button"
-                      class="inline-flex min-h-6 items-center justify-center gap-1 rounded-md border border-red-400/35 bg-red-400/10 px-2 py-1 text-[10px] font-semibold leading-none text-red-300 transition hover:border-red-300/50 hover:bg-red-400/20 hover:text-red-200 disabled:cursor-wait disabled:opacity-60"
-                      :disabled="Boolean(item.sourceId && stoppingIds.has(item.sourceId))"
+                      variant="danger-soft"
+                      size="sm"
+                      icon="lucide:square"
+                      :loading="Boolean(item.sourceId && stoppingIds.has(item.sourceId))"
                       @click="stopInstance(item, $event)"
                     >
-                      <Icon
-                        :icon="item.sourceId && stoppingIds.has(item.sourceId) ? 'lucide:loader-2' : 'lucide:square'"
-                        class="h-3 w-3"
-                        :class="{ 'animate-spin': item.sourceId && stoppingIds.has(item.sourceId) }"
-                      />
                       Stop
-                    </button>
-                    <button
+                    </BaseButton>
+                    <BaseButton
                       v-else-if="isActiveMemoryJob(item) || isActiveDream(item)"
-                      type="button"
-                      class="inline-flex items-center gap-1 rounded-md border border-purple-400/35 bg-purple-400/10 px-2 py-1 text-[10px] font-semibold text-purple-300 transition hover:border-purple-300/50 hover:bg-purple-400/20 hover:text-purple-200 disabled:cursor-wait disabled:opacity-60"
-                      :disabled="Boolean(item.sourceId && cancellingJobIds.has(item.sourceId))"
+                      size="sm"
+                      icon="lucide:x"
+                      :loading="Boolean(item.sourceId && cancellingJobIds.has(item.sourceId))"
                       @click="cancelMemoryJob(item, $event)"
                     >
-                      <Icon
-                        :icon="item.sourceId && cancellingJobIds.has(item.sourceId) ? 'lucide:loader-2' : 'lucide:x'"
-                        class="h-3 w-3"
-                        :class="{ 'animate-spin': item.sourceId && cancellingJobIds.has(item.sourceId) }"
-                      />
                       Cancel
-                    </button>
+                    </BaseButton>
                     <span
                       v-if="item.status"
                       class="status-pill shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold lowercase"
@@ -1018,17 +998,13 @@ watch(searchQuery, () => {
           v-else-if="hasMore"
           class="flex justify-center py-6"
         >
-          <button
-            type="button"
-            class="inline-flex items-center gap-2 rounded-lg border border-theme-800 bg-theme-900/80 px-3 py-2 text-[13px] text-ink-secondary transition hover:border-theme-700 hover:bg-theme-800 hover:text-theme-100"
+          <BaseButton
+            size="sm"
+            icon="lucide:chevrons-down"
             @click="loadMoreActivity"
           >
-            <Icon
-              icon="lucide:chevrons-down"
-              class="h-4 w-4"
-            />
             Load more
-          </button>
+          </BaseButton>
         </div>
       </div>
     </div>
@@ -1057,27 +1033,21 @@ watch(searchQuery, () => {
       {{ stopAllError }}
     </p>
     <template #actions>
-      <button
-        type="button"
-        class="rounded-lg border border-theme-700 px-4 py-2 text-sm text-theme-300 transition hover:bg-theme-800 hover:text-theme-100 disabled:opacity-60"
+      <BaseButton
         :disabled="stoppingAll"
         @click="closeStopAllConfirm"
       >
         Keep Running
-      </button>
-      <button
-        type="button"
-        class="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-wait disabled:bg-theme-700 disabled:text-ink-muted"
+      </BaseButton>
+      <BaseButton
+        variant="danger"
+        icon="lucide:square-stop"
+        :loading="stoppingAll"
         :disabled="stoppingAll"
         @click="stopAllActivity"
       >
-        <Icon
-          :icon="stoppingAll ? 'lucide:loader-2' : 'lucide:square-stop'"
-          class="h-4 w-4"
-          :class="{ 'animate-spin': stoppingAll }"
-        />
         {{ stoppingAll ? "Stopping..." : "Stop Everything Running" }}
-      </button>
+      </BaseButton>
     </template>
   </ModalDialog>
 </template>

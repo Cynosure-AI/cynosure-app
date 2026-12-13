@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useProviderStore } from '../../stores/provider.store'
 import { api } from '../../api/client'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../shared/BaseButton.vue'
 import ModalDialog from '../shared/ModalDialog.vue'
 import ProviderModelSelect from '../shared/ProviderModelSelect.vue'
 import BaseCard from '../shared/BaseCard.vue'
@@ -457,14 +458,15 @@ function cancelDrop() {
           mode="manual"
           :state="embStatus === 'error' ? 'error' : embSaving ? 'saving' : embDirty ? 'dirty' : embStatus"
         />
-        <button
+        <BaseButton
+          variant="primary"
+          class="ml-auto"
           :disabled="embSaving || embProbing || !embModel || !embDirty"
-          class="ml-auto px-4 py-2 accent-action bg-accent-600 hover:bg-accent-500 disabled:bg-theme-700 disabled:text-ink-muted text-accent-on text-sm rounded-lg transition-colors"
           @click="saveEmbeddings"
         >
           <span v-if="embSaving || embProbing">Saving...</span>
           <span v-else>Save changes</span>
-        </button>
+        </BaseButton>
       </div>
     </BaseCard>
 
@@ -552,14 +554,15 @@ function cancelDrop() {
           mode="manual"
           :state="rerankStatus === 'error' ? 'error' : rerankSaving ? 'saving' : rerankDirty ? 'dirty' : rerankStatus"
         />
-        <button
+        <BaseButton
+          variant="primary"
+          class="ml-auto"
           :disabled="rerankSaving || !rerankDirty || (rerankEnabled && (!rerankProviderId || !rerankModel))"
-          class="ml-auto px-4 py-2 accent-action bg-accent-600 hover:bg-accent-500 disabled:bg-theme-700 disabled:text-ink-muted text-accent-on text-sm rounded-lg transition-colors"
           @click="saveReranker"
         >
           <span v-if="rerankSaving">Saving...</span>
           <span v-else>Save changes</span>
-        </button>
+        </BaseButton>
       </div>
     </BaseCard>
 
@@ -645,13 +648,14 @@ function cancelDrop() {
           mode="manual"
           :state="dreamStatus === 'error' ? 'error' : dreamSaving ? 'saving' : dreamDirty ? 'dirty' : dreamStatus"
         />
-        <button
+        <BaseButton
+          variant="primary"
+          class="ml-auto"
           :disabled="!dreamLoaded || dreamSaving || !dreamDirty || !dreamSelectionValid"
-          class="ml-auto px-4 py-2 accent-action bg-accent-600 hover:bg-accent-500 disabled:bg-theme-700 disabled:text-ink-muted text-accent-on text-sm rounded-lg"
           @click="saveDream"
         >
           {{ dreamSaving ? 'Saving...' : 'Save Dream Config' }}
-        </button>
+        </BaseButton>
       </div>
     </BaseCard>
     
@@ -688,13 +692,15 @@ function cancelDrop() {
       </div>
 
       <template #actions>
-        <button
+        <BaseButton
+          variant="primary"
+          size="lg"
+          class="w-full"
           :disabled="embSaving"
-          class="w-full px-4 py-3 accent-action bg-accent-600 hover:bg-accent-500 disabled:bg-theme-700 text-accent-on rounded-xl text-center font-medium transition-colors"
           @click="confirmReembed"
         >
           {{ embSaving ? 'Re-Embedding...' : 'Re-Embed All Memories' }}
-        </button>
+        </BaseButton>
         <button
           :disabled="embSaving"
           class="w-full px-4 py-3 bg-amber-600 hover:bg-amber-500 disabled:bg-theme-700 text-white rounded-xl text-center font-medium transition-colors"
@@ -702,13 +708,14 @@ function cancelDrop() {
         >
           {{ embSaving ? 'Saving...' : 'Drop & Save' }}
         </button>
-        <button
+        <BaseButton
+          size="lg"
+          class="w-full"
           :disabled="embSaving"
-          class="w-full px-4 py-3 bg-theme-800 hover:bg-theme-700 text-theme-300 rounded-xl text-center font-medium transition-colors"
           @click="cancelDrop"
         >
           Cancel
-        </button>
+        </BaseButton>
       </template>
     </ModalDialog>
   </div>

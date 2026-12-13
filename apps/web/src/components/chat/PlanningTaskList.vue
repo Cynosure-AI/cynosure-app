@@ -4,6 +4,7 @@ import { Icon } from '@iconify/vue'
 import { useAgentStore } from '../../stores/agent-runtime.store'
 import type { PlanningTaskItem } from '../../api/types'
 import { PLANNING_ITEM_STATUS as statusMeta } from '../../utils/planning-status'
+import IconButton from '../shared/IconButton.vue'
 
 const agentStore = useAgentStore()
 defineEmits<{ close: [] }>()
@@ -41,18 +42,12 @@ function itemClass(item: PlanningTaskItem): string {
           <span class="font-normal text-ink-muted"> · {{ state.objective }}</span>
         </div>
       </div>
-      <button
-        type="button"
-        class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200"
-        title="Close tasks"
-        aria-label="Close tasks"
+      <IconButton
+        icon="lucide:x"
+        label="Close tasks"
+        size="sm"
         @click="$emit('close')"
-      >
-        <Icon
-          icon="lucide:x"
-          class="h-3.5 w-3.5"
-        />
-      </button>
+      />
     </div>
 
     <div class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2">

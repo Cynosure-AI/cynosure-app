@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../../components/shared/BaseButton.vue'
+import IconButton from '../../components/shared/IconButton.vue'
 import ProviderSettings from '../../components/settings/ProviderSettings.vue'
 import MemorySettings from '../../components/settings/MemorySettings.vue'
 import ChatSettings from '../../components/settings/ChatSettings.vue'
@@ -723,18 +725,14 @@ function scoreSection(section: SettingsSection, query: string): number {
                     >
                       /
                     </kbd>
-                    <button
+                    <IconButton
                       v-if="isSearching"
-                      class="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-muted transition hover:bg-theme-800 hover:text-theme-200"
-                      type="button"
-                      aria-label="Clear settings search"
+                      icon="lucide:x"
+                      label="Clear settings search"
+                      size="sm"
+                      class="absolute right-2 top-1/2 -translate-y-1/2"
                       @click="clearSearch"
-                    >
-                      <Icon
-                        icon="lucide:x"
-                        class="h-4 w-4"
-                      />
-                    </button>
+                    />
                   </div>
                   <p
                     v-if="isSearching"
@@ -827,20 +825,21 @@ function scoreSection(section: SettingsSection, query: string): number {
       Some grouped settings have not been saved. Discard them and continue?
     </p>
     <template #actions>
-      <button
-        type="button"
-        class="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500"
+      <BaseButton
+        variant="danger"
+        size="lg"
+        class="w-full"
         @click="discardChanges"
       >
         Discard changes
-      </button>
-      <button
-        type="button"
-        class="w-full rounded-xl bg-theme-800 px-4 py-3 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
+      </BaseButton>
+      <BaseButton
+        size="lg"
+        class="w-full"
         @click="keepEditing"
       >
         Keep editing
-      </button>
+      </BaseButton>
     </template>
   </ModalDialog>
 </template>

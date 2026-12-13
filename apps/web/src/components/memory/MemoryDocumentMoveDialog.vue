@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Icon } from "@iconify/vue";
 import type { MemoryFolder } from "../../api/types";
+import BaseButton from "../shared/BaseButton.vue";
 import ModalDialog from "../shared/ModalDialog.vue";
 
 defineProps<{
@@ -57,12 +58,13 @@ defineEmits<{
       </button>
     </div>
     <template #actions>
-      <button
-        class="w-full rounded-xl bg-theme-800 px-4 py-3 text-center text-sm font-medium text-theme-300 transition-colors hover:bg-theme-700"
+      <BaseButton
+        size="lg"
+        class="w-full"
         @click="$emit('close')"
       >
         Cancel
-      </button>
+      </BaseButton>
     </template>
   </ModalDialog>
 </template>

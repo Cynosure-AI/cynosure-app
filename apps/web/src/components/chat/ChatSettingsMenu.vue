@@ -5,6 +5,7 @@ import { Icon } from '@iconify/vue'
 import { useChatStore } from '../../stores/chat.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useProviderStore } from '../../stores/provider.store'
+import BaseButton from '../shared/BaseButton.vue'
 import Menu from '../shared/Menu.vue'
 import MenuItem from '../shared/MenuItem.vue'
 import MenuLabel from '../shared/MenuLabel.vue'
@@ -249,24 +250,20 @@ async function saveAsNewAgent(): Promise<void> {
     </div>
     <template #actions>
       <div class="flex justify-end gap-2">
-        <button
-          class="px-3 py-1.5 text-sm text-ink-secondary transition-colors hover:text-theme-200"
+        <BaseButton
+          variant="ghost"
           @click="saveModalOpen = false"
         >
           Cancel
-        </button>
-        <button
+        </BaseButton>
+        <BaseButton
+          variant="primary"
+          :loading="savingAgent"
           :disabled="!newAgentName.trim() || savingAgent"
-          class="flex items-center gap-1.5 rounded-lg accent-action bg-accent-600 px-4 py-1.5 text-sm text-accent-on transition-colors hover:bg-accent-500 disabled:opacity-50"
           @click="saveAsNewAgent"
         >
-          <Icon
-            v-if="savingAgent"
-            icon="lucide:loader-2"
-            class="h-3.5 w-3.5 animate-spin"
-          />
           Create Agent
-        </button>
+        </BaseButton>
       </div>
     </template>
   </ModalDialog>

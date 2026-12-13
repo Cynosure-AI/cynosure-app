@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { ProjectDto, ProjectTaskDto, ProjectTaskStatus } from '@shared/types'
+import BaseButton from '../shared/BaseButton.vue'
+import IconButton from '../shared/IconButton.vue'
 import ModalDialog from '../shared/ModalDialog.vue'
 import AgentSelect from '../shared/AgentSelect.vue'
 import ProjectTaskWorkLog from './ProjectTaskWorkLog.vue'
@@ -353,17 +355,14 @@ onBeforeUnmount(() => {
         placeholder="Add a task to To do…"
         class="min-w-0 flex-1 rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
       >
-      <button
+      <BaseButton
         type="submit"
-        class="inline-flex items-center gap-1.5 rounded-lg accent-action bg-accent-500 px-3 py-2 text-sm font-semibold text-accent-on hover:bg-accent-400 disabled:opacity-50"
+        variant="primary"
+        icon="lucide:plus"
         :disabled="!newTitle.trim()"
       >
-        <Icon
-          icon="lucide:plus"
-          class="h-4 w-4"
-        />
         Add
-      </button>
+      </BaseButton>
     </form>
 
     <div
@@ -653,18 +652,16 @@ onBeforeUnmount(() => {
           </li>
 
           <li v-if="column.status === 'done' && column.total > DONE_PREVIEW_COUNT">
-            <button
-              type="button"
-              class="flex w-full items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs text-ink-muted hover:bg-theme-800 hover:text-theme-200"
+            <BaseButton
+              variant="ghost"
+              size="sm"
+              :icon="showAllDone ? 'lucide:chevron-up' : 'lucide:chevron-down'"
+              class="w-full"
               :aria-expanded="showAllDone"
               @click="showAllDone = !showAllDone"
             >
-              <Icon
-                :icon="showAllDone ? 'lucide:chevron-up' : 'lucide:chevron-down'"
-                class="h-3.5 w-3.5"
-              />
               {{ showAllDone ? 'Show fewer' : `+${column.hidden} more` }}
-            </button>
+            </BaseButton>
           </li>
 
           <!-- Dropping below the last card puts the task at the end. -->
@@ -701,17 +698,11 @@ onBeforeUnmount(() => {
       @close="editing = null"
     >
       <template #header-actions>
-        <button
-          type="button"
-          class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition hover:bg-theme-800 hover:text-theme-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
-          aria-label="Close task editor"
+        <IconButton
+          icon="lucide:x"
+          label="Close task editor"
           @click="editing = null"
-        >
-          <Icon
-            icon="lucide:x"
-            class="h-4 w-4"
-          />
-        </button>
+        />
       </template>
       <form
         v-if="editing"
@@ -813,45 +804,37 @@ onBeforeUnmount(() => {
       </form>
       <template #actions>
         <div class="flex flex-wrap items-center gap-2 border-t border-theme-800 pt-4">
-          <button
-            type="button"
-            class="mr-auto inline-flex items-center gap-1.5 rounded-lg border border-transparent px-2 py-2 text-sm text-status-danger hover:bg-status-danger/10 sm:px-3"
+          <BaseButton
+            variant="danger-soft"
+            icon="lucide:trash-2"
+            class="mr-auto"
             aria-label="Delete task"
             title="Delete task"
             @click="deleteEditing"
           >
-            <Icon
-              icon="lucide:trash-2"
-              class="h-3.5 w-3.5"
-            />
             <span class="hidden sm:inline">Delete</span>
-          </button>
-          <button
-            type="button"
-            class="hidden rounded-lg px-3 py-2 text-sm text-ink-secondary transition hover:bg-theme-800 hover:text-theme-100 sm:inline-flex"
+          </BaseButton>
+          <BaseButton
+            variant="ghost"
+            class="max-sm:hidden"
             @click="editing = null"
           >
             Cancel
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
             v-if="editing && editing.status !== 'done'"
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-theme-700 px-3 py-2 text-sm text-theme-300 hover:bg-theme-800"
+            icon="lucide:play"
             @click="editing && startTaskChat(editing)"
           >
-            <Icon
-              icon="lucide:play"
-              class="h-3.5 w-3.5"
-            />
             Start chat
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
             type="submit"
+            variant="primary"
             form="edit-task-form"
-            class="rounded-lg border border-transparent accent-action bg-accent-500 px-3 py-2 text-sm font-semibold text-accent-on hover:bg-accent-400"
           >
             Save
-          </button>
+          </BaseButton>
         </div>
       </template>
     </ModalDialog>

@@ -4,6 +4,7 @@ import { Icon } from '@iconify/vue'
 import { usePreferencesStore } from '../../stores/preferences.store'
 import { useProviderStore } from '../../stores/provider.store'
 import { useWhisper } from '../../composables/useWhisper'
+import BaseButton from '../shared/BaseButton.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
 import CustomSelect from '../shared/CustomSelect.vue'
 import ProviderModelSelect from '../shared/ProviderModelSelect.vue'
@@ -555,16 +556,12 @@ onMounted(() => {
           />
           {{ isModelReady ? 'Re-download' : 'Download Now' }}
         </button>
-        <button
-          class="px-4 py-2 rounded-lg text-sm font-medium text-ink-secondary hover:text-theme-200 bg-theme-800 hover:bg-theme-700 border border-theme-700 transition-colors focus:outline-none focus:ring-1 focus:ring-theme-500"
+        <BaseButton
+          icon="lucide:trash-2"
           @click="deleteCache"
         >
-          <Icon
-            icon="lucide:trash-2"
-            class="w-4 h-4 inline-block mr-1.5 -mt-0.5"
-          />
           Clear Cache
-        </button>
+        </BaseButton>
       </div>
 
       <div

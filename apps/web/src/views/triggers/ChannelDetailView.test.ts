@@ -47,7 +47,7 @@ describe('ChannelDetailView persistence', () => {
     mocks.updateChannel.mockRejectedValue(new Error('offline'))
     const wrapper = shallowMount(ChannelDetailView, {
       props: { channelId: channel.id },
-      global: { stubs: { BaseCard: false } },
+      global: { stubs: { BaseCard: false, BaseButton: false, IconButton: false } },
     })
     await flushPromises()
 
@@ -72,7 +72,7 @@ describe('ChannelDetailView persistence', () => {
   test('asks before closing a dirty editor', async () => {
     const wrapper = shallowMount(ChannelDetailView, {
       props: { channelId: channel.id },
-      global: { stubs: { BaseCard: false } },
+      global: { stubs: { BaseCard: false, BaseButton: false, IconButton: false } },
     })
     await flushPromises()
 

@@ -3,6 +3,7 @@ import { computed, ref, reactive, onBeforeUnmount } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { api } from '../../api/client'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../shared/BaseButton.vue'
 
 const importFile = ref<File | null>(null)
 const importing = ref(false)
@@ -190,7 +191,11 @@ onBeforeUnmount(() => {
             <span :class="status === 'pending' ? 'text-ink-muted' : 'text-theme-300'">
               {{ moduleLabels[key]?.label || key }}
             </span>
-            <p v-for="(error, index) in restoreErrors[key] || []" :key="index" class="mt-1 text-status-warning break-words">
+            <p
+              v-for="(error, index) in restoreErrors[key] || []"
+              :key="index"
+              class="mt-1 text-status-warning break-words"
+            >
               {{ error }}
             </p>
           </div>
@@ -374,12 +379,12 @@ onBeforeUnmount(() => {
           </template>
         </div>
 
-        <button
-          class="w-full px-4 py-2 bg-theme-700 hover:bg-theme-600 text-theme-300 text-sm rounded-lg transition-colors"
+        <BaseButton
+          class="w-full"
           @click="finishImport"
         >
           Done
-        </button>
+        </BaseButton>
       </template>
 
       <div

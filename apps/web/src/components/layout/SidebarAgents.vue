@@ -11,6 +11,7 @@ import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useCynoStore } from '../../stores/cyno.store'
 import { useProviderStore } from '../../stores/provider.store'
 import type { AvatarConfig } from '../../utils/avatar'
+import IconButton from '../shared/IconButton.vue'
 import ChatActionsMenu from '../chat/ChatActionsMenu.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import DreamingBadge from '../shared/DreamingBadge.vue'
@@ -543,19 +544,15 @@ onBeforeUnmount(() => {
         </HoverTooltip>
 
         <!-- New chat with this agent -->
-        <button
+        <IconButton
           v-if="!collapsed"
-          type="button"
-          class="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-ink-muted opacity-0 transition-all hover:bg-theme-700 hover:text-theme-100 hover:opacity-100 group-hover/agent:opacity-100 group-focus-within/agent:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
-          :aria-label="`New chat with ${entry.name}`"
+          icon="lucide:plus"
+          :label="`New chat with ${entry.name}`"
+          size="sm"
+          class="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover/agent:opacity-100 group-focus-within/agent:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
           title="New chat"
           @click="startAgentChat(entry)"
-        >
-          <Icon
-            icon="lucide:plus"
-            class="h-3.5 w-3.5"
-          />
-        </button>
+        />
       </div>
 
       <!-- Recent chats; shown once loaded so the list opens to its full height -->

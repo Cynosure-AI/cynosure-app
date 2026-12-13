@@ -237,18 +237,15 @@
     >
       <div class="max-w-3xl mx-auto flex items-center justify-between gap-3">
         <!-- Back -->
-        <button
+        <BaseButton
           v-if="currentStep > STEP_WELCOME"
-          class="flex items-center gap-1.5 px-3 py-2 text-sm text-ink-secondary hover:text-theme-200 transition-colors rounded-lg hover:bg-theme-800/60 disabled:cursor-not-allowed disabled:opacity-60"
+          variant="ghost"
+          icon="lucide:arrow-left"
           :disabled="advancing"
           @click="goBack"
         >
-          <Icon
-            icon="lucide:arrow-left"
-            class="w-4 h-4"
-          />
           Back
-        </button>
+        </BaseButton>
         <span
           v-else
           class="hidden items-center gap-1.5 text-xs text-ink-faint sm:flex"
@@ -292,14 +289,14 @@
           </span>
 
           <!-- Optional steps can be left without saving what they prefilled -->
-          <button
+          <BaseButton
             v-if="serverReady && canSkipStep"
-            class="px-3 py-2 text-sm text-ink-muted hover:text-theme-200 transition-colors rounded-lg hover:bg-theme-800/60 disabled:cursor-not-allowed disabled:opacity-60"
+            variant="ghost"
             :disabled="advancing"
             @click="skipStep"
           >
             Skip this step
-          </button>
+          </BaseButton>
 
           <button
             v-if="serverReady"
@@ -338,6 +335,7 @@ import { usePreferencesStore } from '../stores/preferences.store'
 import { api } from '../api/client'
 import { useAppBranding } from '../composables/useAppBranding'
 import { useMcpServers } from '../composables/useMcpServers'
+import BaseButton from '../components/shared/BaseButton.vue'
 import OnboardingWelcome from '../components/onboarding/OnboardingWelcome.vue'
 import OnboardingProfile from '../components/onboarding/OnboardingProfile.vue'
 import OnboardingProvider from '../components/onboarding/OnboardingProvider.vue'

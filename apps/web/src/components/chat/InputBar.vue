@@ -5,6 +5,7 @@ import { useProviderStore } from '../../stores/provider.store'
 import type { MediaGenerationSettings } from '@shared/types'
 import { SK_CHAT_DRAFT_PREFIX } from '../../utils/storage-keys'
 import { Icon } from '@iconify/vue'
+import IconButton from '../shared/IconButton.vue'
 import InputToolbar from './inputbar/InputToolbar.vue'
 import ComposerTabs from './inputbar/ComposerTabs.vue'
 import ProjectIcon from '../project/ProjectIcon.vue'
@@ -743,57 +744,33 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
                   class="inline-flex max-w-full items-center gap-1 rounded-md bg-theme-700/60 pl-2 pr-1 py-0.5"
                 >
                   <span class="truncate">{{ attachment.name }}</span>
-                  <button
-                    type="button"
-                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded transition-colors hover:bg-theme-700 hover:text-status-danger focus-visible:outline-2 focus-visible:outline-accent-500"
-                    :aria-label="`Remove ${attachment.name}`"
+                  <IconButton
+                    icon="lucide:x"
+                    :label="`Remove ${attachment.name}`"
+                    variant="danger"
+                    size="sm"
                     @click.stop="chatStore.removeQueuedAttachment(item.id, attachment.id)"
-                  >
-                    <Icon
-                      icon="lucide:x"
-                      class="h-3.5 w-3.5"
-                    />
-                  </button>
+                  />
                 </span>
               </span>
             </div>
             <div class="flex shrink-0 items-center gap-0.5">
-              <button
-                type="button"
-                class="flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-theme-700/60 hover:text-theme-100 focus-visible:outline-2 focus-visible:outline-accent-500"
-                title="Edit queued message"
-                aria-label="Edit queued message"
+              <IconButton
+                icon="lucide:pencil"
+                label="Edit queued message"
                 @click="editQueued(item.id, item.content)"
-              >
-                <Icon
-                  icon="lucide:pencil"
-                  class="h-4 w-4"
-                />
-              </button>
-              <button
-                type="button"
-                class="flex h-8 w-8 items-center justify-center rounded-lg text-accent-fg transition-colors hover:bg-accent-500/10 focus-visible:outline-2 focus-visible:outline-accent-500"
-                :title="chatStore.isConversationLocked ? 'Steer now' : 'Run now'"
-                :aria-label="chatStore.isConversationLocked ? 'Steer now' : 'Run now'"
+              />
+              <IconButton
+                icon="lucide:corner-up-left"
+                :label="chatStore.isConversationLocked ? 'Steer now' : 'Run now'"
                 @click="chatStore.steerQueuedMessage(item.id)"
-              >
-                <Icon
-                  icon="lucide:corner-up-left"
-                  class="h-4 w-4"
-                />
-              </button>
-              <button
-                type="button"
-                class="flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-red-500/10 hover:text-status-danger focus-visible:outline-2 focus-visible:outline-accent-500"
-                title="Remove queued message"
-                aria-label="Remove queued message"
+              />
+              <IconButton
+                icon="lucide:x"
+                label="Remove queued message"
+                variant="danger"
                 @click="chatStore.removeQueuedMessage(item.id)"
-              >
-                <Icon
-                  icon="lucide:x"
-                  class="h-4 w-4"
-                />
-              </button>
+              />
             </div>
           </div>
         </div>

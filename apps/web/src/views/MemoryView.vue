@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { Icon } from "@iconify/vue";
 import { api } from "../api/client";
 import type { MemoryFolder } from "../api/types";
+import IconButton from "../components/shared/IconButton.vue";
 import MemoryFolderDialogs from "../components/memory/MemoryFolderDialogs.vue";
 import MemoryDocumentSection from "../components/memory/MemoryDocumentSection.vue";
 
@@ -140,17 +141,12 @@ onMounted(() => loadFolders());
             class="h-4 w-4 shrink-0"
           />
           <span class="min-w-0 flex-1">{{ actionError }}</span>
-          <button
-            type="button"
-            class="shrink-0 rounded p-1 hover:bg-status-danger/10"
-            aria-label="Dismiss error"
+          <IconButton
+            icon="lucide:x"
+            label="Dismiss error"
+            size="sm"
             @click="actionError = ''"
-          >
-            <Icon
-              icon="lucide:x"
-              class="h-3.5 w-3.5"
-            />
-          </button>
+          />
         </p>
 
         <div

@@ -6,6 +6,7 @@
 import { computed, ref } from 'vue'
 import { palette } from 'blobatar'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../shared/BaseButton.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
 import type { AgentMood } from '../../composables/useAgentMood'
@@ -117,27 +118,22 @@ function toggleCustomColor(enabled: boolean): void {
               class="min-w-0 flex-1 rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
               @input="onSeedInput"
             >
-            <button
-              type="button"
-              class="flex items-center gap-1.5 rounded-lg bg-theme-700 px-3 py-1.5 text-xs text-theme-300 transition-colors hover:bg-theme-600"
+            <BaseButton
+              size="sm"
+              icon="lucide:shuffle"
               title="Generate a random face"
               @click="shuffleSeed"
             >
-              <Icon
-                icon="lucide:shuffle"
-                class="h-3.5 w-3.5"
-              />
               Shuffle
-            </button>
-            <button
+            </BaseButton>
+            <BaseButton
               v-if="config.seed"
-              type="button"
-              class="rounded-lg bg-theme-800 px-3 py-1.5 text-xs text-ink-secondary transition-colors hover:bg-theme-700"
+              size="sm"
               title="Generate the face from the name again"
               @click="patch({ seed: null })"
             >
               Use name
-            </button>
+            </BaseButton>
           </div>
         </div>
 

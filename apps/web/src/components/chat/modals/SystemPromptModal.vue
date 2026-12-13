@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import BaseButton from '../../shared/BaseButton.vue'
 import ModalDialog from '../../shared/ModalDialog.vue'
 import PromptSmartTagPicker from '../../shared/PromptSmartTagPicker.vue'
 
@@ -73,18 +74,15 @@ function insertSmartTag(tag: string): void {
 
     <template #actions>
       <div class="flex justify-end gap-2">
-        <button
-          class="px-4 py-2 text-sm rounded-lg bg-theme-700 text-theme-300 hover:bg-theme-600 transition-colors"
-          @click="close"
-        >
+        <BaseButton @click="close">
           Cancel
-        </button>
-        <button
-          class="px-4 py-2 text-sm rounded-lg accent-action bg-accent-600 text-accent-on hover:bg-accent-500 transition-colors"
+        </BaseButton>
+        <BaseButton
+          variant="primary"
           @click="save"
         >
           Save
-        </button>
+        </BaseButton>
       </div>
     </template>
   </ModalDialog>

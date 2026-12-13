@@ -9,6 +9,8 @@ import { useProviderStore } from '../stores/provider.store'
 import { useProviderLogos } from '../composables/useProviderLogos'
 import { useCynoStore } from '../stores/cyno.store'
 import { useMcpServers } from '../composables/useMcpServers'
+import BaseButton from '../components/shared/BaseButton.vue'
+import IconButton from '../components/shared/IconButton.vue'
 import DataTable from '../components/shared/DataTable.vue'
 import BaseCard from '../components/shared/BaseCard.vue'
 import HoverTooltip from '../components/shared/HoverTooltip.vue'
@@ -246,18 +248,14 @@ function formatDate(timestamp: number): string {
               placeholder="Search agents, providers, or models..."
               class="h-10 w-full rounded-xl border border-theme-700 bg-theme-950/70 pl-9 pr-9 text-sm text-theme-200 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:ring-2 focus:ring-accent-500/10"
             >
-            <button
+            <IconButton
               v-if="searchQuery"
-              type="button"
-              class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-ink-muted hover:text-theme-200"
-              aria-label="Clear search"
+              icon="lucide:x"
+              label="Clear search"
+              size="sm"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2"
               @click="searchQuery = ''"
-            >
-              <Icon
-                icon="lucide:x"
-                class="h-3.5 w-3.5"
-              />
-            </button>
+            />
           </label>
           <label
             v-if="hasAnyAgents"
@@ -274,15 +272,14 @@ function formatDate(timestamp: number): string {
               <option value="warning">Needs attention</option>
             </select>
           </label>
-          <button
-            class="flex h-10 shrink-0 items-center gap-2 rounded-lg accent-action bg-accent-600 px-4 text-sm font-medium text-accent-on hover:bg-accent-500"
+          <BaseButton
+            variant="primary"
+            icon="lucide:plus"
+            class="shrink-0"
             @click="showCreateDialog = true"
           >
-            <Icon
-              icon="lucide:plus"
-              class="h-4 w-4"
-            /> New Agent
-          </button>
+            New Agent
+          </BaseButton>
         </div>
       </div>
     </header>
@@ -429,19 +426,21 @@ function formatDate(timestamp: number): string {
             dropdown-width="w-full"
           />
           <div class="mt-3 flex justify-end gap-2">
-            <button
-              class="rounded-md px-3 py-1.5 text-xs text-ink-secondary hover:bg-theme-800"
+            <BaseButton
+              variant="ghost"
+              size="sm"
               @click="cancel"
             >
               Cancel
-            </button>
-            <button
-              class="rounded-md accent-action bg-accent-600 px-3 py-1.5 text-xs font-medium text-accent-on hover:bg-accent-500 disabled:opacity-50"
+            </BaseButton>
+            <BaseButton
+              variant="primary"
+              size="sm"
               :disabled="!editProviderId || editSaving"
               @click="saveInlineModel(items, finish)"
             >
               {{ editSaving ? 'Saving…' : `Apply to ${items.length}` }}
-            </button>
+            </BaseButton>
           </div>
         </template>
         <template #col-info="{ item }">
@@ -560,26 +559,17 @@ function formatDate(timestamp: number): string {
         </template>
         <template #col-actions="{ item }">
           <div class="flex items-center justify-end gap-1">
-            <button
-              class="rounded-md p-1.5 text-ink-muted hover:text-accent-fg"
-              title="Duplicate agent"
+            <IconButton
+              icon="lucide:copy"
+              label="Duplicate agent"
               @click.stop="duplicateAgent(item.id)"
-            >
-              <Icon
-                icon="lucide:copy"
-                class="h-4 w-4"
-              />
-            </button>
-            <button
-              class="rounded-md p-1.5 text-ink-muted hover:text-status-danger"
-              title="Delete agent"
+            />
+            <IconButton
+              icon="lucide:trash-2"
+              label="Delete agent"
+              variant="danger"
               @click.stop="confirmDelete(item)"
-            >
-              <Icon
-                icon="lucide:trash-2"
-                class="h-4 w-4"
-              />
-            </button>
+            />
           </div>
         </template>
       </DataTable>
@@ -604,16 +594,13 @@ function formatDate(timestamp: number): string {
         <p class="mx-auto mb-4 max-w-md text-sm text-ink-muted">
           Create an agent with the model, instructions, and tools for the way you work.
         </p>
-        <button
-          class="inline-flex items-center gap-2 rounded-lg accent-action bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on transition-colors hover:bg-accent-500"
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
           @click="showCreateDialog = true"
         >
-          <Icon
-            icon="lucide:plus"
-            class="h-4 w-4"
-          />
           Create Agent
-        </button>
+        </BaseButton>
       </BaseCard>
       <div
         v-if="hasAnyAgents && hasFilters"
@@ -663,20 +650,18 @@ function formatDate(timestamp: number): string {
         </div>
         <template #actions>
           <div class="flex justify-end gap-2">
-            <button
-              type="button"
-              class="px-4 py-2 text-sm text-ink-secondary hover:text-theme-200"
+            <BaseButton
+              variant="ghost"
               @click="showCreateDialog = false"
             >
               Cancel
-            </button><button
-              type="button"
-              class="rounded-lg accent-action bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on hover:bg-accent-500 disabled:opacity-50"
+            </BaseButton><BaseButton
+              variant="primary"
               :disabled="!newName.trim()"
               @click="createAgent"
             >
               Create Agent
-            </button>
+            </BaseButton>
           </div>
         </template>
       </ModalDialog>
@@ -691,17 +676,20 @@ function formatDate(timestamp: number): string {
           Are you sure you want to delete <strong class="text-theme-200">{{ pendingDeleteName }}</strong>? This action cannot be undone.
         </p>
         <template #actions>
-          <button
-            class="w-full rounded-xl bg-red-600 px-4 py-3 text-center font-medium text-white hover:bg-red-500"
+          <BaseButton
+            variant="danger"
+            size="lg"
+            class="w-full"
             @click="deleteAgent(pendingDeleteId!)"
           >
             Delete Agent
-          </button><button
-            class="w-full rounded-xl bg-theme-800 px-4 py-3 text-center font-medium text-theme-300 hover:bg-theme-700"
+          </BaseButton><BaseButton
+            size="lg"
+            class="w-full"
             @click="showDeleteConfirm = false"
           >
             Cancel
-          </button>
+          </BaseButton>
         </template>
       </ModalDialog>
     </div>

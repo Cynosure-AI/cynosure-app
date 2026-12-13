@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '../../api/client'
 import type { ChannelDefinition, ChannelType } from '../../api/types'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../../components/shared/BaseButton.vue'
+import IconButton from '../../components/shared/IconButton.vue'
 import ModalDialog from '../../components/shared/ModalDialog.vue'
 import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
 import BaseCard from '../../components/shared/BaseCard.vue'
@@ -301,31 +303,25 @@ onUnmounted(() => {
             Connect messaging platforms to interact with agents
           </p>
         </div>
-        <button
-          class="flex items-center gap-2 px-4 py-2 rounded-lg accent-action bg-accent-600 hover:bg-accent-500 text-sm font-medium text-accent-on transition-colors"
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
           @click="openAddDialog"
         >
-          <Icon
-            icon="lucide:plus"
-            class="w-4 h-4"
-          />
           Add Channel
-        </button>
+        </BaseButton>
       </div>
       <div
         v-else
         class="flex justify-end mb-4"
       >
-        <button
-          class="flex items-center gap-2 px-4 py-2 rounded-lg accent-action bg-accent-600 hover:bg-accent-500 text-sm font-medium text-accent-on transition-colors"
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
           @click="openAddDialog"
         >
-          <Icon
-            icon="lucide:plus"
-            class="w-4 h-4"
-          />
           Add Channel
-        </button>
+        </BaseButton>
       </div>
 
       <SettingsSubheading
@@ -363,16 +359,13 @@ onUnmounted(() => {
         <p class="text-sm text-ink-muted max-w-md mx-auto mb-4">
           Connect a messaging platform like Telegram so users can interact with your agents via chat.
         </p>
-        <button
-          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg accent-action bg-accent-600 hover:bg-accent-500 text-sm font-medium text-accent-on transition-colors"
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
           @click="openAddDialog"
         >
-          <Icon
-            icon="lucide:plus"
-            class="w-4 h-4"
-          />
           Add Channel
-        </button>
+        </BaseButton>
       </BaseCard>
 
       <!-- Channel list -->
@@ -441,27 +434,18 @@ onUnmounted(() => {
           <div class="shrink-0 flex items-center gap-3">
             <!-- Edit / Delete (hover) -->
             <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button
-                class="p-1.5 rounded-lg hover:bg-theme-800 text-ink-muted hover:text-theme-200 transition-colors"
+              <IconButton
+                icon="lucide:pencil"
+                :label="`Edit ${ch.name}`"
                 title="Edit"
-                :aria-label="`Edit ${ch.name}`"
                 @click.stop="openChannelEditor(ch.id)"
-              >
-                <Icon
-                  icon="lucide:pencil"
-                  class="w-3.5 h-3.5"
-                />
-              </button>
-              <button
-                class="p-1.5 rounded-lg hover:bg-red-500/10 text-ink-muted hover:text-status-danger transition-colors"
-                title="Delete"
+              />
+              <IconButton
+                icon="lucide:trash-2"
+                label="Delete"
+                variant="danger"
                 @click.stop="confirmDelete(ch)"
-              >
-                <Icon
-                  icon="lucide:trash-2"
-                  class="w-3.5 h-3.5"
-                />
-              </button>
+              />
             </div>
 
             <!-- Toggle -->
@@ -741,19 +725,19 @@ onUnmounted(() => {
               :state="addSaveStatus === 'error' ? 'error' : dlgSaving ? 'saving' : addDraftDirty ? 'dirty' : addSaveStatus"
               class="mr-auto"
             />
-            <button
-              class="px-4 py-2 text-sm text-ink-secondary hover:text-theme-200 transition-colors"
+            <BaseButton
+              variant="ghost"
               @click="closeAddDialog"
             >
               Cancel
-            </button>
-            <button
+            </BaseButton>
+            <BaseButton
+              variant="primary"
               :disabled="!canSaveChannel || !addDraftDirty"
-              class="px-4 py-2 rounded-lg accent-action bg-accent-600 hover:bg-accent-500 disabled:opacity-40 disabled:cursor-not-allowed text-sm font-medium text-accent-on transition-colors"
               @click="saveChannel"
             >
               {{ dlgSaving ? 'Saving…' : 'Create Channel' }}
-            </button>
+            </BaseButton>
           </div>
         </div>
       </div>
@@ -771,20 +755,21 @@ onUnmounted(() => {
         The new channel has changes that have not been saved.
       </p>
       <template #actions>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500"
+        <BaseButton
+          variant="danger"
+          size="lg"
+          class="w-full"
           @click="discardAddDraft"
         >
           Discard changes
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
+        </BaseButton>
+        <BaseButton
+          size="lg"
+          class="w-full"
           @click="showAddDiscardConfirm = false"
         >
           Keep editing
-        </button>
+        </BaseButton>
       </template>
     </ModalDialog>
 
@@ -805,18 +790,18 @@ onUnmounted(() => {
         The bot will stop receiving messages.
       </p>
       <template #actions>
-        <button
-          class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-sm font-medium text-white transition-colors"
+        <BaseButton
+          variant="danger"
           @click="deleteConfirmed()"
         >
           Delete
-        </button>
-        <button
-          class="px-4 py-2 text-sm text-ink-secondary hover:text-theme-200 transition-colors"
+        </BaseButton>
+        <BaseButton
+          variant="ghost"
           @click="showDeleteConfirm = false"
         >
           Cancel
-        </button>
+        </BaseButton>
       </template>
     </ModalDialog>
   </div>

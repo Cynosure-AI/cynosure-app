@@ -9,7 +9,7 @@ const onSelect = vi.fn()
 const onDialogClose = vi.fn()
 
 const Host = defineComponent({
-  components: { Menu, MenuItem, ModalDialog },
+  components: { SharedMenu: Menu, MenuItem, ModalDialog },
   props: { inDialog: Boolean },
   setup() {
     return { open: ref(false), subOpen: ref(false), button: ref(null), sub: ref(null), onSelect, onDialogClose }
@@ -18,15 +18,15 @@ const Host = defineComponent({
     <ModalDialog :show="inDialog" title="Dialog" @close="onDialogClose" />
     <button ref="button" data-test="trigger" @click="open = !open">Options</button>
     <button data-test="elsewhere">Elsewhere</button>
-    <Menu :open="open" :anchor="button" label="Options" data-test="menu" @close="open = false">
+    <SharedMenu :open="open" :anchor="button" label="Options" data-test="menu" @close="open = false">
       <MenuItem @select="onSelect('first')">First</MenuItem>
       <MenuItem disabled @select="onSelect('disabled')">Disabled</MenuItem>
       <MenuItem :checked="true" keep-open @select="onSelect('toggle')">Toggle</MenuItem>
       <MenuItem ref="sub" keep-open @select="subOpen = true">More</MenuItem>
-    </Menu>
-    <Menu :open="open && subOpen" :anchor="sub?.element" label="More" data-test="submenu" @close="subOpen = false">
+    </SharedMenu>
+    <SharedMenu :open="open && subOpen" :anchor="sub?.element" label="More" data-test="submenu" @close="subOpen = false">
       <MenuItem @select="onSelect('nested')">Nested</MenuItem>
-    </Menu>
+    </SharedMenu>
   `,
 })
 

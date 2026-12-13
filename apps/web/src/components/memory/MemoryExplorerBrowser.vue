@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Icon } from "@iconify/vue";
 import type { MemoryFileStatus, MemoryFolder } from "../../api/types";
+import BaseButton from "../shared/BaseButton.vue";
 import DataTable, { type Column } from "../shared/DataTable.vue";
 import type { DocumentRow, ExplorerRow, GlobalDocumentRow } from "./memory-file-explorer-types";
 import { OPT_IN_MEMORY_FOLDER_HINT } from "../../utils/memory-folder-selection";
@@ -179,28 +180,18 @@ function onRowDrop(item: ExplorerRow, event: DragEvent): void {
       Create a note, upload files, or drop files anywhere here.
     </p>
     <div class="mt-4 flex flex-wrap justify-center gap-2">
-      <button
-        type="button"
-        class="flex items-center gap-2 rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-sm text-theme-300 transition-colors hover:bg-table-hover"
+      <BaseButton
+        icon="lucide:file-plus-2"
         @click="emit('newFile')"
       >
-        <Icon
-          icon="lucide:file-plus-2"
-          class="h-4 w-4 text-accent-fg"
-        />
         New file
-      </button>
-      <button
-        type="button"
-        class="flex items-center gap-2 rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-sm text-theme-300 transition-colors hover:bg-table-hover"
+      </BaseButton>
+      <BaseButton
+        icon="lucide:upload"
         @click="emit('upload')"
       >
-        <Icon
-          icon="lucide:upload"
-          class="h-4 w-4"
-        />
         Upload
-      </button>
+      </BaseButton>
     </div>
   </div>
 

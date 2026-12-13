@@ -3,6 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import type { ProjectDto } from '@shared/types'
+import BaseButton from '../shared/BaseButton.vue'
+import IconButton from '../shared/IconButton.vue'
 import MemoryDocumentSection from '../memory/MemoryDocumentSection.vue'
 import MemoryFolderDialogs from '../memory/MemoryFolderDialogs.vue'
 import { useChatStore } from '../../stores/chat.store'
@@ -77,13 +79,12 @@ onMounted(() => void refresh())
       class="mx-auto mb-3 h-8 w-8 text-ink-faint"
     />
     <p>This project has no memory folder yet. Link or create one so agents can keep lasting knowledge for it.</p>
-    <button
-      type="button"
-      class="mt-4 rounded-lg border border-theme-700 px-3 py-1.5 text-sm text-theme-300 hover:bg-theme-800"
+    <BaseButton
+      class="mt-4"
       @click="emit('openSettings')"
     >
       Choose a memory folder
-    </button>
+    </BaseButton>
   </div>
 
   <div
@@ -135,17 +136,12 @@ onMounted(() => void refresh())
       class="mb-3 flex items-center gap-2 rounded-lg bg-status-danger/10 px-3 py-2 text-sm text-status-danger"
     >
       <span class="min-w-0 flex-1">{{ actionError }}</span>
-      <button
-        type="button"
-        class="shrink-0 rounded p-1 hover:bg-status-danger/10"
-        aria-label="Dismiss error"
+      <IconButton
+        icon="lucide:x"
+        label="Dismiss error"
+        size="sm"
         @click="actionError = ''"
-      >
-        <Icon
-          icon="lucide:x"
-          class="h-3.5 w-3.5"
-        />
-      </button>
+      />
     </p>
 
     <MemoryDocumentSection

@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import BaseButton from '@/components/shared/BaseButton.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../api/client'
 import { useAgentStore, type ToolInfo, type ToolNamespace } from '../stores/agent-runtime.store.ts'
+import IconButton from '../components/shared/IconButton.vue'
 import DataTable, { type Column } from '../components/shared/DataTable.vue'
 import HoverTooltip from '../components/shared/HoverTooltip.vue'
 import ToolBehaviorBadges from '../components/shared/ToolBehaviorBadges.vue'
@@ -376,16 +378,14 @@ onMounted(() => {
             Set the approval behaviour for every registered MCP and built-in tool. <strong class="text-ink-secondary">Allow</strong> lets the agent call a tool without asking; <strong class="text-ink-secondary">Ask</strong> pauses for your approval; <strong class="text-ink-secondary">Default</strong> follows each tool's behavior annotations (read-only tools are allowed, everything else asks).
           </p>
         </div>
-        <RouterLink
+        <BaseButton
           to="/settings/mcp"
-          class="inline-flex h-10 shrink-0 items-center gap-2 self-start rounded-lg accent-action bg-accent-600 px-4 text-sm font-medium text-accent-on transition-colors hover:bg-accent-500"
+          variant="primary"
+          icon="lucide:plus"
+          class="shrink-0 self-start"
         >
-          <Icon
-            icon="lucide:plus"
-            class="h-4 w-4"
-          />
           Add Tools
-        </RouterLink>
+        </BaseButton>
       </div>
     </header>
 
@@ -405,19 +405,15 @@ onMounted(() => {
               class="w-full rounded-lg border border-theme-700 bg-theme-950 py-2 pl-9 pr-9 text-sm text-theme-200 placeholder:text-ink-muted focus:outline-none focus:ring-1 focus:ring-accent-500"
               @keydown.esc="filterText = ''"
             >
-            <button
+            <IconButton
               v-if="filterText"
-              type="button"
-              class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200"
+              icon="lucide:x"
+              label="Clear search"
+              size="sm"
+              class="absolute right-2 top-1/2 -translate-y-1/2"
               title="Clear search (Esc)"
-              aria-label="Clear search"
               @click="filterText = ''"
-            >
-              <Icon
-                icon="lucide:x"
-                class="h-3.5 w-3.5"
-              />
-            </button>
+            />
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -464,17 +460,12 @@ onMounted(() => {
             class="mt-px h-3.5 w-3.5 shrink-0"
           />
           <span class="flex-1">{{ errorMessage }}</span>
-          <button
-            type="button"
-            class="text-ink-muted hover:text-theme-200"
-            aria-label="Dismiss error"
+          <IconButton
+            icon="lucide:x"
+            label="Dismiss error"
+            size="sm"
             @click="errorMessage = ''"
-          >
-            <Icon
-              icon="lucide:x"
-              class="h-3.5 w-3.5"
-            />
-          </button>
+          />
         </div>
 
         <div class="flex items-center justify-between px-1 text-xs text-ink-muted">

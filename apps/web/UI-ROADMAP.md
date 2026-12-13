@@ -20,13 +20,15 @@ Notes: the registry is `src/themes/index.ts`, and the icon and boot-script plugi
 Build each component, then migrate screen by screen.
 
 - [x] `Menu` / `Popover`: one implementation for positioning, outside click, Escape and arrow keys. About a dozen components did this themselves. Escape did nothing in the account menu, chat "…" menu, composer "+" menu and chat right-click menu
-- [ ] `Button` and `IconButton` (535 buttons use 397 class combinations)
+- [x] `Button` and `IconButton` (535 buttons used 397 class combinations)
 - [ ] `TextField`, and `Select` in place of the 38 native selects
 - [ ] `ConfirmDialog` in place of the 6 `window.confirm` calls
 - [ ] `PageHeader` with slots for search, actions and tabs (copied into 15 views, with different heights and title positions)
 - [ ] One z-index scale (19 different values in use)
 
 Notes on the menu: use `Menu` with `MenuItem` for actions and choices, and `PopoverPanel` for anything else that floats next to a button. Both are in `src/components/shared/`, with the behaviour in `popover.ts`. Chat rows share `ChatActionsMenu`. `HoverMenu` is gone, so the reasoning level, activity filter and schedule frequency now open on click. Select-like lists (`CustomSelect`, `MultiSelect`, `AgentSelect`, the approval mode) and the `/` command list still position themselves and belong to the `Select` item. `z-popover` is the first named layer of the z-index scale.
+
+Notes on the buttons: use `BaseButton` for buttons with text (pass `to` for a link) and `IconButton` for icon-only ones, where `label` is required. Their `type` defaults to `button`, so a button that submits a form needs `type="submit"`. 224 plain `<button>` elements remain. Most are list rows, cards, tabs, switches, filter chips and text links, which are not standard buttons. The approval dialog, the green, amber and blue buttons, and view toggles still have their own styles; the coloured ones belong with the status colours in Step 5. Header buttons are 36px high and search fields next to them 40px, to be settled with `TextField` and `PageHeader`.
 
 ## Step 3: Navigation and naming
 

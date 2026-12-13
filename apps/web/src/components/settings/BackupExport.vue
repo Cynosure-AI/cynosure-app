@@ -2,6 +2,7 @@
 import { onMounted, ref, reactive } from 'vue'
 import { api } from '../../api/client'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../shared/BaseButton.vue'
 
 const exportModules = reactive({
   agents: true,
@@ -147,22 +148,16 @@ async function doExport(): Promise<void> {
       {{ exportWarning }}
     </div>
 
-    <button
+    <BaseButton
+      variant="primary"
+      size="lg"
+      icon="lucide:download"
+      :loading="exporting"
+      class="w-full"
       :disabled="exporting || !Object.values(exportModules).some(Boolean)"
-      class="w-full px-4 py-2.5 accent-action bg-accent-600 hover:bg-accent-500 disabled:bg-theme-700 disabled:text-ink-muted text-accent-on text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
       @click="doExport"
     >
-      <Icon
-        v-if="exporting"
-        icon="lucide:loader-2"
-        class="w-4 h-4 animate-spin"
-      />
-      <Icon
-        v-else
-        icon="lucide:download"
-        class="w-4 h-4"
-      />
       {{ exporting ? 'Exporting...' : 'Download Backup' }}
-    </button>
+    </BaseButton>
   </div>
 </template>

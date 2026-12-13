@@ -5,6 +5,8 @@ import { useAgentHealthStore } from '../../stores/agent-health.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import type { AgentDefinition, SubAgentAssignment } from '../../api/types'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../shared/BaseButton.vue'
+import IconButton from '../shared/IconButton.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import BaseCard from '../shared/BaseCard.vue'
 
@@ -309,28 +311,19 @@ function goToAgents() {
                 </div>
               </div>
               <div class="flex shrink-0 items-center gap-0.5">
-                <button
-                  class="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-theme-700 hover:text-theme-200"
-                  :aria-label="`Open ${sub.name}`"
+                <IconButton
+                  icon="lucide:external-link"
+                  :label="`Open ${sub.name}`"
                   title="Open agent"
                   @click="openAgent(sub.id)"
-                >
-                  <Icon
-                    icon="lucide:external-link"
-                    class="h-3.5 w-3.5"
-                  />
-                </button>
-                <button
-                  class="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-theme-700 hover:text-status-danger"
-                  :aria-label="`Remove ${sub.name}`"
+                />
+                <IconButton
+                  icon="lucide:x"
+                  :label="`Remove ${sub.name}`"
+                  variant="danger"
                   title="Remove sub-agent"
                   @click="removeSubAgent(sub.id)"
-                >
-                  <Icon
-                    icon="lucide:x"
-                    class="h-4 w-4"
-                  />
-                </button>
+                />
               </div>
             </div>
           </li>
@@ -359,16 +352,14 @@ function goToAgents() {
               {{ candidates.length }}
             </span>
           </div>
-          <button
-            class="flex items-center gap-1 px-2 py-1 text-xs text-ink-secondary transition-colors hover:text-theme-200"
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            icon="lucide:external-link"
             @click="goToAgents"
           >
-            <Icon
-              icon="lucide:external-link"
-              class="h-3 w-3"
-            />
             Manage
-          </button>
+          </BaseButton>
         </div>
         <p class="mb-3 text-xs text-ink-muted">
           <template v-if="dragging?.from === 'assigned'">

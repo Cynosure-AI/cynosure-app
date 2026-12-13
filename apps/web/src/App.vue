@@ -8,6 +8,8 @@ import { useCynoStore } from './stores/cyno.store'
 import { usePreferencesStore } from './stores/preferences.store'
 import { api } from './api/client'
 import { wsConnected } from './api/http'
+import BaseButton from './components/shared/BaseButton.vue'
+import IconButton from './components/shared/IconButton.vue'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import ModalDialog from './components/shared/ModalDialog.vue'
 import NotificationToastHost from './components/notifications/NotificationToastHost.vue'
@@ -15,7 +17,6 @@ import CommandPalette from './components/layout/CommandPalette.vue'
 import ServerStartupErrorScreen from './components/status/ServerStartupErrorScreen.vue'
 import WaterRippleField from './components/shared/WaterRippleField.vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue'
 import { computed, ref, watch } from 'vue'
 import { useSidebar } from './composables/useSidebar'
 import { useChatEvents } from './composables/useChatEvents'
@@ -224,21 +225,16 @@ onUnmounted(() => {
       <!-- Mobile header with hamburger -->
       <div
         v-if="!isOnboardingRoute"
-        class="flex items-center gap-2 px-2 py-1.5 md:hidden"
+        class="flex items-center gap-1 px-1 py-0.5 md:hidden"
       >
-        <button
-          type="button"
-          class="p-2 rounded-lg text-ink-secondary hover:text-theme-100 hover:bg-theme-800 transition-colors"
-          aria-label="Open navigation"
+        <IconButton
+          icon="lucide:menu"
+          size="xl"
+          label="Open navigation"
           aria-controls="primary-navigation"
           :aria-expanded="sidebarOpen"
           @click="sidebarOpen = !sidebarOpen"
-        >
-          <Icon
-            icon="lucide:menu"
-            class="w-5 h-5"
-          />
-        </button>
+        />
         <span class="text-sm font-semibold text-theme-200">Cynosure</span>
       </div>
       <main
@@ -299,12 +295,13 @@ onUnmounted(() => {
         >
           {{ mcpAuthReconnecting === mcpAuthRequests[0]?.serverId ? 'Connecting...' : 'I\'ve Authorized — Reconnect' }}
         </button>
-        <button
-          class="w-full px-4 py-3 bg-theme-800 hover:bg-theme-700 text-theme-300 rounded-xl text-center font-medium transition-colors"
+        <BaseButton
+          size="lg"
+          class="w-full"
           @click="dismissAuthRequest(mcpAuthRequests[0]?.serverId)"
         >
           Dismiss
-        </button>
+        </BaseButton>
       </template>
     </ModalDialog>
   </div>

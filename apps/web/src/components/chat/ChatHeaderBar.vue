@@ -4,6 +4,8 @@ import { useChatStore } from "../../stores/chat.store";
 import { useProviderStore } from "../../stores/provider.store";
 import { useAgentDefinitionsStore } from "../../stores/agent-definitions.store";
 import { Icon } from "@iconify/vue";
+import BaseButton from "../shared/BaseButton.vue";
+import IconButton from "../shared/IconButton.vue";
 import AgentSelect from "../shared/AgentSelect.vue";
 import ChatSettingsMenu from "./ChatSettingsMenu.vue";
 import { useCynoStore } from '../../stores/cyno.store'
@@ -277,32 +279,24 @@ async function newChat(): Promise<void> {
     </button>
 
     <!-- Save an incognito chat to the history -->
-    <button
+    <IconButton
       v-if="showSaveChat"
-      type="button"
-      class="save-chat shrink-0 rounded-lg p-1.5 text-theme-300 transition-colors hover:bg-theme-800 hover:text-theme-100 disabled:opacity-60"
-      title="Save chat to history"
-      aria-label="Save chat to history"
+      icon="lucide:bookmark-plus"
+      label="Save chat to history"
       :disabled="savingChat"
       @click="saveChat"
-    >
-      <Icon
-        icon="lucide:bookmark-plus"
-        class="h-4 w-4"
-      />
-    </button>
+    />
 
     <!-- New Chat button -->
-    <button
-      class="flex items-center gap-1.5 px-3 py-1.5 accent-action bg-accent-600 hover:bg-accent-500 text-accent-on rounded-lg text-xs font-medium transition-colors shrink-0"
+    <BaseButton
+      variant="primary"
+      size="sm"
+      icon="lucide:plus"
+      class="shrink-0"
       @click="newChat"
     >
-      <Icon
-        icon="lucide:plus"
-        class="w-3.5 h-3.5"
-      />
       <span class="hidden sm:inline">New Chat</span>
-    </button>
+    </BaseButton>
 
     <ChatSettingsMenu @search="$emit('searchChat')" />
   </div>

@@ -12,6 +12,8 @@ import { TableHeader } from "@tiptap/extension-table-header";
 import { TableRow } from "@tiptap/extension-table-row";
 import { api } from "../../api/client";
 import type { MemoryDiffSegment, MemoryDocumentChunks, MemoryRevisionSummary } from "../../api/types";
+import BaseButton from "../shared/BaseButton.vue";
+import IconButton from "../shared/IconButton.vue";
 import MemoryInlineDiff from "./MemoryInlineDiff.vue";
 import MemoryChunkMarkers from "./MemoryChunkMarkers.vue";
 
@@ -335,18 +337,12 @@ onBeforeUnmount(() => {
   >
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div class="flex items-center gap-3 px-5 py-3 border-b border-theme-800 bg-theme-950/25 shrink-0">
-        <button
-          aria-label="Back to files"
-          title="Back to files"
-          class="shrink-0 rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-theme-800 hover:text-theme-100 disabled:opacity-40"
+        <IconButton
+          icon="lucide:arrow-left"
+          label="Back to files"
           :disabled="saving"
           @click="close"
-        >
-          <Icon
-            icon="lucide:arrow-left"
-            class="h-4 w-4"
-          />
-        </button>
+        />
         <label class="text-xs text-ink-muted shrink-0">Name</label>
         <input
           v-model="editableTitle"
@@ -355,18 +351,15 @@ onBeforeUnmount(() => {
           :disabled="loading || saving"
           @keydown.enter.prevent="saveContent"
         >
-        <button
+        <BaseButton
+          icon="lucide:save"
+          :loading="saving"
+          class="shrink-0"
           :disabled="loading || saving || !canSave"
-          class="px-3 py-1.5 bg-accent-500/15 hover:bg-accent-500/25 text-accent-fg rounded-lg text-sm transition-colors shrink-0 flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
           @click="saveContent"
         >
-          <Icon
-            :icon="saving ? 'lucide:loader-2' : 'lucide:save'"
-            class="w-4 h-4"
-            :class="{ 'animate-spin': saving }"
-          />
           Save
-        </button>
+        </BaseButton>
       </div>
 
       <div class="flex items-center gap-1 px-4 py-2 border-b border-theme-800 bg-theme-950/35 shrink-0 overflow-x-auto">

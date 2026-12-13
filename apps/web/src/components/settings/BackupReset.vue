@@ -2,6 +2,7 @@
 import { computed, reactive, ref } from 'vue'
 import { api } from '../../api/client'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../shared/BaseButton.vue'
 import ModalDialog from '../shared/ModalDialog.vue'
 
 const resetModules = [
@@ -77,18 +78,18 @@ async function doReset(): Promise<void> {
     </p>
 
     <div class="flex flex-wrap items-center gap-2">
-      <button
-        class="px-3 py-1.5 bg-theme-800 hover:bg-theme-700 text-theme-300 text-xs rounded-lg transition-colors"
+      <BaseButton
+        size="sm"
         @click="selectAll"
       >
         Select all
-      </button>
-      <button
-        class="px-3 py-1.5 bg-theme-800 hover:bg-theme-700 text-theme-300 text-xs rounded-lg transition-colors"
+      </BaseButton>
+      <BaseButton
+        size="sm"
         @click="clearSelection"
       >
         Clear selection
-      </button>
+      </BaseButton>
       <span class="text-xs text-ink-muted">
         {{ selectedCount }} selected
       </span>
@@ -152,17 +153,16 @@ async function doReset(): Promise<void> {
       </div>
     </div>
 
-    <button
+    <BaseButton
+      variant="danger"
+      size="lg"
+      icon="lucide:trash-2"
+      class="w-full"
       :disabled="selectedCount === 0"
-      class="w-full px-4 py-2.5 bg-red-600 hover:bg-red-500 disabled:bg-theme-700 disabled:text-ink-muted text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
       @click="showResetConfirm = true"
     >
-      <Icon
-        icon="lucide:trash-2"
-        class="w-4 h-4"
-      />
       Reset Selected Data
-    </button>
+    </BaseButton>
   </div>
 
   <ModalDialog
@@ -195,29 +195,24 @@ async function doReset(): Promise<void> {
       class="w-full px-3 py-2 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:border-red-500/50"
     >
     <template #actions>
-      <button
+      <BaseButton
+        variant="danger"
+        size="lg"
+        icon="lucide:trash-2"
+        :loading="resetting"
+        class="w-full"
         :disabled="resetConfirmText !== confirmationWord || resetting"
-        class="w-full px-4 py-2.5 bg-red-600 hover:bg-red-500 disabled:bg-theme-700 disabled:text-ink-muted text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
         @click="doReset"
       >
-        <Icon
-          v-if="resetting"
-          icon="lucide:loader-2"
-          class="w-4 h-4 animate-spin"
-        />
-        <Icon
-          v-else
-          icon="lucide:trash-2"
-          class="w-4 h-4"
-        />
         {{ resetting ? 'Resetting...' : 'Confirm Reset' }}
-      </button>
-      <button
-        class="w-full px-4 py-2 text-ink-secondary hover:text-theme-200 text-sm transition-colors"
+      </BaseButton>
+      <BaseButton
+        variant="ghost"
+        class="w-full"
         @click="closeConfirm"
       >
         Cancel
-      </button>
+      </BaseButton>
     </template>
   </ModalDialog>
 </template>

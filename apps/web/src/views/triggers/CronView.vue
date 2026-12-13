@@ -5,6 +5,8 @@ import { api } from '../../api/client'
 import type { AgentDefinition, CronJob } from '../../api/types'
 import type { ProjectDto } from '@shared/types'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../../components/shared/BaseButton.vue'
+import IconButton from '../../components/shared/IconButton.vue'
 import ModalDialog from '../../components/shared/ModalDialog.vue'
 import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
 import BaseCard from '../../components/shared/BaseCard.vue'
@@ -327,16 +329,14 @@ onUnmounted(() => {
               class="h-10 w-full rounded-xl border border-theme-700 bg-theme-950/70 pl-9 pr-3 text-sm text-theme-200 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:ring-2 focus:ring-accent-500/10"
             >
           </label>
-          <button
-            class="flex h-10 shrink-0 items-center gap-2 rounded-lg accent-action bg-accent-600 px-4 text-sm font-medium text-accent-on transition-colors hover:bg-accent-500"
+          <BaseButton
+            variant="primary"
+            icon="lucide:plus"
+            class="shrink-0"
             @click="openAddCronDialog"
           >
-            <Icon
-              icon="lucide:plus"
-              class="h-4 w-4"
-            />
             New Scheduled Job
-          </button>
+          </BaseButton>
         </div>
       </div>
     </header>
@@ -348,17 +348,13 @@ onUnmounted(() => {
         role="alert"
       >
         <span>{{ actionError }}</span>
-        <button
-          type="button"
-          class="shrink-0 rounded p-0.5 text-status-danger/80 hover:text-status-danger"
-          aria-label="Dismiss error"
+        <IconButton
+          icon="lucide:x"
+          label="Dismiss error"
+          variant="danger"
+          size="sm"
           @click="actionError = ''"
-        >
-          <Icon
-            icon="lucide:x"
-            class="h-4 w-4"
-          />
-        </button>
+        />
       </p>
       <!-- Loading -->
       <BaseCard
@@ -391,16 +387,13 @@ onUnmounted(() => {
           <p class="text-sm text-ink-muted max-w-md mx-auto mb-4">
             Create a scheduled job to run an agent automatically.
           </p>
-          <button
-            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg accent-action bg-accent-600 hover:bg-accent-500 text-sm font-medium text-accent-on transition-colors"
+          <BaseButton
+            variant="primary"
+            icon="lucide:plus"
             @click="openAddCronDialog"
           >
-            <Icon
-              icon="lucide:plus"
-              class="w-4 h-4"
-            />
             New Scheduled Job
-          </button>
+          </BaseButton>
         </BaseCard>
 
         <BaseCard
@@ -590,18 +583,11 @@ onUnmounted(() => {
                         :class="{ 'animate-spin': runningNow.has(job.id) }"
                       />
                     </button>
-                    <button
-                      type="button"
-                      class="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-theme-700 hover:text-theme-200"
-                      title="Edit"
-                      aria-label="Edit"
+                    <IconButton
+                      icon="lucide:pencil"
+                      label="Edit"
                       @click.stop="openCronJob(job)"
-                    >
-                      <Icon
-                        icon="lucide:pencil"
-                        class="h-4 w-4"
-                      />
-                    </button>
+                    />
                     <button
                       type="button"
                       class="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-sky-500/10 hover:text-status-info disabled:opacity-40"
@@ -616,18 +602,12 @@ onUnmounted(() => {
                         :class="{ 'animate-spin': duplicatingNow.has(job.id) }"
                       />
                     </button>
-                    <button
-                      type="button"
-                      class="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-red-500/10 hover:text-status-danger"
-                      title="Delete"
-                      aria-label="Delete"
+                    <IconButton
+                      icon="lucide:trash-2"
+                      label="Delete"
+                      variant="danger"
                       @click.stop="confirmDeleteCron(job)"
-                    >
-                      <Icon
-                        icon="lucide:trash-2"
-                        class="h-4 w-4"
-                      />
-                    </button>
+                    />
                   </div>
                 </div>
 
@@ -928,19 +908,19 @@ onUnmounted(() => {
 
           <!-- Actions -->
           <div class="flex justify-end gap-3 mt-6">
-            <button
-              class="px-4 py-2 text-sm text-ink-secondary hover:text-theme-200 transition-colors"
+            <BaseButton
+              variant="ghost"
               @click="showAddCron = false"
             >
               Cancel
-            </button>
-            <button
+            </BaseButton>
+            <BaseButton
+              variant="primary"
               :disabled="!dlgGeneratedExpr.trim() || cronSaving"
-              class="px-4 py-2 rounded-lg accent-action bg-accent-600 hover:bg-accent-500 disabled:opacity-40 disabled:cursor-not-allowed text-sm font-medium text-accent-on transition-colors"
               @click="saveCronJob"
             >
               {{ cronSaving ? 'Creating…' : 'Create' }}
-            </button>
+            </BaseButton>
           </div>
         </div>
       </div>
@@ -959,20 +939,19 @@ onUnmounted(() => {
         Conversations from earlier runs are kept.
       </p>
       <template #actions>
-        <button
-          type="button"
-          class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-sm font-medium text-white transition-colors disabled:cursor-wait disabled:opacity-60"
+        <BaseButton
+          variant="danger"
           :disabled="deletingJob"
           @click="deleteCronJobConfirmed()"
         >
           {{ deletingJob ? 'Deleting…' : 'Delete' }}
-        </button>
-        <button
-          class="px-4 py-2 text-sm text-ink-secondary hover:text-theme-200 transition-colors"
+        </BaseButton>
+        <BaseButton
+          variant="ghost"
           @click="showDeleteConfirm = false"
         >
           Cancel
-        </button>
+        </BaseButton>
       </template>
     </ModalDialog>
   </div>

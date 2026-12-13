@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../../api/client'
 import { useMcpServers } from '../../../composables/useMcpServers'
+import BaseButton from '../../shared/BaseButton.vue'
 import ModalDialog from '../../shared/ModalDialog.vue'
 import McpServerForm from './McpServerForm.vue'
 import { canSubmitServerForm, configFromForm, emptyServerForm } from './mcp-server-form'
@@ -147,50 +148,45 @@ async function cancel(): Promise<void> {
     <template #actions>
       <div class="flex justify-end gap-2">
         <template v-if="connected">
-          <button
-            class="rounded-lg bg-theme-800 px-4 py-2 text-sm text-theme-300 transition-colors hover:bg-theme-700"
-            @click="cancel"
-          >
+          <BaseButton @click="cancel">
             Close
-          </button>
-          <button
-            class="accent-action rounded-lg bg-accent-600 px-4 py-2 text-sm text-accent-on transition-colors hover:bg-accent-500"
+          </BaseButton>
+          <BaseButton
+            variant="primary"
             @click="keep"
           >
             Open settings
-          </button>
+          </BaseButton>
         </template>
         <template v-else-if="error">
-          <button
+          <BaseButton
             :disabled="isLoading('add')"
-            class="rounded-lg bg-theme-800 px-4 py-2 text-sm text-theme-300 transition-colors hover:bg-theme-700"
             @click="cancel"
           >
             Cancel
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
             :disabled="isLoading('add') || !pendingId"
-            class="rounded-lg bg-theme-700 px-4 py-2 text-sm text-theme-200 transition-colors hover:bg-theme-600"
             @click="keep"
           >
             Add Anyway
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
+            variant="primary"
             :disabled="!canSubmit || isLoading('add')"
-            class="accent-action rounded-lg bg-accent-600 px-4 py-2 text-sm text-accent-on transition-colors hover:bg-accent-500 disabled:bg-theme-700 disabled:text-ink-muted"
             @click="save"
           >
             {{ isLoading('add') ? 'Reconnecting...' : 'Re-connect' }}
-          </button>
+          </BaseButton>
         </template>
-        <button
+        <BaseButton
           v-else
+          variant="primary"
           :disabled="!canSubmit || isLoading('add')"
-          class="accent-action rounded-lg bg-accent-600 px-4 py-2 text-sm text-accent-on transition-colors hover:bg-accent-500 disabled:bg-theme-700 disabled:text-ink-muted"
           @click="save"
         >
           {{ isLoading('add') ? 'Connecting...' : 'Save & Connect' }}
-        </button>
+        </BaseButton>
       </div>
     </template>
   </ModalDialog>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { Icon } from "@iconify/vue";
+import BaseButton from "../shared/BaseButton.vue";
+import IconButton from "../shared/IconButton.vue";
 
 defineProps<{
   searching: boolean;
@@ -53,18 +55,20 @@ const emit = defineEmits<{
     </div>
     <div class="flex items-center gap-2">
       <template v-if="!searching && selectedCount === 0 && rowCount > 0">
-        <button
-          class="px-2 py-1 text-xs text-ink-secondary hover:text-theme-200"
+        <BaseButton
+          variant="ghost"
+          size="sm"
           @click="emit('selectPage')"
         >
           Select page
-        </button>
-        <button
-          class="px-2 py-1 text-xs text-ink-secondary hover:text-theme-200"
+        </BaseButton>
+        <BaseButton
+          variant="ghost"
+          size="sm"
           @click="emit('selectAll')"
         >
           Select all {{ selectableCount }}
-        </button>
+        </BaseButton>
       </template>
       <div
         v-if="!searching"
@@ -100,20 +104,15 @@ const emit = defineEmits<{
           />
         </button>
       </div>
-      <button
-        type="button"
+      <IconButton
+        icon="lucide:refresh-cw"
+        :loading="filesLoading"
+        label="Refresh documents"
+        size="sm"
         :disabled="filesLoading"
-        class="px-2 py-1.5 text-xs text-ink-secondary hover:text-theme-200"
         title="Refresh"
-        aria-label="Refresh documents"
         @click="emit('refresh')"
-      >
-        <Icon
-          :icon="filesLoading ? 'lucide:loader-2' : 'lucide:refresh-cw'"
-          class="h-3.5 w-3.5"
-          :class="{ 'animate-spin': filesLoading }"
-        />
-      </button>
+      />
     </div>
   </div>
 
@@ -123,25 +122,27 @@ const emit = defineEmits<{
   >
     <div class="pointer-events-auto mx-auto flex w-fit max-w-full items-center overflow-x-auto rounded-xl border border-theme-700/80 bg-theme-950/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur-xl">
       <span class="shrink-0 border-r border-theme-800 px-3 text-xs font-medium text-theme-300">{{ selectedCount }} selected</span>
-      <button
+      <BaseButton
         v-if="!allSelected"
-        class="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs text-ink-secondary transition-colors hover:bg-theme-800 hover:text-theme-200"
+        variant="ghost"
+        size="sm"
+        class="shrink-0"
         @click="emit('selectAll')"
       >
         Select all {{ selectableCount }}
-      </button>
-      <button
+      </BaseButton>
+      <BaseButton
         v-if="spaceCount > 1"
+        variant="ghost"
+        size="sm"
+        icon="lucide:folder-input"
+        :loading="moving"
+        class="shrink-0"
         :disabled="moving"
-        class="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs text-accent-fg transition-colors hover:bg-accent-500/10 disabled:opacity-50"
         @click="emit('move')"
       >
-        <Icon
-          :icon="moving ? 'lucide:loader-2' : 'lucide:folder-input'"
-          class="h-3.5 w-3.5"
-          :class="{ 'animate-spin': moving }"
-        /> Move
-      </button>
+        Move
+      </BaseButton>
       <button
         v-if="canIndex || selectedFolderCount > 0"
         :disabled="selectedFolderCount === 0 && indexIdleCount === 0"
@@ -168,18 +169,18 @@ const emit = defineEmits<{
           :class="{ 'animate-spin': forgetting }"
         /> Drop Index
       </button>
-      <button
+      <BaseButton
+        variant="danger-soft"
+        size="sm"
+        icon="lucide:trash-2"
+        :loading="deleting"
+        class="shrink-0"
         :disabled="deleting"
-        class="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs text-status-danger transition-colors hover:bg-red-500/10 disabled:opacity-50"
         title="Remove the selected source files and their indexes"
         @click="emit('remove')"
       >
-        <Icon
-          :icon="deleting ? 'lucide:loader-2' : 'lucide:trash-2'"
-          class="h-3.5 w-3.5"
-          :class="{ 'animate-spin': deleting }"
-        /> Remove
-      </button>
+        Remove
+      </BaseButton>
       <button
         class="ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-l border-theme-800 text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200"
         title="Clear selection"

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { ServerStartupError } from '../../api/types'
 import { useAppUpdater } from '../../composables/useAppUpdater'
+import BaseButton from '../shared/BaseButton.vue'
 import AppUpdatePanel from '../settings/AppUpdatePanel.vue'
 
 const props = defineProps<{
@@ -108,21 +109,15 @@ async function copyDetails(): Promise<void> {
       </div>
 
       <div class="mt-6 flex flex-wrap justify-end gap-2">
-        <button
-          type="button"
-          class="rounded-lg border border-theme-700 bg-theme-800 px-4 py-2 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
-          @click="copyDetails"
-        >
+        <BaseButton @click="copyDetails">
           {{ copied ? 'Copied' : 'Copy details' }}
-        </button>
-        <button
+        </BaseButton>
+        <BaseButton
           v-if="electron?.quitApp"
-          type="button"
-          class="rounded-lg border border-theme-700 bg-theme-800 px-4 py-2 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
           @click="electron.quitApp()"
         >
           Quit Cynosure
-        </button>
+        </BaseButton>
       </div>
     </div>
   </div>

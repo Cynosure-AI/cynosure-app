@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { MemoryFileStatus } from "../../api/types";
+import BaseButton from "../shared/BaseButton.vue";
 import ModalDialog from "../shared/ModalDialog.vue";
 
 defineProps<{
@@ -45,13 +46,12 @@ function estimatedChunks(file: MemoryFileStatus): number {
       >
         Index anyway
       </button>
-      <button
-        type="button"
-        class="px-4 py-2 text-sm text-ink-secondary transition-colors hover:text-theme-200"
+      <BaseButton
+        variant="ghost"
         @click="$emit('cancel')"
       >
         Cancel
-      </button>
+      </BaseButton>
     </template>
   </ModalDialog>
 </template>

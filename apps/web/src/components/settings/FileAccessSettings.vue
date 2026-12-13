@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../api/client'
+import BaseButton from '../shared/BaseButton.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import FolderBrowseButton from '../shared/FolderBrowseButton.vue'
 
@@ -79,13 +80,13 @@ onMounted(refresh)
         :initial-path="folderPath"
         @select="folderPath = $event"
       />
-      <button
+      <BaseButton
         type="submit"
+        variant="primary"
         :disabled="busy || !folderPath.trim()"
-        class="rounded-lg accent-action bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on disabled:opacity-50"
       >
         Add folder
-      </button>
+      </BaseButton>
     </form>
 
     <p
@@ -121,15 +122,16 @@ onMounted(refresh)
           class="h-4 w-4 shrink-0 text-accent-fg"
         />
         <span class="min-w-0 flex-1 break-all font-mono text-xs text-theme-200">{{ folder }}</span>
-        <button
-          type="button"
+        <BaseButton
+          variant="danger-soft"
+          size="sm"
+          class="shrink-0"
           :disabled="busy"
-          class="shrink-0 rounded-md px-2 py-1 text-xs text-status-danger hover:bg-red-500/10 disabled:opacity-50"
           :aria-label="`Remove ${folder}`"
           @click="removeFolder(folder)"
         >
           Remove
-        </button>
+        </BaseButton>
       </li>
     </ul>
   </BaseCard>

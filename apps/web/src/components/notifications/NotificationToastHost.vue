@@ -3,6 +3,7 @@ import { Icon } from '@iconify/vue'
 import { useNotificationStore, type NotificationToast } from '../../stores/notification.store'
 import { useRouter } from 'vue-router'
 import { useChatStore } from '../../stores/chat.store'
+import IconButton from '../shared/IconButton.vue'
 
 const notificationStore = useNotificationStore()
 const chatStore = useChatStore()
@@ -92,17 +93,12 @@ function iconFor(priority: NotificationToast['priority']): string {
               </p>
             </div>
           </template>
-          <button
-            type="button"
-            class="-mr-1 -mt-1 ml-2 shrink-0 rounded-md p-1.5 text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-            :aria-label="`Dismiss ${toast.title}`"
+          <IconButton
+            icon="lucide:x"
+            :label="`Dismiss ${toast.title}`"
+            class="-mr-1 -mt-1 ml-2"
             @click="notificationStore.dismissToast(toast.id)"
-          >
-            <Icon
-              icon="lucide:x"
-              class="h-4 w-4"
-            />
-          </button>
+          />
         </div>
         <div class="toast-progress h-0.5 w-full origin-left bg-accent-500/70 motion-reduce:hidden" />
       </section>

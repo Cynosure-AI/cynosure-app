@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon } from "@iconify/vue";
+import IconButton from "../shared/IconButton.vue";
 import ToggleSwitch from "../shared/ToggleSwitch.vue";
 import type { MemoryIndexJob } from "../../api/types";
 import type { UploadResult } from "./memory-file-explorer-types";
@@ -58,19 +59,14 @@ function jobKindLabel(kind: MemoryIndexJob["kind"]): string {
           icon="lucide:loader-2"
           class="absolute right-9 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-ink-muted"
         />
-        <button
+        <IconButton
           v-if="query"
-          type="button"
-          class="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200"
+          icon="lucide:x"
+          label="Clear document search"
+          class="absolute right-1.5 top-1/2 -translate-y-1/2"
           title="Clear search"
-          aria-label="Clear document search"
           @click="query = ''"
-        >
-          <Icon
-            icon="lucide:x"
-            class="h-3.5 w-3.5"
-          />
-        </button>
+        />
       </div>
       <label
         class="flex h-9 shrink-0 cursor-pointer items-center gap-2 px-1 text-xs font-medium text-ink-secondary"
@@ -146,18 +142,14 @@ function jobKindLabel(kind: MemoryIndexJob["kind"]): string {
           {{ job.error || "Unknown error" }}
         </div>
       </div>
-      <button
-        type="button"
-        class="shrink-0 rounded px-1.5 py-0.5 text-status-danger transition-colors hover:bg-red-500/10 hover:text-red-200"
+      <IconButton
+        icon="lucide:x"
+        label="Dismiss failure"
+        variant="danger"
+        size="sm"
         title="Dismiss"
-        aria-label="Dismiss failure"
         @click="emit('dismissFailure', job.id)"
-      >
-        <Icon
-          icon="lucide:x"
-          class="h-3.5 w-3.5"
-        />
-      </button>
+      />
     </div>
     <button
       v-if="failedJobs.length > 1"

@@ -15,6 +15,7 @@ import { Icon } from "@iconify/vue";
 import { useMediaQuery } from "@vueuse/core";
 import { useSidebar } from "../../composables/useSidebar";
 import { commandPaletteShortcutLabel, useCommandPalette } from "../../composables/useCommandPalette";
+import IconButton from "../shared/IconButton.vue";
 import WorkspacePopover from "../status/WorkspacePopover.vue";
 import HoverTooltip from "../shared/HoverTooltip.vue";
 import Menu from "../shared/Menu.vue";
@@ -218,19 +219,13 @@ async function openCynoChat(): Promise<void> {
       <!-- Header actions -->
       <div class="brand-actions flex items-center gap-1 shrink-0">
         <!-- Collapse toggle (desktop only) -->
-        <button
-          type="button"
-          class="collapse-toggle-btn hidden md:flex p-1.5 rounded-lg text-ink-muted hover:text-theme-300 hover:bg-theme-800 transition-colors"
-          :title="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-          :aria-label="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+        <IconButton
+          :icon="sidebarCollapsed ? 'lucide:menu' : 'lucide:panel-left-close'"
+          :label="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+          class="max-md:hidden"
           :aria-expanded="!sidebarCollapsed"
           @click="toggleCollapse"
-        >
-          <Icon
-            :icon="sidebarCollapsed ? 'lucide:menu' : 'lucide:panel-left-close'"
-            class="w-4 h-4"
-          />
-        </button>
+        />
       </div>
     </div>
 

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { McpServerInfo } from '../../../api/types'
 import { useMcpServers } from '../../../composables/useMcpServers'
+import BaseButton from '../../shared/BaseButton.vue'
 import ToggleSwitch from '../../shared/ToggleSwitch.vue'
 import McpServerIcon from './McpServerIcon.vue'
 import {
@@ -170,20 +171,15 @@ function quickAction(server: McpServerInfo): { label: string; run: () => void; p
         Servers give your agents tools for other apps and services. Pick one from the directory, or add your own.
       </p>
       <div class="mt-4 flex gap-2">
-        <button
-          type="button"
-          class="accent-action rounded-lg bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on hover:bg-accent-500"
+        <BaseButton
+          variant="primary"
           @click="emit('goToBrowse')"
         >
           Browse directory
-        </button>
-        <button
-          type="button"
-          class="rounded-lg border border-theme-700 px-4 py-2 text-sm text-theme-200 hover:border-theme-600"
-          @click="emit('addServer')"
-        >
+        </BaseButton>
+        <BaseButton @click="emit('addServer')">
           Add manually
-        </button>
+        </BaseButton>
       </div>
     </div>
   </div>

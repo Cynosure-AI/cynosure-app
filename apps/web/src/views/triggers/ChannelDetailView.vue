@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../api/client'
 import type { AgentDefinition, ChannelDefinition, ChannelType } from '../../api/types'
+import BaseButton from '../../components/shared/BaseButton.vue'
+import IconButton from '../../components/shared/IconButton.vue'
 import AgentSelect from '../../components/shared/AgentSelect.vue'
 import MultiSelect from '../../components/shared/MultiSelect.vue'
 import type { MultiSelectOption } from '../../components/shared/MultiSelect.vue'
@@ -262,17 +264,11 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
       <!-- Back + Title -->
       <div class="flex items-center justify-between mb-6">
         <div class="flex items-center gap-3">
-          <button
-            type="button"
-            aria-label="Back to channels"
-            class="p-1.5 text-ink-muted hover:text-theme-300 transition-colors"
+          <IconButton
+            icon="lucide:arrow-left"
+            label="Back to channels"
             @click="requestClose"
-          >
-            <Icon
-              icon="lucide:arrow-left"
-              class="w-5 h-5"
-            />
-          </button>
+          />
           <div
             class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
             :class="channel.type === 'telegram' ? 'bg-sky-500/20' : channel.type === 'discord' ? 'bg-indigo-500/20' : 'bg-purple-500/20'"
@@ -298,13 +294,13 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
             mode="manual"
             :state="saveStatus === 'error' ? 'error' : saving ? 'saving' : isDirty ? 'dirty' : saveStatus"
           />
-          <button
-            class="px-4 py-2 accent-action bg-accent-600 hover:bg-accent-500 text-accent-on text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
+          <BaseButton
+            variant="primary"
             :disabled="saving || !canSave || !isDirty"
             @click="save"
           >
             {{ saving ? 'Saving...' : 'Save changes' }}
-          </button>
+          </BaseButton>
         </div>
       </div>
 
@@ -634,20 +630,21 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
         This channel has changes that have not been saved.
       </p>
       <template #actions>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500"
+        <BaseButton
+          variant="danger"
+          size="lg"
+          class="w-full"
           @click="discardAndClose"
         >
           Discard changes
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
+        </BaseButton>
+        <BaseButton
+          size="lg"
+          class="w-full"
           @click="showDiscardConfirm = false"
         >
           Keep editing
-        </button>
+        </BaseButton>
       </template>
     </ModalDialog>
   </div>

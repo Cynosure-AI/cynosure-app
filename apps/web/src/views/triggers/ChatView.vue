@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from '../../components/shared/BaseButton.vue'
 import ChatHeaderBar from '../../components/chat/ChatHeaderBar.vue'
 import ChatPanel from '../../components/chat/ChatPanel.vue'
 import InputBar from '../../components/chat/InputBar.vue'
@@ -364,17 +365,13 @@ watch(
             <p class="mb-6 text-sm leading-relaxed text-ink-muted">
               Chat needs an AI provider and model. Add one in Settings, then return here to begin a conversation.
             </p>
-            <button
-              type="button"
-              class="inline-flex items-center gap-2 rounded-lg accent-action bg-accent-600 px-4 py-2.5 text-sm font-medium text-accent-on transition-colors hover:bg-accent-500"
+            <BaseButton
+              variant="primary"
+              icon="lucide:settings"
               @click="router.push({ name: 'settings', query: { category: 'providers' } })"
             >
-              <Icon
-                icon="lucide:settings"
-                class="h-4 w-4"
-              />
               Configure providers
-            </button>
+            </BaseButton>
           </div>
         </div>
 

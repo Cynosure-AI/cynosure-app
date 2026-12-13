@@ -3,6 +3,7 @@ import { Icon } from '@iconify/vue'
 import { useRouter } from 'vue-router'
 import { usePreferencesStore } from '../../stores/preferences.store'
 import { useOnboardingStore } from '../../stores/onboarding.store'
+import BaseButton from '../shared/BaseButton.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import SettingsSubheading from './SettingsSubheading.vue'
 import SettingsPersistenceStatus, { type SettingsPersistenceState } from './SettingsPersistenceStatus.vue'
@@ -214,16 +215,13 @@ watch(() => prefs.userSettingsLoaded, (loaded) => {
             </p>
           </div>
         </div>
-        <button
-          class="shrink-0 flex items-center gap-1.5 px-3 py-2 bg-theme-700 hover:bg-theme-600 text-theme-300 text-sm rounded-lg transition-colors"
+        <BaseButton
+          icon="lucide:refresh-cw"
+          class="shrink-0"
           @click="redoOnboarding"
         >
-          <Icon
-            icon="lucide:refresh-cw"
-            class="w-3.5 h-3.5"
-          />
           Redo Setup
-        </button>
+        </BaseButton>
       </div>
     </BaseCard>
   </div>

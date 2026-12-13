@@ -8,6 +8,7 @@ import { useChatStore } from '../stores/chat.store'
 import { useCynoStore } from '../stores/cyno.store'
 import { Icon } from '@iconify/vue'
 import type { AgentDefinition } from '../api/types'
+import BaseButton from '../components/shared/BaseButton.vue'
 import AgentGeneralTab from '../components/agent/AgentGeneralTab.vue'
 import AgentToolsTab from '../components/agent/AgentToolsTab.vue'
 import AgentMemoryTab from '../components/agent/AgentMemoryTab.vue'
@@ -253,46 +254,35 @@ const tabs = computed<TabDef<AgentSectionId>[]>(() => {
     <header class="page-header relative z-20 border-b border-theme-800/60 bg-theme-950/95 pt-4 backdrop-blur-sm sm:sticky sm:top-0 sm:pt-5">
       <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div class="flex items-start justify-between gap-3">
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-300"
+          <BaseButton
+            variant="ghost"
+            icon="lucide:arrow-left"
             :aria-label="returnToChat ? 'Back to chat' : 'Back to agents'"
             @click="goBack"
           >
-            <Icon
-              icon="lucide:arrow-left"
-              class="h-4 w-4"
-            />
             <span>{{ returnToChat ? 'Chat' : 'Agents' }}</span>
-          </button>
+          </BaseButton>
 
           <div class="flex items-center gap-2">
-            <button
-              type="button"
+            <BaseButton
+              variant="primary"
+              icon="lucide:save"
+              :loading="saving"
+              class="header-save-action"
               data-testid="save-agent"
               :disabled="!canSave"
-              class="inline-flex items-center gap-2 rounded-lg accent-action header-save-action bg-accent-500 px-3 py-2 text-sm font-semibold text-accent-on transition-colors enabled:hover:bg-accent-400 disabled:cursor-not-allowed"
               @click="save"
             >
-              <Icon
-                :icon="saving ? 'lucide:loader-2' : 'lucide:save'"
-                class="h-4 w-4"
-                :class="{ 'animate-spin': saving }"
-              />
               {{ saving ? 'Saving…' : 'Save' }}
-            </button>
-            <button
-              type="button"
+            </BaseButton>
+            <BaseButton
+              icon="lucide:message-circle"
+              class="shrink-0"
               :disabled="saving"
-              class="inline-flex shrink-0 items-center gap-2 rounded-lg bg-theme-800 px-3 py-2 text-sm font-semibold text-theme-200 transition-colors hover:bg-theme-700 disabled:opacity-40"
               @click="goToChat"
             >
-              <Icon
-                icon="lucide:message-circle"
-                class="h-4 w-4"
-              />
               <span>Go to chat</span>
-            </button>
+            </BaseButton>
           </div>
         </div>
 
@@ -397,20 +387,21 @@ const tabs = computed<TabDef<AgentSectionId>[]>(() => {
         This agent has changes that have not been saved.
       </p>
       <template #actions>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500"
+        <BaseButton
+          variant="danger"
+          size="lg"
+          class="w-full"
           @click="discardAndLeave"
         >
           Discard
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
+        </BaseButton>
+        <BaseButton
+          size="lg"
+          class="w-full"
           @click="finishLeave(false)"
         >
           Continue editing
-        </button>
+        </BaseButton>
       </template>
     </ModalDialog>
   </div>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { LLMProviderConfig } from '../../api/types'
 import { useProviderLogos } from '../../composables/useProviderLogos'
+import BaseButton from '../shared/BaseButton.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
 
 defineProps<{
@@ -122,13 +123,12 @@ function getProviderIcon(type: string): string {
                 : 'Test'
         }}
       </button>
-      <button
-        type="button"
-        class="px-2.5 py-1 text-xs bg-theme-700 hover:bg-theme-600 text-theme-300 rounded-md transition-colors"
+      <BaseButton
+        size="sm"
         @click="emit('edit', provider)"
       >
         Edit
-      </button>
+      </BaseButton>
       <button
         type="button"
         class="p-1 text-ink-muted hover:text-status-danger transition-colors"

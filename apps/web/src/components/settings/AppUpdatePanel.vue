@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useAppUpdater } from '../../composables/useAppUpdater'
 import { handleMarkdownClick, renderMarkdown } from '../../utils/markdown'
+import BaseButton from '../shared/BaseButton.vue'
 
 const { state, isElectron, progressPercent, check, download, install } = useAppUpdater()
 
@@ -70,30 +71,26 @@ const statusText = computed(() => {
       v-if="isElectron"
       class="mt-4 flex flex-wrap gap-2"
     >
-      <button
+      <BaseButton
         v-if="state.status === 'available'"
-        type="button"
-        class="rounded-lg accent-action bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on transition hover:bg-accent-500"
+        variant="primary"
         @click="download"
       >
         Download update
-      </button>
-      <button
+      </BaseButton>
+      <BaseButton
         v-else-if="state.status === 'downloaded'"
-        type="button"
-        class="rounded-lg accent-action bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on transition hover:bg-accent-500"
+        variant="primary"
         @click="install"
       >
         Install and restart
-      </button>
-      <button
+      </BaseButton>
+      <BaseButton
         v-else-if="['idle', 'up-to-date', 'error'].includes(state.status)"
-        type="button"
-        class="rounded-lg border border-theme-700 bg-theme-800 px-4 py-2 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
         @click="check"
       >
         Check for updates
-      </button>
+      </BaseButton>
     </div>
 
     <div

@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { MetricsSummary } from '../../api/types'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { Icon } from '@iconify/vue'
+import BaseButton from './BaseButton.vue'
 import ModalDialog from './ModalDialog.vue'
 import DailyActivityChart from './DailyActivityChart.vue'
 import HoverTooltip from './HoverTooltip.vue'
@@ -130,17 +131,15 @@ async function confirmReset(): Promise<void> {
           {{ d }}d
         </button>
       </div>
-      <button
-        class="flex items-center gap-1.5 px-2.5 py-1 text-xs text-ink-muted hover:text-status-danger border border-transparent hover:border-red-500/30 hover:bg-red-500/10 rounded-md transition-colors"
+      <BaseButton
+        variant="danger-soft"
+        size="sm"
+        icon="lucide:rotate-ccw"
         title="Reset usage metrics"
         @click="openResetModal"
       >
-        <Icon
-          icon="lucide:rotate-ccw"
-          class="w-3.5 h-3.5"
-        />
         Reset
-      </button>
+      </BaseButton>
     </div>
   </div>
 
@@ -163,19 +162,22 @@ async function confirmReset(): Promise<void> {
       {{ resetError }}
     </p>
     <template #actions>
-      <button
+      <BaseButton
+        variant="danger"
+        size="lg"
+        class="w-full"
         :disabled="resetting"
-        class="w-full px-4 py-2.5 bg-red-600 hover:bg-red-500 disabled:bg-theme-700 disabled:text-ink-muted text-white text-sm font-medium rounded-xl transition-colors"
         @click="confirmReset"
       >
         {{ resetting ? 'Resetting...' : 'Reset Usage' }}
-      </button>
-      <button
-        class="w-full px-4 py-2.5 bg-theme-800 hover:bg-theme-700 text-theme-300 text-sm rounded-xl transition-colors border border-theme-700"
+      </BaseButton>
+      <BaseButton
+        size="lg"
+        class="w-full"
         @click="showResetModal = false"
       >
         Cancel
-      </button>
+      </BaseButton>
     </template>
   </ModalDialog>
 

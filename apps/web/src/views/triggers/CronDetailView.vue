@@ -8,6 +8,7 @@ import type {
   CronJob,
 } from "../../api/types";
 import { Icon } from "@iconify/vue";
+import BaseButton from "../../components/shared/BaseButton.vue";
 import AgentSelect from "../../components/shared/AgentSelect.vue";
 import CustomSelect, { type SelectOptionGroup } from "../../components/shared/CustomSelect.vue";
 import type { ProjectDto } from "@shared/types";
@@ -305,19 +306,15 @@ watch(cronPrompt, resizePrompt, { immediate: true });
     >
       <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div class="flex flex-wrap items-start justify-between gap-3">
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-300"
+          <BaseButton
+            variant="ghost"
+            icon="lucide:arrow-left"
             :disabled="saving"
             aria-label="Back to scheduled jobs"
             @click="router.push('/cron')"
           >
-            <Icon
-              icon="lucide:arrow-left"
-              class="h-4 w-4"
-            />
             <span>Scheduled Jobs</span>
-          </button>
+          </BaseButton>
           <div class="flex flex-wrap items-center justify-end gap-3">
             <div class="flex items-center gap-2">
               <span class="text-sm text-theme-300">Enabled</span>
@@ -339,14 +336,14 @@ watch(cronPrompt, resizePrompt, { immediate: true });
               v-else-if="isDirty"
               class="text-sm text-status-warning"
             >Unsaved changes</span>
-            <button
-              type="button"
-              class="rounded-lg accent-action header-save-action bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on transition-colors enabled:hover:bg-accent-500 disabled:cursor-not-allowed disabled:bg-theme-700 disabled:text-ink-muted"
+            <BaseButton
+              variant="primary"
+              class="header-save-action"
               :disabled="saving || !isDirty || !dlgGeneratedExpr.trim()"
               @click="save"
             >
               {{ saving ? "Saving…" : "Save Changes" }}
-            </button>
+            </BaseButton>
           </div>
         </div>
 
@@ -426,13 +423,12 @@ watch(cronPrompt, resizePrompt, { immediate: true });
         <p class="text-sm text-status-danger">
           {{ loadError }}
         </p>
-        <button
-          type="button"
-          class="mt-4 rounded-lg bg-theme-800 px-4 py-2 text-sm text-theme-200 transition-colors hover:bg-theme-700"
+        <BaseButton
+          class="mt-4"
           @click="loadJob"
         >
           Try again
-        </button>
+        </BaseButton>
       </div>
       <fieldset
         v-else-if="job"
@@ -876,20 +872,21 @@ watch(cronPrompt, resizePrompt, { immediate: true });
         This scheduled job has changes that have not been saved.
       </p>
       <template #actions>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500"
+        <BaseButton
+          variant="danger"
+          size="lg"
+          class="w-full"
           @click="discardAndLeave"
         >
           Discard
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
+        </BaseButton>
+        <BaseButton
+          size="lg"
+          class="w-full"
           @click="keepEditing"
         >
           Continue editing
-        </button>
+        </BaseButton>
       </template>
     </ModalDialog>
   </div>

@@ -6,6 +6,8 @@ import type { ArtifactDetail, ArtifactVersionContent } from '@shared/types'
 import { api } from '../../api/client'
 import { useArtifactsStore } from '../../stores/artifacts.store'
 import { handleMarkdownClick, renderMarkdown } from '../../utils/markdown'
+import BaseButton from '../shared/BaseButton.vue'
+import IconButton from '../shared/IconButton.vue'
 import CustomSelect from '../shared/CustomSelect.vue'
 import type { SelectOptionGroup } from '../shared/CustomSelect.vue'
 import ArtifactFrame from './ArtifactFrame.vue'
@@ -351,25 +353,21 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
       <p class="min-w-0 flex-1 break-words">
         <span class="font-medium">The artifact reported an error:</span> {{ runtimeError.message }}
       </p>
-      <button
+      <BaseButton
         v-if="canFix"
-        type="button"
-        class="shrink-0 rounded-md bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-500"
+        variant="danger"
+        class="shrink-0"
         @click="fixWithAi"
       >
         Fix with AI
-      </button>
-      <button
-        type="button"
-        class="shrink-0 rounded p-0.5 hover:bg-red-500/10"
-        aria-label="Dismiss error"
+      </BaseButton>
+      <IconButton
+        icon="lucide:x"
+        label="Dismiss error"
+        variant="danger"
+        size="sm"
         @click="runtimeError = null"
-      >
-        <Icon
-          icon="lucide:x"
-          class="h-3.5 w-3.5"
-        />
-      </button>
+      />
     </div>
 
     <div class="relative min-h-0 flex-1">
