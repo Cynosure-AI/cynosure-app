@@ -763,14 +763,17 @@ export const useChatStore = defineStore('chat', () => {
     return result
   }
 
+  /** Move a chat into a project, or out of one. */
+  async function moveConversation(id: string, projectId: string | null): Promise<void> {
+    await api.chat.setProject(id, projectId)
+    const conversation = conversations.value.find((candidate) => candidate.id === id)
+    if (conversation) conversation.projectId = projectId
+    if (activeConversationId.value === id) activeProjectId.value = projectId
+  }
+
   /** Move the active chat into a project (or out of one); a new chat applies it on creation. */
   async function setConversationProject(projectId: string | null): Promise<void> {
-    const conversationId = activeConversationId.value
-    if (conversationId) {
-      await api.chat.setProject(conversationId, projectId)
-      const conversation = conversations.value.find((candidate) => candidate.id === conversationId)
-      if (conversation) conversation.projectId = projectId
-    }
+    if (activeConversationId.value) await moveConversation(activeConversationId.value, projectId)
     activeProjectId.value = projectId
   }
 
@@ -1093,6 +1096,7 @@ export const useChatStore = defineStore('chat', () => {
     discardIfTemporary,
     compactConversation,
     setConversationProject,
+    moveConversation,
     handlePostAction,
     handleQuickResponses,
   }

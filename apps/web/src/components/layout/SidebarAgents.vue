@@ -13,6 +13,8 @@ import { useProviderStore } from '../../stores/provider.store'
 import type { AvatarConfig } from '../../utils/avatar'
 import IconButton from '../shared/IconButton.vue'
 import ChatActionsMenu from '../chat/ChatActionsMenu.vue'
+import SelectionCheckbox from '../shared/SelectionCheckbox.vue'
+import { useChatSelection } from '../../composables/useChatSelection'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import DreamingBadge from '../shared/DreamingBadge.vue'
 import HoverTooltip from '../shared/HoverTooltip.vue'
@@ -64,6 +66,7 @@ const route = useRoute()
 const router = useRouter()
 const chatStore = useChatStore()
 const agentStore = useAgentStore()
+const selection = useChatSelection()
 const agentDefs = useAgentDefinitionsStore()
 const cyno = useCynoStore()
 const providerStore = useProviderStore()
@@ -287,6 +290,11 @@ function setExpanded(key: string, open: boolean): void {
 }
 
 // Navigation and interaction
+function onChatClick(event: MouseEvent | KeyboardEvent, row: ConversationRow, list: ConversationRow[]): void {
+  closeMenu()
+  if (!selection.handleClick(event, row, list)) void openChat(row)
+}
+
 async function openChat(row: ConversationRow): Promise<void> {
   closeMenu()
   await chatStore.selectConversation(row.id, row.agent_id)
@@ -380,6 +388,7 @@ async function commitRename(chat: ConversationRow): Promise<void> {
 async function deleteConversation(chat: ConversationRow, key: string): Promise<void> {
   if (chat.pinned) return
   await chatStore.deleteConversation(chat.id)
+  selection.remove(chat.id)
   const chats = chatsByAgent.value[key]
   if (chats) {
     chats.items = chats.items.filter((item) => item.id !== chat.id)
@@ -586,11 +595,18 @@ onBeforeUnmount(() => {
                 },
               ]"
               :title="chat.title"
-              @click="openChat(chat)"
+              @click="onChatClick($event, chat, chatsByAgent[entry.key].items)"
+              @mousedown.shift.prevent
               @contextmenu.prevent.stop="openContextMenu(chat.id, entry.key, $event)"
-              @keydown.enter.self.prevent="openChat(chat)"
-              @keydown.space.self.prevent="openChat(chat)"
+              @keydown.enter.self.prevent="onChatClick($event, chat, chatsByAgent[entry.key].items)"
+              @keydown.space.self.prevent="onChatClick($event, chat, chatsByAgent[entry.key].items)"
             >
+              <SelectionCheckbox
+                v-if="selection.selecting.value"
+                :checked="selection.isSelected(chat.id)"
+                :label="`Select ${chat.title}`"
+                @toggle="selection.toggle(chat, chatsByAgent[entry.key].items, $event)"
+              />
               <span
                 v-if="awaitingIds.has(chat.id)"
                 class="h-2 w-2 shrink-0 rounded-full bg-amber-400 animate-pulse"
@@ -715,6 +731,7 @@ onBeforeUnmount(() => {
       @close="closeMenu"
       @pin="togglePin(menuChat!, openMenu!.key)"
       @rename="startRename(menuChat!)"
+      @select="selection.toggle(menuChat!)"
       @delete="deleteConversation(menuChat!, openMenu!.key)"
     />
 

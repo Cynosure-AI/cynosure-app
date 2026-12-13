@@ -2,10 +2,11 @@
 import { Icon } from '@iconify/vue'
 import LibraryCardActions from './LibraryCardActions.vue'
 import LibraryThumbnail from './LibraryThumbnail.vue'
+import SelectionCheckbox from '../shared/SelectionCheckbox.vue'
 import type { LibraryCard } from './library-items'
 
-defineProps<{ cards: LibraryCard[]; layout: 'grid' | 'list' }>()
-defineEmits<{ open: [card: LibraryCard]; delete: [card: LibraryCard] }>()
+defineProps<{ cards: LibraryCard[]; layout: 'grid' | 'list'; isSelected: (key: string) => boolean }>()
+defineEmits<{ open: [card: LibraryCard]; delete: [card: LibraryCard]; toggle: [card: LibraryCard, range: boolean] }>()
 
 function hint(card: LibraryCard): string {
   const date = new Date(card.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -23,7 +24,10 @@ function hint(card: LibraryCard): string {
       :key="card.key"
       class="group relative min-w-0"
     >
-      <div class="library-card-preview relative aspect-[16/10] overflow-hidden rounded-2xl border border-theme-800/80 bg-theme-900/50 transition group-hover:border-theme-600 group-focus-within:border-theme-600">
+      <div
+        class="library-card-preview relative aspect-[16/10] overflow-hidden rounded-2xl border border-theme-800/80 bg-theme-900/50 transition group-hover:border-theme-600 group-focus-within:border-theme-600"
+        :class="{ 'ring-2 ring-accent-500': isSelected(card.key) }"
+      >
         <LibraryThumbnail :card="card" />
         <span
           v-if="card.status && card.status !== 'ready'"
@@ -55,6 +59,13 @@ function hint(card: LibraryCard): string {
           {{ card.meta }}
         </p>
       </div>
+      <div class="absolute left-2.5 top-2.5 z-1 flex rounded-md border border-theme-700/70 bg-theme-950/85 p-1 shadow-sm">
+        <SelectionCheckbox
+          :checked="isSelected(card.key)"
+          :label="`Select ${card.title}`"
+          @toggle="$emit('toggle', card, $event)"
+        />
+      </div>
       <div class="absolute right-2.5 top-2.5 z-1 flex gap-1 rounded-lg border border-theme-700/70 bg-theme-950/85 p-0.5 shadow-sm backdrop-blur transition [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100">
         <LibraryCardActions
           :card="card"
@@ -72,7 +83,14 @@ function hint(card: LibraryCard): string {
       v-for="card in cards"
       :key="card.key"
       class="group relative flex min-w-0 items-center gap-3 px-3 py-2.5 transition hover:bg-theme-900/60"
+      :class="{ 'bg-table-selected': isSelected(card.key) }"
     >
+      <SelectionCheckbox
+        class="relative z-1"
+        :checked="isSelected(card.key)"
+        :label="`Select ${card.title}`"
+        @toggle="$emit('toggle', card, $event)"
+      />
       <img
         v-if="card.media?.kind === 'image'"
         :src="card.media.href"

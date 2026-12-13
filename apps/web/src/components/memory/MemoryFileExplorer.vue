@@ -16,6 +16,8 @@ import MemoryExplorerContextMenu from "./MemoryExplorerContextMenu.vue";
 import MemoryExplorerBrowser from "./MemoryExplorerBrowser.vue";
 import MemoryExplorerSearchStatus from "./MemoryExplorerSearchStatus.vue";
 import MemoryExplorerToolbar from "./MemoryExplorerToolbar.vue";
+import MemorySelectionBar from "./MemorySelectionBar.vue";
+import { useSelection } from "../../composables/useSelection";
 import ModalDialog from "../shared/ModalDialog.vue";
 import MenuItem from "../shared/MenuItem.vue";
 import SplitButton from "../shared/SplitButton.vue";
@@ -69,7 +71,6 @@ const bulkQueueing = ref(false);
 const bulkIndexFeedback = ref("");
 let folderJobPollTimer: ReturnType<typeof setInterval> | null = null;
 let folderJobPollInFlight = false;
-const gridSelectionAnchor = ref<string | null>(null);
 const deleting = ref(false);
 const forgettingMemories = ref(false);
 const moving = ref(false);
@@ -275,27 +276,6 @@ function isExplorerRowSelectable(item: ExplorerRow): boolean {
   return item.kind === "folder" || (item.kind === "file" && item.supported);
 }
 
-function toggleGridSelection(item: ExplorerRow, event: MouseEvent): void {
-  if (!isExplorerRowSelectable(item)) return;
-  const next = new Set(selectedExplorerIds.value);
-  const anchorIndex = gridSelectionAnchor.value
-    ? documentRows.value.findIndex((candidate) => candidate.id === gridSelectionAnchor.value)
-    : -1;
-  const clickedIndex = documentRows.value.findIndex((candidate) => candidate.id === item.id);
-  if (event.shiftKey && anchorIndex >= 0 && clickedIndex >= 0) {
-    const start = Math.min(anchorIndex, clickedIndex);
-    const end = Math.max(anchorIndex, clickedIndex);
-    for (const candidate of documentRows.value.slice(start, end + 1)) {
-      if (isExplorerRowSelectable(candidate)) next.add(candidate.id);
-    }
-  } else {
-    if (next.has(item.id)) next.delete(item.id);
-    else next.add(item.id);
-  }
-  if (!event.shiftKey || anchorIndex < 0) gridSelectionAnchor.value = item.id;
-  selectedExplorerIds.value = [...next];
-}
-
 function rowForFolder(folder: MemoryFolder): FolderRow {
   return documentRows.value.find((item): item is FolderRow => item.kind === "folder" && item.folder.id === folder.id)!;
 }
@@ -426,16 +406,9 @@ const searchColumns = computed(() => semanticSearch.value
   ? [...globalColumns.slice(0, 2), semanticMatchColumn, ...globalColumns.slice(2)]
   : globalColumns);
 
-const allFilteredSelected = computed(
-  () => {
-    const selectable = documentRows.value.filter(isExplorerRowSelectable);
-    return selectable.length > 0 && selectable.every((item) => item.kind === "folder"
-      ? selectedFolders.value.has(item.folder.id)
-      : item.kind === "file" && selectedFiles.value.has(item.fileName));
-  },
-);
 const selectedItemCount = computed(() => selectedFiles.value.size + selectedFolders.value.size);
-const selectableRowCount = computed(() => documentRows.value.filter(isExplorerRowSelectable).length);
+const selectableRowIds = computed(() => documentRows.value.filter(isExplorerRowSelectable).map((item) => item.id));
+const selection = useSelection(() => selectableRowIds.value, selectedExplorerIds);
 
 const supportedFiles = computed(() => files.value.filter((f) => f.supported));
 const needsAttentionCount = computed(
@@ -668,19 +641,9 @@ async function refreshTrackedFolderJobs(): Promise<void> {
   }
 }
 
-function selectAllOnPage() {
-  selectedExplorerIds.value = visibleDocumentRows.value.filter(isExplorerRowSelectable).map((item) => item.id);
-}
-
-function selectAll() {
-  selectedFolders.value = new Set(childFolders.value.map((folder) => folder.id));
-  selectedFiles.value = new Set(filteredFiles.value.filter((f) => f.supported).map((f) => f.fileName));
-}
-
 function clearSelection(): void {
   selectedFiles.value = new Set();
   selectedFolders.value = new Set();
-  gridSelectionAnchor.value = null;
 }
 
 function selectedFolderScope(): MemoryFolder[] {
@@ -1241,27 +1204,8 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
       :folder-count="childFolders.length"
       :file-count="files.length"
       :running-job-count="runningJobs.length"
-      :selected-count="selectedItemCount"
-      :row-count="documentRows.length"
-      :selectable-count="selectableRowCount"
-      :all-selected="allFilteredSelected"
-      :space-count="scopedSpaces.length"
-      :selected-folder-count="selectedFolders.size"
-      :can-index="selectedSearchIndexFiles.length > 0"
-      :index-idle-count="selectedSearchIndexIdleCount"
-      :can-forget="canForgetSelected"
-      :moving="moving"
-      :forgetting="forgettingMemories"
-      :deleting="deleting"
       :files-loading="filesLoading"
       @update:view="setExplorerView"
-      @select-page="selectAllOnPage"
-      @select-all="selectAll"
-      @move="showMoveDialog = true"
-      @index="makeSearchableSelected()"
-      @forget="forgetSelectedMemories()"
-      @remove="deleteSelectedFiles()"
-      @clear-selection="clearSelection"
       @refresh="loadFiles"
     />
 
@@ -1282,7 +1226,6 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
       :columns="columns"
       :selected-files="selectedFiles"
       :selected-folders="selectedFolders"
-      :selected-item-count="selectedItemCount"
       :highlighted-folder-id="highlightedFolderId"
       :drop-target-folder-id="dropTargetFolderId"
       :is-row-selectable="isExplorerRowSelectable"
@@ -1300,7 +1243,7 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
       @open-folder="openFolder"
       @open-document="(fileName, event) => !isRepeatClick(event) && openEditor(fileName)"
       @open-context-menu="openContextMenu"
-      @toggle-grid-selection="toggleGridSelection"
+      @toggle-grid-selection="(item, range) => selection.toggle(item.id, range)"
       @folder-drag-over="onFolderDocumentDragOver"
       @folder-drag-leave="onFolderDocumentDragLeave"
       @folder-drop="onFolderDocumentDrop"
@@ -1315,6 +1258,25 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
       @visible-items-change="visibleDocumentRows = $event"
       @new-file="openNewFileDialog"
       @upload="fileInput?.click()"
+    />
+
+    <MemorySelectionBar
+      v-if="!editorFileName && !searchQuery.trim()"
+      :count="selectedItemCount"
+      :total="selectableRowIds.length"
+      :can-move="scopedSpaces.length > 1"
+      :can-index="selectedSearchIndexFiles.length > 0 || selectedFolders.size > 0"
+      :indexing="selectedFolders.size === 0 && selectedSearchIndexIdleCount === 0"
+      :can-forget="canForgetSelected"
+      :moving="moving"
+      :forgetting="forgettingMemories"
+      :deleting="deleting"
+      @select-all="selection.selectAll"
+      @clear="clearSelection"
+      @move="showMoveDialog = true"
+      @index="makeSearchableSelected()"
+      @forget="forgetSelectedMemories()"
+      @remove="deleteSelectedFiles()"
     />
 
     <MemoryExplorerContextMenu

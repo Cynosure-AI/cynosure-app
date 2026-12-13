@@ -26,6 +26,7 @@ import MenuSeparator from "../shared/MenuSeparator.vue";
 import SidebarAgents from "./SidebarAgents.vue";
 import GlobalRecentChats from "./GlobalRecentChats.vue";
 import SidebarProjects from "./SidebarProjects.vue";
+import ChatSelectionBar from "./ChatSelectionBar.vue";
 
 const route = useRoute();
 const providerStore = useProviderStore();
@@ -488,6 +489,8 @@ const lastChatPath = computed(() =>
         />
       </section>
     </nav>
+
+    <ChatSelectionBar v-if="!sidebarCollapsed" />
 
     <!-- Status Footer -->
     <div class="status-section px-3 py-3 shrink-0 relative">

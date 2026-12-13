@@ -53,10 +53,12 @@ Notes on Settings: a section is an entry in `categories` in `SettingsView.vue`, 
 
 ## Step 4: Selection, undo and saving
 
-- [ ] Multi-select in Chats, Schedules and the Library, with Shift-click ranges and one shared action bar (today only Agents, Memory and project tasks)
-- [ ] Row checkboxes visible without hovering
+- [x] Multi-select in Chats, Schedules and the Library, with Shift-click ranges and one shared action bar (was only Agents, Memory and project tasks)
+- [x] Row checkboxes visible without hovering
 - [ ] Undo after deleting a chat (the sidebar deletes immediately)
 - [ ] One way of saving: simple settings save instantly, editors use one sticky save bar
+
+Notes on selecting: a list that can be selected uses `useSelection(order)` with `SelectionCheckbox` in each row and `SelectionBar` last in the scrolling content. Pass the ids in the order shown, so Shift-click ranges match what is on screen. Items hidden by a filter stay selected, but actions only touch `visibleIds`. Bulk actions go one item at a time and `remove` each finished one, so a retry after an error continues with the rest. Sidebar chats share one selection (`useChatSelection`) across all their lists and show checkboxes only while selecting.
 
 ## Step 5: Remaining colours and theme artwork
 

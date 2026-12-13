@@ -4,6 +4,8 @@ import { Icon } from '@iconify/vue'
 import type { ProjectDto, ProjectTaskDto, ProjectTaskStatus } from '@shared/types'
 import FormField from '../shared/FormField.vue'
 import SelectField from '../shared/SelectField.vue'
+import SelectionBar from '../shared/SelectionBar.vue'
+import SelectionCheckbox from '../shared/SelectionCheckbox.vue'
 import TextAreaField from '../shared/TextAreaField.vue'
 import TextField from '../shared/TextField.vue'
 import BaseButton from '../shared/BaseButton.vue'
@@ -21,6 +23,7 @@ import { useAgentStore } from '../../stores/agent-runtime.store'
 import { TASK_COLUMNS, formatRelativeTime } from '../../utils/project-format'
 import { taskDraft, useProjectChat } from '../../composables/useProjectChat'
 import { askConfirm } from '../../composables/useConfirm'
+import { useSelection } from '../../composables/useSelection'
 
 const props = defineProps<{ project: ProjectDto }>()
 
@@ -38,25 +41,19 @@ const draggingId = ref<string | null>(null)
 const dropStatus = ref<ProjectTaskStatus | null>(null)
 const dropBeforeId = ref<string | null>(null)
 const showAllDone = ref(false)
-/** Last task toggled by hand; shift+click selects the range from here. */
-const selectionAnchorId = ref<string | null>(null)
 const editing = ref<(ProjectTaskDto & { assignee: string }) | null>(null)
 const contextMenu = ref<TaskContextMenu | null>(null)
 let progressRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let stopPlanningListener: (() => void) | null = null
 
 const tasks = computed(() => projectsStore.tasksByProject[props.project.id] ?? [])
-const selectedIds = computed(() => projectsStore.selectedTaskIdsByProject[props.project.id] ?? [])
-const selectedTasks = computed(() => tasks.value.filter((task) => selectedIds.value.includes(task.id)))
-const bulkSelectMode = computed(() => selectedTasks.value.length > 0)
 const visibleIds = computed(() => columns.value.flatMap((column) => column.tasks.map((task) => task.id)))
-const allVisibleSelected = computed(() => visibleIds.value.length > 0 && visibleIds.value.every((id) => selectedIds.value.includes(id)))
-
-function selectVisible(): void {
-  projectsStore.setSelectedTasks(props.project.id, allVisibleSelected.value
-    ? selectedIds.value.filter((id) => !visibleIds.value.includes(id))
-    : [...selectedIds.value, ...visibleIds.value])
-}
+const selection = useSelection(() => visibleIds.value, computed({
+  get: () => projectsStore.selectedTaskIdsByProject[props.project.id] ?? [],
+  set: (ids) => projectsStore.setSelectedTasks(props.project.id, ids),
+}))
+const selectedTasks = computed(() => tasks.value.filter((task) => selection.isSelected(task.id)))
+const bulkSelectMode = computed(() => selectedTasks.value.length > 0)
 
 const statusOptions = TASK_COLUMNS.map(({ status, label }) => ({ value: status, label }))
 const assigneeOptions = computed(() => [
@@ -197,36 +194,10 @@ function openEditor(task: ProjectTaskDto): void {
 }
 
 function onCardClick(task: ProjectTaskDto, event: MouseEvent): void {
-  if (!(bulkSelectMode.value || event.shiftKey) || (event.target as HTMLElement).matches('input[type="checkbox"]')) return
+  if (!(bulkSelectMode.value || event.shiftKey) || (event.target as HTMLElement).closest('[data-task-checkbox]')) return
   event.preventDefault()
   event.stopPropagation()
-  selectTask(task, event.shiftKey)
-}
-
-// `change` carries no modifier keys, so remember them from the click that caused it.
-let checkboxShiftKey = false
-function onCheckboxClick(event: MouseEvent): void {
-  event.stopPropagation()
-  checkboxShiftKey = event.shiftKey
-}
-
-function onCheckboxChange(task: ProjectTaskDto): void {
-  selectTask(task, checkboxShiftKey)
-  checkboxShiftKey = false
-}
-
-/** Toggle one task, or with `range` select every visible task between the anchor and it. */
-function selectTask(task: ProjectTaskDto, range: boolean): void {
-  const ids = visibleIds.value
-  const from = selectionAnchorId.value ? ids.indexOf(selectionAnchorId.value) : -1
-  const to = ids.indexOf(task.id)
-  if (range && from !== -1 && to !== -1) {
-    const [start, end] = from < to ? [from, to] : [to, from]
-    projectsStore.setSelectedTasks(props.project.id, [...selectedIds.value, ...ids.slice(start, end + 1)])
-  } else {
-    projectsStore.toggleTaskSelection(props.project.id, task.id)
-  }
-  selectionAnchorId.value = task.id
+  selection.toggle(task.id, event.shiftKey)
 }
 
 function onCardMouseDown(event: MouseEvent): void {
@@ -369,55 +340,6 @@ onBeforeUnmount(() => {
       </BaseButton>
     </form>
 
-    <div
-      class="mb-3 flex flex-wrap items-center gap-3 text-sm text-ink-secondary"
-      role="group"
-      aria-label="Task selection"
-    >
-      <label class="inline-flex items-center gap-2">
-        <input
-          type="checkbox"
-          :checked="allVisibleSelected"
-          :indeterminate="!allVisibleSelected && visibleIds.some((id) => selectedIds.includes(id))"
-          @change="selectVisible"
-        >
-        Select visible tasks
-      </label>
-      <template v-if="selectedTasks.length">
-        <span role="status">{{ selectedTasks.length }} selected</span>
-        <SelectField
-          :options="statusOptions"
-          placeholder="Move to…"
-          aria-label="Move selected tasks"
-          size="sm"
-          class="w-32"
-          @update:model-value="moveSelected"
-        />
-        <SelectField
-          :options="assigneeOptions"
-          placeholder="Assign agent…"
-          aria-label="Assign selected tasks"
-          size="sm"
-          class="w-40"
-          @update:model-value="assignSelected($event || null)"
-        />
-        <BaseButton
-          variant="danger-soft"
-          size="sm"
-          @click="deleteSelected"
-        >
-          Delete selected
-        </BaseButton>
-        <BaseButton
-          variant="ghost"
-          size="sm"
-          @click="projectsStore.setSelectedTasks(project.id, [])"
-        >
-          Clear selection
-        </BaseButton>
-      </template>
-    </div>
-
     <p
       v-if="error"
       role="alert"
@@ -463,7 +385,7 @@ onBeforeUnmount(() => {
             class="group relative flex rounded-lg border border-theme-700 bg-theme-800 shadow-sm transition hover:border-theme-600"
             :class="{
               'opacity-40': draggingId === task.id,
-              'ring-2 ring-accent-500': selectedIds.includes(task.id),
+              'ring-2 ring-accent-500': selection.isSelected(task.id),
               'cursor-pointer': bulkSelectMode,
               'cursor-grab active:cursor-grabbing': !bulkSelectMode,
               'before:absolute before:inset-x-0 before:-top-1.25 before:h-0.5 before:rounded-full before:bg-accent-500': showsDropMarker(column.status, task.id),
@@ -476,15 +398,13 @@ onBeforeUnmount(() => {
             @dragover.prevent.stop="onDragOver(column.status, task)"
             @drop.prevent.stop="onDrop(column.status, task)"
           >
-            <input
-              type="checkbox"
-              class="ml-2 mt-3 h-4 w-4 shrink-0 accent-accent-500 transition-opacity"
-              :class="{ 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100': !bulkSelectMode }"
-              :aria-label="`Select ${task.title}`"
-              :checked="selectedIds.includes(task.id)"
-              @click="onCheckboxClick"
-              @change="onCheckboxChange(task)"
-            >
+            <SelectionCheckbox
+              class="ml-1! mt-2! self-start"
+              data-task-checkbox
+              :label="`Select ${task.title}`"
+              :checked="selection.isSelected(task.id)"
+              @toggle="selection.toggle(task.id, $event)"
+            />
             <!-- Main task content -->
             <div class="min-w-0 flex-1 p-2.5">
               <button
@@ -658,6 +578,41 @@ onBeforeUnmount(() => {
         </ul>
       </section>
     </div>
+
+    <SelectionBar
+      :count="selectedTasks.length"
+      :total="visibleIds.length"
+      @select-all="selection.selectAll"
+      @clear="selection.clear"
+    >
+      <SelectField
+        :options="statusOptions"
+        placeholder="Move to…"
+        aria-label="Move selected tasks"
+        size="sm"
+        placement="above"
+        class="w-32 shrink-0"
+        @update:model-value="moveSelected"
+      />
+      <SelectField
+        :options="assigneeOptions"
+        placeholder="Assign agent…"
+        aria-label="Assign selected tasks"
+        size="sm"
+        placement="above"
+        class="ml-1 w-40 shrink-0"
+        @update:model-value="assignSelected($event || null)"
+      />
+      <BaseButton
+        variant="danger-soft"
+        size="sm"
+        icon="lucide:trash-2"
+        class="shrink-0"
+        @click="deleteSelected"
+      >
+        Delete
+      </BaseButton>
+    </SelectionBar>
 
     <ProjectTaskContextMenu
       :menu="contextMenu"

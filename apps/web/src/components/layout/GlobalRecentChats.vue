@@ -13,6 +13,8 @@ import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useAgentStore } from '../../stores/agent-runtime.store'
 import { useChatStore, type Conversation } from '../../stores/chat.store'
 import { useCynoStore } from '../../stores/cyno.store'
+import { useChatSelection } from '../../composables/useChatSelection'
+import SelectionCheckbox from '../shared/SelectionCheckbox.vue'
 
 const cyno = useCynoStore()
 
@@ -37,6 +39,7 @@ const router = useRouter()
 const chatStore = useChatStore()
 const agentStore = useAgentStore()
 const agentDefs = useAgentDefinitionsStore()
+const selection = useChatSelection()
 const conversations = ref<Conversation[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -213,8 +216,9 @@ function onScroll(event: Event): void {
   if (element.scrollHeight - element.scrollTop - element.clientHeight < 100) void load()
 }
 
-async function selectConversation(conversation: Conversation): Promise<void> {
+async function openConversation(conversation: Conversation, event: MouseEvent | KeyboardEvent): Promise<void> {
   closeMenu()
+  if (selection.handleClick(event, conversation, visibleConversations.value)) return
   await chatStore.selectConversation(conversation.id, conversation.agentId ?? null)
   await router.push({ name: 'conversation', params: { conversationId: conversation.id } })
 }
@@ -246,6 +250,7 @@ async function commitRename(conversation: Conversation): Promise<void> {
 
 async function deleteConversation(conversation: Conversation): Promise<void> {
   await chatStore.deleteConversation(conversation.id)
+  selection.remove(conversation.id)
   conversations.value = conversations.value.filter((item) => item.id !== conversation.id)
   total.value = Math.max(0, total.value - 1)
 }
@@ -322,7 +327,8 @@ watch(() => chatStore.activeConversationId, (conversationId) => {
 watch(() => chatStore.activeProjectId, scheduleRefresh)
 
 // A saved incognito chat joins the history without changing the active chat.
-watch(() => chatStore.conversationListRevision, scheduleRefresh)
+// Changing several chats at once also counts, and that shows in search results too.
+watch(() => chatStore.conversationListRevision, () => void load(true))
 
 watch(() => props.activeConversationIds.join('|'), scheduleRefresh)
 
@@ -384,13 +390,28 @@ onBeforeUnmount(() => {
         class="group relative cursor-pointer mb-0.5 h-11 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition hover:bg-theme-800/70"
         :class="{
           'bg-theme-800': conversation.id === chatStore.activeConversationId,
+          'bg-accent-500/10 hover:bg-accent-500/15': selection.isSelected(conversation.id),
           'bg-amber-500/20 hover:bg-amber-500/25': awaitingIds.has(conversation.id),
         }"
-        @click="selectConversation(conversation)"
+        @click="openConversation(conversation, $event)"
+        @mousedown.shift.prevent
         @contextmenu.prevent="openContextMenu(conversation.id, $event)"
-        @keydown.enter.self.prevent="selectConversation(conversation)"
+        @keydown.enter.self.prevent="openConversation(conversation, $event)"
       >
-        <span class="relative flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-theme-800 text-ink-muted">
+        <span
+          v-if="selection.selecting.value"
+          class="flex h-5 w-5 shrink-0 items-center justify-center"
+        >
+          <SelectionCheckbox
+            :checked="selection.isSelected(conversation.id)"
+            :label="`Select ${conversation.title}`"
+            @toggle="selection.toggle(conversation, visibleConversations, $event)"
+          />
+        </span>
+        <span
+          v-else
+          class="relative flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-theme-800 text-ink-muted"
+        >
           <span
             v-if="conversation.agentId && agentDefs.get(conversation.agentId)"
             class="h-full w-full"
@@ -506,6 +527,7 @@ onBeforeUnmount(() => {
         @close="closeMenu"
         @pin="togglePin(menuChat!)"
         @rename="startRename(menuChat!)"
+        @select="selection.toggle(menuChat!)"
         @delete="deleteConversation(menuChat!)"
       />
 

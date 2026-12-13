@@ -32,9 +32,14 @@ All notable changes to Cynosure are documented in this file.
 - **Desktop shortcut switch:** the global new-chat shortcut can be turned off
   under **Settings → Desktop Application**. It stays on by default, and the
   chosen key combination is kept while it is off.
+- **Select several at once** in the chat list, Schedules and the Library, as in
+  Agents, Memory and project tasks. Shift-click selects a range, Escape clears,
+  and the actions appear in one bar. For chats, use **Select** in a chat's menu
+  or Ctrl/Cmd-click.
 
 ### Changed
 
+- Checkboxes in lists are always visible instead of only on hover.
 - **Composer "+" menu:** split into **Attach** and **Chat setup**. Tools, memory
   and sub-agents that differ from the agent's defaults are shown as chips below
   the composer; **×** returns one to its default.

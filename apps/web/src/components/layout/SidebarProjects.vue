@@ -11,6 +11,8 @@ import { useProjectsStore } from '../../stores/projects.store'
 import { useProjectChat } from '../../composables/useProjectChat'
 import IconButton from '../shared/IconButton.vue'
 import ChatActionsMenu from '../chat/ChatActionsMenu.vue'
+import SelectionCheckbox from '../shared/SelectionCheckbox.vue'
+import { useChatSelection } from '../../composables/useChatSelection'
 import ProjectIcon from '../project/ProjectIcon.vue'
 import DreamingBadge from '../shared/DreamingBadge.vue'
 import HoverTooltip from '../shared/HoverTooltip.vue'
@@ -41,6 +43,7 @@ const route = useRoute()
 const router = useRouter()
 const chatStore = useChatStore()
 const agentStore = useAgentStore()
+const selection = useChatSelection()
 const projectsStore = useProjectsStore()
 const { startProjectChat } = useProjectChat()
 
@@ -113,6 +116,7 @@ async function commitRename(chat: ConversationRow): Promise<void> {
 async function deleteConversation(chat: ConversationRow, projectId: string): Promise<void> {
   if (chat.pinned) return
   await chatStore.deleteConversation(chat.id)
+  selection.remove(chat.id)
   const chats = chatsByProject.value[projectId]
   if (chats) {
     chats.items = chats.items.filter((item) => item.id !== chat.id)
@@ -299,6 +303,11 @@ function isProjectActive(projectId: string): boolean {
   )
 }
 
+function onChatClick(event: MouseEvent | KeyboardEvent, row: ConversationRow, list: ConversationRow[]): void {
+  closeMenu()
+  if (!selection.handleClick(event, row, list)) void openChat(row)
+}
+
 async function openChat(row: ConversationRow): Promise<void> {
   closeMenu()
   await chatStore.selectConversation(row.id, row.agent_id)
@@ -478,11 +487,18 @@ onBeforeUnmount(() => {
                 },
               ]"
               :title="chat.title"
-              @click="openChat(chat)"
+              @click="onChatClick($event, chat, chatsByProject[project.id].items)"
+              @mousedown.shift.prevent
               @contextmenu.prevent.stop="openContextMenu(chat.id, project.id, $event)"
-              @keydown.enter.self.prevent="openChat(chat)"
-              @keydown.space.self.prevent="openChat(chat)"
+              @keydown.enter.self.prevent="onChatClick($event, chat, chatsByProject[project.id].items)"
+              @keydown.space.self.prevent="onChatClick($event, chat, chatsByProject[project.id].items)"
             >
+              <SelectionCheckbox
+                v-if="selection.selecting.value"
+                :checked="selection.isSelected(chat.id)"
+                :label="`Select ${chat.title}`"
+                @toggle="selection.toggle(chat, chatsByProject[project.id].items, $event)"
+              />
               <span
                 v-if="awaitingIds.has(chat.id)"
                 class="h-2 w-2 shrink-0 rounded-full bg-amber-400 animate-pulse"
@@ -615,6 +631,7 @@ onBeforeUnmount(() => {
       @close="closeMenu"
       @pin="togglePin(menuChat!, openMenu!.projectId)"
       @rename="startRename(menuChat!)"
+      @select="selection.toggle(menuChat!)"
       @delete="deleteConversation(menuChat!, openMenu!.projectId)"
     />
   </div>

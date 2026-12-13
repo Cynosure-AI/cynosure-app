@@ -13,9 +13,12 @@ import BaseButton from '../components/shared/BaseButton.vue'
 import IconButton from '../components/shared/IconButton.vue'
 import LibraryPreviewModal from '../components/shared/LibraryPreviewModal.vue'
 import PageHeader from '../components/shared/PageHeader.vue'
+import SelectionBar from '../components/shared/SelectionBar.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
 import TextField from '../components/shared/TextField.vue'
 import { askConfirm } from '../composables/useConfirm'
+import { useSelection } from '../composables/useSelection'
+import { nameList } from '../utils/selection'
 import { useArtifactsStore } from '../stores/artifacts.store'
 import { useProjectsStore } from '../stores/projects.store'
 import { SK_LIBRARY_LAYOUT } from '../utils/storage-keys'
@@ -116,8 +119,14 @@ function handleScroll(event: Event): void {
   if (!error.value && element.scrollHeight - element.scrollTop - element.clientHeight < 500) void load('more')
 }
 
+const selection = useSelection(() => cards.value.map((card) => card.key))
+const selectedCards = computed(() => cards.value.filter((card) => selection.isSelected(card.key)))
+const selectedFiles = computed(() => selectedCards.value.filter((card) => card.media))
+const selectedArtifacts = computed(() => selectedCards.value.filter((card) => card.artifact))
+
 watch([section, artifactType, projectId], () => {
   preview.value = null
+  selection.clear()
   void load('reset')
 }, { immediate: true })
 
@@ -148,16 +157,42 @@ function openCard(card: LibraryCard): void {
   else preview.value = card
 }
 
-function deleteCard(card: LibraryCard): void {
-  const { artifact } = card
-  if (!artifact) return
+async function removeArtifact(card: LibraryCard): Promise<void> {
+  if (!card.artifact) return
+  await artifacts.remove(card.artifact.id)
+  // A long list is not reloaded, so the card goes here.
+  if (cards.value.some((item) => item.key === card.key)) {
+    cards.value = cards.value.filter((item) => item.key !== card.key)
+    total.value--
+  }
+  selection.remove(card.key)
+}
+
+function deleteArtifacts(targets: LibraryCard[]): void {
+  const single = targets.length === 1
   void askConfirm({
-    title: `Delete “${card.title}”?`,
-    message: 'The artifact and all its versions are deleted. This cannot be undone.',
-    confirmLabel: 'Delete artifact',
+    title: single ? `Delete “${targets[0].title}”?` : `Delete ${targets.length} artifacts?`,
+    message: `${single ? 'The artifact and all its versions are' : 'The artifacts and all their versions are'} deleted. This cannot be undone.`,
+    detail: single ? undefined : nameList(targets.map((card) => card.title)),
+    confirmLabel: single ? 'Delete artifact' : 'Delete artifacts',
     tone: 'danger',
-    action: () => artifacts.remove(artifact.id),
+    action: async () => {
+      // After a failure, trying again goes on with what is left.
+      for (const card of targets) if (cards.value.some((item) => item.key === card.key)) await removeArtifact(card)
+    },
   })
+}
+
+async function downloadSelected(): Promise<void> {
+  for (const { media } of selectedFiles.value) {
+    if (!media) continue
+    const link = document.createElement('a')
+    link.href = media.href
+    link.download = media.label
+    link.click()
+    // Browsers drop downloads that start in the same moment.
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
 }
 </script>
 
@@ -298,8 +333,10 @@ function deleteCard(card: LibraryCard): void {
         <LibraryCards
           :cards="cards"
           :layout="layout"
+          :is-selected="selection.isSelected"
           @open="openCard"
-          @delete="deleteCard"
+          @delete="deleteArtifacts([$event])"
+          @toggle="(card, range) => selection.toggle(card.key, range)"
         />
         <div
           v-if="hasMore"
@@ -312,6 +349,33 @@ function deleteCard(card: LibraryCard): void {
             Load more
           </BaseButton>
         </div>
+        <SelectionBar
+          :count="selectedCards.length"
+          :total="cards.length"
+          @select-all="selection.selectAll"
+          @clear="selection.clear"
+        >
+          <BaseButton
+            v-if="selectedFiles.length"
+            variant="ghost"
+            size="sm"
+            icon="lucide:download"
+            class="shrink-0"
+            @click="downloadSelected"
+          >
+            Download {{ selectedFiles.length }} file{{ selectedFiles.length === 1 ? '' : 's' }}
+          </BaseButton>
+          <BaseButton
+            v-if="selectedArtifacts.length"
+            variant="danger-soft"
+            size="sm"
+            icon="lucide:trash-2"
+            class="shrink-0"
+            @click="deleteArtifacts(selectedArtifacts)"
+          >
+            Delete {{ selectedArtifacts.length }} artifact{{ selectedArtifacts.length === 1 ? '' : 's' }}
+          </BaseButton>
+        </SelectionBar>
       </template>
     </div>
 

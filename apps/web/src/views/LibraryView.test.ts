@@ -5,10 +5,11 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { LibraryEntry } from '@shared/types'
 
 const mocks = vi.hoisted(() => ({
-  list: vi.fn(), listUploads: vi.fn(), askConfirm: vi.fn(), onEvent: vi.fn((_handler: (event: unknown) => void) => () => {}),
+  list: vi.fn(), listUploads: vi.fn(), askConfirm: vi.fn(), removeArtifact: vi.fn(), onEvent: vi.fn((_handler: (event: unknown) => void) => () => {}),
 }))
 vi.mock('../api/client', () => ({ api: {
   library: { list: mocks.list },
+  artifacts: { remove: mocks.removeArtifact },
   chat: { listUploads: mocks.listUploads, onEvent: mocks.onEvent },
   projects: { list: async () => [] },
 } }))
@@ -106,4 +107,26 @@ test('a finished chat refreshes the list quietly and an error offers a retry', a
   await wrapper.get('[role="alert"] button').trigger('click')
   await flushPromises()
   expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+})
+
+test('several items can be deleted or downloaded, each where it applies', async () => {
+  mocks.removeArtifact.mockResolvedValue(undefined)
+  await open('/library')
+  await wrapper.get('input[aria-label="Select Planner"]').trigger('click')
+  await wrapper.get('input[aria-label="Select Logo ideas"]').trigger('click')
+  expect(wrapper.get('[role="status"]').text()).toBe('2 selected')
+  const action = (label: string) => wrapper.findAll('[aria-label="Selection"] button').find((button) => button.text() === label)
+  expect(action('Download 1 file')).toBeDefined()
+
+  await action('Delete 1 artifact')!.trigger('click')
+  mocks.list.mockResolvedValue({ items: [image], total: 1 })
+  await mocks.askConfirm.mock.calls[0][0].action()
+  await flushPromises()
+  expect(mocks.removeArtifact).toHaveBeenCalledExactlyOnceWith('a1')
+  expect(wrapper.get('[role="status"]').text()).toBe('1 selected')
+
+  // Another tab shows other items, so it starts without a selection.
+  await tab('Images').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[role="status"]').exists()).toBe(false)
 })

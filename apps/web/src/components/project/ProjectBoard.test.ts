@@ -278,7 +278,7 @@ test('shift+click selects the range between the last toggled task and the clicke
   await cards[2]!.get('button').trigger('click', { shiftKey: true })
   expect(mocks.selectedTaskIdsByProject.p1).toEqual(['a', 'b', 'c'])
 
-  // Checkbox shift+click works too, extending from the new anchor.
+  // Checkbox shift+click works too, extending from the same anchor.
   cards[3]!.get('input[type="checkbox"]').element.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
   await flushPromises()
   expect(mocks.selectedTaskIdsByProject.p1).toEqual(['a', 'b', 'c', 'd'])
@@ -286,7 +286,7 @@ test('shift+click selects the range between the last toggled task and the clicke
   wrapper.unmount()
 })
 
-test('bulk selection reveals checkboxes and makes the whole card toggle selection until the last task is deselected', async () => {
+test('bulk selection makes the whole card toggle selection until the last task is deselected', async () => {
   mocks.tasksByProject.p1 = reactive([
     task({ id: 'a', title: 'First' }),
     task({ id: 'b', title: 'Second', conversationId: 'chat' }),
@@ -296,13 +296,11 @@ test('bulk selection reveals checkboxes and makes the whole card toggle selectio
   const cards = wrapper.findAll('li[draggable="true"]')
   const checkboxes = cards.map((card) => card.get('input[type="checkbox"]'))
   const editor = wrapper.getComponent({ name: 'ModalDialog' })
-  expect(checkboxes.every((checkbox) => checkbox.classes().includes('opacity-0'))).toBe(true)
 
   // Use real clicks to cover capture, native checkbox changes, and bubbling together.
   ;(checkboxes[0]!.element as HTMLInputElement).click()
   await flushPromises()
   expect(mocks.selectedTaskIdsByProject.p1).toEqual(['a'])
-  expect(checkboxes.every((checkbox) => !checkbox.classes().includes('opacity-0'))).toBe(true)
 
   await cards[1]!.get('button').trigger('click')
   expect(mocks.selectedTaskIdsByProject.p1).toEqual(['a', 'b'])
@@ -321,7 +319,6 @@ test('bulk selection reveals checkboxes and makes the whole card toggle selectio
   await cards[0]!.trigger('click')
   expect(mocks.selectedTaskIdsByProject.p1).toEqual([])
   expect(editor.props('show')).toBe(false)
-  expect(checkboxes.every((checkbox) => checkbox.classes().includes('opacity-0'))).toBe(true)
 
   await cards[0]!.get('button').trigger('click')
   expect(editor.props('show')).toBe(true)
@@ -337,8 +334,8 @@ test('selects cards across columns and applies bulk status and delete actions th
   const wrapper = render()
   const question = mountConfirmDialog()
   await flushPromises()
-  await wrapper.get('input[aria-label="Select First"]').setValue(true)
-  await wrapper.get('input[aria-label="Select Second"]').setValue(true)
+  await wrapper.get('input[aria-label="Select First"]').trigger('click')
+  await wrapper.get('input[aria-label="Select Second"]').trigger('click')
   expect(mocks.selectedTaskIdsByProject.p1).toEqual(['a', 'b'])
   expect(wrapper.get('[role="status"]').text()).toBe('2 selected')
   await chooseOption(wrapper.get('[role="combobox"][aria-label="Move selected tasks"]'), 'done')
@@ -346,7 +343,7 @@ test('selects cards across columns and applies bulk status and delete actions th
   expect(mocks.updateTask.mock.calls).toEqual([
     ['p1', 'a', { status: 'done' }], ['p1', 'b', { status: 'done' }],
   ])
-  await wrapper.get('[aria-label="Task selection"]').findAll('button').find((button) => button.text() === 'Delete selected')!.trigger('click')
+  await wrapper.get('[role="group"][aria-label="Selection"]').findAll('button').find((button) => button.text() === 'Delete')!.trigger('click')
   await flushPromises()
   expect(question.text()).toContain('Delete 2 tasks?')
   await question.click('Delete tasks')
@@ -354,20 +351,20 @@ test('selects cards across columns and applies bulk status and delete actions th
   wrapper.unmount()
 })
 
-test('select visible respects folded Done cards, preserves selection on remount, and clears it', async () => {
+test('select all respects folded Done cards, preserves selection on remount, and clears it', async () => {
   mocks.tasksByProject.p1 = reactive(Array.from({ length: 7 }, (_, index) => task({
     id: `d${index}`, title: `Done ${index}`, status: 'done', completedAt: index,
   })))
   let wrapper = render()
   await flushPromises()
-  await wrapper.get('[aria-label="Task selection"] input').setValue(true)
+  await wrapper.get('input[aria-label="Select Done 6"]').trigger('click')
+  await wrapper.findAll('button').find((button) => button.text() === 'Select all 5')!.trigger('click')
   expect(mocks.selectedTaskIdsByProject.p1).toHaveLength(5)
   wrapper.unmount()
   wrapper = render()
   await flushPromises()
   expect(wrapper.get('[role="status"]').text()).toBe('5 selected')
-  const clear = wrapper.findAll('button').find((button) => button.text() === 'Clear selection')!
-  await clear.trigger('click')
+  await wrapper.get('button[aria-label="Clear selection"]').trigger('click')
   expect(mocks.selectedTaskIdsByProject.p1).toEqual([])
   wrapper.unmount()
 })
@@ -383,7 +380,7 @@ test('bulk assignment updates selected tasks, skips the current assignee, and cl
   await flushPromises()
   expect(wrapper.find('[role="combobox"][aria-label="Assign selected tasks"]').exists()).toBe(false)
   for (const title of ['First', 'Second', 'Already assigned']) {
-    await wrapper.get(`input[aria-label="Select ${title}"]`).setValue(true)
+    await wrapper.get(`input[aria-label="Select ${title}"]`).trigger('click')
   }
   const select = wrapper.get('[role="combobox"][aria-label="Assign selected tasks"]')
   expect(select.text()).toBe('Assign agent…')
@@ -424,7 +421,7 @@ test('bulk assignment reports update failures and resets the picker', async () =
   mocks.tasksByProject.p1 = reactive([task({ id: 'a', title: 'First' })])
   const wrapper = render()
   await flushPromises()
-  await wrapper.get('input[aria-label="Select First"]').setValue(true)
+  await wrapper.get('input[aria-label="Select First"]').trigger('click')
   mocks.updateTask.mockRejectedValueOnce(new Error('Assignment failed'))
   const select = wrapper.get('[role="combobox"][aria-label="Assign selected tasks"]')
   await chooseOption(select, 'writer')
@@ -468,7 +465,7 @@ test('cards preview only image attachments and preserve bulk clicks and card dra
   await flushPromises()
   expect(mocks.updateTask).toHaveBeenCalledWith('p1', 'a', { status: 'blocked', sortOrder: 1 })
 
-  await wrapper.get('input[aria-label="Select Documents"]').setValue(true)
+  await wrapper.get('input[aria-label="Select Documents"]').trigger('click')
   const bulkClick = new MouseEvent('click', { bubbles: true, cancelable: true })
   image.element.dispatchEvent(bulkClick)
   await flushPromises()

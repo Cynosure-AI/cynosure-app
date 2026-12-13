@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Icon } from "@iconify/vue";
-import BaseButton from "../shared/BaseButton.vue";
 import IconButton from "../shared/IconButton.vue";
 
 defineProps<{
@@ -10,32 +9,12 @@ defineProps<{
   folderCount: number;
   fileCount: number;
   runningJobCount: number;
-  selectedCount: number;
-  rowCount: number;
-  /** Folders and supported files, which is what "Select all" selects. */
-  selectableCount: number;
-  allSelected: boolean;
-  spaceCount: number;
-  selectedFolderCount: number;
-  canIndex: boolean;
-  indexIdleCount: number;
-  canForget: boolean;
-  moving: boolean;
-  forgetting: boolean;
-  deleting: boolean;
   filesLoading: boolean;
 }>();
 
 const view = defineModel<"list" | "grid">("view", { required: true });
 
 const emit = defineEmits<{
-  selectPage: [];
-  selectAll: [];
-  move: [];
-  index: [];
-  forget: [];
-  remove: [];
-  clearSelection: [];
   refresh: [];
 }>();
 </script>
@@ -54,22 +33,6 @@ const emit = defineEmits<{
       </template>
     </div>
     <div class="flex items-center gap-2">
-      <template v-if="!searching && selectedCount === 0 && rowCount > 0">
-        <BaseButton
-          variant="ghost"
-          size="sm"
-          @click="emit('selectPage')"
-        >
-          Select page
-        </BaseButton>
-        <BaseButton
-          variant="ghost"
-          size="sm"
-          @click="emit('selectAll')"
-        >
-          Select all {{ selectableCount }}
-        </BaseButton>
-      </template>
       <div
         v-if="!searching"
         class="flex items-center rounded-lg border border-theme-700/70 bg-control-surface p-0.5"
@@ -113,85 +76,6 @@ const emit = defineEmits<{
         title="Refresh"
         @click="emit('refresh')"
       />
-    </div>
-  </div>
-
-  <div
-    v-if="!searching && selectedCount > 0"
-    class="pointer-events-none sticky top-[calc(100vh_-_8rem)] z-floating h-0 sm:top-[calc(100vh_-_5.5rem)]"
-  >
-    <div class="pointer-events-auto mx-auto flex w-fit max-w-full items-center overflow-x-auto rounded-xl border border-theme-700/80 bg-theme-950/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur-xl">
-      <span class="shrink-0 border-r border-theme-800 px-3 text-xs font-medium text-theme-300">{{ selectedCount }} selected</span>
-      <BaseButton
-        v-if="!allSelected"
-        variant="ghost"
-        size="sm"
-        class="shrink-0"
-        @click="emit('selectAll')"
-      >
-        Select all {{ selectableCount }}
-      </BaseButton>
-      <BaseButton
-        v-if="spaceCount > 1"
-        variant="ghost"
-        size="sm"
-        icon="lucide:folder-input"
-        :loading="moving"
-        class="shrink-0"
-        :disabled="moving"
-        @click="emit('move')"
-      >
-        Move
-      </BaseButton>
-      <button
-        v-if="canIndex || selectedFolderCount > 0"
-        :disabled="selectedFolderCount === 0 && indexIdleCount === 0"
-        class="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs text-orange-400 transition-colors hover:bg-orange-500/10 disabled:opacity-50"
-        title="Build or refresh semantic search vectors for the selected documents"
-        @click="emit('index')"
-      >
-        <Icon
-          :icon="selectedFolderCount === 0 && indexIdleCount === 0 ? 'lucide:loader-2' : 'lucide:search-check'"
-          class="h-3.5 w-3.5"
-          :class="{ 'animate-spin': selectedFolderCount === 0 && indexIdleCount === 0 }"
-        /> Index files
-      </button>
-      <button
-        v-if="canForget"
-        :disabled="forgetting"
-        class="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs text-orange-400 transition-colors hover:bg-orange-500/10 disabled:opacity-50"
-        title="Remove semantic search vectors and extracted facts while keeping the source files"
-        @click="emit('forget')"
-      >
-        <Icon
-          :icon="forgetting ? 'lucide:loader-2' : 'lucide:brain-circuit'"
-          class="h-3.5 w-3.5"
-          :class="{ 'animate-spin': forgetting }"
-        /> Drop Index
-      </button>
-      <BaseButton
-        variant="danger-soft"
-        size="sm"
-        icon="lucide:trash-2"
-        :loading="deleting"
-        class="shrink-0"
-        :disabled="deleting"
-        title="Remove the selected source files and their indexes"
-        @click="emit('remove')"
-      >
-        Remove
-      </BaseButton>
-      <button
-        class="ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-l border-theme-800 text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200"
-        title="Clear selection"
-        aria-label="Clear selection"
-        @click="emit('clearSelection')"
-      >
-        <Icon
-          icon="lucide:x"
-          class="h-4 w-4"
-        />
-      </button>
     </div>
   </div>
 </template>

@@ -83,11 +83,6 @@ export const useProjectsStore = defineStore('projects', () => {
     selectedTaskIdsByProject.value[projectId] = [...new Set(ids)].filter((id) => available.has(id))
   }
 
-  function toggleTaskSelection(projectId: string, taskId: string): void {
-    const ids = selectedTaskIdsByProject.value[projectId] ?? []
-    setSelectedTasks(projectId, ids.includes(taskId) ? ids.filter((id) => id !== taskId) : [...ids, taskId])
-  }
-
   function replaceTask(task: ProjectTaskDto): void {
     const tasks = tasksByProject.value[task.projectId] ?? []
     const index = tasks.findIndex((candidate) => candidate.id === task.id)
@@ -113,7 +108,7 @@ export const useProjectsStore = defineStore('projects', () => {
   }
 
   return {
-    projects, activeProjects, loaded, tasksByProject, selectedTaskIdsByProject, setSelectedTasks, toggleTaskSelection,
+    projects, activeProjects, loaded, tasksByProject, selectedTaskIdsByProject, setSelectedTasks,
     load, ensureLoaded, refreshProject, get, create, update, remove,
     loadTasks, createTask, updateTask, removeTask,
   }

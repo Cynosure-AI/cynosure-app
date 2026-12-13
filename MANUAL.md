@@ -134,6 +134,8 @@ The router provides these main destinations. Navigation presentation can vary wi
 | Settings → MCP Servers, `/settings/mcp` | MCP server configuration and discovery |
 | Settings → Tools, `/settings/tools` | Per-tool approval behavior |
 
+**Selecting several items.** Schedules, Agents, Memory, the Library and project tasks have a checkbox on every item. Shift-click another checkbox to select everything in between. A bar shows what you can do with the selection; Escape or **×** clears it. For chats in the sidebar, choose **Select** in a chat's menu, or Ctrl-click (Cmd on a Mac) a chat; then pin, move or delete them together. Pinned chats are skipped when deleting. In the Library, generated files can be downloaded together and artifacts deleted together.
+
 Settings supports search. Some settings save as a group and warn about unsaved changes when you leave; use the page's save controls where present.
 
 `/cron` links open Schedules. `/artifacts`, `/library/generated`, `/artifacts/generated` and `/artifacts/uploads` open the matching Library tab. `/tools-policy` opens Settings → Tools. Former relationship and visual-graph memory URLs redirect to documents; those graph views are no longer current features.

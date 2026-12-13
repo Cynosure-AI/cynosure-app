@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Pin, rename and delete for a chat in any sidebar list. */
+/** Pin, rename, select and delete for a chat in any sidebar list. */
 import Menu from '../shared/Menu.vue'
 import MenuItem from '../shared/MenuItem.vue'
 import MenuSeparator from '../shared/MenuSeparator.vue'
@@ -11,7 +11,7 @@ defineProps<{
   pinned?: boolean
 }>()
 
-const emit = defineEmits<{ close: []; pin: []; rename: []; delete: [] }>()
+const emit = defineEmits<{ close: []; pin: []; rename: []; select: []; delete: [] }>()
 </script>
 
 <template>
@@ -34,6 +34,12 @@ const emit = defineEmits<{ close: []; pin: []; rename: []; delete: [] }>()
       @select="emit('rename')"
     >
       Rename
+    </MenuItem>
+    <MenuItem
+      icon="lucide:square-check"
+      @select="emit('select')"
+    >
+      Select
     </MenuItem>
     <MenuSeparator />
     <MenuItem

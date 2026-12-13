@@ -9,6 +9,8 @@ import BaseButton from '../../components/shared/BaseButton.vue'
 import PageHeader from '../../components/shared/PageHeader.vue'
 import IconButton from '../../components/shared/IconButton.vue'
 import ModalDialog from '../../components/shared/ModalDialog.vue'
+import SelectionBar from '../../components/shared/SelectionBar.vue'
+import SelectionCheckbox from '../../components/shared/SelectionCheckbox.vue'
 import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
 import BaseCard from '../../components/shared/BaseCard.vue'
 import AgentSelect from '../../components/shared/AgentSelect.vue'
@@ -23,6 +25,8 @@ import { useCynoStore } from '../../stores/cyno.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import AgentAvatar from '../../components/shared/AgentAvatar.vue'
 import { askConfirm } from '../../composables/useConfirm'
+import { useSelection } from '../../composables/useSelection'
+import { nameList } from '../../utils/selection'
 
 const cyno = useCynoStore()
 const agentDefs = useAgentDefinitionsStore()
@@ -158,10 +162,14 @@ async function duplicateCronJob(job: CronJob) {
   }
 }
 
+function jobName(job: CronJob): string {
+  return job.name?.trim() || `${job.agentName} schedule`
+}
+
 function confirmDeleteCron(job: CronJob): void {
   actionError.value = ''
   void askConfirm({
-    title: `Delete “${job.name.trim() || `${job.agentName} job`}”?`,
+    title: `Delete “${jobName(job)}”?`,
     message: 'The schedule is deleted and no longer runs. Chats from earlier runs are kept.',
     confirmLabel: 'Delete schedule',
     tone: 'danger',
@@ -214,6 +222,47 @@ const jobGroups = computed(() => {
   const jobs = q ? cronJobs.value.filter(job => matchesCronFilter(job, q)) : cronJobs.value
   return groupByNextRun(jobs, now.value)
 })
+
+// ─── Several at once ─────────────────────────────────────
+
+const visibleJobs = computed(() => jobGroups.value.flatMap(group => group.items))
+const selection = useSelection(() => visibleJobs.value.map(job => job.id))
+const selectedJobs = computed(() => visibleJobs.value.filter(job => selection.isSelected(job.id)))
+const switching = ref(false)
+
+async function setSelectedEnabled(enabled: boolean): Promise<void> {
+  const jobs = selectedJobs.value.filter(job => job.enabled !== enabled)
+  switching.value = true
+  actionError.value = ''
+  try {
+    for (const job of jobs) await api.cronJobs.update(job.id, { enabled })
+  } catch (error) {
+    actionError.value = errorText(enabled ? 'Not every schedule could be enabled' : 'Not every schedule could be paused', error)
+  }
+  await loadSchedules()
+  switching.value = false
+}
+
+function confirmDeleteSelected(): void {
+  const jobs = selectedJobs.value
+  if (jobs.length === 1) return confirmDeleteCron(jobs[0])
+  actionError.value = ''
+  void askConfirm({
+    title: `Delete ${jobs.length} schedules?`,
+    message: 'They are deleted and no longer run. Chats from earlier runs are kept.',
+    detail: nameList(jobs.map(jobName)),
+    confirmLabel: 'Delete schedules',
+    tone: 'danger',
+    action: async () => {
+      for (const job of jobs) {
+        // After a failure, trying again goes on with what is left.
+        if (!selection.isSelected(job.id)) continue
+        await api.cronJobs.delete(job.id)
+        selection.remove(job.id)
+      }
+    },
+  }).then(() => loadSchedules())
+}
 
 const weekdayFormat = new Intl.DateTimeFormat([], { weekday: 'short' })
 const dayFormat = new Intl.DateTimeFormat([], { month: 'short', day: 'numeric' })
@@ -373,10 +422,19 @@ onUnmounted(() => {
               <li
                 v-for="job in group.items"
                 :key="job.id"
-                class="grid cursor-pointer grid-cols-[4.5rem_2.5rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 rounded-xl border border-l-2 border-theme-700/70 bg-theme-900/60 px-4 py-3 transition-colors hover:border-theme-600 hover:bg-theme-800/60 lg:grid-cols-[5rem_2.75rem_minmax(0,1fr)_13rem_9rem_auto_auto]"
-                :class="job.isRunning ? 'border-l-emerald-500/80' : job.enabled ? 'border-l-accent-500/70' : 'border-l-theme-600'"
+                class="grid cursor-pointer grid-cols-[1rem_4.5rem_2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 sm:gap-x-4 gap-y-3 rounded-xl border border-l-2 border-theme-700/70 bg-theme-900/60 px-4 py-3 transition-colors hover:border-theme-600 hover:bg-theme-800/60 lg:grid-cols-[1rem_5rem_2.75rem_minmax(0,1fr)_11rem_6rem_auto_auto] 2xl:grid-cols-[1rem_5rem_2.75rem_minmax(0,1fr)_13rem_9rem_auto_auto]"
+                :class="[
+                  job.isRunning ? 'border-l-emerald-500/80' : job.enabled ? 'border-l-accent-500/70' : 'border-l-theme-600',
+                  { 'ring-1 ring-accent-500/60': selection.isSelected(job.id) },
+                ]"
                 @click="openCronJob(job)"
               >
+                <SelectionCheckbox
+                  :checked="selection.isSelected(job.id)"
+                  :label="`Select ${jobName(job)}`"
+                  @toggle="selection.toggle(job.id, $event)"
+                />
+
                 <!-- When -->
                 <div class="flex h-full flex-col justify-center border-r border-theme-700/70 pr-3 leading-tight">
                   <template v-if="job.isRunning">
@@ -443,7 +501,7 @@ onUnmounted(() => {
                     :class="job.enabled ? 'text-theme-100' : 'text-theme-300'"
                     @click.stop
                   >
-                    {{ job.name || 'Unnamed job' }}
+                    {{ jobName(job) }}
                   </RouterLink>
                   <p
                     v-if="job.prompt"
@@ -551,7 +609,7 @@ onUnmounted(() => {
                 </div>
 
                 <!-- Enable: top right below lg, last column from lg on -->
-                <div class="col-start-4 row-start-1 flex items-center lg:col-start-auto lg:row-start-auto lg:h-full lg:border-l lg:border-theme-700/70 lg:pl-4">
+                <div class="col-start-5 row-start-1 flex items-center lg:col-start-auto lg:row-start-auto lg:h-full lg:border-l lg:border-theme-700/70 lg:pl-4">
                   <ToggleSwitch
                     :model-value="job.enabled"
                     :label="job.enabled ? `Pause ${job.name}` : `Enable ${job.name}`"
@@ -566,6 +624,43 @@ onUnmounted(() => {
             </ul>
           </section>
         </div>
+
+        <SelectionBar
+          :count="selectedJobs.length"
+          :total="visibleJobs.length"
+          @select-all="selection.selectAll"
+          @clear="selection.clear"
+        >
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            icon="lucide:play"
+            class="shrink-0"
+            :disabled="switching || selectedJobs.every(job => job.enabled)"
+            @click="setSelectedEnabled(true)"
+          >
+            Enable
+          </BaseButton>
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            icon="lucide:pause"
+            class="shrink-0"
+            :disabled="switching || selectedJobs.every(job => !job.enabled)"
+            @click="setSelectedEnabled(false)"
+          >
+            Pause
+          </BaseButton>
+          <BaseButton
+            variant="danger-soft"
+            size="sm"
+            icon="lucide:trash-2"
+            class="shrink-0"
+            @click="confirmDeleteSelected"
+          >
+            Delete
+          </BaseButton>
+        </SelectionBar>
       </template>
     </div>
 
@@ -648,7 +743,5 @@ onUnmounted(() => {
         </div>
       </template>
     </ModalDialog>
-
-    <!-- Delete Confirmation -->
   </div>
 </template>

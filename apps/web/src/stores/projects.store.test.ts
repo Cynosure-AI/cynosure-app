@@ -18,7 +18,7 @@ test('keeps selection per project and prunes deleted tasks on refresh and remova
   store.tasksByProject.p1 = [task('a'), task('b')]
   store.tasksByProject.p2 = [task('c')]
   store.setSelectedTasks('p1', ['a', 'a', 'b', 'missing'])
-  store.toggleTaskSelection('p2', 'c')
+  store.setSelectedTasks('p2', ['c'])
   expect(store.selectedTaskIdsByProject).toEqual({ p1: ['a', 'b'], p2: ['c'] })
 
   mocks.listTasks.mockResolvedValue([task('a')])
@@ -27,13 +27,4 @@ test('keeps selection per project and prunes deleted tasks on refresh and remova
   await store.removeTask('p1', 'a')
   expect(store.selectedTaskIdsByProject).toEqual({ p1: [], p2: ['c'] })
   expect(mocks.removeTask).toHaveBeenCalledWith('p1', 'a')
-})
-
-test('toggles each task independently', () => {
-  const store = useProjectsStore()
-  store.tasksByProject.p1 = [task('a'), task('b')]
-  store.toggleTaskSelection('p1', 'a')
-  store.toggleTaskSelection('p1', 'b')
-  store.toggleTaskSelection('p1', 'a')
-  expect(store.selectedTaskIdsByProject.p1).toEqual(['b'])
 })

@@ -2,6 +2,7 @@
 import { Icon } from "@iconify/vue";
 import type { MemoryFileStatus, MemoryFolder } from "../../api/types";
 import BaseButton from "../shared/BaseButton.vue";
+import SelectionCheckbox from "../shared/SelectionCheckbox.vue";
 import DataTable, { type Column } from "../shared/DataTable.vue";
 import type { DocumentRow, ExplorerRow, GlobalDocumentRow } from "./memory-file-explorer-types";
 import { OPT_IN_MEMORY_FOLDER_HINT } from "../../utils/memory-folder-selection";
@@ -21,7 +22,6 @@ defineProps<{
   columns: Column<ExplorerRow>[];
   selectedFiles: Set<string>;
   selectedFolders: Set<string>;
-  selectedItemCount: number;
   highlightedFolderId: string | null;
   dropTargetFolderId: string | null;
   isRowSelectable: (item: ExplorerRow) => boolean;
@@ -45,7 +45,7 @@ const emit = defineEmits<{
   openFolder: [folder: MemoryFolder, event?: MouseEvent | KeyboardEvent];
   openDocument: [fileName: string, event?: MouseEvent | KeyboardEvent];
   openContextMenu: [kind: "folder" | "document", event: MouseEvent, item: MemoryFolder | MemoryFileStatus];
-  toggleGridSelection: [item: ExplorerRow, event: MouseEvent];
+  toggleGridSelection: [item: ExplorerRow, range: boolean];
   folderDragOver: [folder: MemoryFolder, event: DragEvent];
   folderDragLeave: [folder: MemoryFolder, event: DragEvent];
   folderDrop: [folder: MemoryFolder, event: DragEvent];
@@ -217,14 +217,12 @@ function onRowDrop(item: ExplorerRow, event: DragEvent): void {
       @dragleave="emit('folderDragLeave', folder, $event)"
       @drop="emit('folderDrop', folder, $event)"
     >
-      <input
-        type="checkbox"
-        class="absolute left-3 top-3 h-4 w-4 cursor-pointer rounded border-theme-600 bg-theme-900 text-accent-fg opacity-100 transition-opacity focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-        :class="{ 'sm:!opacity-100': selectedItemCount > 0 || selectedFolders.has(folder.id) }"
+      <SelectionCheckbox
+        class="absolute left-3 top-3"
         :checked="selectedFolders.has(folder.id)"
-        :aria-label="`${selectedFolders.has(folder.id) ? 'Deselect' : 'Select'} ${folder.name}`"
-        @click.stop="emit('toggleGridSelection', rowForFolder(folder), $event)"
-      >
+        :label="`${selectedFolders.has(folder.id) ? 'Deselect' : 'Select'} ${folder.name}`"
+        @toggle="emit('toggleGridSelection', rowForFolder(folder), $event)"
+      />
       <Icon
         icon="lucide:folder"
         class="mb-3 h-8 w-8 text-status-warning"
@@ -265,15 +263,13 @@ function onRowDrop(item: ExplorerRow, event: DragEvent): void {
       @dragstart.stop="emit('documentDragStart', $event, file.fileName)"
       @dragend="emit('documentDragEnd')"
     >
-      <input
+      <SelectionCheckbox
         v-if="file.supported"
-        type="checkbox"
-        class="absolute left-3 top-3 h-4 w-4 cursor-pointer rounded border-theme-600 bg-theme-900 text-accent-fg opacity-100 transition-opacity focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-        :class="{ 'sm:!opacity-100': selectedItemCount > 0 || selectedFiles.has(file.fileName) }"
+        class="absolute left-3 top-3"
         :checked="selectedFiles.has(file.fileName)"
-        :aria-label="`${selectedFiles.has(file.fileName) ? 'Deselect' : 'Select'} ${file.fileName}`"
-        @click.stop="emit('toggleGridSelection', rowForFile(file), $event)"
-      >
+        :label="`${selectedFiles.has(file.fileName) ? 'Deselect' : 'Select'} ${file.fileName}`"
+        @toggle="emit('toggleGridSelection', rowForFile(file), $event)"
+      />
       <Icon
         :icon="fileIcon(file.extension)"
         class="mb-3 h-8 w-8"

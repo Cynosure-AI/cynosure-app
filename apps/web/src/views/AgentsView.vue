@@ -17,6 +17,7 @@ import BaseButton from '../components/shared/BaseButton.vue'
 import PageHeader from '../components/shared/PageHeader.vue'
 import IconButton from '../components/shared/IconButton.vue'
 import DataTable from '../components/shared/DataTable.vue'
+import SelectionBar from '../components/shared/SelectionBar.vue'
 import BaseCard from '../components/shared/BaseCard.vue'
 import HoverTooltip from '../components/shared/HoverTooltip.vue'
 import ModalDialog from '../components/shared/ModalDialog.vue'
@@ -27,6 +28,8 @@ import type { AgentDefinition } from '../api/types'
 import type { SelectOption } from '../components/shared/select'
 import { NEW_AGENT_BEHAVIOR } from '../utils/agent-defaults'
 import { askConfirm } from '../composables/useConfirm'
+import { useSelection } from '../composables/useSelection'
+import { nameList } from '../utils/selection'
 
 const agentDefs = useAgentDefinitionsStore()
 const agentStore = useAgentStore()
@@ -50,7 +53,6 @@ const STATE_FILTERS: SelectOption<StateFilter>[] = [
   { value: 'warning', label: 'Needs attention' },
 ]
 const page = ref(0)
-const selectedAgentIds = ref<string[]>([])
 const activeSortKey = ref<string | null>(null)
 const editProviderId = ref('')
 const editModel = ref('')
@@ -105,6 +107,15 @@ const filteredTableAgents = computed(() => tableAgents.value.filter(agent => {
   const hasIssues = Boolean(agentIssues.value.get(agent.id)?.length)
   return stateFilter.value === 'warning' ? hasIssues : agentHealth.healthByAgent.get(agent.id)?.status === 'ready'
 }))
+
+const tableRef = ref<{ editSelected: (columnKey: string, anchor: HTMLElement) => void } | null>(null)
+/** The agents on all pages that the search and filter let through. */
+const matchingAgents = computed(() => {
+  const query = searchQuery.value.trim().toLocaleLowerCase()
+  return query ? filteredTableAgents.value.filter(agent => matchesSearch(agent, query)) : filteredTableAgents.value
+})
+const selection = useSelection(() => matchingAgents.value.map(agent => agent.id))
+const { selectedIds: selectedAgentIds, visibleIds: selectedVisibleIds } = selection
 
 watch([searchQuery, stateFilter], () => { page.value = 0 })
 
@@ -171,7 +182,26 @@ function confirmDelete(agent: AgentDefinition): void {
     tone: 'danger',
     action: async () => {
       await agentDefs.remove(agent.id)
-      selectedAgentIds.value = selectedAgentIds.value.filter(item => item !== agent.id)
+      selection.remove(agent.id)
+    },
+  })
+}
+function confirmDeleteSelected(): void {
+  const agents = matchingAgents.value.filter(agent => selection.isSelected(agent.id))
+  if (agents.length === 1) return confirmDelete(agents[0])
+  void askConfirm({
+    title: `Delete ${agents.length} agents?`,
+    message: 'The agents and their settings are deleted. This cannot be undone.',
+    detail: nameList(agents.map(agent => agent.name)),
+    confirmLabel: 'Delete agents',
+    tone: 'danger',
+    action: async () => {
+      for (const agent of agents) {
+        // After a failure, trying again goes on with what is left.
+        if (!selection.isSelected(agent.id)) continue
+        await agentDefs.remove(agent.id)
+        selection.remove(agent.id)
+      }
     },
   })
 }
@@ -294,23 +324,9 @@ function formatDate(timestamp: number): string {
         />
       </RouterLink>
 
-      <div
-        v-if="selectedAgentIds.length"
-        class="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-500/25 bg-accent-500/8 px-3 py-2"
-      >
-        <p class="text-xs text-ink-secondary">
-          <span class="font-medium text-theme-200">{{ selectedAgentIds.length }} selected.</span> Double-click the Model cell to edit all selected agents.
-        </p>
-        <button
-          class="text-xs text-ink-muted hover:text-theme-200"
-          @click="selectedAgentIds = []"
-        >
-          Clear selection
-        </button>
-      </div>
-
       <DataTable
         v-if="hasAnyAgents"
+        ref="tableRef"
         v-model:selected-ids="selectedAgentIds"
         v-model:page="page"
         :items="filteredTableAgents"
@@ -590,6 +606,32 @@ function formatDate(timestamp: number): string {
           Clear filters
         </button>
       </div>
+
+      <SelectionBar
+        :count="selectedVisibleIds.length"
+        :total="matchingAgents.length"
+        @select-all="selection.selectAll"
+        @clear="selection.clear"
+      >
+        <BaseButton
+          variant="ghost"
+          size="sm"
+          icon="lucide:cpu"
+          class="shrink-0"
+          @click="tableRef?.editSelected('model', $event.currentTarget as HTMLElement)"
+        >
+          Change model
+        </BaseButton>
+        <BaseButton
+          variant="danger-soft"
+          size="sm"
+          icon="lucide:trash-2"
+          class="shrink-0"
+          @click="confirmDeleteSelected"
+        >
+          Delete
+        </BaseButton>
+      </SelectionBar>
 
       <ModalDialog
         :show="showCreateDialog"
