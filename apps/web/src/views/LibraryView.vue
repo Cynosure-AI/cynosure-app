@@ -7,6 +7,7 @@ import type { ActivityMediaItem, ActivityItem, ConversationUpload } from '../api
 import TextField from '../components/shared/TextField.vue'
 import BaseButton from '../components/shared/BaseButton.vue'
 import IconButton from '../components/shared/IconButton.vue'
+import PageHeader from '../components/shared/PageHeader.vue'
 import DocumentTypeArt from '../components/shared/DocumentTypeArt.vue'
 import LibraryPreviewModal from '../components/shared/LibraryPreviewModal.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
@@ -267,43 +268,35 @@ onUnmounted(() => {
     class="h-full overflow-y-auto"
     @scroll="handleScroll"
   >
-    <header class="page-header z-10 border-b border-theme-800/60 bg-theme-950/95 pt-5 backdrop-blur-sm sm:sticky sm:top-0 md:pt-6">
-      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8">
-        <div class="min-w-0">
-          <h1 class="text-2xl font-bold text-theme-100">
-            Library
-          </h1>
-          <p class="mt-1 text-sm leading-relaxed text-ink-muted">
-            {{ activeSection.description }}
-          </p>
-        </div>
-
-        <div class="flex w-full shrink-0 items-center gap-2 sm:w-auto">
-          <TextField
-            v-model="searchQuery"
-            type="search"
-            :placeholder="activePanel === 'uploads' ? 'Search uploads or chats' : 'Search files, agents, or chats'"
-            :aria-label="`Search ${activePanel === 'uploads' ? 'uploads' : 'generated files'}`"
-            class="flex-1 sm:w-80 sm:flex-none"
-          />
-          <IconButton
-            icon="lucide:refresh-cw"
-            :label="`Refresh ${activePanel}`"
-            variant="outline"
-            size="lg"
-            :loading="loading"
-            @click="loadEntries(true)"
-          />
-        </div>
-      </div>
-
-      <TabBar
-        :model-value="activePanel"
-        :tabs="tabs"
-        class="mx-auto mt-4 max-w-7xl px-4 sm:px-6 lg:px-8"
-        @update:model-value="selectPanel"
-      />
-    </header>
+    <PageHeader
+      title="Library"
+      :description="activeSection.description"
+    >
+      <template #actions>
+        <TextField
+          v-model="searchQuery"
+          type="search"
+          :placeholder="activePanel === 'uploads' ? 'Search uploads or chats' : 'Search files, agents, or chats'"
+          :aria-label="`Search ${activePanel === 'uploads' ? 'uploads' : 'generated files'}`"
+          class="flex-1 sm:w-72 sm:flex-initial"
+        />
+        <IconButton
+          icon="lucide:refresh-cw"
+          :label="`Refresh ${activePanel}`"
+          variant="outline"
+          size="lg"
+          :loading="loading"
+          @click="loadEntries(true)"
+        />
+      </template>
+      <template #tabs>
+        <TabBar
+          :model-value="activePanel"
+          :tabs="tabs"
+          @update:model-value="selectPanel"
+        />
+      </template>
+    </PageHeader>
 
     <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <div class="mb-6 flex items-center justify-between gap-3">

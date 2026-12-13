@@ -9,6 +9,7 @@ import type {
 } from "../../api/types";
 import { Icon } from "@iconify/vue";
 import BaseButton from "../../components/shared/BaseButton.vue";
+import PageHeader from "../../components/shared/PageHeader.vue";
 import AgentSelect from "../../components/shared/AgentSelect.vue";
 import FormField from "../../components/shared/FormField.vue";
 import SelectField from "../../components/shared/SelectField.vue";
@@ -237,113 +238,96 @@ onMounted(loadJob);
 
 <template>
   <div class="h-full overflow-y-auto">
-    <header
+    <PageHeader
       v-if="job"
-      class="page-header z-10 border-b border-theme-800/60 bg-theme-950/95 py-4 backdrop-blur-sm sm:sticky sm:top-0 sm:py-5"
+      :title="cronName || 'Unnamed scheduled job'"
+      back-to="/cron"
+      back-label="Scheduled Jobs"
     >
-      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <BaseButton
-            variant="ghost"
-            icon="lucide:arrow-left"
+      <template #actions>
+        <div class="flex items-center gap-2">
+          <span class="text-sm text-theme-300">Enabled</span>
+          <ToggleSwitch
+            :model-value="cronEnabled"
             :disabled="saving"
-            aria-label="Back to scheduled jobs"
-            @click="router.push('/cron')"
-          >
-            <span>Scheduled Jobs</span>
-          </BaseButton>
-          <div class="flex flex-wrap items-center justify-end gap-3">
-            <div class="flex items-center gap-2">
-              <span class="text-sm text-theme-300">Enabled</span>
-              <ToggleSwitch
-                :model-value="cronEnabled"
-                :disabled="saving"
-                label="Enable scheduled job"
-                size="md"
-                color="emerald"
-                @update:model-value="!saving && (cronEnabled = $event)"
-              />
-            </div>
-            <span
-              v-if="saveMessage && !isDirty"
-              class="text-sm text-status-green"
-              role="status"
-            >{{ saveMessage }}</span>
-            <span
-              v-else-if="isDirty"
-              class="text-sm text-status-warning"
-            >Unsaved changes</span>
-            <BaseButton
-              variant="primary"
-              class="header-save-action"
-              :disabled="saving || !isDirty || !scheduleExpression"
-              @click="save"
-            >
-              {{ saving ? "Saving…" : "Save Changes" }}
-            </BaseButton>
-          </div>
+            label="Enable scheduled job"
+            size="md"
+            color="emerald"
+            @update:model-value="!saving && (cronEnabled = $event)"
+          />
         </div>
-
-        <div class="mt-3 flex min-w-0 items-center gap-3">
-          <button
-            type="button"
-            class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-linear-to-br from-sky-500/20 to-indigo-500/20 transition-shadow hover:ring-2 hover:ring-accent-500/60"
-            :disabled="saving"
-            :title="`Open ${job.agentName} agent details`"
-            :aria-label="`Open ${job.agentName} agent details`"
-            @click="router.push(job.agentId ? `/agents/${job.agentId}` : { name: 'cyno' })"
-          >
-            <AgentAvatar
-              :name="job.agentName || cyno.name"
-              :icon-url="job.agentIconUrl"
-              :avatar="job.agentId ? agentDefs.get(job.agentId)?.avatar : cyno.avatar"
-              :pending="job.agentId ? !agentDefs.loaded : !cyno.profile"
-              :mood="job.conversationId ? 'sleepy' : 'idle'"
-              animate="always"
-            />
-          </button>
-          <div class="min-w-0">
-            <h1 class="break-words text-2xl font-bold leading-tight text-theme-100">
-              {{ cronName || "Unnamed scheduled job" }}
-            </h1>
-            <div
-              class="flex mt-1 items-center gap-2 text-xs"
-              :class="stateMeta.color"
-            >
-              <Icon
-                :icon="stateMeta.icon"
-                class="h-4 w-4"
-                :class="{ 'animate-spin': stateMeta.spin }"
-              />
-              <span>{{ stateMeta.label }}</span>
-              <span class="text-ink-muted">{{ stateMeta.description }}</span>
-            </div>
-          </div>
-        </div>
-
-
-        <p
-          v-if="saveError"
-          class="mt-3 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-sm text-status-danger"
-          role="alert"
+        <span
+          v-if="saveMessage && !isDirty"
+          class="text-sm text-status-green"
+          role="status"
+        >{{ saveMessage }}</span>
+        <span
+          v-else-if="isDirty"
+          class="text-sm text-status-warning"
+        >Unsaved changes</span>
+        <BaseButton
+          variant="primary"
+          class="header-save-action"
+          :disabled="saving || !isDirty || !scheduleExpression"
+          @click="save"
         >
-          {{ saveError }}
-        </p>
+          {{ saving ? "Saving…" : "Save Changes" }}
+        </BaseButton>
+      </template>
+      <template #icon>
+        <button
+          type="button"
+          class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-linear-to-br from-sky-500/20 to-indigo-500/20 transition-shadow hover:ring-2 hover:ring-accent-500/60"
+          :disabled="saving"
+          :title="`Open ${job.agentName} agent details`"
+          :aria-label="`Open ${job.agentName} agent details`"
+          @click="router.push(job.agentId ? `/agents/${job.agentId}` : { name: 'cyno' })"
+        >
+          <AgentAvatar
+            :name="job.agentName || cyno.name"
+            :icon-url="job.agentIconUrl"
+            :avatar="job.agentId ? agentDefs.get(job.agentId)?.avatar : cyno.avatar"
+            :pending="job.agentId ? !agentDefs.loaded : !cyno.profile"
+            :mood="job.conversationId ? 'sleepy' : 'idle'"
+            animate="always"
+          />
+        </button>
+      </template>
+      <template #description>
+        <div
+          class="flex mt-1 items-center gap-2 text-xs"
+          :class="stateMeta.color"
+        >
+          <Icon
+            :icon="stateMeta.icon"
+            class="h-4 w-4 shrink-0"
+            :class="{ 'animate-spin': stateMeta.spin }"
+          />
+          <span>{{ stateMeta.label }}</span>
+          <span class="text-ink-muted">{{ stateMeta.description }}</span>
+        </div>
+      </template>
+      <p
+        v-if="saveError"
+        class="mt-3 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-sm text-status-danger"
+        role="alert"
+      >
+        {{ saveError }}
+      </p>
 
-        <dl class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
-          <div class="flex items-center gap-1">
-            <dt>Created</dt><dd class="text-ink-secondary">
-              {{ formatTimestamp(job.createdAt) }}
-            </dd>
-          </div>
-          <div class="flex items-center gap-1">
-            <dt>Last changed</dt><dd class="text-ink-secondary">
-              {{ formatTimestamp(job.updatedAt) }}
-            </dd>
-          </div>
-        </dl>
-      </div>
-    </header>
+      <dl class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
+        <div class="flex items-center gap-1">
+          <dt>Created</dt><dd class="text-ink-secondary">
+            {{ formatTimestamp(job.createdAt) }}
+          </dd>
+        </div>
+        <div class="flex items-center gap-1">
+          <dt>Last changed</dt><dd class="text-ink-secondary">
+            {{ formatTimestamp(job.updatedAt) }}
+          </dd>
+        </div>
+      </dl>
+    </PageHeader>
 
     <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <div

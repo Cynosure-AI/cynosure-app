@@ -6,6 +6,7 @@ import type { AgentDefinition, CronJob } from '../../api/types'
 import type { ProjectDto } from '@shared/types'
 import { Icon } from '@iconify/vue'
 import BaseButton from '../../components/shared/BaseButton.vue'
+import PageHeader from '../../components/shared/PageHeader.vue'
 import IconButton from '../../components/shared/IconButton.vue'
 import ModalDialog from '../../components/shared/ModalDialog.vue'
 import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
@@ -256,35 +257,28 @@ onUnmounted(() => {
 
 <template>
   <div class="h-full overflow-y-auto">
-    <header class="page-header z-10 border-b border-theme-800/60 bg-theme-950/95 py-4 backdrop-blur-sm sm:sticky sm:top-0 sm:py-5">
-      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8">
-        <div class="min-w-0">
-          <h1 class="text-2xl font-bold text-theme-100">
-            Scheduled Jobs
-          </h1>
-          <p class="mt-1 text-sm leading-relaxed text-ink-muted">
-            Run agents automatically on a recurring schedule
-          </p>
-        </div>
-        <div class="flex w-full min-w-0 items-center gap-2 sm:w-auto">
-          <TextField
-            v-model="cronFilter"
-            type="search"
-            placeholder="Filter scheduled jobs…"
-            aria-label="Search scheduled jobs"
-            class="flex-1 sm:w-80 sm:flex-none"
-          />
-          <BaseButton
-            variant="primary"
-            icon="lucide:plus"
-            class="shrink-0"
-            @click="openAddCronDialog"
-          >
-            New Scheduled Job
-          </BaseButton>
-        </div>
-      </div>
-    </header>
+    <PageHeader
+      title="Scheduled Jobs"
+      description="Run agents automatically on a recurring schedule"
+    >
+      <template #actions>
+        <TextField
+          v-model="cronFilter"
+          type="search"
+          placeholder="Filter scheduled jobs…"
+          aria-label="Search scheduled jobs"
+          class="flex-1 sm:w-72 sm:flex-initial"
+        />
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
+          class="shrink-0"
+          @click="openAddCronDialog"
+        >
+          New Scheduled Job
+        </BaseButton>
+      </template>
+    </PageHeader>
 
     <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <p

@@ -20,8 +20,8 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-    <div class="flex min-w-0 items-center gap-2">
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex min-w-0 flex-1 basis-72 items-center gap-2">
       <div class="flex shrink-0 items-center rounded-lg border border-theme-700/70 bg-control-surface p-0.5">
         <IconButton
           icon="lucide:house"
@@ -48,7 +48,7 @@ const emit = defineEmits<{
 
       <nav
         v-if="segments.length"
-        class="flex min-w-0 flex-1 items-center overflow-x-auto rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-xs"
+        class="flex min-w-0 items-center overflow-x-auto rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-xs"
         aria-label="Memory folder path"
       >
         <template
@@ -74,7 +74,7 @@ const emit = defineEmits<{
     </div>
     <div
       v-if="$slots.actions"
-      class="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap"
+      class="flex max-w-full flex-wrap items-center gap-2"
     >
       <slot name="actions" />
     </div>

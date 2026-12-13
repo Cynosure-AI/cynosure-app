@@ -5,6 +5,8 @@ import { Icon } from "@iconify/vue";
 import { api } from "../api/client";
 import type { MemoryFolder } from "../api/types";
 import IconButton from "../components/shared/IconButton.vue";
+import PageHeader from "../components/shared/PageHeader.vue";
+import TabBar, { type TabDef } from "../components/shared/TabBar.vue";
 import MemoryFolderDialogs from "../components/memory/MemoryFolderDialogs.vue";
 import MemoryDocumentSection from "../components/memory/MemoryDocumentSection.vue";
 
@@ -13,14 +15,20 @@ const spacesLoading = ref(false);
 const selectedFolderId = ref<string | null>(null);
 const folderDialogs = ref<InstanceType<typeof MemoryFolderDialogs> | null>(null);
 const actionError = ref("");
-const activeDocumentView = ref<"folder" | "recent" | "trash">("folder");
+type DocumentView = "folder" | "recent" | "trash";
+const DOCUMENT_VIEWS: TabDef<DocumentView>[] = [
+  { value: "folder", label: "Folders", icon: "lucide:folder" },
+  { value: "recent", label: "Recent", icon: "lucide:history" },
+  { value: "trash", label: "Trash", icon: "lucide:trash-2" },
+];
+const activeDocumentView = ref<DocumentView>("folder");
 
 const route = useRoute();
 const router = useRouter();
 const linkedFolderId = computed(() => typeof route.query.folder === "string" ? route.query.folder : "");
 const linkedFileName = computed(() => typeof route.query.file === "string" ? route.query.file : "");
 
-function selectDocumentView(view: "folder" | "recent" | "trash") {
+function selectDocumentView(view: DocumentView) {
   activeDocumentView.value = view;
 }
 
@@ -86,50 +94,17 @@ onMounted(() => loadFolders());
   <div class="relative h-full min-w-0 overflow-y-auto">
     <div class="min-h-full min-w-0">
       <main class="flex min-h-full min-w-0 flex-col">
-        <header class="page-header z-10 border-b border-theme-700/60 bg-page-header/95 py-4 backdrop-blur-sm sm:sticky sm:top-0 sm:py-5">
-          <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div class="min-w-0">
-                <h1 class="text-2xl font-bold text-theme-100">
-                  Memory
-                </h1>
-                <p class="mt-1 text-sm leading-relaxed text-ink-muted">
-                  Browse folders, upload files, and manage indexed memory documents.
-                </p>
-              </div>
-              <div class="flex shrink-0 items-center gap-2 self-start">
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors"
-                  :class="activeDocumentView === 'recent'
-                    ? 'border-accent-500/40 bg-accent-500/10 text-accent-fg'
-                    : 'border-theme-700/70 bg-control-surface text-ink-secondary hover:border-theme-700 hover:text-theme-200'"
-                  @click="selectDocumentView('recent')"
-                >
-                  <Icon
-                    icon="lucide:history"
-                    class="h-4 w-4"
-                  />
-                  Recent Documents
-                </button>
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors"
-                  :class="activeDocumentView === 'trash'
-                    ? 'border-red-500/35 bg-red-500/10 text-red-300'
-                    : 'border-theme-700/70 bg-control-surface text-ink-secondary hover:border-theme-700 hover:text-theme-200'"
-                  @click="selectDocumentView('trash')"
-                >
-                  <Icon
-                    icon="lucide:trash-2"
-                    class="h-4 w-4"
-                  />
-                  Trash
-                </button>
-              </div>
-            </div>
-          </div>
-        </header>
+        <PageHeader
+          title="Memory"
+          description="Browse folders, upload files, and manage indexed memory documents."
+        >
+          <template #tabs>
+            <TabBar
+              v-model="activeDocumentView"
+              :tabs="DOCUMENT_VIEWS"
+            />
+          </template>
+        </PageHeader>
 
         <p
           v-if="actionError"

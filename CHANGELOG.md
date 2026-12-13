@@ -69,6 +69,10 @@ All notable changes to Cynosure are documented in this file.
 - **Buttons share one look:** the same kind of button now has the same size,
   color and disabled state on every page. Confirming a deletion is always solid
   red, and a main button that cannot be used yet is grey.
+- **All pages share one header:** the title, search, buttons and tabs are always
+  in the same place, and the header stays visible while you scroll.
+- **Memory has tabs** for Folders, Recent and Trash, instead of two buttons.
+- The search on the Artifacts page is always visible.
 - **Every confirmation looks and works the same**, including unsaved changes and
   risky tools, which used the browser's own box. Errors appear in the question, so
   you can try again. Deleting project tasks now asks first.
@@ -86,6 +90,8 @@ All notable changes to Cynosure are documented in this file.
   in the desktop app, and text typed after a link became part of it.
 - The history of a new memory document can be opened without reopening it, and
   restoring a revision warns about unsaved changes.
+- The buttons above the memory folders no longer cover the folder path in medium
+  windows, and the Activity search field is no longer squashed on phones.
 - A failed deletion of an agent or channel no longer goes unnoticed.
 - **Scheduled jobs keep their month:** opening and saving a job with a schedule
   like `0 9 24 12 *` turned the yearly run into a monthly one.

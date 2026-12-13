@@ -6,6 +6,7 @@ import McpAddServerDialog from '../../components/settings/mcp/McpAddServerDialog
 import McpBrowseTab from '../../components/settings/mcp/McpBrowseTab.vue'
 import McpInstalledTab from '../../components/settings/mcp/McpInstalledTab.vue'
 import TextField from '../../components/shared/TextField.vue'
+import PageHeader from '../../components/shared/PageHeader.vue'
 import MenuItem from '../../components/shared/MenuItem.vue'
 import SplitButton from '../../components/shared/SplitButton.vue'
 import TabBar, { type TabDef } from '../../components/shared/TabBar.vue'
@@ -43,18 +44,21 @@ function openServer(id: string): void {
 
 <template>
   <div class="h-full overflow-y-auto">
-    <header class="page-header relative z-10 border-b border-theme-800/60 bg-theme-950 pt-5 sm:sticky sm:top-0 md:pt-6">
-      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8">
-        <div class="min-w-0">
-          <h1 class="text-2xl font-bold text-theme-100">
-            MCP Servers
-          </h1>
-          <p class="mt-1 text-sm leading-relaxed text-ink-muted">
-            Connect apps and services that give your agents extra tools.
-          </p>
-        </div>
+    <PageHeader
+      title="MCP Servers"
+      description="Connect apps and services that give your agents extra tools."
+    >
+      <template #actions>
+        <TextField
+          v-if="activePanel === 'installed' && servers.length"
+          v-model="installedFilter"
+          type="search"
+          placeholder="Filter installed servers…"
+          aria-label="Filter installed servers"
+          class="flex-1 sm:w-72 sm:flex-initial"
+        />
         <SplitButton
-          class="h-9 self-start text-sm font-medium"
+          class="h-9 text-sm font-medium"
           primary-label="Add a server manually"
           menu-label="More ways to add a server"
           @primary="showAddDialog = true"
@@ -81,24 +85,14 @@ function openServer(id: string): void {
             </MenuItem>
           </template>
         </SplitButton>
-      </div>
-
-      <div class="mx-auto mt-4 flex max-w-7xl flex-col gap-3 px-4 sm:flex-row sm:items-end sm:px-6 lg:px-8">
+      </template>
+      <template #tabs>
         <TabBar
           v-model="activePanel"
           :tabs="tabs"
-          class="min-w-0 flex-1"
         />
-        <TextField
-          v-if="activePanel === 'installed' && servers.length"
-          v-model="installedFilter"
-          type="search"
-          placeholder="Filter installed servers…"
-          aria-label="Filter installed servers"
-          class="mb-3 shrink-0 sm:mb-1.5 sm:w-64"
-        />
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <McpBrowseTab

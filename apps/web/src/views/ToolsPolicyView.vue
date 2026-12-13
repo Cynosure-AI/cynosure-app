@@ -2,6 +2,7 @@
 import { askRiskyTools } from '../composables/useConfirm'
 import TextField from '../components/shared/TextField.vue'
 import BaseButton from '@/components/shared/BaseButton.vue'
+import PageHeader from '../components/shared/PageHeader.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../api/client'
@@ -365,29 +366,26 @@ onMounted(() => {
 
 <template>
   <div class="h-full overflow-y-auto">
-    <header class="page-header z-10 border-b border-theme-800/60 bg-theme-950/95 py-4 backdrop-blur-sm sm:sticky sm:top-0 sm:py-5">
-      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8">
-        <div class="min-w-0">
-          <h1 class="text-2xl font-bold text-theme-100">
-            Tools
-          </h1>
-          <p class="mt-1 max-w-3xl text-sm leading-relaxed text-ink-muted">
-            Set the approval behaviour for every registered MCP and built-in tool. <strong class="text-ink-secondary">Allow</strong> lets the agent call a tool without asking; <strong class="text-ink-secondary">Ask</strong> pauses for your approval; <strong class="text-ink-secondary">Default</strong> follows each tool's behavior annotations (read-only tools are allowed, everything else asks).
-          </p>
-        </div>
+    <PageHeader
+      title="Tools"
+      description="Choose which MCP and built-in tools agents may use without asking you."
+    >
+      <template #actions>
         <BaseButton
           to="/settings/mcp"
           variant="primary"
           icon="lucide:plus"
-          class="shrink-0 self-start"
         >
           Add Tools
         </BaseButton>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <div class="space-y-3">
+        <p class="max-w-3xl text-sm leading-relaxed text-ink-muted">
+          <strong class="text-ink-secondary">Allow</strong> lets the agent call a tool without asking; <strong class="text-ink-secondary">Ask</strong> pauses for your approval; <strong class="text-ink-secondary">Default</strong> follows each tool's behavior annotations (read-only tools are allowed, everything else asks).
+        </p>
         <div class="flex flex-col gap-3 rounded-xl border border-theme-800 bg-theme-900 p-4">
           <TextField
             v-model="filterText"

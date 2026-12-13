@@ -10,6 +10,7 @@ import FormField from '../../components/shared/FormField.vue'
 import TextField from '../../components/shared/TextField.vue'
 import BaseButton from '../../components/shared/BaseButton.vue'
 import IconButton from '../../components/shared/IconButton.vue'
+import PageHeader from '../../components/shared/PageHeader.vue'
 import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
 import McpServerForm from '../../components/settings/mcp/McpServerForm.vue'
 import McpServerIcon from '../../components/settings/mcp/McpServerIcon.vue'
@@ -207,84 +208,57 @@ const primaryAction = computed(() => {
 
 <template>
   <div class="h-full overflow-y-auto">
-    <div class="mx-auto max-w-6xl px-4 pt-5 pb-28 sm:px-6 md:pt-6 lg:px-8">
-      <RouterLink
-        :to="{ name: 'settings-mcp' }"
-        class="inline-flex items-center gap-1.5 text-sm text-ink-muted transition hover:text-theme-200"
+    <PageHeader
+      :title="server ? displayServerName(server) : ready ? 'Server not found' : 'MCP server'"
+      :description="server
+        ? [originLabel(server.origin), serverDescription(server)].filter(Boolean).join(' · ')
+        : ready ? 'It may have been removed.' : undefined"
+      :back-to="{ name: 'settings-mcp' }"
+      back-label="MCP Servers"
+    >
+      <template
+        v-if="server"
+        #icon
       >
-        <Icon
-          icon="lucide:arrow-left"
-          class="h-4 w-4"
+        <McpServerIcon
+          :server="server"
+          size="lg"
         />
-        MCP Servers
-      </RouterLink>
+      </template>
+      <template
+        v-if="server"
+        #actions
+      >
+        <span class="inline-flex items-center gap-2 text-sm text-theme-300">
+          {{ server.enabled ? 'Enabled' : 'Disabled' }}
+          <ToggleSwitch
+            :model-value="server.enabled"
+            :disabled="busy"
+            :label="server.enabled ? `Disable ${server.name}` : `Enable ${server.name}`"
+            size="md"
+            color="green"
+            @update:model-value="toggleServer(server.id)"
+          />
+        </span>
+        <BaseButton
+          v-if="primaryAction"
+          variant="primary"
+          :icon="primaryAction.icon"
+          :loading="busy"
+          @click="primaryAction.run()"
+        >
+          {{ busy ? 'Connecting…' : primaryAction.label }}
+        </BaseButton>
+      </template>
+    </PageHeader>
 
+    <div class="mx-auto max-w-7xl px-4 pt-1 pb-28 sm:px-6 lg:px-8">
       <div
         v-if="!server && !ready"
-        class="mt-8 h-24 animate-pulse rounded-2xl bg-theme-900/50"
+        class="mt-5 h-24 animate-pulse rounded-2xl bg-theme-900/50"
       />
 
-      <div
-        v-else-if="!server"
-        class="mt-16 flex flex-col items-center text-center"
-      >
-        <Icon
-          icon="lucide:plug-zap"
-          class="h-10 w-10 text-ink-faint"
-        />
-        <h1 class="mt-3 text-lg font-medium text-theme-100">
-          Server not found
-        </h1>
-        <p class="mt-1 text-sm text-ink-muted">
-          It may have been removed.
-        </p>
-      </div>
-
-      <template v-else>
-        <header class="page-header mt-4 flex flex-wrap items-start gap-4 border-b border-theme-800 pb-5">
-          <McpServerIcon
-            :server="server"
-            size="lg"
-          />
-          <div class="min-w-0 flex-1">
-            <h1 class="truncate text-2xl font-semibold tracking-tight text-theme-100">
-              {{ displayServerName(server) }}
-            </h1>
-            <p class="mt-0.5 truncate text-sm text-ink-muted">
-              {{ originLabel(server.origin) }}<template v-if="serverDescription(server)">
-                · {{ serverDescription(server) }}
-              </template>
-            </p>
-          </div>
-          <div class="flex shrink-0 items-center gap-3">
-            <button
-              v-if="primaryAction"
-              type="button"
-              :disabled="busy"
-              class="accent-action inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent-600 px-3.5 text-sm font-medium text-accent-on transition hover:bg-accent-500 disabled:opacity-60"
-              @click="primaryAction.run()"
-            >
-              <Icon
-                :icon="busy ? 'lucide:loader-2' : primaryAction.icon"
-                class="h-4 w-4"
-                :class="{ 'animate-spin': busy }"
-              />
-              {{ busy ? 'Connecting...' : primaryAction.label }}
-            </button>
-            <span class="inline-flex items-center gap-2 text-sm text-theme-300">
-              {{ server.enabled ? 'Enabled' : 'Disabled' }}
-              <ToggleSwitch
-                :model-value="server.enabled"
-                :disabled="busy"
-                :label="server.enabled ? `Disable ${server.name}` : `Enable ${server.name}`"
-                size="md"
-                color="green"
-                @update:model-value="toggleServer(server.id)"
-              />
-            </span>
-          </div>
-        </header>
-
+      <template v-else-if="server">
         <div
           v-if="actionError[server.id]"
           class="mt-5 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-status-danger"

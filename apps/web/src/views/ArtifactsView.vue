@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useLocalStorage } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
@@ -12,6 +12,7 @@ import { ARTIFACT_TYPE_META } from '../components/artifacts/artifact-meta'
 import TextField from '../components/shared/TextField.vue'
 import BaseButton from '../components/shared/BaseButton.vue'
 import IconButton from '../components/shared/IconButton.vue'
+import PageHeader from '../components/shared/PageHeader.vue'
 import ArtifactThumbnail from '../components/artifacts/ArtifactThumbnail.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
 import { formatRelativeTime } from '../utils/project-format'
@@ -37,8 +38,6 @@ const loading = ref(true)
 const loadingMore = ref(false)
 const error = ref<string | null>(null)
 const searchQuery = ref('')
-const searchOpen = ref(false)
-const searchInput = ref<InstanceType<typeof TextField> | null>(null)
 const typeFilter = ref<ArtifactType | 'all'>('all')
 const viewMode = useLocalStorage<'grid' | 'list'>(SK_ARTIFACT_GALLERY_VIEW, 'grid')
 const startingType = ref<ArtifactType | null>(null)
@@ -88,21 +87,6 @@ watch(searchQuery, () => {
 watch(() => store.revision, () => void load(true))
 onUnmounted(() => clearTimeout(searchTimer))
 
-async function openSearch(): Promise<void> {
-  searchOpen.value = true
-  await nextTick()
-  searchInput.value?.focus()
-}
-
-function closeSearchIfEmpty(): void {
-  if (!searchQuery.value) searchOpen.value = false
-}
-
-function clearSearch(): void {
-  searchQuery.value = ''
-  searchOpen.value = false
-}
-
 function openArtifact(item: ArtifactSummary): void {
   void router.push({ name: 'artifact-detail', params: { id: item.id } })
 }
@@ -143,49 +127,33 @@ function formatDate(ms: number): string {
 
 <template>
   <div class="h-full overflow-y-auto">
-    <header class="page-header z-10 border-b border-theme-800/60 bg-theme-950/95 pt-5 backdrop-blur-sm sm:sticky sm:top-0 md:pt-6">
-      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8">
-        <div class="min-w-0">
-          <h1 class="text-2xl font-bold text-theme-100">
-            Artifacts
-          </h1>
-          <p class="mt-1 text-sm leading-relaxed text-ink-muted">
-            Apps, pages, diagrams and documents built in your chats.
-          </p>
-        </div>
-        <div class="flex items-center gap-1">
-          <TextField
-            v-if="searchOpen || searchQuery"
-            ref="searchInput"
-            v-model="searchQuery"
-            type="search"
-            placeholder="Search titles or chats"
-            aria-label="Search artifacts"
-            class="w-56 sm:w-72"
-            @blur="closeSearchIfEmpty"
-            @keydown.esc="clearSearch"
-          />
-          <IconButton
-            v-else
-            icon="lucide:search"
-            label="Search artifacts"
-            title="Search"
-            @click="openSearch"
-          />
-          <IconButton
-            :icon="viewMode === 'grid' ? 'lucide:list' : 'lucide:layout-grid'"
-            :label="viewMode === 'grid' ? 'Show as list' : 'Show as grid'"
-            @click="viewMode = viewMode === 'grid' ? 'list' : 'grid'"
-          />
-        </div>
-      </div>
-
-      <TabBar
-        v-model="typeFilter"
-        :tabs="tabs"
-        class="mx-auto mt-4 max-w-7xl px-4 sm:px-6 lg:px-8"
-      />
-    </header>
+    <PageHeader
+      title="Artifacts"
+      description="Apps, pages, diagrams and documents built in your chats."
+    >
+      <template #actions>
+        <TextField
+          v-model="searchQuery"
+          type="search"
+          placeholder="Search titles or chats"
+          aria-label="Search artifacts"
+          class="flex-1 sm:w-72 sm:flex-initial"
+        />
+        <IconButton
+          :icon="viewMode === 'grid' ? 'lucide:list' : 'lucide:layout-grid'"
+          :label="viewMode === 'grid' ? 'Show as list' : 'Show as grid'"
+          variant="outline"
+          size="lg"
+          @click="viewMode = viewMode === 'grid' ? 'list' : 'grid'"
+        />
+      </template>
+      <template #tabs>
+        <TabBar
+          v-model="typeFilter"
+          :tabs="tabs"
+        />
+      </template>
+    </PageHeader>
 
     <div class="isolate mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <RouterLink

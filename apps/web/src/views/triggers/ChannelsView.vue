@@ -30,10 +30,8 @@ if (!agentDefs.loaded) void agentDefs.load()
 const route = useRoute()
 const router = useRouter()
 const props = withDefaults(defineProps<{
-  embedded?: boolean
   visibleSections?: string[]
 }>(), {
-  embedded: false,
   visibleSections: () => []
 })
 const emit = defineEmits<{ 'dirty-change': [dirty: boolean] }>()
@@ -262,7 +260,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div :class="props.embedded ? '' : 'h-full overflow-y-auto'">
+  <div>
     <ChannelDetailView
       v-if="selectedChannelId"
       :channel-id="selectedChannelId"
@@ -271,34 +269,8 @@ onUnmounted(() => {
       @dirty-change="detailDirty = $event"
     />
 
-    <div
-      v-else
-      :class="props.embedded ? 'max-w-none' : 'mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8'"
-    >
-      <div
-        v-if="!props.embedded"
-        class="flex items-center justify-between mb-6"
-      >
-        <div>
-          <h1 class="text-2xl font-bold text-theme-100">
-            Channels
-          </h1>
-          <p class="text-sm text-ink-muted mt-1">
-            Connect messaging platforms to interact with agents
-          </p>
-        </div>
-        <BaseButton
-          variant="primary"
-          icon="lucide:plus"
-          @click="openAddDialog"
-        >
-          Add Channel
-        </BaseButton>
-      </div>
-      <div
-        v-else
-        class="flex justify-end mb-4"
-      >
+    <template v-else>
+      <div class="flex justify-end mb-4">
         <BaseButton
           variant="primary"
           icon="lucide:plus"
@@ -309,7 +281,7 @@ onUnmounted(() => {
       </div>
 
       <SettingsSubheading
-        v-if="props.embedded && showSection('channel-management')"
+        v-if="showSection('channel-management')"
         label="Channel Management"
       />
       <!-- Loading -->
@@ -474,14 +446,14 @@ onUnmounted(() => {
           :message="toggleError"
         />
       </div>
-    </div>
+    </template>
 
     <ModalDialog
       :show="showAddDialog"
       title="Add Channel"
       icon="lucide:radio"
       max-width="max-w-lg"
-      :layer="props.embedded ? 'nested' : 'default'"
+      layer="nested"
       @close="closeAddDialog"
     >
       <div class="space-y-4">

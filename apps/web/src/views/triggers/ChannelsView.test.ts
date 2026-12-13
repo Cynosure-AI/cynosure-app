@@ -53,7 +53,7 @@ describe('ChannelsView editing', () => {
   })
 
   test('opens and closes the channel editor in place without navigating', async () => {
-    const wrapper = shallowMount(ChannelsView, { props: { embedded: true } })
+    const wrapper = shallowMount(ChannelsView)
     await flushPromises()
 
     await wrapper.get('[data-testid="channel-row"]').trigger('click')
@@ -73,7 +73,7 @@ describe('ChannelsView editing', () => {
   test('opens a deep-linked channel inside settings', async () => {
     mocks.route.query = { channel: 'channel-1' }
 
-    const wrapper = shallowMount(ChannelsView, { props: { embedded: true } })
+    const wrapper = shallowMount(ChannelsView)
     await flushPromises()
 
     expect(wrapper.getComponent(ChannelDetailView).props('channelId')).toBe('channel-1')

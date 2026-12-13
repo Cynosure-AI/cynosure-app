@@ -9,6 +9,7 @@ import { useMemoryJobsStore } from "../stores/memory-jobs.store";
 import { SK_ACTIVITY_LOG_FILTERS } from "../utils/storage-keys";
 import TextField from "../components/shared/TextField.vue";
 import BaseButton from "../components/shared/BaseButton.vue";
+import PageHeader from "../components/shared/PageHeader.vue";
 import Menu from "../components/shared/Menu.vue";
 import MenuItem from "../components/shared/MenuItem.vue";
 import MenuSeparator from "../components/shared/MenuSeparator.vue";
@@ -596,46 +597,37 @@ watch(searchQuery, () => {
     class="h-full overflow-y-auto"
     @scroll.passive="handleScroll"
   >
-    <header class="page-header z-10 border-b border-theme-800/60 bg-theme-950/95 py-4 backdrop-blur-sm sm:sticky sm:top-0 sm:py-5">
-      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8">
-        <div>
-          <h1 class="text-2xl font-bold text-theme-100">
-            Activity Log
-          </h1>
-          <p class="mt-1 max-w-3xl text-sm leading-relaxed text-ink-muted">
-            Running work and a timeline of chats, channel conversations, cron runs, memory indexing, dreams, and generated files.
-          </p>
-        </div>
-        <div class="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end">
-          <div class="flex gap-2">
-            <BaseButton
-              :variant="knownActiveWorkCount > 0 ? 'danger-soft' : 'secondary'"
-              icon="lucide:square-stop"
-              class="flex-1 sm:flex-none"
-              :class="{ 'border border-red-500/35': knownActiveWorkCount > 0 }"
-              @click="stopAllActivity"
-            >
-              Stop All
-            </BaseButton>
-            <BaseButton
-              icon="lucide:refresh-cw"
-              :loading="loading"
-              class="flex-1 sm:flex-none"
-              @click="loadActivity"
-            >
-              Refresh
-            </BaseButton>
-          </div>
-          <p
-            v-if="stopAllMessage"
-            class="text-xs text-ink-secondary"
-            role="status"
-          >
-            {{ stopAllMessage }}
-          </p>
-        </div>
-      </div>
-    </header>
+    <PageHeader
+      title="Activity Log"
+      description="Running work, and a timeline of chats, scheduled runs, memory indexing and generated files."
+    >
+      <template #actions>
+        <BaseButton
+          :variant="knownActiveWorkCount > 0 ? 'danger-soft' : 'secondary'"
+          icon="lucide:square-stop"
+          class="flex-1 sm:flex-none"
+          :class="{ 'border border-red-500/35': knownActiveWorkCount > 0 }"
+          @click="stopAllActivity"
+        >
+          Stop All
+        </BaseButton>
+        <BaseButton
+          icon="lucide:refresh-cw"
+          :loading="loading"
+          class="flex-1 sm:flex-none"
+          @click="loadActivity"
+        >
+          Refresh
+        </BaseButton>
+      </template>
+      <p
+        v-if="stopAllMessage"
+        class="mt-2 text-xs text-ink-secondary sm:text-right"
+        role="status"
+      >
+        {{ stopAllMessage }}
+      </p>
+    </PageHeader>
 
     <div class="mx-auto max-w-7xl px-4 py-6 pb-12 sm:px-6 lg:px-8">
       <div class="mb-5 mx-auto flex max-w-7xl flex-col gap-2 sm:flex-row sm:items-center">
@@ -705,7 +697,7 @@ watch(searchQuery, () => {
           type="search"
           placeholder="Search activity…"
           aria-label="Search activity"
-          class="flex-1"
+          class="sm:flex-1"
         />
       </div>
 

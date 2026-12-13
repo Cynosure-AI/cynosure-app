@@ -28,7 +28,6 @@ interface SettingsCategory {
   description: string
   icon: string
   component: unknown
-  componentProps?: Record<string, unknown>
 }
 
 interface SettingsSection {
@@ -99,8 +98,7 @@ const categories: SettingsCategory[] = [
     label: 'Channels',
     description: 'Connect Telegram, Discord, and Slack so agents can respond from messaging platforms.',
     icon: 'lucide:radio',
-    component: ChannelsView,
-    componentProps: { embedded: true }
+    component: ChannelsView
   },
   {
     id: 'file-access',
@@ -764,7 +762,6 @@ function scoreSection(section: SettingsSection, query: string): number {
                   <component
                     :is="category.component"
                     :visible-sections="visibleSectionIds"
-                    v-bind="category.componentProps || {}"
                     @dirty-change="setDirtySource(category.id, $event)"
                   />
                 </section>

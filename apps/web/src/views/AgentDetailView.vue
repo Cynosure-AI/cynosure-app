@@ -9,6 +9,7 @@ import { useCynoStore } from '../stores/cyno.store'
 import { Icon } from '@iconify/vue'
 import type { AgentDefinition } from '../api/types'
 import BaseButton from '../components/shared/BaseButton.vue'
+import PageHeader from '../components/shared/PageHeader.vue'
 import AgentGeneralTab from '../components/agent/AgentGeneralTab.vue'
 import AgentToolsTab from '../components/agent/AgentToolsTab.vue'
 import AgentMemoryTab from '../components/agent/AgentMemoryTab.vue'
@@ -91,10 +92,6 @@ const returnToChat = computed(() => {
     ? target
     : null
 })
-
-function goBack(): void {
-  void router.push(returnToChat.value ?? '/agents')
-}
 
 onMounted(async () => {
   void agentHealth.loadMemoryFolders()
@@ -232,81 +229,52 @@ const tabs = computed<TabDef<AgentSectionId>[]>(() => {
     v-if="agent"
     class="h-full overflow-y-auto"
   >
-    <header class="page-header relative z-20 border-b border-theme-800/60 bg-theme-950/95 pt-4 backdrop-blur-sm sm:sticky sm:top-0 sm:pt-5">
-      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="flex items-start justify-between gap-3">
-          <BaseButton
-            variant="ghost"
-            icon="lucide:arrow-left"
-            :aria-label="returnToChat ? 'Back to chat' : 'Back to agents'"
-            @click="goBack"
-          >
-            <span>{{ returnToChat ? 'Chat' : 'Agents' }}</span>
-          </BaseButton>
-
-          <div class="flex items-center gap-2">
-            <BaseButton
-              variant="primary"
-              icon="lucide:save"
-              :loading="saving"
-              class="header-save-action"
-              data-testid="save-agent"
-              :disabled="!canSave"
-              @click="save"
-            >
-              {{ saving ? 'Saving…' : 'Save' }}
-            </BaseButton>
-            <BaseButton
-              icon="lucide:message-circle"
-              class="shrink-0"
-              :disabled="saving"
-              @click="goToChat"
-            >
-              <span>Go to chat</span>
-            </BaseButton>
-          </div>
+    <PageHeader
+      :title="agent.name"
+      :description="isCyno ? 'Your default assistant. New chats start with these settings.' : agent.description"
+      :back-to="returnToChat ?? '/agents'"
+      :back-label="returnToChat ? 'Chat' : 'Agents'"
+    >
+      <template #actions>
+        <BaseButton
+          icon="lucide:message-circle"
+          :disabled="saving"
+          @click="goToChat"
+        >
+          Go to chat
+        </BaseButton>
+        <BaseButton
+          variant="primary"
+          icon="lucide:save"
+          :loading="saving"
+          class="header-save-action"
+          data-testid="save-agent"
+          :disabled="!canSave"
+          @click="save"
+        >
+          {{ saving ? 'Saving…' : 'Save' }}
+        </BaseButton>
+      </template>
+      <template #icon>
+        <div
+          class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg"
+          :class="{ 'bg-linear-to-br from-accent-500/20 to-purple-500/20': headerIconUrl }"
+        >
+          <AgentAvatar
+            :name="agent.name"
+            :icon-url="headerIconUrl"
+            :avatar="agent.avatar"
+            animate="hover"
+          />
         </div>
-
-        <div class="mt-2 flex min-w-0 items-center gap-3">
-          <div
-            class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg"
-            :class="{ 'bg-linear-to-br from-accent-500/20 to-purple-500/20': headerIconUrl }"
-          >
-            <AgentAvatar
-              :name="agent.name"
-              :icon-url="headerIconUrl"
-              :avatar="agent.avatar"
-              animate="hover"
-            />
-          </div>
-          <div class="min-w-0">
-            <h1 class="break-words text-2xl font-bold leading-tight text-theme-100">
-              {{ agent.name }}
-            </h1>
-            <p
-              v-if="isCyno"
-              class="mt-1 line-clamp-2 text-sm leading-relaxed text-ink-muted"
-            >
-              Your default assistant. New chats start with these settings.
-            </p>
-            <p
-              v-else-if="agent.description"
-              class="mt-1 line-clamp-2 text-sm leading-relaxed text-ink-muted"
-            >
-              {{ agent.description }}
-            </p>
-          </div>
-        </div>
-
-  
-
+      </template>
+      <template #tabs>
         <TabBar
           v-model="activeSectionId"
           :tabs="tabs"
-          class="mt-4"
         />
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <main class="min-w-0">
       <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">

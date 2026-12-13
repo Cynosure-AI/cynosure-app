@@ -23,7 +23,7 @@ Build each component, then migrate screen by screen.
 - [x] `Button` and `IconButton` (535 buttons used 397 class combinations)
 - [x] `TextField`, and `Select` in place of the 38 native selects
 - [x] `ConfirmDialog` in place of the 6 `window.confirm` calls and about 18 hand-built dialogs
-- [ ] `PageHeader` with slots for search, actions and tabs (copied into 15 views, with different heights and title positions)
+- [x] `PageHeader` with slots for search, actions and tabs (copied into 15 views, with different heights and title positions)
 - [ ] One z-index scale (19 different values in use)
 
 Notes on the menu: use `Menu` with `MenuItem` for actions and choices, and `PopoverPanel` for anything else that floats next to a button. Both are in `src/components/shared/`, with the behaviour in `popover.ts`. Chat rows share `ChatActionsMenu`. `HoverMenu` is gone, so the reasoning level, activity filter and schedule frequency now open on click. The `/` command list still positions itself. `z-popover` is the first named layer of the z-index scale.
@@ -33,6 +33,8 @@ Notes on the buttons: use `BaseButton` for buttons with text (pass `to` for a li
 Notes on the fields: put a `TextField`, `TextAreaField`, `SelectField` or `MultiSelect` into a `FormField`, which shows the label, hint and error and links them to the control without ids. Use one control per `FormField`. `class` on a field only sizes it; everything else goes to the input. `SelectField` replaced `CustomSelect` and all native selects, and opens in a `PopoverPanel`, so scrolling areas and dialogs no longer cut the list off. `AgentSelect` and `ProviderModelSelect` build on it, and both cron forms share `CronScheduleEditor`. The table's quick editor is now a `PopoverPanel` too. Tests find and operate fields with `src/test/fields.ts`. Still separate on purpose: the composer, message editing, the inline rename fields, the command palette, the approval dialog's input, and the search boxes in the chat, the tool picker and the folder picker.
 
 Notes on the questions: call `askConfirm()` from `src/composables/useConfirm.ts`, or `askDiscard()` for unsaved changes; both resolve to true or false, and `ConfirmDialog` is mounted once in `App.vue`. Pass the work as `action` when it can fail: the dialog stays open meanwhile and shows the error. ESLint's `no-alert` blocks the browser's own dialogs, as `window.prompt` does not work in Electron. Tests answer questions with `src/test/confirm.ts`, mounted after the page. Still separate on purpose: the data reset (typed confirmation), the changed embedding model (three choices) and the MCP sign-in.
+
+Notes on the page header: every page starts with `PageHeader` inside its scrolling container. Put search and buttons into `actions`, with the primary button last, and a `TabBar` into `tabs`. `backTo` and `backLabel` make it the header of a detail page, with `icon`, `badge` and `description` slots; messages below the title go into the default slot. Keep descriptions to one short sentence and longer explanations on the page itself, because the header is sticky. Search fields in it use `flex-1 sm:w-72 sm:flex-initial`, so they shrink before the buttons do. Themes style it through `.page-header`. Still separate on purpose: the chat header, the slim bar above a single artifact, and the settings dialog with the channel editor in it.
 
 ## Step 3: Navigation and naming
 

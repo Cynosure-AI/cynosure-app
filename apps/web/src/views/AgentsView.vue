@@ -14,6 +14,7 @@ import TextAreaField from '../components/shared/TextAreaField.vue'
 import SelectField from '../components/shared/SelectField.vue'
 import TextField from '../components/shared/TextField.vue'
 import BaseButton from '../components/shared/BaseButton.vue'
+import PageHeader from '../components/shared/PageHeader.vue'
 import IconButton from '../components/shared/IconButton.vue'
 import DataTable from '../components/shared/DataTable.vue'
 import BaseCard from '../components/shared/BaseCard.vue'
@@ -232,43 +233,36 @@ function formatDate(timestamp: number): string {
 
 <template>
   <div class="h-full overflow-y-auto">
-    <header class="page-header z-10 border-b border-theme-800/60 bg-theme-950/95 py-4 backdrop-blur-sm sm:sticky sm:top-0 sm:py-5">
-      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:px-6 lg:flex-row lg:items-start lg:justify-between lg:px-8">
-        <div class="min-w-0">
-          <h1 class="text-2xl font-bold text-theme-100">
-            Agents
-          </h1>
-          <p class="mt-1 text-sm leading-relaxed text-ink-muted">
-            Create and manage AI agents with custom configurations and favorites.
-          </p>
-        </div>
-        <div class="flex w-full min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap lg:w-auto lg:shrink-0">
-          <TextField
-            v-if="hasAnyAgents"
-            v-model="searchQuery"
-            type="search"
-            aria-label="Search agents"
-            placeholder="Search agents, providers, or models…"
-            class="flex-1 basis-full sm:w-80 sm:flex-none sm:basis-auto"
-          />
-          <SelectField
-            v-if="hasAnyAgents"
-            v-model="stateFilter"
-            :options="STATE_FILTERS"
-            aria-label="Filter agents by state"
-            class="w-40"
-          />
-          <BaseButton
-            variant="primary"
-            icon="lucide:plus"
-            class="shrink-0"
-            @click="showCreateDialog = true"
-          >
-            New Agent
-          </BaseButton>
-        </div>
-      </div>
-    </header>
+    <PageHeader
+      title="Agents"
+      description="Create and manage your AI agents."
+    >
+      <template #actions>
+        <TextField
+          v-if="hasAnyAgents"
+          v-model="searchQuery"
+          type="search"
+          aria-label="Search agents"
+          placeholder="Search agents, providers, or models…"
+          class="flex-1 basis-full sm:w-72 sm:flex-initial sm:basis-auto"
+        />
+        <SelectField
+          v-if="hasAnyAgents"
+          v-model="stateFilter"
+          :options="STATE_FILTERS"
+          aria-label="Filter agents by state"
+          class="w-40"
+        />
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
+          class="shrink-0"
+          @click="showCreateDialog = true"
+        >
+          New Agent
+        </BaseButton>
+      </template>
+    </PageHeader>
 
     <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <!-- Cyno, the default assistant, is configured like an agent but is always present. -->

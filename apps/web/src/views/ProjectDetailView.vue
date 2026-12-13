@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import TextAreaField from '../components/shared/TextAreaField.vue'
 import BaseButton from '../components/shared/BaseButton.vue'
+import PageHeader from '../components/shared/PageHeader.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
 import BaseCard from '../components/shared/BaseCard.vue'
 import HoverTooltip from '../components/shared/HoverTooltip.vue'
@@ -228,66 +229,47 @@ onBeforeUnmount(stopWaitUpdates)
     v-if="project"
     class="h-full overflow-y-auto"
   >
-    <header class="page-header relative z-20 border-b border-theme-800/60 bg-theme-950/95 pt-4 backdrop-blur-sm sm:sticky sm:top-0 sm:pt-5">
-      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="flex items-start justify-between gap-3">
-          <RouterLink
-            :to="{ name: 'projects' }"
-            class="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-300"
-          >
-            <Icon
-              icon="lucide:arrow-left"
-              class="h-4 w-4"
-            />
-            Projects
-          </RouterLink>
-          <BaseButton
-            :to="{ name: 'artifacts', query: { project: project.id } }"
-            icon="lucide:app-window"
-            class="ml-auto shrink-0"
-          >
-            Artifacts
-          </BaseButton>
-          <BaseButton
-            variant="primary"
-            icon="lucide:message-circle-plus"
-            class="shrink-0"
-            @click="newChat"
-          >
-            New chat
-          </BaseButton>
-        </div>
-
-        <div class="mt-2 flex min-w-0 items-center gap-3">
-          <ProjectIcon
-            :project="project"
-            tile
-            class="h-12 w-12"
-          />
-          <div class="min-w-0">
-            <h1 class="flex items-center gap-2 break-words text-2xl font-bold leading-tight text-theme-100">
-              {{ project.name }}
-              <span
-                v-if="project.archived"
-                class="rounded bg-theme-800 px-1.5 py-0.5 text-xs font-medium text-ink-muted"
-              >Archived</span>
-            </h1>
-            <p
-              v-if="project.description"
-              class="mt-1 line-clamp-2 text-sm leading-relaxed text-ink-muted"
-            >
-              {{ project.description }}
-            </p>
-          </div>
-        </div>
-
+    <PageHeader
+      :title="project.name"
+      :description="project.description"
+      :back-to="{ name: 'projects' }"
+      back-label="Projects"
+    >
+      <template #actions>
+        <BaseButton
+          :to="{ name: 'artifacts', query: { project: project.id } }"
+          icon="lucide:app-window"
+        >
+          Artifacts
+        </BaseButton>
+        <BaseButton
+          variant="primary"
+          icon="lucide:message-circle-plus"
+          @click="newChat"
+        >
+          New chat
+        </BaseButton>
+      </template>
+      <template #icon>
+        <ProjectIcon
+          :project="project"
+          tile
+          class="h-12 w-12"
+        />
+      </template>
+      <template
+        v-if="project.archived"
+        #badge
+      >
+        <span class="rounded bg-theme-800 px-1.5 py-0.5 text-xs font-medium text-ink-muted">Archived</span>
+      </template>
+      <template #tabs>
         <TabBar
           v-model="activeTab"
           :tabs="tabs"
-          class="mt-4"
         />
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <!-- The board gets more room: its four lanes are what need the width. -->
     <main

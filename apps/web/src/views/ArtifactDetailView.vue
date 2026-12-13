@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useArtifactsStore } from '../stores/artifacts.store'
 import { useProjectsStore } from '../stores/projects.store'
@@ -62,17 +61,14 @@ async function editInNewChat(): Promise<void> {
       >
         Edit in new chat
       </BaseButton>
-      <RouterLink
+      <BaseButton
         v-if="conversationId"
         :to="{ name: 'conversation', params: { conversationId } }"
-        class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ink-muted hover:bg-theme-800 hover:text-theme-100"
+        variant="ghost"
+        icon="lucide:message-circle"
       >
-        <Icon
-          icon="lucide:message-circle"
-          class="h-4 w-4"
-        />
         Open chat
-      </RouterLink>
+      </BaseButton>
     </nav>
     <ArtifactViewer
       v-model:version="version"

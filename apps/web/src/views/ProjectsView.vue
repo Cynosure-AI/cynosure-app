@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import BaseButton from '../components/shared/BaseButton.vue'
+import PageHeader from '../components/shared/PageHeader.vue'
 import Menu from '../components/shared/Menu.vue'
 import MenuItem from '../components/shared/MenuItem.vue'
 import MenuSeparator from '../components/shared/MenuSeparator.vue'
@@ -126,26 +127,20 @@ onMounted(() => {
 
 <template>
   <div class="h-full overflow-y-auto">
-    <header class="page-header z-10 border-b border-theme-700/60 bg-page-header/95 py-4 backdrop-blur-sm sm:sticky sm:top-0 sm:py-5">
-      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8">
-        <div class="min-w-0">
-          <h1 class="text-2xl font-bold text-theme-100">
-            Projects
-          </h1>
-          <p class="mt-1 max-w-2xl text-sm leading-relaxed text-ink-muted">
-            A project groups chats around one goal. Every agent working in it sees the project instructions, its brief and open tasks, its memory folder, and its working folder.
-          </p>
-        </div>
+    <PageHeader
+      title="Projects"
+      description="Group chats around one goal, with shared instructions, tasks, memory and files."
+    >
+      <template #actions>
         <BaseButton
           variant="primary"
           icon="lucide:plus"
-          class="shrink-0 self-start"
           @click="openCreate"
         >
           New project
         </BaseButton>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <div
@@ -182,7 +177,7 @@ onMounted(() => {
           v-if="!showArchived"
           class="mx-auto mt-1 max-w-md text-sm text-ink-muted"
         >
-          Create one for work that spans several chats, such as a trip, a codebase, or a research topic.
+          Create one for work that spans several chats, such as a trip, a codebase, or a research topic. Every agent working in it sees the project instructions, its brief and open tasks, its memory folder, and its working folder.
         </p>
       </div>
 
