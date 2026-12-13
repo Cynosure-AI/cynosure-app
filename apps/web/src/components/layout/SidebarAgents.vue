@@ -15,6 +15,7 @@ import IconButton from '../shared/IconButton.vue'
 import ChatActionsMenu from '../chat/ChatActionsMenu.vue'
 import SelectionCheckbox from '../shared/SelectionCheckbox.vue'
 import { useChatSelection } from '../../composables/useChatSelection'
+import { useDeleteChats } from '../../composables/useDeleteChats'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import DreamingBadge from '../shared/DreamingBadge.vue'
 import HoverTooltip from '../shared/HoverTooltip.vue'
@@ -67,6 +68,7 @@ const router = useRouter()
 const chatStore = useChatStore()
 const agentStore = useAgentStore()
 const selection = useChatSelection()
+const deleteChats = useDeleteChats()
 const agentDefs = useAgentDefinitionsStore()
 const cyno = useCynoStore()
 const providerStore = useProviderStore()
@@ -383,18 +385,6 @@ async function commitRename(chat: ConversationRow): Promise<void> {
   if (!title || title === chat.title) return
   await chatStore.renameConversation(chat.id, title)
   chat.title = title
-}
-
-async function deleteConversation(chat: ConversationRow, key: string): Promise<void> {
-  if (chat.pinned) return
-  await chatStore.deleteConversation(chat.id)
-  selection.remove(chat.id)
-  const chats = chatsByAgent.value[key]
-  if (chats) {
-    chats.items = chats.items.filter((item) => item.id !== chat.id)
-    chats.total = Math.max(0, chats.total - 1)
-  }
-  recentChats.value = recentChats.value.filter((item) => item.id !== chat.id)
 }
 
 // The open chat's agent unfolds on its own, like the current project does.
@@ -732,7 +722,7 @@ onBeforeUnmount(() => {
       @pin="togglePin(menuChat!, openMenu!.key)"
       @rename="startRename(menuChat!)"
       @select="selection.toggle(menuChat!)"
-      @delete="deleteConversation(menuChat!, openMenu!.key)"
+      @delete="deleteChats([menuChat!])"
     />
 
     <Menu

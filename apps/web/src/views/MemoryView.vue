@@ -22,11 +22,17 @@ const DOCUMENT_VIEWS: TabDef<DocumentView>[] = [
   { value: "trash", label: "Trash", icon: "lucide:trash-2" },
 ];
 const activeDocumentView = ref<DocumentView>("folder");
+const documentSection = ref<InstanceType<typeof MemoryDocumentSection> | null>(null);
 
 const route = useRoute();
 const router = useRouter();
 const linkedFolderId = computed(() => typeof route.query.folder === "string" ? route.query.folder : "");
 const linkedFileName = computed(() => typeof route.query.file === "string" ? route.query.file : "");
+
+/** From the tabs, where a document with unsaved changes may be open. */
+async function openView(view: DocumentView): Promise<void> {
+  if (view === activeDocumentView.value || await documentSection.value?.leaveDocument() !== false) activeDocumentView.value = view;
+}
 
 function selectDocumentView(view: DocumentView) {
   activeDocumentView.value = view;
@@ -100,8 +106,9 @@ onMounted(() => loadFolders());
         >
           <template #tabs>
             <TabBar
-              v-model="activeDocumentView"
+              :model-value="activeDocumentView"
               :tabs="DOCUMENT_VIEWS"
+              @update:model-value="openView"
             />
           </template>
         </PageHeader>
@@ -137,6 +144,7 @@ onMounted(() => loadFolders());
 
         <MemoryDocumentSection
           v-else
+          ref="documentSection"
           v-model:selected-folder-id="selectedFolderId"
           class="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8"
           :spaces="spaces"

@@ -14,6 +14,7 @@ import { useAgentStore } from '../../stores/agent-runtime.store'
 import { useChatStore, type Conversation } from '../../stores/chat.store'
 import { useCynoStore } from '../../stores/cyno.store'
 import { useChatSelection } from '../../composables/useChatSelection'
+import { useDeleteChats } from '../../composables/useDeleteChats'
 import SelectionCheckbox from '../shared/SelectionCheckbox.vue'
 
 const cyno = useCynoStore()
@@ -40,6 +41,7 @@ const chatStore = useChatStore()
 const agentStore = useAgentStore()
 const agentDefs = useAgentDefinitionsStore()
 const selection = useChatSelection()
+const deleteChats = useDeleteChats()
 const conversations = ref<Conversation[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -172,7 +174,8 @@ async function load(reset = false, clearExisting = false): Promise<void> {
   loadError.value = false
   try {
     const response = await api.chat.listConversationsPaginated(
-      PAGE_SIZE,
+      // A refresh keeps what was scrolled into view, up to the server's limit.
+      reset ? Math.min(100, Math.max(PAGE_SIZE, conversations.value.length)) : PAGE_SIZE,
       reset ? 0 : conversations.value.length,
       'sidebar',
       activeQuery.value || undefined,
@@ -246,13 +249,6 @@ async function commitRename(conversation: Conversation): Promise<void> {
   if (!title || title === conversation.title) return
   await chatStore.renameConversation(conversation.id, title)
   conversation.title = title
-}
-
-async function deleteConversation(conversation: Conversation): Promise<void> {
-  await chatStore.deleteConversation(conversation.id)
-  selection.remove(conversation.id)
-  conversations.value = conversations.value.filter((item) => item.id !== conversation.id)
-  total.value = Math.max(0, total.value - 1)
 }
 
 function formatDate(timestamp: number): string {
@@ -528,7 +524,7 @@ onBeforeUnmount(() => {
         @pin="togglePin(menuChat!)"
         @rename="startRename(menuChat!)"
         @select="selection.toggle(menuChat!)"
-        @delete="deleteConversation(menuChat!)"
+        @delete="deleteChats([menuChat!])"
       />
 
       <!-- Loading / reconnecting skeleton -->

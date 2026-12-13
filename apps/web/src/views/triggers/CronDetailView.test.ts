@@ -11,14 +11,14 @@ const mocks = vi.hoisted(() => ({
   listJobs: vi.fn(),
   update: vi.fn(),
   push: vi.fn(),
-  updateGuard: undefined as undefined | (() => boolean),
+  updateGuard: undefined as undefined | ((to: object, from: object) => Promise<boolean>),
   leaveGuard: undefined as undefined | (() => Promise<boolean>),
 }))
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: 'job-1' } }),
   useRouter: () => ({ push: mocks.push }),
-  onBeforeRouteUpdate: (guard: () => boolean) => { mocks.updateGuard = guard },
+  onBeforeRouteUpdate: (guard: (to: object, from: object) => Promise<boolean>) => { mocks.updateGuard = guard },
   onBeforeRouteLeave: (guard: () => Promise<boolean>) => { mocks.leaveGuard = guard },
 }))
 vi.mock('../../api/client', () => ({
@@ -47,7 +47,7 @@ function mountView() {
 }
 afterEach(() => mounted.splice(0).forEach(wrapper => wrapper.unmount()))
 
-const saveButton = (wrapper: ReturnType<typeof mountView>) => wrapper.findAll('button').find((button) => /Save Changes|Saving/.test(button.text()))!
+const saveButton = (wrapper: ReturnType<typeof mountView>) => wrapper.get('[data-testid="save"]')
 /** The dropdown that lists the projects. */
 const projectSelect = (wrapper: ReturnType<typeof mountView>) => wrapper.findAllComponents({ name: 'SelectField' })
   .find(select => (select.props('options') as { value: string }[]).some(option => option.value === 'project-1'))!
@@ -61,10 +61,10 @@ beforeEach(() => {
   mocks.leaveGuard = undefined
 })
 
-test('Save stays disabled until a field changes', async () => {
+test('the save bar appears once a field changes', async () => {
   const wrapper = mountView()
   await flushPromises()
-  expect(saveButton(wrapper).attributes('disabled')).toBeDefined()
+  expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
 
   await wrapper.get('textarea').setValue('Summarize my week')
 
@@ -93,7 +93,7 @@ test('a failed save is reported and the edits are kept', async () => {
   await flushPromises()
 
   expect(wrapper.get('[role="alert"]').text()).toBe('Changes were not saved: Invalid cron expression')
-  expect(wrapper.text()).toContain('Unsaved changes')
+  expect(saveButton(wrapper).attributes('disabled')).toBeUndefined()
   expect(wrapper.text()).not.toContain('Saved')
 })
 
@@ -144,7 +144,7 @@ test('locks editing and navigation during a save and ignores duplicate submissio
   expect(wrapper.get('[aria-label="Enable schedule"]').attributes('disabled')).toBeDefined()
   expect(saveButton(wrapper).attributes('disabled')).toBeDefined()
   expect(await mocks.leaveGuard?.()).toBe(false)
-  expect(mocks.updateGuard?.()).toBe(false)
+  expect(await mocks.updateGuard?.({ path: '/schedules/job-2' }, { path: '/schedules/job-1' })).toBe(false)
   expect(confirmRequest.value).toBeNull()
   submit.dispatchEvent(new MouseEvent('click', { bubbles: true }))
   // A teleported dropdown already open when Save was clicked cannot alter the draft.

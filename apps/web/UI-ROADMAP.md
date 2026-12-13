@@ -55,10 +55,12 @@ Notes on Settings: a section is an entry in `categories` in `SettingsView.vue`, 
 
 - [x] Multi-select in Chats, Schedules and the Library, with Shift-click ranges and one shared action bar (was only Agents, Memory and project tasks)
 - [x] Row checkboxes visible without hovering
-- [ ] Undo after deleting a chat (the sidebar deletes immediately)
-- [ ] One way of saving: simple settings save instantly, editors use one sticky save bar
+- [x] Deleting a chat asks first (the sidebar deleted immediately). Replaces the planned undo
+- [x] One way of saving: simple settings save instantly, editors use one sticky save bar
 
 Notes on selecting: a list that can be selected uses `useSelection(order)` with `SelectionCheckbox` in each row and `SelectionBar` last in the scrolling content. Pass the ids in the order shown, so Shift-click ranges match what is on screen. Items hidden by a filter stay selected, but actions only touch `visibleIds`. Bulk actions go one item at a time and `remove` each finished one, so a retry after an error continues with the rest. Sidebar chats share one selection (`useChatSelection`) across all their lists and show checkboxes only while selecting.
+
+Notes on saving: a setting that stands on its own saves on every change, goes back to the saved value if that fails, and shows `SettingsPersistenceStatus`. A form with several fields shows `SaveBar` last in its content and calls `useUnsavedChanges`, which asks before the page is left. Inside Settings, emit `dirty-change` instead, because Settings asks. Dialogs and forms that add something keep their own buttons. Delete chats only through `useDeleteChats`.
 
 ## Step 5: Remaining colours and theme artwork
 

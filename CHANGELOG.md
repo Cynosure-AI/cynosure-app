@@ -40,6 +40,11 @@ All notable changes to Cynosure are documented in this file.
 ### Changed
 
 - Checkboxes in lists are always visible instead of only on hover.
+- **Deleting a chat asks first.** The sidebar used to delete it right away.
+- **Saving works the same everywhere.** Agents, schedules, channels, MCP servers,
+  project settings and Memory documents show one bar with **Save** and **Discard**
+  once something changed, and Ctrl/Cmd+S saves. All Memory settings now save as
+  soon as they change.
 - **Composer "+" menu:** split into **Attach** and **Chat setup**. Tools, memory
   and sub-agents that differ from the agent's defaults are shown as chips below
   the composer; **×** returns one to its default.
@@ -110,6 +115,9 @@ All notable changes to Cynosure are documented in this file.
 
 ### Fixed
 
+- **Unsaved edits are no longer lost.** Project settings were reset while typing
+  when the project changed elsewhere, for example by an agent, and leaving the
+  page or a Memory document dropped edits without asking.
 - **The Library lists only files that were generated.** It also counted
   screenshots, downloaded files, search results and any document whose path was
   mentioned in a chat. Images from generation tools that call themselves

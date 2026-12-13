@@ -7,6 +7,7 @@ import type { MemoryIndexJob } from '../../api/types'
 import { mountConfirmDialog } from '../../test/confirm'
 
 const mocks = vi.hoisted(() => ({
+  confirmLeave: vi.fn(async () => true),
   listFiles: vi.fn(),
   listJobs: vi.fn(),
   searchFiles: vi.fn(),
@@ -36,6 +37,7 @@ const EditorStub = defineComponent({
   props: {
     sourceFile: { type: String, default: '' },
   },
+  setup: (_props, { expose }) => { expose({ confirmLeave: mocks.confirmLeave }) },
   template: '<div data-testid="editor-state">{{ sourceFile }}</div>',
 })
 
@@ -114,7 +116,14 @@ describe('MemoryFileExplorer navigation and search', () => {
     expect(wrapper.get('nav[aria-label="Memory folder path"]').text()).toContain('notes.md')
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
 
+    // Unsaved changes the user wants to keep hold the document open.
+    mocks.confirmLeave.mockResolvedValueOnce(false)
     await wrapper.get('[aria-label="Go back"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="editor-state"]').exists()).toBe(true)
+
+    await wrapper.get('[aria-label="Go back"]').trigger('click')
+    await flushPromises()
 
     expect(wrapper.find('[data-testid="editor-state"]').exists()).toBe(false)
     expect((wrapper.get('input[placeholder="Search this folder and subfolders…"]').element as HTMLInputElement).value).toBe('')
@@ -146,6 +155,7 @@ describe('MemoryFileExplorer navigation and search', () => {
     const folder = wrapper.get('nav[aria-label="Memory folder path"]').findAll('button')
       .find(button => button.text() === 'notes')!
     await folder.trigger('click')
+    await flushPromises()
 
     expect(wrapper.find('[data-testid="editor-state"]').exists()).toBe(false)
     expect(wrapper.findComponent({ name: 'MemoryExplorerBrowser' }).exists()).toBe(true)

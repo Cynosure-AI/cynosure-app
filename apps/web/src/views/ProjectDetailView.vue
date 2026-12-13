@@ -5,6 +5,7 @@ import { Icon } from '@iconify/vue'
 import TextAreaField from '../components/shared/TextAreaField.vue'
 import BaseButton from '../components/shared/BaseButton.vue'
 import PageHeader from '../components/shared/PageHeader.vue'
+import SaveBar from '../components/shared/SaveBar.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
 import BaseCard from '../components/shared/BaseCard.vue'
 import HoverTooltip from '../components/shared/HoverTooltip.vue'
@@ -26,6 +27,7 @@ import { formatRelativeTime } from '../utils/project-format'
 import { cronToHuman } from '../utils/cron-helpers'
 import { useCynoStore } from '../stores/cyno.store'
 import { useDeleteProject } from '../composables/useDeleteProject'
+import { useUnsavedChanges } from '../composables/useUnsavedChanges'
 
 const cyno = useCynoStore()
 
@@ -41,7 +43,12 @@ const { startProjectChat } = useProjectChat()
 
 const projectId = computed(() => route.params.id as string)
 const project = computed(() => projectsStore.get(projectId.value))
-const activeTab = ref<ProjectTab>(tabFromQuery())
+/** The address decides which tab is open, so anything unsaved in a tab can hold on to it. */
+const activeTab = computed<ProjectTab>({
+  get: tabFromQuery,
+  // The open memory subfolder only means something on the Memory tab.
+  set: (tab) => void router.replace({ query: { ...route.query, tab: tab === 'overview' ? undefined : tab, folder: tab === 'memories' ? route.query.folder : undefined } }),
+})
 const conversations = ref<ConversationRow[]>([])
 const cronJobs = ref<CronJob[]>([])
 const editingBrief = ref(false)
@@ -49,7 +56,10 @@ const briefDraft = ref('')
 /** The brief the draft started from, so a save cannot overwrite an agent's newer version unseen. */
 const briefBase = ref('')
 const settingsDraft = ref<ProjectDraft | null>(null)
-const settingsSaved = ref(false)
+/** The settings the draft started from. Only differences are saved, so changes made elsewhere survive. */
+const settingsBase = ref<ProjectDraft | null>(null)
+const settingsDirty = computed(() => JSON.stringify(settingsDraft.value) !== JSON.stringify(settingsBase.value))
+const briefDirty = computed(() => editingBrief.value && briefDraft.value !== briefBase.value)
 const saving = ref(false)
 const error = ref('')
 
@@ -63,7 +73,7 @@ const tabs = computed<TabDef<ProjectTab>[]>(() => [
   { value: 'memories', label: 'Memory', icon: 'lucide:brain', badge: memoryFolder.value ? memoryFileCount.value || undefined : undefined, badgeTitle: `${memoryFileCount.value} memory files` },
   ...(project.value?.rootPath ? [{ value: 'folder' as const, label: 'Folder', icon: 'lucide:folder-code' }] : []),
   { value: 'timeline', label: 'Timeline', icon: 'lucide:history' },
-  { value: 'settings', label: 'Settings', icon: 'lucide:settings' },
+  { value: 'settings', label: 'Settings', icon: 'lucide:settings', warning: settingsDirty.value ? 'Unsaved changes' : undefined },
 ])
 
 function tabFromQuery(): ProjectTab {
@@ -98,7 +108,6 @@ function toDraft(): ProjectDraft | null {
 async function guarded(action: () => Promise<unknown>): Promise<boolean> {
   saving.value = true
   error.value = ''
-  settingsSaved.value = false
   try {
     await action()
     return true
@@ -144,10 +153,17 @@ async function saveBrief(): Promise<void> {
   briefBase.value = project.value?.brief ?? briefBase.value
 }
 
+function resetSettings(): void {
+  settingsDraft.value = toDraft()
+  settingsBase.value = toDraft()
+  error.value = ''
+}
+
 async function saveSettings(): Promise<void> {
   const draft = settingsDraft.value
-  if (!draft?.name.trim()) return
-  settingsSaved.value = await guarded(() => projectsStore.update(projectId.value, {
+  const base = settingsBase.value
+  if (!draft?.name.trim() || !base || !settingsDirty.value || saving.value) return
+  const values = {
     name: draft.name.trim(),
     description: draft.description,
     instructions: draft.instructions,
@@ -156,8 +172,25 @@ async function saveSettings(): Promise<void> {
     memoryFolderId: draft.memoryFolderId || null,
     color: draft.color,
     icon: draft.icon,
-  }))
+  }
+  const changed = Object.fromEntries(Object.entries(values)
+    .filter(([field]) => draft[field as keyof typeof values] !== base[field as keyof typeof values]))
+  if (await guarded(async () => {
+    await projectsStore.update(projectId.value, changed)
+    resetSettings()
+  })) return
+  error.value = `Changes were not saved: ${error.value}`
 }
+
+useUnsavedChanges({
+  dirty: () => settingsDirty.value || briefDirty.value,
+  saving: () => saving.value,
+  message: 'This project has changes that have not been saved.',
+  discard: () => {
+    resetSettings()
+    editingBrief.value = false
+  },
+})
 
 async function toggleArchived(): Promise<void> {
   if (project.value) await guarded(() => projectsStore.update(projectId.value, { archived: !project.value!.archived }))
@@ -178,20 +211,14 @@ function newChat(): void {
 }
 
 watch(activeTab, (tab) => {
-  if (tab === 'settings') settingsDraft.value = toDraft()
-  // The open memory subfolder only means something on the Memory tab.
-  void router.replace({ query: { ...route.query, tab: tab === 'overview' ? undefined : tab, folder: tab === 'memories' ? route.query.folder : undefined } })
+  if (tab === 'settings' && !settingsDirty.value) resetSettings()
 })
 
 watch(projectId, () => {
-  activeTab.value = tabFromQuery()
   editingBrief.value = false
-  settingsSaved.value = false
-  error.value = ''
+  resetSettings()
   void loadRelated()
 })
-
-watch(settingsDraft, () => { settingsSaved.value = false }, { deep: true })
 
 // The Folder tab disappears when the project directory is removed.
 watch(() => project.value?.rootPath, (rootPath) => {
@@ -204,8 +231,8 @@ watch(() => project.value?.memoryFolderId, (folderId) => {
 }, { immediate: true })
 
 watch(() => project.value?.updatedAt, () => {
-  // Keep the settings form in sync when it is not being edited elsewhere.
-  if (activeTab.value === 'settings' && !saving.value) settingsDraft.value = toDraft()
+  // Keep the settings form current, but never replace what is being typed.
+  if (activeTab.value === 'settings' && !saving.value && !settingsDirty.value) resetSettings()
 })
 
 onMounted(async () => {
@@ -216,7 +243,7 @@ onMounted(async () => {
     await router.replace({ name: 'projects' })
     return
   }
-  if (activeTab.value === 'settings') settingsDraft.value = toDraft()
+  if (activeTab.value === 'settings') resetSettings()
   void loadRelated()
 })
 
@@ -646,29 +673,6 @@ onBeforeUnmount(stopWaitUpdates)
               mode="edit"
               show-instructions
             />
-            <div class="mt-5 flex flex-wrap items-center justify-end gap-3">
-              <p
-                v-if="error"
-                role="alert"
-                class="text-sm text-status-danger"
-              >
-                {{ error }}
-              </p>
-              <p
-                v-else-if="settingsSaved"
-                role="status"
-                class="text-sm text-status-success"
-              >
-                Project saved.
-              </p>
-              <BaseButton
-                type="submit"
-                variant="primary"
-                :disabled="saving || !settingsDraft.name.trim()"
-              >
-                {{ saving ? 'Saving…' : 'Save changes' }}
-              </BaseButton>
-            </div>
           </form>
         </BaseCard>
 
@@ -703,6 +707,16 @@ onBeforeUnmount(stopWaitUpdates)
             </BaseButton>
           </div>
         </BaseCard>
+
+        <SaveBar
+          :dirty="settingsDirty"
+          :saving="saving && settingsDirty"
+          :error="error"
+          :problem="settingsDraft.name.trim() ? '' : 'Enter a name.'"
+          @save="saveSettings"
+          @discard="resetSettings"
+          @dismiss-error="error = ''"
+        />
       </div>
     </main>
   </div>

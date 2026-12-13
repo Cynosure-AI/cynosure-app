@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useProviderStore } from '../../stores/provider.store'
 import { api } from '../../api/client'
 import { Icon } from '@iconify/vue'
@@ -22,7 +22,6 @@ const props = withDefaults(defineProps<{
 }>(), {
   visibleSections: () => []
 })
-const emit = defineEmits<{ 'dirty-change': [dirty: boolean] }>()
 
 function showSection(id: string): boolean {
   return props.visibleSections.length === 0 || props.visibleSections.includes(id)
@@ -32,40 +31,38 @@ function showAnySection(ids: string[]): boolean {
   return ids.some(showSection)
 }
 
-const dreamProviderId = ref('')
-const dreamModel = ref('')
-const dreamSaving = ref(false)
+// Everything here saves as soon as it changes. A choice that is still incomplete waits.
+const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
+
+// Dream state
+const dream = ref({ providerId: '', model: '' })
 const dreamLoaded = ref(false)
 const dreamError = ref('')
-const savedDream = ref({ providerId: '', model: '' })
 const dreamStatus = ref<SettingsPersistenceState>('idle')
 
 async function loadDreamConfig() {
   try {
-    const config = await api.memory.getDreamConfig()
-    dreamProviderId.value = config.providerId
-    dreamModel.value = config.model
-    savedDream.value = { providerId: config.providerId, model: config.model }
+    const { providerId, model } = await api.memory.getDreamConfig()
+    dream.value = { providerId, model }
     dreamLoaded.value = true
   } catch (error) {
-    dreamError.value = error instanceof Error ? error.message : 'Could not load Dream settings.'
+    dreamError.value = `Could not load this setting: ${errorText(error)}`
   }
 }
-async function saveDream() {
-  dreamSaving.value = true
+
+async function saveDream(selection: { providerId: string; model: string }) {
+  const previous = dream.value
+  dream.value = selection
   dreamStatus.value = 'saving'
   dreamError.value = ''
   try {
-    const config = await api.memory.configureDream({ providerId: dreamProviderId.value, model: dreamModel.value })
-    dreamProviderId.value = config.providerId
-    dreamModel.value = config.model
-    savedDream.value = { providerId: config.providerId, model: config.model }
+    const { providerId, model } = await api.memory.configureDream(selection)
+    dream.value = { providerId, model }
     dreamStatus.value = 'saved'
   } catch (error) {
-    dreamError.value = error instanceof Error ? error.message : 'Could not save Dream settings.'
-    dreamStatus.value = 'error'
-  } finally {
-    dreamSaving.value = false
+    dream.value = previous
+    dreamError.value = `Could not save: ${errorText(error)}`
+    dreamStatus.value = 'idle'
   }
 }
 
@@ -83,46 +80,15 @@ const embError = ref('')
 const embProbing = ref(false)
 const loadingEmbeddingConfig = ref(true)
 
-// Reranker state
-const rerankEnabled = ref(false)
-const rerankProviderId = ref('')
-const rerankModel = ref('')
-// Curation model used instead of the reranker when reranking is off; empty = conversation model
-const curationProviderId = ref('')
-const curationModel = ref('')
-const rerankSaving = ref(false)
-const savedReranker = ref({
-  enabled: false,
-  providerId: '',
-  model: '',
-  curationProviderId: '',
-  curationModel: '',
-})
+const embConfigured = computed(() => Boolean(savedEmbedding.value.providerId))
+
+// Reranker state. The curation model is used instead while reranking is off; empty = conversation model.
+const rerank = ref({ enabled: false, providerId: '', model: '', curationProviderId: '', curationModel: '' })
+const savedRerank = ref({ ...rerank.value })
+const rerankLoaded = ref(false)
+const rerankError = ref('')
 const rerankStatus = ref<SettingsPersistenceState>('idle')
-
-const embDirty = computed(() =>
-  embProviderId.value !== savedEmbedding.value.providerId || embModel.value !== savedEmbedding.value.model
-)
-const rerankDirty = computed(() =>
-  rerankEnabled.value !== savedReranker.value.enabled ||
-  rerankProviderId.value !== savedReranker.value.providerId ||
-  rerankModel.value !== savedReranker.value.model ||
-  curationProviderId.value !== savedReranker.value.curationProviderId ||
-  curationModel.value !== savedReranker.value.curationModel
-)
-const dreamDirty = computed(() => dreamLoaded.value && (
-  dreamProviderId.value !== savedDream.value.providerId ||
-  dreamModel.value !== savedDream.value.model
-))
-// No provider means Dream is off, which is always a valid choice.
-const dreamSelectionValid = computed(() => {
-  if (!dreamProviderId.value) return true
-  if (dreamModel.value) return true
-  return Boolean(providerStore.providers.find(provider => provider.id === dreamProviderId.value)?.defaultModel)
-})
-const manualDirty = computed(() => embDirty.value || rerankDirty.value || dreamDirty.value)
-
-watch(manualDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
+const rerankIncomplete = computed(() => rerank.value.enabled && (!rerank.value.providerId || !rerank.value.model))
 
 const hasLocalProvider = computed(() =>
   providerStore.providers.some((provider) => isLocalProvider(provider.type))
@@ -213,79 +179,61 @@ async function loadEmbeddingConfig() {
   loadingEmbeddingConfig.value = false
 }
 
+function rerankFrom(config: Awaited<ReturnType<typeof api.memory.getRerankerConfig>>) {
+  return {
+    enabled: config.enabled,
+    providerId: config.providerId || openRouterProviders.value.find((provider) => provider.enabled !== false)?.id || '',
+    model: config.model,
+    curationProviderId: config.curationProviderId || '',
+    curationModel: config.curationModel || '',
+  }
+}
+
 async function loadRerankerConfig() {
   try {
-    const config = await api.memory.getRerankerConfig()
-    rerankEnabled.value = config.enabled
-    rerankProviderId.value = config.providerId || openRouterProviders.value.find((provider) => provider.enabled !== false)?.id || ''
-    rerankModel.value = config.model
-    curationProviderId.value = config.curationProviderId || ''
-    curationModel.value = config.curationModel || ''
-    savedReranker.value = {
-      enabled: config.enabled,
-      providerId: config.providerId || rerankProviderId.value,
-      model: config.model,
-      curationProviderId: curationProviderId.value,
-      curationModel: curationModel.value,
-    }
-  } catch {
-    rerankProviderId.value = openRouterProviders.value.find((provider) => provider.enabled !== false)?.id || ''
-    savedReranker.value = {
-      enabled: rerankEnabled.value,
-      providerId: rerankProviderId.value,
-      model: rerankModel.value,
-      curationProviderId: curationProviderId.value,
-      curationModel: curationModel.value,
-    }
+    savedRerank.value = rerankFrom(await api.memory.getRerankerConfig())
+    rerank.value = { ...savedRerank.value }
+    rerankLoaded.value = true
+  } catch (error) {
+    rerankError.value = `Could not load this setting: ${errorText(error)}`
   }
 }
 
-async function saveReranker() {
-  rerankSaving.value = true
+async function changeReranker(change: Partial<typeof rerank.value>) {
+  rerank.value = { ...rerank.value, ...change }
+  rerankError.value = ''
+  // Reranking cannot run without a model, so it only turns on once one is chosen.
+  if (rerankIncomplete.value || JSON.stringify(rerank.value) === JSON.stringify(savedRerank.value)) return
   rerankStatus.value = 'saving'
   try {
-    const res = await api.memory.configureReranker({
-      enabled: rerankEnabled.value,
-      providerId: rerankProviderId.value || undefined,
-      model: rerankModel.value,
-      curationProviderId: curationProviderId.value || undefined,
-      curationModel: curationModel.value,
-    })
-    rerankEnabled.value = res.enabled
-    rerankProviderId.value = res.providerId || rerankProviderId.value
-    rerankModel.value = res.model
-    curationProviderId.value = res.curationProviderId || ''
-    curationModel.value = res.curationModel || ''
-    savedReranker.value = {
-      enabled: res.enabled,
-      providerId: res.providerId || rerankProviderId.value,
-      model: res.model,
-      curationProviderId: curationProviderId.value,
-      curationModel: curationModel.value,
-    }
+    savedRerank.value = rerankFrom(await api.memory.configureReranker({
+      ...rerank.value,
+      providerId: rerank.value.providerId || undefined,
+      curationProviderId: rerank.value.curationProviderId || undefined,
+    }))
     rerankStatus.value = 'saved'
-  } catch {
-    rerankStatus.value = 'error'
+  } catch (error) {
+    rerankError.value = `Could not save: ${errorText(error)}`
+    rerankStatus.value = 'idle'
   }
-  rerankSaving.value = false
+  rerank.value = { ...savedRerank.value }
 }
 
-function updateRerankerSelection(selection: { providerId: string; model: string }) {
-  rerankProviderId.value = selection.providerId
-  rerankModel.value = selection.model
-}
-
-function updateCurationSelection(selection: { providerId: string; model: string }) {
-  curationProviderId.value = selection.providerId
-  curationModel.value = selection.model
-}
-
-function updateEmbeddingSelection(selection: { providerId: string; model: string }) {
+function changeEmbeddingModel(selection: { providerId: string; model: string }) {
   embProviderId.value = selection.providerId
   embModel.value = selection.model
-  embDimensions.value = selection.providerId === savedEmbedding.value.providerId && selection.model === savedEmbedding.value.model
-    ? savedEmbedding.value.dimensions
-    : 0
+  embDimensions.value = 0
+  embError.value = ''
+  if (selection.providerId === savedEmbedding.value.providerId && selection.model === savedEmbedding.value.model) resetEmbeddings()
+  else void saveEmbeddings()
+}
+
+/** Back to the model in use. Without one, the choice stays so it can be tried again. */
+function resetEmbeddings() {
+  if (!embConfigured.value) return
+  embProviderId.value = savedEmbedding.value.providerId
+  embModel.value = savedEmbedding.value.model
+  embDimensions.value = savedEmbedding.value.dimensions
 }
 
 function applyDefaultEmbeddingConfig() {
@@ -309,8 +257,8 @@ async function probeDimensions(): Promise<boolean> {
     embDimensions.value = res.dimensions
     return true
   } catch (error) {
-    embError.value = `The embedding model did not respond: ${error instanceof Error ? error.message : 'unknown error'}`
-    embStatus.value = 'error'
+    embError.value = `The embedding model did not respond: ${errorText(error)}${embConfigured.value ? ' The previous model is still used.' : ''}`
+    resetEmbeddings()
     return false
   } finally {
     embProbing.value = false
@@ -350,8 +298,9 @@ async function doSaveEmbeddings(reembed: boolean) {
     embStatus.value = 'saved'
     embError.value = ''
   } catch (error) {
-    embStatus.value = 'error'
-    embError.value = `Embedding settings were not saved: ${error instanceof Error ? error.message : 'unknown error'}`
+    embStatus.value = 'idle'
+    embError.value = `The embedding model was not changed: ${errorText(error)}`
+    resetEmbeddings()
   }
   embSaving.value = false
   showDropConfirm.value = false
@@ -367,6 +316,7 @@ async function confirmDrop() {
 
 function cancelDrop() {
   showDropConfirm.value = false
+  resetEmbeddings()
 }
 
 </script>
@@ -422,7 +372,8 @@ function cancelDrop() {
             hide-empty-providers
             :refresh-key="embModelRefreshKey"
             placeholder="Select embedding model"
-            @change="updateEmbeddingSelection"
+            :disabled="embSaving || embProbing"
+            @change="changeEmbeddingModel"
           />
           <button
             :disabled="providerStore.providers.length === 0"
@@ -452,19 +403,23 @@ function cancelDrop() {
       >
         {{ embError }}
       </p>
-      <div class="flex items-center justify-between gap-3">
+      <div
+        v-if="embProbing || embSaving || (!embConfigured && embModel)"
+        class="flex items-center justify-between gap-3"
+      >
         <SettingsPersistenceStatus
-          mode="manual"
-          :state="embStatus === 'error' ? 'error' : embSaving ? 'saving' : embDirty ? 'dirty' : embStatus"
+          state="saving"
+          :class="{ invisible: !embProbing && !embSaving }"
+          :message="embProbing ? 'Checking the model…' : ''"
         />
+        <!-- The suggested model is not in use yet. -->
         <BaseButton
+          v-if="!embConfigured"
           variant="primary"
-          class="ml-auto"
-          :disabled="embSaving || embProbing || !embModel || !embDirty"
+          :disabled="embSaving || embProbing"
           @click="saveEmbeddings"
         >
-          <span v-if="embSaving || embProbing">Saving...</span>
-          <span v-else>Save changes</span>
+          Use this model
         </BaseButton>
       </div>
     </BaseCard>
@@ -493,33 +448,41 @@ function cancelDrop() {
           </div>
         </div>
         <ToggleSwitch
-          v-model="rerankEnabled"
+          :model-value="rerank.enabled"
           label="Enable memory reranking"
-          :disabled="rerankSaving"
+          :disabled="!rerankLoaded || rerankStatus === 'saving'"
           class="shrink-0 ml-4"
+          @update:model-value="changeReranker({ enabled: $event })"
         />
       </div>
 
       <div
-        v-if="rerankEnabled"
+        v-if="rerank.enabled"
         class="space-y-3"
       >
         <FormField label="OpenRouter Provider / Model">
           <ProviderModelSelect
-            :provider-id="rerankProviderId"
-            :model-value="rerankModel"
+            :provider-id="rerank.providerId"
+            :model-value="rerank.model"
+            :disabled="rerankStatus === 'saving'"
             :providers="openRouterProviders"
             model-type="reranker"
             :include-provider-default="false"
             placeholder="Select OpenRouter rerank model"
             only-show-available-models
-            @change="updateRerankerSelection"
+            @change="changeReranker($event)"
           />
           <p
             v-if="openRouterProviders.length === 0"
             class="text-xs text-status-warning mt-1"
           >
             Add an OpenRouter provider before enabling reranking.
+          </p>
+          <p
+            v-else-if="rerankIncomplete"
+            class="text-xs text-status-warning mt-1"
+          >
+            Choose a model to turn reranking on.
           </p>
         </FormField>
       </div>
@@ -530,33 +493,27 @@ function cancelDrop() {
         hint="Without a reranker, this model reviews the retrieved candidates and picks the memories to inject. OpenRouter decision models are listed too: they judge each candidate directly and are fast and cheap, but cannot suggest a retry query."
       >
         <ProviderModelSelect
-          :provider-id="curationProviderId"
-          :model-value="curationModel"
+          :provider-id="rerank.curationProviderId"
+          :model-value="rerank.curationModel"
+          :disabled="!rerankLoaded || rerankStatus === 'saving'"
           :providers="providerStore.providers"
           :model-types="['llm', 'decision']"
           :include-provider-default="false"
           include-default
           default-label="Use conversation model"
           placeholder="Use conversation model"
-          @change="updateCurationSelection"
+          @change="changeReranker({ curationProviderId: $event.providerId, curationModel: $event.model })"
         />
       </FormField>
 
-      <div class="flex items-center justify-between gap-3">
-        <SettingsPersistenceStatus
-          mode="manual"
-          :state="rerankStatus === 'error' ? 'error' : rerankSaving ? 'saving' : rerankDirty ? 'dirty' : rerankStatus"
-        />
-        <BaseButton
-          variant="primary"
-          class="ml-auto"
-          :disabled="rerankSaving || !rerankDirty || (rerankEnabled && (!rerankProviderId || !rerankModel))"
-          @click="saveReranker"
-        >
-          <span v-if="rerankSaving">Saving...</span>
-          <span v-else>Save changes</span>
-        </BaseButton>
-      </div>
+      <p
+        v-if="rerankError"
+        role="alert"
+        class="text-xs text-status-danger"
+      >
+        {{ rerankError }}
+      </p>
+      <SettingsPersistenceStatus :state="rerankStatus" />
     </BaseCard>
 
     <SettingsSubheading
@@ -593,7 +550,6 @@ function cancelDrop() {
         />
       </div>
       <SettingsPersistenceStatus
-        mode="auto"
         :state="conversationSearchStatus"
       />
     </BaseCard>
@@ -619,14 +575,15 @@ function cancelDrop() {
         </p>
       </div>
       <ProviderModelSelect
-        :provider-id="dreamProviderId"
-        :model-value="dreamModel"
+        :provider-id="dream.providerId"
+        :model-value="dream.model"
+        :disabled="!dreamLoaded || dreamStatus === 'saving'"
         :providers="providerStore.providers"
         include-default
         default-label="Off (no Dream model)"
         default-icon="lucide:circle-off"
         placeholder="Select Dream provider and model"
-        @change="(selection) => { dreamProviderId = selection.providerId; dreamModel = selection.model }"
+        @change="saveDream"
       />
       <p
         v-if="dreamError"
@@ -635,20 +592,7 @@ function cancelDrop() {
       >
         {{ dreamError }}
       </p>
-      <div class="flex items-center justify-between gap-3">
-        <SettingsPersistenceStatus
-          mode="manual"
-          :state="dreamStatus === 'error' ? 'error' : dreamSaving ? 'saving' : dreamDirty ? 'dirty' : dreamStatus"
-        />
-        <BaseButton
-          variant="primary"
-          class="ml-auto"
-          :disabled="!dreamLoaded || dreamSaving || !dreamDirty || !dreamSelectionValid"
-          @click="saveDream"
-        >
-          {{ dreamSaving ? 'Saving...' : 'Save Dream Config' }}
-        </BaseButton>
-      </div>
+      <SettingsPersistenceStatus :state="dreamStatus" />
     </BaseCard>
     
     <!-- Model change confirmation modal -->

@@ -5,14 +5,13 @@ import { api } from '../../api/client'
 import type { AgentDefinition, ChannelDefinition, ChannelType } from '../../api/types'
 import FormField from '../../components/shared/FormField.vue'
 import TextField from '../../components/shared/TextField.vue'
-import BaseButton from '../../components/shared/BaseButton.vue'
 import PageHeader from '../../components/shared/PageHeader.vue'
 import AgentSelect from '../../components/shared/AgentSelect.vue'
 import MultiSelect from '../../components/shared/MultiSelect.vue'
 import type { MultiSelectOption } from '../../components/shared/MultiSelect.vue'
 import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
 import BaseCard from '../../components/shared/BaseCard.vue'
-import SettingsPersistenceStatus, { type SettingsPersistenceState } from '../../components/settings/SettingsPersistenceStatus.vue'
+import SaveBar from '../../components/shared/SaveBar.vue'
 import { useCynoStore } from '../../stores/cyno.store'
 
 const cyno = useCynoStore()
@@ -32,7 +31,7 @@ const allAgents = ref<AgentDefinition[]>([])
 const loading = ref(true)
 const saving = ref(false)
 const testing = ref(false)
-const saveStatus = ref<SettingsPersistenceState>('idle')
+const saveError = ref('')
 const testResult = ref<{ success: boolean; username?: string; error?: string } | null>(null)
 
 const dlgName = ref('')
@@ -115,15 +114,14 @@ const stateMeta = computed(() => {
   }
 })
 
-const canSave = computed(() => {
-  if (!dlgName.value.trim()) return false
-  if (channel.value?.type === 'slack') {
-    return !!dlgBotToken.value.trim() && !!dlgAppToken.value.trim()
-  }
-  if ((channel.value?.type === 'telegram' || channel.value?.type === 'discord') && parseUserIds(dlgAllowedUserIds.value).length === 0) {
-    return false
-  }
-  return !!dlgBotToken.value.trim()
+/** What is missing before the channel can be saved or tested. */
+const problem = computed(() => {
+  const type = channel.value?.type
+  if (!dlgName.value.trim()) return 'Enter a name.'
+  if ((type === 'telegram' || type === 'discord') && !parseUserIds(dlgAllowedUserIds.value).length) return 'Enter at least one allowed user ID.'
+  if (!dlgBotToken.value.trim()) return 'Enter the bot token.'
+  if (type === 'slack' && !dlgAppToken.value.trim()) return 'Enter the app token.'
+  return ''
 })
 
 const serializedDraft = computed(() => JSON.stringify({
@@ -151,7 +149,7 @@ function populateFields(ch: ChannelDefinition) {
   dlgEnabled.value = ch.enabled
   testResult.value = null
   draftBaseline.value = serializedDraft.value
-  saveStatus.value = 'idle'
+  saveError.value = ''
 }
 
 function buildConfig(): Record<string, unknown> {
@@ -196,9 +194,9 @@ async function loadChannel() {
 }
 
 async function save() {
-  if (!channel.value || !canSave.value || !isDirty.value) return
+  if (!channel.value || saving.value || problem.value || !isDirty.value) return
   saving.value = true
-  saveStatus.value = 'saving'
+  saveError.value = ''
   try {
     const updated = await api.channels.update(props.channelId, {
       name: dlgName.value.trim(),
@@ -209,9 +207,8 @@ async function save() {
     channel.value = updated
     populateFields(updated)
     emit('saved', updated)
-    saveStatus.value = 'saved'
-  } catch {
-    saveStatus.value = 'error'
+  } catch (error) {
+    saveError.value = `Changes were not saved: ${error instanceof Error ? error.message : String(error)}`
   } finally {
     saving.value = false
   }
@@ -266,19 +263,6 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
               :class="channel.type === 'telegram' ? 'text-status-info' : channel.type === 'discord' ? 'text-status-indigo' : 'text-purple-400'"
             />
           </div>
-        </template>
-        <template #actions>
-          <SettingsPersistenceStatus
-            mode="manual"
-            :state="saveStatus === 'error' ? 'error' : saving ? 'saving' : isDirty ? 'dirty' : saveStatus"
-          />
-          <BaseButton
-            variant="primary"
-            :disabled="saving || !canSave || !isDirty"
-            @click="save"
-          >
-            {{ saving ? 'Saving...' : 'Save changes' }}
-          </BaseButton>
         </template>
       </PageHeader>
 
@@ -539,7 +523,7 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
               Verify that the bot token(s) are valid and the bot can connect.
             </p>
             <button
-              :disabled="testing || !canSave"
+              :disabled="testing || Boolean(problem)"
               class="flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-colors disabled:opacity-40 shrink-0"
               :class="testResult?.success
                 ? 'border-emerald-500/30 bg-emerald-500/5 text-status-success'
@@ -576,6 +560,15 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
           </div>
         </BaseCard>
       </div>
+
+      <SaveBar
+        :dirty="isDirty"
+        :saving="saving"
+        :error="saveError"
+        :problem="problem"
+        @save="save"
+        @discard="populateFields(channel)"
+      />
     </template>
   </div>
 </template>

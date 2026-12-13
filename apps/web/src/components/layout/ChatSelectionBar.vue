@@ -8,14 +8,14 @@ import MenuLabel from '../shared/MenuLabel.vue'
 import SelectionBar from '../shared/SelectionBar.vue'
 import ProjectIcon from '../project/ProjectIcon.vue'
 import { useChatSelection, type SelectableChat } from '../../composables/useChatSelection'
-import { askConfirm } from '../../composables/useConfirm'
+import { useDeleteChats } from '../../composables/useDeleteChats'
 import { useChatStore } from '../../stores/chat.store'
 import { useProjectsStore } from '../../stores/projects.store'
-import { nameList } from '../../utils/selection'
 
 const chatStore = useChatStore()
 const projectsStore = useProjectsStore()
-const { chats, isSelected, remove, clear } = useChatSelection()
+const { chats, clear } = useChatSelection()
+const deleteChats = useDeleteChats()
 
 const projectMenu = ref<HTMLElement | null>(null)
 const busy = ref(false)
@@ -47,30 +47,9 @@ async function move(projectId: string | null): Promise<void> {
   void projectsStore.load().catch(() => undefined)
 }
 
-function confirmDelete(): void {
+async function deleteSelected(): Promise<void> {
   error.value = ''
-  const targets = chats.value.filter((chat) => !chat.pinned)
-  const kept = chats.value.length - targets.length
-  const single = targets.length === 1
-  void askConfirm({
-    title: single ? `Delete “${targets[0].title}”?` : `Delete ${targets.length} chats?`,
-    message: `${single ? 'The chat is' : 'The chats are'} deleted with all messages. This cannot be undone.${
-      kept ? ` ${kept} pinned ${kept === 1 ? 'chat is' : 'chats are'} kept.` : ''}`,
-    detail: single ? undefined : nameList(targets.map((chat) => chat.title)),
-    confirmLabel: single ? 'Delete chat' : 'Delete chats',
-    tone: 'danger',
-    action: async () => {
-      // The open chat goes last: deleting it opens the next one, which must not be deleted too.
-      const open = chatStore.activeConversationId
-      for (const { id } of [...targets].sort((a, b) => Number(a.id === open) - Number(b.id === open))) {
-        // After a failure, trying again goes on with what is left.
-        if (!isSelected(id)) continue
-        await chatStore.deleteConversation(id)
-        remove(id)
-      }
-      clear()
-    },
-  }).then(() => { chatStore.conversationListRevision++ })
+  if (await deleteChats(chats.value)) clear()
 }
 </script>
 
@@ -108,7 +87,7 @@ function confirmDelete(): void {
         variant="danger"
         :label="allPinned ? 'Unpin these chats before deleting them' : 'Delete selected chats'"
         :disabled="busy || allPinned"
-        @click="confirmDelete"
+        @click="deleteSelected"
       />
     </SelectionBar>
     <Menu

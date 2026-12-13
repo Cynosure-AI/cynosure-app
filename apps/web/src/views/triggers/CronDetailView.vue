@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from "vue";
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
+import { ref, computed, onMounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { api } from "../../api/client";
 import type {
   AgentDefinition,
@@ -10,6 +10,7 @@ import type {
 import { Icon } from "@iconify/vue";
 import BaseButton from "../../components/shared/BaseButton.vue";
 import PageHeader from "../../components/shared/PageHeader.vue";
+import SaveBar from "../../components/shared/SaveBar.vue";
 import AgentSelect from "../../components/shared/AgentSelect.vue";
 import FormField from "../../components/shared/FormField.vue";
 import SelectField from "../../components/shared/SelectField.vue";
@@ -24,7 +25,7 @@ import ToggleSwitch from "@/components/shared/ToggleSwitch.vue";
 import { useCynoStore } from '../../stores/cyno.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import AgentAvatar from '../../components/shared/AgentAvatar.vue'
-import { askDiscard } from "../../composables/useConfirm";
+import { useUnsavedChanges } from "../../composables/useUnsavedChanges";
 
 const cyno = useCynoStore()
 const agentDefs = useAgentDefinitionsStore()
@@ -39,7 +40,6 @@ const allAgents = ref<AgentDefinition[]>([]);
 const allChannels = ref<ChannelDefinition[]>([]);
 const loading = ref(true);
 const saving = ref(false);
-const saveMessage = ref("");
 const saveError = ref("");
 const loadError = ref("");
 
@@ -185,7 +185,6 @@ async function save() {
 
   saving.value = true;
   saveError.value = "";
-  saveMessage.value = "";
   try {
     const updated = await api.cronJobs.update(jobId.value, {
       name: cronName.value.trim(),
@@ -209,8 +208,6 @@ async function save() {
       agentIconUrl: sameAgent ? job.value.agentIconUrl : selectedAgent?.iconUrl ?? null,
     };
     populateFields(job.value);
-    saveMessage.value = "Saved";
-    setTimeout(() => (saveMessage.value = ""), 2000);
   } catch (error) {
     saveError.value = `Changes were not saved: ${error instanceof Error ? error.message : "unknown error"}`;
   } finally {
@@ -218,21 +215,17 @@ async function save() {
   }
 }
 
-onBeforeRouteLeave(async () => {
-  if (saving.value) return false;
-  if (!isDirty.value) return true;
-  return await askDiscard("This schedule has changes that have not been saved.") && !saving.value;
-});
-
-onBeforeRouteUpdate(() => !saving.value);
-
-function beforeUnload(event: BeforeUnloadEvent): void {
-  if (!isDirty.value && !saving.value) return;
-  event.preventDefault();
-  event.returnValue = '';
+function discard(): void {
+  if (job.value) populateFields(job.value);
+  saveError.value = "";
 }
-onMounted(() => window.addEventListener('beforeunload', beforeUnload));
-onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
+
+useUnsavedChanges({
+  dirty: () => isDirty.value,
+  saving: () => saving.value,
+  message: "This schedule has changes that have not been saved.",
+  discard,
+});
 onMounted(loadJob);
 </script>
 
@@ -256,23 +249,6 @@ onMounted(loadJob);
             @update:model-value="!saving && (cronEnabled = $event)"
           />
         </div>
-        <span
-          v-if="saveMessage && !isDirty"
-          class="text-sm text-status-green"
-          role="status"
-        >{{ saveMessage }}</span>
-        <span
-          v-else-if="isDirty"
-          class="text-sm text-status-warning"
-        >Unsaved changes</span>
-        <BaseButton
-          variant="primary"
-          class="header-save-action"
-          :disabled="saving || !isDirty || !scheduleExpression"
-          @click="save"
-        >
-          {{ saving ? "Saving…" : "Save Changes" }}
-        </BaseButton>
       </template>
       <template #icon>
         <button
@@ -307,14 +283,6 @@ onMounted(loadJob);
           <span class="text-ink-muted">{{ stateMeta.description }}</span>
         </div>
       </template>
-      <p
-        v-if="saveError"
-        class="mt-3 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-sm text-status-danger"
-        role="alert"
-      >
-        {{ saveError }}
-      </p>
-
       <dl class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
         <div class="flex items-center gap-1">
           <dt>Created</dt><dd class="text-ink-secondary">
@@ -532,6 +500,14 @@ onMounted(loadJob);
           </BaseCard>
         </div>
       </fieldset>
+      <SaveBar
+        :dirty="isDirty"
+        :saving="saving"
+        :error="saveError"
+        :problem="scheduleExpression ? '' : 'Choose when it should run.'"
+        @save="save"
+        @discard="discard"
+      />
     </main>
   </div>
 </template>

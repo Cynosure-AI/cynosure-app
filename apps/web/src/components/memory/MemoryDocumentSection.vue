@@ -72,6 +72,12 @@ function onDragOver(event: DragEvent): void {
   if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
 }
 
+/** Closes an open document, after asking about unsaved changes. */
+async function leaveDocument(): Promise<boolean> {
+  return await fileExplorer.value?.leaveEditor() ?? true;
+}
+defineExpose({ leaveDocument });
+
 async function onFileDrop(event: DragEvent): Promise<void> {
   if (!isFileDrag(event) || !props.selectedFolderId) return;
   event.preventDefault();

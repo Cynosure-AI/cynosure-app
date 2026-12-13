@@ -136,7 +136,7 @@ The router provides these main destinations. Navigation presentation can vary wi
 
 **Selecting several items.** Schedules, Agents, Memory, the Library and project tasks have a checkbox on every item. Shift-click another checkbox to select everything in between. A bar shows what you can do with the selection; Escape or **×** clears it. For chats in the sidebar, choose **Select** in a chat's menu, or Ctrl-click (Cmd on a Mac) a chat; then pin, move or delete them together. Pinned chats are skipped when deleting. In the Library, generated files can be downloaded together and artifacts deleted together.
 
-Settings supports search. Some settings save as a group and warn about unsaved changes when you leave; use the page's save controls where present.
+Settings supports search. Most settings save as soon as you change them. Forms such as agents, schedules, channels, MCP servers, project settings and Memory documents show a bar with **Save** and **Discard** once something changed. Ctrl+S (Cmd+S on a Mac) saves too, and leaving with unsaved changes asks first.
 
 `/cron` links open Schedules. `/artifacts`, `/library/generated`, `/artifacts/generated` and `/artifacts/uploads` open the matching Library tab. `/tools-policy` opens Settings → Tools. Former relationship and visual-graph memory URLs redirect to documents; those graph views are no longer current features.
 
@@ -329,7 +329,7 @@ flowchart LR
 
 A parent selection includes registered descendants. The root selection is **All Memory**, while uncategorized files live at the memory root. A folder can be made **opt-in**, excluding it from All Memory; explicit selection of it or an applicable non-root parent grants it normally.
 
-Memory settings separately configure embeddings, reranking/curation, and Dream. When reranking is off, automatic retrieval uses a configured curation model or the conversation model. Saving an embedding change probes dimensions and can offer **Re-Embed All Memories** or **Drop & Save**. Re-embedding stages and verifies a replacement index before activation; dropping removes derived vectors, not the canonical source files, which can be reindexed.
+Memory settings separately configure embeddings, reranking/curation, and Dream. When reranking is off, automatic retrieval uses a configured curation model or the conversation model. Choosing another embedding model probes its dimensions and can offer **Re-Embed All Memories** or **Drop & Save**. Re-embedding stages and verifies a replacement index before activation; dropping removes derived vectors, not the canonical source files, which can be reindexed.
 
 An explicit empty folder selection suppresses turn-time automatic retrieval and runtime memory tools, including automatic addition of project memory. Turning off automatic memory alone is different: selected folders can still make runtime memory tools available.
 

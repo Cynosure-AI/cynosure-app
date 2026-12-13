@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import type { Component } from 'vue'
-import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAgentDefinitionsStore } from '../stores/agent-definitions.store'
 import { useAgentHealthStore } from '../stores/agent-health.store'
 import { useChatStore } from '../stores/chat.store'
@@ -18,7 +18,8 @@ import AgentAdvancedTab from '../components/agent/AgentAdvancedTab.vue'
 import AgentAvatar from '../components/shared/AgentAvatar.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
 import { displayedIconUrl } from '../utils/avatar'
-import { askDiscard } from '../composables/useConfirm'
+import SaveBar from '../components/shared/SaveBar.vue'
+import { useUnsavedChanges } from '../composables/useUnsavedChanges'
 
 type AgentSectionId = 'general' | 'tools' | 'sub-agents' | 'memory' | 'advanced'
 
@@ -135,28 +136,17 @@ async function save(): Promise<boolean> {
   }
 }
 
-async function confirmLeave(): Promise<boolean> {
-  if (saving.value) return false
-  if (!isDirty.value) return true
-  if (!await askDiscard('This agent has changes that have not been saved.') || saving.value) return false
+function discard(): void {
   draft.value = {}
   saveError.value = ''
-  return true
 }
 
-onBeforeRouteLeave(() => confirmLeave())
-onBeforeRouteUpdate((to, from) => {
-  if (to.name !== from.name || to.params.id !== from.params.id) return confirmLeave()
-  return true
+const { confirmLeave } = useUnsavedChanges({
+  dirty: () => isDirty.value,
+  saving: () => saving.value,
+  message: 'This agent has changes that have not been saved.',
+  discard,
 })
-
-function beforeUnload(event: BeforeUnloadEvent): void {
-  if (!isDirty.value && !saving.value) return
-  event.preventDefault()
-  event.returnValue = ''
-}
-onMounted(() => window.addEventListener('beforeunload', beforeUnload))
-onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 
 async function goToChat() {
   if (!await confirmLeave()) return
@@ -243,17 +233,6 @@ const tabs = computed<TabDef<AgentSectionId>[]>(() => {
         >
           Go to chat
         </BaseButton>
-        <BaseButton
-          variant="primary"
-          icon="lucide:save"
-          :loading="saving"
-          class="header-save-action"
-          data-testid="save-agent"
-          :disabled="!canSave"
-          @click="save"
-        >
-          {{ saving ? 'Saving…' : 'Save' }}
-        </BaseButton>
       </template>
       <template #icon>
         <div
@@ -296,20 +275,6 @@ const tabs = computed<TabDef<AgentSectionId>[]>(() => {
             </div>
           </div>
 
-          <p
-            v-if="saveError"
-            role="alert"
-            class="mb-4 text-sm text-status-danger"
-          >
-            {{ saveError }}
-          </p>
-          <p
-            v-else-if="isDirty && validationError"
-            role="alert"
-            class="mb-4 text-sm text-status-warning"
-          >
-            {{ validationError }}
-          </p>
           <fieldset
             :disabled="saving"
             class="min-w-0"
@@ -323,6 +288,14 @@ const tabs = computed<TabDef<AgentSectionId>[]>(() => {
             />
           </fieldset>
         </section>
+        <SaveBar
+          :dirty="isDirty"
+          :saving="saving"
+          :error="saveError"
+          :problem="validationError"
+          @save="save"
+          @discard="discard"
+        />
       </div>
     </main>
   </div>

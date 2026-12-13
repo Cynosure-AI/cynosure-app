@@ -435,7 +435,6 @@ onUnmounted(() => {
         class="mt-3 flex justify-end"
       >
         <SettingsPersistenceStatus
-          mode="auto"
           :state="channelToggleStatus"
           :message="toggleError"
         />
@@ -628,7 +627,6 @@ onUnmounted(() => {
       <template #actions>
         <div class="flex items-center justify-end gap-3">
           <SettingsPersistenceStatus
-            mode="manual"
             :state="addSaveStatus === 'error' ? 'error' : dlgSaving ? 'saving' : addDraftDirty ? 'dirty' : addSaveStatus"
             class="mr-auto"
           />

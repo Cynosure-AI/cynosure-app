@@ -16,9 +16,11 @@ import TextField from "../shared/TextField.vue";
 import BaseButton from "../shared/BaseButton.vue";
 import IconButton from "../shared/IconButton.vue";
 import PopoverPanel from "../shared/PopoverPanel.vue";
+import SaveBar from "../shared/SaveBar.vue";
 import MemoryInlineDiff from "./MemoryInlineDiff.vue";
 import MemoryChunkMarkers from "./MemoryChunkMarkers.vue";
 import { askConfirm } from "../../composables/useConfirm";
+import { useUnsavedChanges } from "../../composables/useUnsavedChanges";
 
 const props = defineProps<{
   folderId: string;
@@ -71,6 +73,7 @@ turndown.addRule("table", {
 const loading = ref(false);
 const saving = ref(false);
 const error = ref("");
+const saveError = ref("");
 const loadedRevision = ref("");
 const editableTitle = ref("");
 const currentFileName = ref("");
@@ -121,7 +124,21 @@ const editor = useEditor({
 const hasChanges = computed(() => editorDirty.value);
 
 const hasNameChange = computed(() => titleToFileName(editableTitle.value) !== currentFileName.value);
-const canSave = computed(() => Boolean(titleToFileName(editableTitle.value)) && (hasChanges.value || hasNameChange.value));
+const isDirty = computed(() => !loading.value && (hasChanges.value || hasNameChange.value));
+const canSave = computed(() => Boolean(titleToFileName(editableTitle.value)) && isDirty.value);
+
+const { confirmLeave } = useUnsavedChanges({
+  dirty: () => isDirty.value,
+  saving: () => saving.value,
+  message: "This document has changes that have not been saved.",
+  discard: () => {
+    editorDirty.value = false;
+    editableTitle.value = splitFileName(currentFileName.value).stem;
+  },
+  // The folder and the view are part of the address, and changing them closes the document.
+  staysOpen: () => false,
+});
+defineExpose({ confirmLeave });
 
 function splitFileName(fileName: string): { stem: string; ext: string } {
   const dotIndex = fileName.lastIndexOf(".");
@@ -159,6 +176,7 @@ async function loadContent() {
   ++historyLoadSequence;
   loading.value = true;
   error.value = "";
+  saveError.value = "";
   showHistory.value = false;
   revisions.value = [];
   selectedRevisionId.value = "";
@@ -284,7 +302,7 @@ async function applyRename() {
 async function saveContent() {
   if (!editor.value || saving.value || !canSave.value) return;
   saving.value = true;
-  error.value = "";
+  saveError.value = "";
   try {
     const markdown = editorToMarkdown();
     const chunksStored = 0;
@@ -303,7 +321,7 @@ async function saveContent() {
     editableTitle.value = splitFileName(fileName).stem;
     emit("saved", { fileName, chunksStored });
   } catch (err) {
-    error.value = (err as Error).message || "Failed to save memory";
+    saveError.value = `Changes were not saved: ${(err as Error).message}`;
   } finally {
     saving.value = false;
   }
@@ -333,9 +351,8 @@ function toggleHeading(level: HeadingLevel) {
   editor.value?.chain().focus().toggleHeading({ level }).run();
 }
 
-function close() {
-  if (saving.value) return;
-  emit("close");
+async function close() {
+  if (await confirmLeave()) emit("close");
 }
 
 watch(
@@ -375,15 +392,6 @@ onBeforeUnmount(() => {
           class="flex-1"
           @keydown.enter.prevent="saveContent"
         />
-        <BaseButton
-          icon="lucide:save"
-          :loading="saving"
-          class="shrink-0"
-          :disabled="loading || saving || !canSave"
-          @click="saveContent"
-        >
-          Save
-        </BaseButton>
       </div>
 
       <div class="flex items-center gap-1 px-4 py-2 border-b border-theme-800 bg-theme-950/35 shrink-0 overflow-x-auto">
@@ -568,6 +576,16 @@ onBeforeUnmount(() => {
         Restore revision
       </BaseButton>
     </div>
+    <SaveBar
+      docked
+      :dirty="isDirty"
+      :saving="saving"
+      :error="saveError"
+      :problem="titleToFileName(editableTitle) ? '' : 'Enter a name.'"
+      @save="saveContent"
+      @discard="loadContent"
+      @dismiss-error="saveError = ''"
+    />
   </section>
 </template>
 

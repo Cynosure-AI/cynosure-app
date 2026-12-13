@@ -162,7 +162,6 @@ onMounted(async () => {
         class="flex justify-end"
       >
         <SettingsPersistenceStatus
-          mode="auto"
           :state="runSettingsStatus"
         />
       </div>
@@ -261,7 +260,6 @@ onMounted(async () => {
         class="flex justify-end"
       >
         <SettingsPersistenceStatus
-          mode="auto"
           :state="runSettingsStatus"
         />
       </div>

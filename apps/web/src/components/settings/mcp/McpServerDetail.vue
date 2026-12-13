@@ -10,10 +10,11 @@ import TextField from '../../shared/TextField.vue'
 import BaseButton from '../../shared/BaseButton.vue'
 import IconButton from '../../shared/IconButton.vue'
 import PageHeader from '../../shared/PageHeader.vue'
+import SaveBar from '../../shared/SaveBar.vue'
 import ToggleSwitch from '../../shared/ToggleSwitch.vue'
 import McpServerForm from './McpServerForm.vue'
 import McpServerIcon from './McpServerIcon.vue'
-import { canSubmitServerForm, configFromForm, emptyServerForm, formFromServer } from './mcp-server-form'
+import { configFromForm, emptyServerForm, formFromServer, serverFormProblem } from './mcp-server-form'
 import {
   STATUS_DOT_CLASS,
   STATUS_TEXT_CLASS,
@@ -51,8 +52,7 @@ const details = reactive({ name: '', description: '' })
 const form = ref(emptyServerForm())
 const saved = ref('')
 const saving = ref(false)
-const saveError = ref<string | null>(null)
-const justSaved = ref(false)
+const saveError = ref('')
 
 function snapshot(): string {
   return JSON.stringify({ details, form: form.value })
@@ -64,11 +64,11 @@ function resetForm(): void {
   details.description = server.value.description || ''
   form.value = formFromServer(server.value)
   saved.value = snapshot()
-  saveError.value = null
+  saveError.value = ''
 }
 
 const dirty = computed(() => Boolean(saved.value) && snapshot() !== saved.value)
-const canSave = computed(() => dirty.value && canSubmitServerForm(form.value) && !saving.value)
+const canSave = computed(() => dirty.value && !serverFormProblem(form.value) && !saving.value)
 
 // Load the form once the server is known, and again when another server opens;
 // background refreshes never overwrite edits in progress.
@@ -86,7 +86,7 @@ async function save(): Promise<void> {
   const id = server.value.id
   saving.value = true
   setLoading(id, true)
-  saveError.value = null
+  saveError.value = ''
   try {
     const { command, args, env } = configFromForm(form.value, details.name || server.value.originalName || '')
     const result = await api.mcp.updateServer(id, {
@@ -97,14 +97,10 @@ async function save(): Promise<void> {
       env,
     })
     saved.value = snapshot()
-    if (result.error) saveError.value = result.error
-    else {
-      justSaved.value = true
-      setTimeout(() => { justSaved.value = false }, 2000)
-    }
+    if (result.error) saveError.value = `Saved, but could not connect: ${result.error}`
     await refreshAll()
   } catch (error) {
-    saveError.value = error instanceof Error ? error.message : 'Failed to save MCP settings'
+    saveError.value = `Changes were not saved: ${error instanceof Error ? error.message : String(error)}`
   } finally {
     saving.value = false
     setLoading(id, false)
@@ -569,62 +565,17 @@ const primaryAction = computed(() => {
       </template>
     </div>
 
-    <Transition
-      enter-active-class="transition duration-150 ease-out"
-      leave-active-class="transition duration-100 ease-in"
-      enter-from-class="translate-y-4 opacity-0"
-      leave-to-class="translate-y-4 opacity-0"
-    >
-      <div
-        v-if="server && (dirty || saveError || justSaved)"
-        class="pointer-events-none sticky bottom-4 z-floating flex justify-center"
-      >
-        <div class="pointer-events-auto flex flex-wrap items-center gap-3 rounded-xl border border-theme-700 bg-theme-900/95 px-4 py-2.5 shadow-2xl shadow-black/40 backdrop-blur">
-          <span
-            v-if="saveError"
-            class="max-w-md truncate text-sm text-status-danger"
-            :title="saveError"
-          >Saved, but could not connect: {{ saveError }}</span>
-          <span
-            v-else-if="justSaved && !dirty"
-            class="inline-flex items-center gap-1.5 text-sm text-status-success"
-          >
-            <Icon
-              icon="lucide:circle-check"
-              class="h-4 w-4"
-            />
-            Saved
-          </span>
-          <span
-            v-else
-            class="text-sm text-theme-200"
-          >Unsaved changes</span>
-          <template v-if="dirty">
-            <BaseButton
-              variant="ghost"
-              :disabled="saving"
-              @click="resetForm"
-            >
-              Discard
-            </BaseButton>
-            <BaseButton
-              variant="primary"
-              :disabled="!canSave"
-              @click="save"
-            >
-              {{ saving ? 'Saving...' : 'Save & reconnect' }}
-            </BaseButton>
-          </template>
-          <IconButton
-            v-else-if="saveError"
-            icon="lucide:x"
-            label="Dismiss"
-            size="sm"
-            @click="saveError = null"
-          />
-        </div>
-      </div>
-    </Transition>
+    <SaveBar
+      v-if="server"
+      :dirty="dirty"
+      :saving="saving"
+      :error="saveError"
+      :problem="serverFormProblem(form)"
+      save-label="Save & reconnect"
+      @save="save"
+      @discard="resetForm"
+      @dismiss-error="saveError = ''"
+    />
   </div>
 </template>
 

@@ -13,6 +13,7 @@ import IconButton from '../shared/IconButton.vue'
 import ChatActionsMenu from '../chat/ChatActionsMenu.vue'
 import SelectionCheckbox from '../shared/SelectionCheckbox.vue'
 import { useChatSelection } from '../../composables/useChatSelection'
+import { useDeleteChats } from '../../composables/useDeleteChats'
 import ProjectIcon from '../project/ProjectIcon.vue'
 import DreamingBadge from '../shared/DreamingBadge.vue'
 import HoverTooltip from '../shared/HoverTooltip.vue'
@@ -44,6 +45,7 @@ const router = useRouter()
 const chatStore = useChatStore()
 const agentStore = useAgentStore()
 const selection = useChatSelection()
+const deleteChats = useDeleteChats()
 const projectsStore = useProjectsStore()
 const { startProjectChat } = useProjectChat()
 
@@ -111,20 +113,6 @@ async function commitRename(chat: ConversationRow): Promise<void> {
   if (!title || title === chat.title) return
   await chatStore.renameConversation(chat.id, title)
   chat.title = title
-}
-
-async function deleteConversation(chat: ConversationRow, projectId: string): Promise<void> {
-  if (chat.pinned) return
-  await chatStore.deleteConversation(chat.id)
-  selection.remove(chat.id)
-  const chats = chatsByProject.value[projectId]
-  if (chats) {
-    chats.items = chats.items.filter((item) => item.id !== chat.id)
-    chats.total = Math.max(0, chats.total - 1)
-  }
-  activityChatsByProject.value[projectId] = (activityChatsByProject.value[projectId] ?? [])
-    .filter((item) => item.id !== chat.id)
-  await loadChats(projectId)
 }
 
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
@@ -632,7 +620,7 @@ onBeforeUnmount(() => {
       @pin="togglePin(menuChat!, openMenu!.projectId)"
       @rename="startRename(menuChat!)"
       @select="selection.toggle(menuChat!)"
-      @delete="deleteConversation(menuChat!, openMenu!.projectId)"
+      @delete="deleteChats([menuChat!])"
     />
   </div>
 </template>

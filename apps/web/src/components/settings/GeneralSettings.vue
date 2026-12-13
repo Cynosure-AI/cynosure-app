@@ -181,7 +181,6 @@ watch(() => prefs.userSettingsLoaded, (loaded) => {
         class="flex justify-end py-4"
       >
         <SettingsPersistenceStatus
-          mode="auto"
           :state="profileStatus"
         />
       </div>

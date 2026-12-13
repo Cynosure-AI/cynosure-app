@@ -71,7 +71,7 @@ async function setup(path = '/agents/one') {
 describe('agent settings explicit save', () => {
   test('buffers typing and tab changes, validates, and saves all changes in one request', async () => {
     const { wrapper, name, definitions } = await setup()
-    expect(wrapper.get('[data-testid="save-agent"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
     await name().setValue('Changed name')
     await wrapper.get('textarea').setValue('Changed description')
     expect(mocks.update).not.toHaveBeenCalled()
@@ -80,13 +80,13 @@ describe('agent settings explicit save', () => {
     await wrapper.findAll('[role="tab"]:not([data-source])')[0].trigger('click')
     expect(name().element).toHaveProperty('value', 'Changed name')
     await name().setValue('   ')
-    expect(wrapper.get('[data-testid="save-agent"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="save"]').attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('Name is required.')
     await name().setValue('Changed name')
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(mocks.update).toHaveBeenCalledExactlyOnceWith('one', { name: 'Changed name', description: 'Changed description' })
-    expect(wrapper.get('[data-testid="save-agent"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
   })
 
   test('cancel stays in the editor and discard leaves without saving', async () => {
@@ -107,7 +107,7 @@ describe('agent settings explicit save', () => {
     expect(mocks.update).not.toHaveBeenCalled()
   })
 
-  test('continuing editing allows saving in the header before switching agents', async () => {
+  test('continuing editing allows saving before switching agents', async () => {
     const { wrapper, router, name, question } = await setup()
     await name().setValue('Saved first')
     const navigation = router.push('/agents/two')
@@ -116,7 +116,7 @@ describe('agent settings explicit save', () => {
     await question.click('Keep editing')
     await navigation
     expect(router.currentRoute.value.path).toBe('/agents/one')
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(mocks.update).toHaveBeenCalledWith('one', { name: 'Saved first' })
     await router.push('/agents/two')
@@ -124,18 +124,18 @@ describe('agent settings explicit save', () => {
     expect(name().element).toHaveProperty('value', 'Second agent')
   })
 
-  test('a failed header save retains the draft and allows retrying', async () => {
+  test('a failed save retains the draft and allows retrying', async () => {
     const { wrapper, name } = await setup()
     mocks.update.mockRejectedValueOnce(new Error('Connection lost'))
     await name().setValue('Keep this draft')
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('Connection lost')
     expect(name().element).toHaveProperty('value', 'Keep this draft')
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(mocks.update).toHaveBeenCalledTimes(2)
-    expect(wrapper.get('[data-testid="save-agent"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
   })
 
   test('allows discarding invalid drafts without offering to save in the dialog', async () => {
@@ -156,7 +156,7 @@ describe('agent settings explicit save', () => {
     window.dispatchEvent(dirtyEvent)
     expect(dirtyEvent.defaultPrevented).toBe(true)
     await name().setValue(original.name)
-    expect(wrapper.get('[data-testid="save-agent"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
     const cleanEvent = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(cleanEvent)
     expect(cleanEvent.defaultPrevented).toBe(false)
@@ -179,7 +179,7 @@ describe('agent settings explicit save', () => {
     await wrapper.get('#agent-reasoning-level').setValue('5')
     expect(cyno.profile?.name).toBe('Cyno')
     expect(mocks.updateCyno).not.toHaveBeenCalled()
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(mocks.updateCyno).toHaveBeenCalledWith({ name: 'Captain', reasoningEffort: 'xhigh' })
   })
@@ -192,7 +192,7 @@ describe('agent settings explicit save', () => {
 
     await wrapper.get('[data-source="image"]').trigger('click')
     expect(mocks.updateCyno).not.toHaveBeenCalled()
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await vi.dynamicImportSettled()
     await flushPromises()
 
@@ -202,7 +202,7 @@ describe('agent settings explicit save', () => {
     expect(cyno.iconUrl).toBe(savedImage)
 
     await wrapper.get('[data-source="generated"]').trigger('click')
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(cyno.iconUrl).toBeNull()
     expect(cyno.imageUrl).toBe(savedImage)
@@ -216,7 +216,7 @@ describe('agent settings explicit save', () => {
     expect(wrapper.get('[data-source="image"] img').attributes('src')).toBe(customImage)
 
     await wrapper.get('[data-source="image"]').trigger('click')
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(mocks.updateCyno).toHaveBeenCalledExactlyOnceWith({ avatarSource: 'image' })
     expect(cyno.iconUrl).toBe(customImage)

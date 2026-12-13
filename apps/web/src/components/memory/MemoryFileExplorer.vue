@@ -201,7 +201,7 @@ async function copyCurrentFolderPath(): Promise<void> {
 
 function navigateHistory(offset: -1 | 1): void {
   if (editorFileName.value) {
-    closeEditor();
+    void leaveEditor();
     return;
   }
   const nextIndex = folderHistoryIndex.value + offset;
@@ -211,14 +211,14 @@ function navigateHistory(offset: -1 | 1): void {
   emit("navigateFolder", folderId);
 }
 
-function navigateHome(): void {
-  closeEditor();
+async function navigateHome(): Promise<void> {
+  if (!await leaveEditor()) return;
   if (rootFolder.value && rootFolder.value.id !== props.folderId) emit("navigateFolder", rootFolder.value.id);
 }
 
-function navigateBreadcrumb(folderId?: string): void {
-  if (folderId) closeEditor();
-  if (folderId && folderId !== props.folderId) emit("navigateFolder", folderId);
+async function navigateBreadcrumb(folderId?: string): Promise<void> {
+  if (!folderId || !await leaveEditor()) return;
+  if (folderId !== props.folderId) emit("navigateFolder", folderId);
 }
 
 function setExplorerView(view: "list" | "grid"): void {
@@ -879,6 +879,7 @@ async function createFile(): Promise<void> {
 }
 
 const editorFileName = ref("");
+const documentEditor = ref<InstanceType<typeof MemoryDocumentEditor> | null>(null);
 
 function openEditor(fileName: string) {
   const file = files.value.find((f) => f.fileName === fileName);
@@ -893,6 +894,13 @@ function openDocument(fileName: string) {
 
 function closeEditor() {
   editorFileName.value = "";
+}
+
+/** Closes the open document, after asking about unsaved changes. */
+async function leaveEditor(): Promise<boolean> {
+  if (documentEditor.value && !await documentEditor.value.confirmLeave()) return false;
+  closeEditor();
+  return true;
 }
 
 function openGlobalResult(file: GlobalDocumentRow) {
@@ -1055,7 +1063,7 @@ onUnmounted(() => {
   unsubscribeDreamUpdate();
 });
 
-defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
+defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument, leaveEditor });
 </script>
 
 <template>
@@ -1297,6 +1305,7 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
 
     <MemoryDocumentEditor
       v-if="editorFileName"
+      ref="documentEditor"
       :folder-id="folderId"
       :source-file="editorFileName"
       @close="closeEditor"

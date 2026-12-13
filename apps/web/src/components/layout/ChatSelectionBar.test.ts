@@ -28,7 +28,8 @@ beforeEach(() => {
 })
 
 test('deletes all but pinned chats, the open one last, and can go on after a failure', async () => {
-  mocks.askConfirm.mockReturnValue(new Promise(() => {}))
+  let answer!: (confirmed: boolean) => void
+  mocks.askConfirm.mockReturnValue(new Promise<boolean>(resolve => { answer = resolve }))
   const wrapper = mount(ChatSelectionBar)
   expect(wrapper.find('[role="status"]').exists()).toBe(false)
   select('open'); select('a'); select('kept', true); select('b')
@@ -44,6 +45,8 @@ test('deletes all but pinned chats, the open one last, and can go on after a fai
   await expect(question.action()).rejects.toThrow('offline')
   await question.action()
   expect(mocks.store.deleteConversation.mock.calls.flat()).toEqual(['a', 'b', 'b', 'open'])
+  answer(true)
+  await flushPromises()
   expect(selection.selecting.value).toBe(false)
   wrapper.unmount()
 })

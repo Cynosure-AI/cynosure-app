@@ -240,7 +240,6 @@ function requestRemove(providerId: string): void {
           >
             <template #status="{ dirty }">
               <SettingsPersistenceStatus
-                mode="manual"
                 :state="saveError ? 'error' : savingProvider ? 'saving' : dirty ? 'dirty' : 'idle'"
                 class="mr-auto"
               />
