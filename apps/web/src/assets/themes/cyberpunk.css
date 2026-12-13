@@ -1,22 +1,22 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   Cyberpunk (Entropism) Theme — Yellow/Green industrial aesthetic
+   Cyberpunk — acid-yellow hardware, cyan signals, blue-black surfaces
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── Variable overrides ── */
 [data-theme="cyberpunk"] {
-  --color-accent-fg: #fde047;
-  --color-accent-on: #060608;
+  --color-accent-fg: #f5f43b;
+  --color-accent-on: #080d12;
 
-  --color-theme-950: #111114;
-  --color-theme-900: #181819;
-  --color-theme-800: #202028;
-  --color-theme-700: #2c2c38;
-  --color-theme-600: #383848;
-  --color-theme-500: #55556a;
-  --color-theme-400: #9999ab;
-  --color-theme-300: #a0a0b4;
-  --color-theme-200: #c4c4d0;
-  --color-theme-100: #e8e8f0;
+  --color-theme-950: #060a0e;
+  --color-theme-900: #0a1118;
+  --color-theme-800: #111e28;
+  --color-theme-700: #253b48;
+  --color-theme-600: #3b5664;
+  --color-theme-500: #647d89;
+  --color-theme-400: #94adb8;
+  --color-theme-300: #adc3cc;
+  --color-theme-200: #d5e5eb;
+  --color-theme-100: #edf8fa;
 
   --color-accent-50: #fffef0;
   --color-accent-100: #fefce8;
@@ -31,9 +31,18 @@
   --color-accent-950: #363300;
 
   --cp-yellow: #f9f002;
-  --cp-yellow-glow: rgba(249, 240, 2, 0.1);
-  --cp-green: #8ae66e;
-  --cp-green-dim: rgba(138, 230, 110, 0.15);
+  --cp-cyan: #40edff;
+  --cp-pink: #ff3b81;
+  --cp-line: rgba(64, 237, 255, 0.28);
+  --cp-line-faint: rgba(64, 237, 255, 0.09);
+
+  --color-user-message: #152b35;
+  --color-user-message-text: #edf8fa;
+  --color-control-surface: #0b151e;
+  --color-table-header: #10232e;
+  --color-table-border: #253b48;
+  --color-table-hover: rgba(64, 237, 255, 0.04);
+  --color-table-selected: rgba(249, 240, 2, 0.08);
 
   --radius-xs: 0px;
   --radius-sm: 0px;
@@ -44,27 +53,49 @@
   --radius-3xl: 3px;
   --radius-4xl: 4px;
 
-  --theme-glow-strong: 0 0 10px rgba(249, 240, 2, 0.22), 0 0 30px rgba(249, 240, 2, 0.07);
+  --theme-glow-strong: 0 0 0 1px var(--cp-cyan), 0 0 18px rgba(64, 237, 255, 0.2);
 
   font-family: "Oxanium", "Barlow", "Advent Pro", sans-serif;
   letter-spacing: 0.02em;
   color-scheme: dark;
 
-  --theme-heading-shadow: 0 0 8px var(--cp-yellow-glow);
+  --theme-shell-background: var(--color-theme-950);
+  --theme-content-background:
+    radial-gradient(ellipse at 90% 0, rgba(64, 237, 255, 0.055), transparent 45%),
+    radial-gradient(ellipse at 10% 100%, rgba(249, 240, 2, 0.035), transparent 45%),
+    #080f15;
+  --theme-sidebar-background:
+    linear-gradient(180deg, rgba(64, 237, 255, 0.045), transparent 25%),
+    #070c11;
+  --theme-sidebar-border: var(--cp-line);
+  --theme-sidebar-shadow: 4px 0 24px rgba(0, 0, 0, 0.3);
+  --theme-composer-background:
+    linear-gradient(90deg, var(--cp-yellow) 0 5rem, transparent 5rem) top left / 100% 2px no-repeat,
+    linear-gradient(135deg, #12232e, #0d1821);
+  --theme-composer-shadow: 0 0 0 1px var(--cp-line), 0 16px 48px rgba(0, 0, 0, 0.45);
+  --theme-composer-tab-background: #0d1821;
+  --theme-composer-tab-line: var(--cp-line);
+  --theme-composer-tab-focus-line: var(--cp-cyan);
+  --theme-heading-shadow: none;
   --theme-heading-transform: uppercase;
-  --theme-heading-spacing: .05em;
-  --theme-nav-active-background: rgba(249,240,2,.06);
-  --theme-nav-active-shadow: none;
-  --theme-nav-active-border: 1px solid rgba(249,240,2,.12);
+  --theme-heading-spacing: .08em;
+  --theme-region-label-color: var(--cp-cyan);
+  --theme-nav-active-color: var(--cp-yellow);
+  --theme-nav-active-background:
+    linear-gradient(225deg, var(--cp-yellow) 0 7px, transparent 7px) top right / 12px 12px no-repeat,
+    linear-gradient(90deg, rgba(249, 240, 2, 0.16), rgba(249, 240, 2, 0.025));
+  --theme-nav-active-shadow: inset 3px 0 var(--cp-yellow);
+  --theme-nav-active-border: 1px solid rgba(249, 240, 2, 0.38);
   --theme-nav-active-clip: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
   --theme-selection-background: rgba(249,240,2,.25);
   --theme-scrollbar-size: 5px;
-  --theme-scrollbar-thumb: rgba(249,240,2,.18);
-  --theme-scrollbar-hover: rgba(249,240,2,.32);
-  --theme-scrollbar-border: 1px solid var(--cp-green-dim);
-  --theme-action-border-right: 2px solid var(--cp-green);
+  --theme-scrollbar-thumb: #365c68;
+  --theme-scrollbar-hover: #40a8b8;
+  --theme-scrollbar-radius: 0;
+  --theme-action-gradient: linear-gradient(115deg, #f9f002, #dce52a);
+  --theme-action-shadow: inset -3px 0 #40edff, 0 0 16px rgba(249, 240, 2, 0.12);
 
-  --color-ink-secondary: #c5c5d1;
-  --color-ink-muted: #ababbe;
-  --color-ink-faint: #9999ab;
+  --color-ink-secondary: #bed0d8;
+  --color-ink-muted: #9bb4c0;
+  --color-ink-faint: #8fa8b5;
 }

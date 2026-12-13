@@ -1,36 +1,205 @@
 /* Decorations are theme artwork, separate from palette and utility styles. */
 
-[data-theme="cyberpunk"] h1::after,
-[data-theme="cyberpunk"] h2::after {
-  content: "";
-  display: block;
-  margin-top: 4px;
-  height: 2px;
-  background: linear-gradient(
-    90deg,
-    var(--cp-yellow) 0%,
-    var(--cp-yellow) 60%,
-    transparent 60%,
-    transparent 61%,
-    var(--cp-green) 61%,
-    var(--cp-green) 80%,
-    transparent 80%
-  );
+/* Cyberpunk: etched hardware and neon signals. Decorations stay inside their
+   surfaces; no overlay sits over the text or intercepts pointer events. */
+[data-theme="cyberpunk"] .app-content {
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px var(--cp-line-faint);
 }
 
-[data-theme="cyberpunk"] body::after {
+[data-theme="cyberpunk"] .app-content::after {
   content: "";
-  position: fixed;
+  position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 2px,
-    rgba(0, 0, 0, 0.03) 2px,
-    rgba(0, 0, 0, 0.03) 3px
-  );
+  background:
+    linear-gradient(var(--cp-yellow), var(--cp-yellow)) top left / 72px 3px no-repeat,
+    linear-gradient(var(--cp-yellow), var(--cp-yellow)) top left / 3px 24px no-repeat,
+    linear-gradient(var(--cp-cyan), var(--cp-cyan)) bottom right / 72px 3px no-repeat,
+    linear-gradient(var(--cp-cyan), var(--cp-cyan)) bottom right / 3px 24px no-repeat;
   pointer-events: none;
-  z-index: 10000;
+  z-index: 40;
+}
+
+[data-theme="cyberpunk"] .brand-area {
+  border-bottom: 1px solid var(--cp-line);
+  padding-bottom: 1.25rem;
+  background: repeating-linear-gradient(120deg, var(--cp-yellow) 0 2px, transparent 2px 6px)
+    1.5rem bottom / 36px 3px no-repeat;
+}
+
+[data-theme="cyberpunk"] .logo-text {
+  text-shadow: 2px 0 rgba(255, 59, 129, 0.55), 0 0 18px rgba(249, 240, 2, 0.18);
+}
+
+[data-theme="cyberpunk"] .app-sidebar .nav-item {
+  border-radius: 0;
+}
+
+[data-theme="cyberpunk"] .app-sidebar .section-separator {
+  background: linear-gradient(90deg, var(--cp-line), transparent);
+  opacity: 1;
+}
+
+[data-theme="cyberpunk"] .page-header,
+[data-theme="cyberpunk"] .chat-header-bar {
+  border-bottom-color: var(--cp-line);
+  background:
+    linear-gradient(90deg, var(--cp-yellow) 0 4rem, var(--cp-cyan) 4rem 5rem, transparent 5rem)
+      left bottom / 100% 2px no-repeat,
+    linear-gradient(90deg, #10222c, #0a121a 65%);
+}
+
+[data-theme="cyberpunk"] .accent-action {
+  border-radius: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+}
+
+[data-theme="cyberpunk"] .accent-action:not(:disabled):hover {
+  box-shadow: inset -3px 0 var(--cp-cyan), 0 0 22px rgba(249, 240, 2, 0.28);
+}
+
+/* Edge circuits fade before reaching the reading column. */
+[data-theme="cyberpunk"] .chat-column::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(135deg, transparent 28%, var(--cp-line) 28% calc(28% + 1px), transparent calc(28% + 1px)),
+    linear-gradient(45deg, transparent 65%, rgba(249, 240, 2, 0.16) 65% calc(65% + 1px), transparent calc(65% + 1px)),
+    linear-gradient(var(--cp-line-faint) 1px, transparent 1px) 0 0 / 64px 64px,
+    linear-gradient(90deg, var(--cp-line-faint) 1px, transparent 1px) 0 0 / 64px 64px;
+  mask-image: linear-gradient(90deg, #000, transparent calc(50% - 32rem), transparent calc(50% + 32rem), #000);
+  pointer-events: none;
+}
+
+[data-theme="cyberpunk"] .chat-column--empty::before {
+  background:
+    linear-gradient(135deg, transparent 22%, var(--cp-line) 22% calc(22% + 1px), transparent calc(22% + 1px)),
+    linear-gradient(135deg, transparent 25%, var(--cp-line-faint) 25% calc(25% + 6px), transparent calc(25% + 6px)),
+    linear-gradient(45deg, transparent 72%, rgba(249, 240, 2, 0.2) 72% calc(72% + 1px), transparent calc(72% + 1px)),
+    linear-gradient(var(--cp-line-faint) 1px, transparent 1px) 0 0 / 64px 64px,
+    linear-gradient(90deg, var(--cp-line-faint) 1px, transparent 1px) 0 0 / 64px 64px;
+  mask-image: radial-gradient(ellipse 65% 65% at 50% 44%, transparent 30%, #000 100%);
+}
+
+[data-theme="cyberpunk"] .chat-column--empty::after {
+  content: "CYNOSURE / NEURAL INTERFACE" / "";
+  position: absolute;
+  left: 1.5rem;
+  bottom: 1.5rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--cp-yellow);
+  color: var(--cp-cyan);
+  font: 9px/1.6 "IBM Plex Mono", monospace;
+  letter-spacing: 0.18em;
+  pointer-events: none;
+}
+
+[data-theme="cyberpunk"] .chat-empty-state {
+  --tw-caret-width: 0.5em;
+  --tw-caret-opacity: 0.85;
+}
+
+[data-theme="cyberpunk"] .chat-empty-state h2 {
+  position: relative;
+  max-width: 100%;
+  padding: 0 1rem 0.75rem;
+  color: var(--color-theme-100);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-shadow: 1px 0 rgba(64, 237, 255, 0.6), -1px 0 rgba(255, 59, 129, 0.35);
+}
+
+[data-theme="cyberpunk"] .chat-empty-state h2::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 9rem;
+  max-width: 80%;
+  height: 3px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, var(--cp-yellow) 0 65%, transparent 65% 69%, var(--cp-cyan) 69% 90%, transparent 90% 94%, var(--cp-pink) 94%);
+}
+
+[data-theme="cyberpunk"] .chat-empty-icon {
+  overflow: visible;
+  border-radius: 2px;
+  background: #0c1922;
+  border-color: var(--cp-line);
+  box-shadow: 5px 5px 0 rgba(64, 237, 255, 0.08), 0 0 32px rgba(64, 237, 255, 0.08);
+}
+
+[data-theme="cyberpunk"] .chat-empty-icon::before {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  background:
+    linear-gradient(var(--cp-yellow), var(--cp-yellow)) top left / 24px 2px no-repeat,
+    linear-gradient(var(--cp-yellow), var(--cp-yellow)) top left / 2px 16px no-repeat,
+    linear-gradient(var(--cp-cyan), var(--cp-cyan)) bottom right / 24px 2px no-repeat,
+    linear-gradient(var(--cp-cyan), var(--cp-cyan)) bottom right / 2px 16px no-repeat;
+  pointer-events: none;
+}
+
+/* Keep overflow available for the slash menu and attachment controls. */
+[data-theme="cyberpunk"] .chat-composer {
+  border-color: var(--cp-line);
+  border-radius: 0;
+}
+
+[data-theme="cyberpunk"] .chat-composer::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 32px;
+  height: 4px;
+  background: repeating-linear-gradient(120deg, var(--cp-cyan) 0 3px, transparent 3px 6px);
+  pointer-events: none;
+}
+
+[data-theme="cyberpunk"] .chat-composer:focus-within {
+  border-color: var(--cp-cyan);
+  box-shadow: 0 0 0 1px var(--cp-cyan), 0 0 28px rgba(64, 237, 255, 0.12), 0 16px 48px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme="cyberpunk"] .chat-composer--temporary {
+  border-color: var(--color-theme-400);
+}
+
+[data-theme="cyberpunk"] .chat-user-message {
+  border: 1px solid var(--cp-line);
+  border-left: 2px solid var(--cp-cyan);
+}
+
+[data-theme="cyberpunk"] .recent-agent-chat-pill {
+  border-radius: 0;
+}
+
+[data-theme="cyberpunk"] .command-palette,
+[data-theme="cyberpunk"] .planning-task-panel {
+  border-color: var(--cp-line);
+  box-shadow: 0 -2px var(--cp-yellow), 0 24px 80px rgba(0, 0, 0, 0.6);
+}
+
+[data-theme="cyberpunk"] .palette-search,
+[data-theme="cyberpunk"] .dt-header {
+  border-color: var(--cp-line);
+  background: linear-gradient(90deg, rgba(64, 237, 255, 0.08), transparent);
+}
+
+@media (max-width: 767px) {
+  [data-theme="cyberpunk"] .chat-column--empty::after {
+    content: none;
+  }
+
+  [data-theme="cyberpunk"] .chat-empty-state h2 {
+    letter-spacing: 0.035em;
+  }
 }
 
 /* Soft forest light with a faint gold veil, below the chat content. */
