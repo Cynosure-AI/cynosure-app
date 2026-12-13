@@ -7,11 +7,11 @@ import { api } from '../../api/client'
 import BaseButton from '../shared/BaseButton.vue'
 import MemoryInlineDiff from '../memory/MemoryInlineDiff.vue'
 import RichContent from '../shared/RichContent.vue'
-import ModalDialog from '../shared/ModalDialog.vue'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useChatStore } from '../../stores/chat.store'
 import { TASK_COLUMNS } from '../../utils/project-format'
 import { useCynoStore } from '../../stores/cyno.store'
+import { askConfirm } from '../../composables/useConfirm'
 
 const cyno = useCynoStore()
 
@@ -33,7 +33,6 @@ const selectedId = ref<string | null>(null)
 const revision = ref<ProjectBriefRevisionDto | null>(null)
 const segments = ref<ProjectDiffSegment[]>([])
 const mode = ref<ViewMode>('changes')
-const confirmRestore = ref(false)
 const cleanups: Array<() => void> = []
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -153,9 +152,13 @@ async function loadSelection(): Promise<void> {
 }
 
 async function restore(): Promise<void> {
-  confirmRestore.value = false
   const entry = selected.value
-  if (!entry) return
+  if (!entry || !await askConfirm({
+    title: `Restore revision ${entry.revisionNumber}?`,
+    message: 'It becomes the current brief that every chat and agent in this project starts from. The current brief stays in the history, so you can switch back.',
+    confirmLabel: 'Restore',
+    icon: 'lucide:history',
+  })) return
   await guarded(async () => {
     await api.projects.restoreBriefRevision(props.project.id, entry.id)
     selectedId.value = null
@@ -312,7 +315,7 @@ onBeforeUnmount(() => {
             v-if="!selected.isCurrent"
             size="sm"
             icon="lucide:history"
-            @click="confirmRestore = true"
+            @click="restore"
           >
             Restore this version
           </BaseButton>
@@ -371,30 +374,5 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </section>
-
-    <ModalDialog
-      :show="confirmRestore"
-      title="Restore this brief?"
-      icon="lucide:history"
-      @close="confirmRestore = false"
-    >
-      <p class="text-sm text-theme-300">
-        Revision {{ selected?.revisionNumber }} becomes the current brief that every chat and agent in this project starts from. The current brief stays in the history, so you can switch back.
-      </p>
-      <template #actions>
-        <BaseButton
-          variant="ghost"
-          @click="confirmRestore = false"
-        >
-          Cancel
-        </BaseButton>
-        <BaseButton
-          variant="primary"
-          @click="restore"
-        >
-          Restore
-        </BaseButton>
-      </template>
-    </ModalDialog>
   </div>
 </template>

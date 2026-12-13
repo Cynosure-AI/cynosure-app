@@ -14,10 +14,10 @@ import AgentToolsTab from '../components/agent/AgentToolsTab.vue'
 import AgentMemoryTab from '../components/agent/AgentMemoryTab.vue'
 import AgentSubAgentsTab from '../components/agent/AgentSubAgentsTab.vue'
 import AgentAdvancedTab from '../components/agent/AgentAdvancedTab.vue'
-import ModalDialog from '../components/shared/ModalDialog.vue'
 import AgentAvatar from '../components/shared/AgentAvatar.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
 import { displayedIconUrl } from '../utils/avatar'
+import { askDiscard } from '../composables/useConfirm'
 
 type AgentSectionId = 'general' | 'tools' | 'sub-agents' | 'memory' | 'advanced'
 
@@ -73,8 +73,6 @@ const validationError = computed(() => {
   return ''
 })
 const canSave = computed(() => isDirty.value && !validationError.value && !saving.value)
-const showUnsavedDialog = ref(false)
-let resolveLeave: ((leave: boolean) => void) | null = null
 
 watch(() => [isCyno.value, agentId.value], () => {
   draft.value = {}
@@ -140,27 +138,13 @@ async function save(): Promise<boolean> {
   }
 }
 
-function confirmLeave(): boolean | Promise<boolean> {
+async function confirmLeave(): Promise<boolean> {
   if (saving.value) return false
   if (!isDirty.value) return true
-  resolveLeave?.(false)
-  showUnsavedDialog.value = true
-  return new Promise((resolve) => { resolveLeave = resolve })
-}
-
-function finishLeave(leave: boolean): void {
-  if (saving.value) return
-  showUnsavedDialog.value = false
-  const resolve = resolveLeave
-  resolveLeave = null
-  resolve?.(leave)
-}
-
-function discardAndLeave(): void {
-  if (saving.value) return
+  if (!await askDiscard('This agent has changes that have not been saved.') || saving.value) return false
   draft.value = {}
   saveError.value = ''
-  finishLeave(true)
+  return true
 }
 
 onBeforeRouteLeave(() => confirmLeave())
@@ -175,10 +159,7 @@ function beforeUnload(event: BeforeUnloadEvent): void {
   event.returnValue = ''
 }
 onMounted(() => window.addEventListener('beforeunload', beforeUnload))
-onBeforeUnmount(() => {
-  window.removeEventListener('beforeunload', beforeUnload)
-  resolveLeave?.(false)
-})
+onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 
 async function goToChat() {
   if (!await confirmLeave()) return
@@ -376,33 +357,5 @@ const tabs = computed<TabDef<AgentSectionId>[]>(() => {
         </section>
       </div>
     </main>
-    <ModalDialog
-      :show="showUnsavedDialog"
-      title="Discard unsaved changes?"
-      icon="lucide:triangle-alert"
-      icon-color="amber"
-      @close="finishLeave(false)"
-    >
-      <p class="text-sm leading-relaxed text-ink-secondary">
-        This agent has changes that have not been saved.
-      </p>
-      <template #actions>
-        <BaseButton
-          variant="danger"
-          size="lg"
-          class="w-full"
-          @click="discardAndLeave"
-        >
-          Discard
-        </BaseButton>
-        <BaseButton
-          size="lg"
-          class="w-full"
-          @click="finishLeave(false)"
-        >
-          Continue editing
-        </BaseButton>
-      </template>
-    </ModalDialog>
   </div>
 </template>

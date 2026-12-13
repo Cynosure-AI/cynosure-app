@@ -4,6 +4,7 @@ import { defineComponent } from 'vue'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import MemoryFileExplorer from './MemoryFileExplorer.vue'
 import type { MemoryIndexJob } from '../../api/types'
+import { mountConfirmDialog } from '../../test/confirm'
 
 const mocks = vi.hoisted(() => ({
   listFiles: vi.fn(),
@@ -185,6 +186,7 @@ describe('MemoryFileExplorer navigation and search', () => {
   })
 
   test('warns before indexing a file estimated above 100 chunks and proceeds after confirmation', async () => {
+    const question = mountConfirmDialog()
     mocks.listFiles.mockResolvedValue([{
       fileName: 'notes.md', extension: '.md', size: 12, modifiedAt: 1,
       supported: true, textDirect: true, status: 'not_indexed', estimatedChunkCount: 101,
@@ -195,13 +197,10 @@ describe('MemoryFileExplorer navigation and search', () => {
     await wrapper.get('button[title="Indexing files makes them available for semantic searching."]').trigger('click')
     await flushPromises()
 
-    expect(document.body.textContent).toContain('estimated to produce 101 chunks')
+    expect(question.text()).toContain('estimated to produce 101 chunks')
     expect(mocks.startReindexFile).not.toHaveBeenCalled()
 
-    const confirm = [...document.body.querySelectorAll('button')]
-      .find((button) => button.textContent?.trim() === 'Index anyway') as HTMLButtonElement
-    confirm.click()
-    await flushPromises()
+    await question.click('Index anyway')
 
     expect(mocks.startReindexFile).toHaveBeenCalledWith('category', 'notes.md')
   })

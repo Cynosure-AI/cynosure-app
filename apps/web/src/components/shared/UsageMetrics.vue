@@ -5,10 +5,10 @@ import type { MetricsSummary } from '../../api/types'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { Icon } from '@iconify/vue'
 import BaseButton from './BaseButton.vue'
-import ModalDialog from './ModalDialog.vue'
 import DailyActivityChart from './DailyActivityChart.vue'
 import HoverTooltip from './HoverTooltip.vue'
 import BaseCard from './BaseCard.vue'
+import { askConfirm } from '../../composables/useConfirm'
 
 const agentDefs = useAgentDefinitionsStore()
 
@@ -87,27 +87,15 @@ function formatCost(cost: number | null): string {
   return '$' + cost.toFixed(2)
 }
 
-const showResetModal = ref(false)
-const resetting = ref(false)
-const resetError = ref('')
-
-function openResetModal(): void {
-  resetError.value = ''
-  showResetModal.value = true
-}
-
-async function confirmReset(): Promise<void> {
-  resetting.value = true
-  resetError.value = ''
-  try {
-    await api.metrics.reset()
-    showResetModal.value = false
-    await loadMetrics()
-  } catch (error) {
-    resetError.value = `Usage data was not reset: ${error instanceof Error ? error.message : 'unknown error'}`
-  } finally {
-    resetting.value = false
-  }
+function resetMetrics(): void {
+  void askConfirm({
+    title: 'Reset usage metrics?',
+    message: 'All usage recorded so far is cleared, and counting starts again from now. Your chats are not affected.',
+    confirmLabel: 'Reset usage',
+    tone: 'danger',
+    icon: 'lucide:rotate-ccw',
+    action: () => api.metrics.reset(),
+  }).then((reset) => { if (reset) void loadMetrics() })
 }
 </script>
 
@@ -136,7 +124,7 @@ async function confirmReset(): Promise<void> {
         size="sm"
         icon="lucide:rotate-ccw"
         title="Reset usage metrics"
-        @click="openResetModal"
+        @click="resetMetrics"
       >
         Reset
       </BaseButton>
@@ -144,42 +132,6 @@ async function confirmReset(): Promise<void> {
   </div>
 
   <!-- Reset confirmation modal -->
-  <ModalDialog
-    :show="showResetModal"
-    title="Reset Usage Metrics"
-    icon="lucide:rotate-ccw"
-    icon-color="red"
-    @close="showResetModal = false"
-  >
-    <p class="text-sm text-ink-secondary">
-      This will clear all recorded usage data up to this point. New metrics will be tracked from now on. Your chat history is not affected.
-    </p>
-    <p
-      v-if="resetError"
-      class="mt-3 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-xs text-status-danger"
-      role="alert"
-    >
-      {{ resetError }}
-    </p>
-    <template #actions>
-      <BaseButton
-        variant="danger"
-        size="lg"
-        class="w-full"
-        :disabled="resetting"
-        @click="confirmReset"
-      >
-        {{ resetting ? 'Resetting...' : 'Reset Usage' }}
-      </BaseButton>
-      <BaseButton
-        size="lg"
-        class="w-full"
-        @click="showResetModal = false"
-      >
-        Cancel
-      </BaseButton>
-    </template>
-  </ModalDialog>
 
   <!-- Loading / Error -->
   <div

@@ -20,6 +20,7 @@ import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useAgentStore } from '../../stores/agent-runtime.store'
 import { TASK_COLUMNS, formatRelativeTime } from '../../utils/project-format'
 import { taskDraft, useProjectChat } from '../../composables/useProjectChat'
+import { askConfirm } from '../../composables/useConfirm'
 
 const props = defineProps<{ project: ProjectDto }>()
 
@@ -84,8 +85,15 @@ function assignSelected(assigneeAgentId: string | null): void {
 function deleteSelected(): void {
   const projectId = props.project.id
   const selection = [...selectedTasks.value]
-  void run(async () => {
-    for (const task of selection) await projectsStore.removeTask(projectId, task.id)
+  if (selection.length === 1) return deleteTask(selection[0])
+  void askConfirm({
+    title: `Delete ${selection.length} tasks?`,
+    message: 'The tasks are deleted with their notes and attachments. This cannot be undone.',
+    confirmLabel: 'Delete tasks',
+    tone: 'danger',
+    action: async () => {
+      for (const task of selection) await projectsStore.removeTask(projectId, task.id)
+    },
   })
 }
 
@@ -238,15 +246,14 @@ function saveEditor(): void {
   }))
 }
 
-function deleteEditing(): void {
-  const task = editing.value
-  if (!task) return
-  editing.value = null
-  deleteTask(task)
-}
-
 function deleteTask(task: ProjectTaskDto): void {
-  void run(() => projectsStore.removeTask(props.project.id, task.id))
+  void askConfirm({
+    title: `Delete “${task.title}”?`,
+    message: 'The task is deleted with its notes and attachments. This cannot be undone.',
+    confirmLabel: 'Delete task',
+    tone: 'danger',
+    action: () => projectsStore.removeTask(props.project.id, task.id),
+  }).then((deleted) => { if (deleted && editing.value?.id === task.id) editing.value = null })
 }
 
 function assignTask(task: ProjectTaskDto, assigneeAgentId: string | null): void {
@@ -752,7 +759,7 @@ onBeforeUnmount(() => {
             class="mr-auto"
             aria-label="Delete task"
             title="Delete task"
-            @click="deleteEditing"
+            @click="deleteTask(editing!)"
           >
             <span class="hidden sm:inline">Delete</span>
           </BaseButton>

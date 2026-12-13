@@ -4,6 +4,7 @@ import { onBeforeRouteLeave } from 'vue-router'
 import { api } from '../../api/client'
 import { Icon } from '@iconify/vue'
 import BaseButton from '../shared/BaseButton.vue'
+import { askConfirm } from '../../composables/useConfirm'
 
 const importFile = ref<File | null>(null)
 const importing = ref(false)
@@ -103,14 +104,13 @@ function clearImport(): void {
 }
 
 // Warn user before navigating away during import
-onBeforeRouteLeave((_to, _from, next) => {
-  if (importing.value) {
-    const leave = window.confirm('An import is in progress. Leaving this page may interrupt it. Are you sure?')
-    next(leave)
-  } else {
-    next()
-  }
-})
+onBeforeRouteLeave(() => !importing.value || askConfirm({
+  title: 'Leave during the import?',
+  message: 'The import is still running, and leaving this page may interrupt it.',
+  confirmLabel: 'Leave page',
+  cancelLabel: 'Stay here',
+  tone: 'warning',
+}))
 
 // Warn on browser close/refresh during import
 function onBeforeUnload(e: BeforeUnloadEvent) {

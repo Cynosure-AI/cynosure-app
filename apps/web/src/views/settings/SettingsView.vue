@@ -3,7 +3,6 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import TextField from '../../components/shared/TextField.vue'
-import BaseButton from '../../components/shared/BaseButton.vue'
 import IconButton from '../../components/shared/IconButton.vue'
 import ProviderSettings from '../../components/settings/ProviderSettings.vue'
 import MemorySettings from '../../components/settings/MemorySettings.vue'
@@ -17,9 +16,9 @@ import BackupSettings from '../../components/settings/BackupSettings.vue'
 import ResetDataSettings from '../../components/settings/ResetDataSettings.vue'
 import AboutSettings from '../../components/settings/AboutSettings.vue'
 import ResponsiveSectionLayout from '../../components/shared/ResponsiveSectionLayout.vue'
-import ModalDialog from '../../components/shared/ModalDialog.vue'
 import ChannelsView from '../triggers/ChannelsView.vue'
 import { THEMES } from '../../themes'
+import { askDiscard } from '../../composables/useConfirm'
 
 type SettingsCategoryId = 'providers' | 'memory' | 'chat' | 'speech-to-text' | 'channels' | 'general' | 'appearance' | 'file-access' | 'desktop-application' | 'backup' | 'reset-data' | 'about'
 
@@ -48,9 +47,6 @@ const settingsPanelRef = ref<HTMLElement | null>(null)
 const contentScrollRef = ref<HTMLElement | null>(null)
 const mobileDetailOpen = ref(false)
 const dirtySources = ref<Record<string, boolean>>({})
-const showDiscardConfirm = ref(false)
-let pendingDiscardAction: (() => unknown | Promise<unknown>) | null = null
-let allowRouteLeave = false
 
 const hasUnsavedChanges = computed(() => Object.values(dirtySources.value).some(Boolean))
 const isElectronBuild = Boolean((window as unknown as { electron?: unknown }).electron)
@@ -489,7 +485,8 @@ function onGlobalKeydown(event: KeyboardEvent): void {
     event.preventDefault()
     searchInputRef.value?.focus()
   }
-  if (event.key === 'Escape') {
+  // An open question or list has already used this key press.
+  if (event.key === 'Escape' && !event.defaultPrevented) {
     const owningDialog = (event.target as Element | null)?.closest?.('[role="dialog"]')
     if (owningDialog && owningDialog !== settingsPanelRef.value) return
     if (isSearching.value) {
@@ -502,40 +499,27 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 }
 
 function closeSettings(): void {
-  requestDiscard(() => {
-    allowRouteLeave = true
-    const previousPath = window.history.state?.back
-    const canReturn = typeof previousPath === 'string'
-      && previousPath.startsWith('/')
-      && !previousPath.startsWith('/settings')
-    return router.push(canReturn ? previousPath : '/chat')
-  })
+  // Leaving asks about unsaved changes.
+  const previousPath = window.history.state?.back
+  const canReturn = typeof previousPath === 'string'
+    && previousPath.startsWith('/')
+    && !previousPath.startsWith('/settings')
+  void router.push(canReturn ? previousPath : '/chat')
 }
 
 function setDirtySource(category: SettingsCategoryId, dirty: boolean): void {
   dirtySources.value = { ...dirtySources.value, [category]: dirty }
 }
 
-function requestDiscard(action: () => unknown | Promise<unknown>): void {
-  if (!hasUnsavedChanges.value) {
-    void action()
-    return
-  }
-  pendingDiscardAction = action
-  showDiscardConfirm.value = true
-}
-
-function keepEditing(): void {
-  pendingDiscardAction = null
-  showDiscardConfirm.value = false
-}
-
-function discardChanges(): void {
-  const action = pendingDiscardAction
-  pendingDiscardAction = null
-  showDiscardConfirm.value = false
+async function confirmDiscard(): Promise<boolean> {
+  if (!hasUnsavedChanges.value) return true
+  if (!await askDiscard('Some settings have not been saved.')) return false
   dirtySources.value = {}
-  if (action) void action()
+  return true
+}
+
+async function requestDiscard(action: () => unknown): Promise<void> {
+  if (await confirmDiscard()) await action()
 }
 
 function onBeforeUnload(event: BeforeUnloadEvent): void {
@@ -544,14 +528,7 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
   event.returnValue = ''
 }
 
-onBeforeRouteLeave((to) => {
-  if (allowRouteLeave || !hasUnsavedChanges.value) return true
-  requestDiscard(() => {
-    allowRouteLeave = true
-    return router.push(to.fullPath)
-  })
-  return false
-})
+onBeforeRouteLeave(confirmDiscard)
 
 function normalize(value: string): string {
   return value
@@ -798,34 +775,4 @@ function scoreSection(section: SettingsSection, query: string): number {
       </section>
     </div>
   </Teleport>
-
-  <ModalDialog
-    :show="showDiscardConfirm"
-    title="Discard unsaved changes?"
-    icon="lucide:triangle-alert"
-    icon-color="amber"
-    layer="nested"
-    @close="keepEditing"
-  >
-    <p class="text-sm leading-relaxed text-ink-secondary">
-      Some grouped settings have not been saved. Discard them and continue?
-    </p>
-    <template #actions>
-      <BaseButton
-        variant="danger"
-        size="lg"
-        class="w-full"
-        @click="discardChanges"
-      >
-        Discard changes
-      </BaseButton>
-      <BaseButton
-        size="lg"
-        class="w-full"
-        @click="keepEditing"
-      >
-        Keep editing
-      </BaseButton>
-    </template>
-  </ModalDialog>
 </template>

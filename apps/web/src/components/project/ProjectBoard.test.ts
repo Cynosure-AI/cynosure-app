@@ -4,6 +4,7 @@ import { reactive, ref } from 'vue'
 import type { ProjectDto, ProjectTaskDto } from '@shared/types'
 import ProjectBoard from './ProjectBoard.vue'
 import { chooseOption, selectOptions } from '../../test/fields'
+import { mountConfirmDialog } from '../../test/confirm'
 
 const mocks = vi.hoisted(() => ({
   listInstances: vi.fn(),
@@ -188,8 +189,11 @@ test('right-clicking a card opens a menu to run, assign, finish, or delete the t
   expect(mocks.updateTask).toHaveBeenLastCalledWith('p1', 'a', { status: 'done' })
 
   await card.trigger('contextmenu', { clientX: 40, clientY: 50 })
+  const question = mountConfirmDialog()
   menuItem('Delete').click()
   await flushPromises()
+  expect(mocks.removeTask).not.toHaveBeenCalled()
+  await question.click('Delete task')
   expect(mocks.removeTask).toHaveBeenCalledWith('p1', 'a')
   wrapper.unmount()
 })
@@ -331,6 +335,7 @@ test('selects cards across columns and applies bulk status and delete actions th
     task({ id: 'c', title: 'Other' }),
   ])
   const wrapper = render()
+  const question = mountConfirmDialog()
   await flushPromises()
   await wrapper.get('input[aria-label="Select First"]').setValue(true)
   await wrapper.get('input[aria-label="Select Second"]').setValue(true)
@@ -343,6 +348,8 @@ test('selects cards across columns and applies bulk status and delete actions th
   ])
   await wrapper.get('[aria-label="Task selection"]').findAll('button').find((button) => button.text() === 'Delete selected')!.trigger('click')
   await flushPromises()
+  expect(question.text()).toContain('Delete 2 tasks?')
+  await question.click('Delete tasks')
   expect(mocks.removeTask.mock.calls).toEqual([['p1', 'a'], ['p1', 'b']])
   wrapper.unmount()
 })

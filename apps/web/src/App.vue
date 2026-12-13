@@ -11,6 +11,7 @@ import { wsConnected } from './api/http'
 import BaseButton from './components/shared/BaseButton.vue'
 import IconButton from './components/shared/IconButton.vue'
 import AppSidebar from './components/layout/AppSidebar.vue'
+import ConfirmDialog from './components/shared/ConfirmDialog.vue'
 import ModalDialog from './components/shared/ModalDialog.vue'
 import NotificationToastHost from './components/notifications/NotificationToastHost.vue'
 import CommandPalette from './components/layout/CommandPalette.vue'
@@ -20,6 +21,7 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 import { computed, ref, watch } from 'vue'
 import { useSidebar } from './composables/useSidebar'
 import { useChatEvents } from './composables/useChatEvents'
+import { dismissConfirm } from './composables/useConfirm'
 import { isCommandPaletteShortcut, useCommandPalette } from './composables/useCommandPalette'
 import { useServerStartupError } from './composables/useServerStartupError'
 import { useFreshChat } from './composables/useFreshChat'
@@ -37,6 +39,8 @@ const preferencesStore = usePreferencesStore()
 const { sidebarOpen, sidebarCollapsed, close: closeSidebar } = useSidebar()
 const route = useRoute()
 const router = useRouter()
+// A question belongs to the page that asked it.
+watch(() => route.path, dismissConfirm)
 useHITLNotifications()
 const isOnboardingRoute = computed(() => route.name === 'onboarding')
 // The content panel is a drifting water surface the cursor trails through.
@@ -264,6 +268,7 @@ onUnmounted(() => {
 
     <!-- MCP Auth Requests Modal -->
     <NotificationToastHost />
+    <ConfirmDialog />
     <CommandPalette v-if="!isOnboardingRoute" />
 
     <ModalDialog

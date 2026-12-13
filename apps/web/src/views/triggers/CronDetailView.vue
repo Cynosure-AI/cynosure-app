@@ -20,10 +20,10 @@ import type { ProjectDto } from "@shared/types";
 import BaseCard from "../../components/shared/BaseCard.vue";
 import { buildCronExpr, parseCronExpr } from "../../utils/cron-helpers";
 import ToggleSwitch from "@/components/shared/ToggleSwitch.vue";
-import ModalDialog from "@/components/shared/ModalDialog.vue";
 import { useCynoStore } from '../../stores/cyno.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import AgentAvatar from '../../components/shared/AgentAvatar.vue'
+import { askDiscard } from "../../composables/useConfirm";
 
 const cyno = useCynoStore()
 const agentDefs = useAgentDefinitionsStore()
@@ -41,9 +41,6 @@ const saving = ref(false);
 const saveMessage = ref("");
 const saveError = ref("");
 const loadError = ref("");
-const showDiscardConfirm = ref(false);
-let pendingLeave: string | null = null;
-let allowLeave = false;
 
 // Editable fields
 const cronName = ref("");
@@ -220,30 +217,13 @@ async function save() {
   }
 }
 
-onBeforeRouteLeave((to) => {
+onBeforeRouteLeave(async () => {
   if (saving.value) return false;
-  if (allowLeave || !isDirty.value) return true;
-  pendingLeave = to.fullPath;
-  showDiscardConfirm.value = true;
-  return false;
+  if (!isDirty.value) return true;
+  return await askDiscard("This scheduled job has changes that have not been saved.") && !saving.value;
 });
 
 onBeforeRouteUpdate(() => !saving.value);
-
-function keepEditing() {
-  pendingLeave = null;
-  showDiscardConfirm.value = false;
-}
-
-function discardAndLeave() {
-  if (saving.value) return;
-  const target = pendingLeave;
-  showDiscardConfirm.value = false;
-  pendingLeave = null;
-  if (!target) return;
-  allowLeave = true;
-  void router.push(target);
-}
 
 function beforeUnload(event: BeforeUnloadEvent): void {
   if (!isDirty.value && !saving.value) return;
@@ -569,34 +549,5 @@ onMounted(loadJob);
         </div>
       </fieldset>
     </main>
-
-    <ModalDialog
-      :show="showDiscardConfirm"
-      title="Discard unsaved changes?"
-      icon="lucide:triangle-alert"
-      icon-color="amber"
-      @close="keepEditing"
-    >
-      <p class="text-sm leading-relaxed text-ink-secondary">
-        This scheduled job has changes that have not been saved.
-      </p>
-      <template #actions>
-        <BaseButton
-          variant="danger"
-          size="lg"
-          class="w-full"
-          @click="discardAndLeave"
-        >
-          Discard
-        </BaseButton>
-        <BaseButton
-          size="lg"
-          class="w-full"
-          @click="keepEditing"
-        >
-          Continue editing
-        </BaseButton>
-      </template>
-    </ModalDialog>
   </div>
 </template>

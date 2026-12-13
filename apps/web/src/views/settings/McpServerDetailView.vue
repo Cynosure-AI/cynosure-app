@@ -10,7 +10,6 @@ import FormField from '../../components/shared/FormField.vue'
 import TextField from '../../components/shared/TextField.vue'
 import BaseButton from '../../components/shared/BaseButton.vue'
 import IconButton from '../../components/shared/IconButton.vue'
-import ModalDialog from '../../components/shared/ModalDialog.vue'
 import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
 import McpServerForm from '../../components/settings/mcp/McpServerForm.vue'
 import McpServerIcon from '../../components/settings/mcp/McpServerIcon.vue'
@@ -30,6 +29,7 @@ import {
   supportsReauth,
 } from '../../components/settings/mcp/mcp-server-display'
 import { useMcpServerActions } from '../../components/settings/mcp/useMcpServerActions'
+import { askConfirm, askDiscard, askRiskyTools } from '../../composables/useConfirm'
 
 /** One MCP server's full settings: connection, tools and their approval, and removal. */
 const route = useRoute()
@@ -109,7 +109,7 @@ async function save(): Promise<void> {
   }
 }
 
-onBeforeRouteLeave(() => !dirty.value || window.confirm('Discard your unsaved changes to this server?'))
+onBeforeRouteLeave(() => !dirty.value || askDiscard('This server has changes that have not been saved.'))
 
 // ── Tools ──
 const tools = computed(() => agentStore.availableTools.filter(tool => tool.namespace.id === `mcp:${serverId.value}`))
@@ -151,7 +151,7 @@ async function setMode(target: ToolInfo[], mode: ApprovalMode): Promise<void> {
   if (approvalPending.value || !target.length) return
   if (mode === 'allow') {
     const risky = target.filter(tool => !tool.autoApprove && tool.annotations?.readOnlyHint !== true)
-    if (risky.length > 1 && !window.confirm(`Allow ${risky.length} tools that may modify data to run without asking?`)) return
+    if (risky.length > 1 && !await askRiskyTools(risky)) return
   }
   approvalPending.value = true
   approvalError.value = null
@@ -168,15 +168,20 @@ async function setMode(target: ToolInfo[], mode: ApprovalMode): Promise<void> {
 }
 
 // ── Connection & removal ──
-const confirmRemove = ref(false)
 const copied = ref(false)
 
 async function remove(): Promise<void> {
   if (!server.value) return
   const id = server.value.id
-  confirmRemove.value = false
+  const removed = await askConfirm({
+    title: `Remove “${displayServerName(server.value)}”?`,
+    message: 'Agents lose its tools. This cannot be undone.',
+    confirmLabel: 'Remove server',
+    tone: 'danger',
+    action: () => removeServer(id),
+  })
+  if (!removed) return
   saved.value = ''
-  await removeServer(id)
   await router.push({ name: 'settings-mcp' })
 }
 
@@ -487,7 +492,7 @@ const primaryAction = computed(() => {
                     variant="danger-soft"
                     size="sm"
                     :disabled="busy"
-                    @click="confirmRemove = true"
+                    @click="remove"
                   >
                     Remove
                   </BaseButton>
@@ -642,32 +647,6 @@ const primaryAction = computed(() => {
         </div>
       </div>
     </Transition>
-
-    <ModalDialog
-      :show="confirmRemove"
-      title="Remove MCP Server"
-      icon="lucide:trash-2"
-      icon-color="red"
-      @close="confirmRemove = false"
-    >
-      <p class="text-sm text-theme-300">
-        Remove <span class="font-medium text-theme-100">{{ server ? displayServerName(server) : 'this server' }}</span>?
-        Agents will lose its tools. This cannot be undone.
-      </p>
-      <template #actions>
-        <div class="flex justify-end gap-2">
-          <BaseButton @click="confirmRemove = false">
-            Cancel
-          </BaseButton>
-          <BaseButton
-            variant="danger"
-            @click="remove"
-          >
-            Remove
-          </BaseButton>
-        </div>
-      </template>
-    </ModalDialog>
   </div>
 </template>
 

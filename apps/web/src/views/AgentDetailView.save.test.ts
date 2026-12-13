@@ -8,6 +8,7 @@ import { useCynoStore } from '../stores/cyno.store'
 import AgentDetailView from './AgentDetailView.vue'
 import { fieldByLabel } from '../test/fields'
 import cynosureLogoRed from '../assets/img/app-logo/cynosure-logo-red.png'
+import { mountConfirmDialog } from '../test/confirm'
 
 const mocks = vi.hoisted(() => ({ update: vi.fn(), updateCyno: vi.fn(), setActiveAgent: vi.fn() }))
 vi.mock('../api/client', () => ({ api: {
@@ -62,15 +63,9 @@ async function setup(path = '/agents/one') {
   } })
   wrappers.push(wrapper)
   await flushPromises()
+  const question = mountConfirmDialog()
   const name = () => fieldByLabel(wrapper, 'Name')
-  return { wrapper, router, definitions, name, cyno }
-}
-
-function dialogButton(label: string): HTMLButtonElement {
-  const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
-    .find(button => button.textContent?.trim() === label)
-  if (!button) throw new Error(`Missing dialog button: ${label}`)
-  return button
+  return { wrapper, router, definitions, name, cyno, question }
 }
 
 describe('agent settings explicit save', () => {
@@ -95,17 +90,17 @@ describe('agent settings explicit save', () => {
   })
 
   test('cancel stays in the editor and discard leaves without saving', async () => {
-    const { router, name, definitions } = await setup()
+    const { router, name, definitions, question } = await setup()
     await name().setValue('Unsaved')
     const cancelled = router.push('/agents')
     await flushPromises()
-    dialogButton('Continue editing').click()
+    await question.click('Keep editing')
     await cancelled
     expect(router.currentRoute.value.path).toBe('/agents/one')
     expect(name().element).toHaveProperty('value', 'Unsaved')
     const discarded = router.push('/agents')
     await flushPromises()
-    dialogButton('Discard').click()
+    await question.click('Discard changes')
     await discarded
     expect(router.currentRoute.value.path).toBe('/agents')
     expect(definitions.get('one')?.name).toBe('First agent')
@@ -113,13 +108,12 @@ describe('agent settings explicit save', () => {
   })
 
   test('continuing editing allows saving in the header before switching agents', async () => {
-    const { wrapper, router, name } = await setup()
+    const { wrapper, router, name, question } = await setup()
     await name().setValue('Saved first')
     const navigation = router.push('/agents/two')
     await flushPromises()
-    expect([...document.querySelectorAll('[role="dialog"] button')].map(button => button.textContent?.trim()))
-      .toEqual(['Discard', 'Continue editing'])
-    dialogButton('Continue editing').click()
+    expect(question.buttons()).toEqual(['Keep editing', 'Discard changes'])
+    await question.click('Keep editing')
     await navigation
     expect(router.currentRoute.value.path).toBe('/agents/one')
     await wrapper.get('[data-testid="save-agent"]').trigger('click')
@@ -145,13 +139,12 @@ describe('agent settings explicit save', () => {
   })
 
   test('allows discarding invalid drafts without offering to save in the dialog', async () => {
-    const { router, name } = await setup()
+    const { router, name, question } = await setup()
     await name().setValue('')
     const navigation = router.push('/agents')
     await flushPromises()
-    expect([...document.querySelectorAll('[role="dialog"] button')].map(button => button.textContent?.trim()))
-      .toEqual(['Discard', 'Continue editing'])
-    dialogButton('Discard').click()
+    expect(question.buttons()).toEqual(['Keep editing', 'Discard changes'])
+    await question.click('Discard changes')
     await navigation
     expect(mocks.update).not.toHaveBeenCalled()
   })
@@ -170,11 +163,11 @@ describe('agent settings explicit save', () => {
   })
 
   test('Go to chat waits for the unsaved changes decision before changing the active agent', async () => {
-    const { wrapper, name, router } = await setup()
+    const { wrapper, name, router, question } = await setup()
     await name().setValue('Unsaved')
     await wrapper.findAll('button').find(button => button.text() === 'Go to chat')!.trigger('click')
     expect(mocks.setActiveAgent).not.toHaveBeenCalled()
-    dialogButton('Discard').click()
+    await question.click('Discard changes')
     await flushPromises()
     expect(mocks.setActiveAgent).toHaveBeenCalledWith('one')
     expect(router.currentRoute.value.path).toBe('/chat')

@@ -13,8 +13,8 @@ import type { MultiSelectOption } from '../../components/shared/MultiSelect.vue'
 import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
 import BaseCard from '../../components/shared/BaseCard.vue'
 import SettingsPersistenceStatus, { type SettingsPersistenceState } from '../../components/settings/SettingsPersistenceStatus.vue'
-import ModalDialog from '../../components/shared/ModalDialog.vue'
 import { useCynoStore } from '../../stores/cyno.store'
+import { askDiscard } from '../../composables/useConfirm'
 
 const cyno = useCynoStore()
 
@@ -47,7 +47,6 @@ const dlgAllowedUserIds = ref('')
 const DEFAULT_SESSION_IDLE_HOURS = 4
 const dlgSessionIdleHours = ref<number | ''>(DEFAULT_SESSION_IDLE_HOURS)
 const draftBaseline = ref('')
-const showDiscardConfirm = ref(false)
 
 const agentOptions = computed<MultiSelectOption[]>(() =>
   allAgents.value.map(a => ({ value: a.id, label: a.name }))
@@ -219,17 +218,8 @@ async function save() {
   }
 }
 
-function requestClose(): void {
-  if (isDirty.value) {
-    showDiscardConfirm.value = true
-    return
-  }
-  emit('close')
-}
-
-function discardAndClose(): void {
-  showDiscardConfirm.value = false
-  emit('close')
+async function requestClose(): Promise<void> {
+  if (!isDirty.value || await askDiscard('This channel has changes that have not been saved.')) emit('close')
 }
 
 async function testConnection() {
@@ -601,35 +591,5 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
         </BaseCard>
       </div>
     </template>
-
-    <ModalDialog
-      :show="showDiscardConfirm"
-      title="Discard channel changes?"
-      icon="lucide:triangle-alert"
-      icon-color="amber"
-      layer="nested"
-      @close="showDiscardConfirm = false"
-    >
-      <p class="text-sm leading-relaxed text-ink-secondary">
-        This channel has changes that have not been saved.
-      </p>
-      <template #actions>
-        <BaseButton
-          variant="danger"
-          size="lg"
-          class="w-full"
-          @click="discardAndClose"
-        >
-          Discard changes
-        </BaseButton>
-        <BaseButton
-          size="lg"
-          class="w-full"
-          @click="showDiscardConfirm = false"
-        >
-          Keep editing
-        </BaseButton>
-      </template>
-    </ModalDialog>
   </div>
 </template>

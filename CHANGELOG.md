@@ -69,6 +69,9 @@ All notable changes to Cynosure are documented in this file.
 - **Buttons share one look:** the same kind of button now has the same size,
   color and disabled state on every page. Confirming a deletion is always solid
   red, and a main button that cannot be used yet is grey.
+- **Every confirmation looks and works the same**, including unsaved changes and
+  risky tools, which used the browser's own box. Errors appear in the question, so
+  you can try again. Deleting project tasks now asks first.
 - **Text fields and dropdowns share one look and behavior.** Long lists have a
   search, typing jumps to a match, every search field has a clear button, and
   passwords and keys can be shown.
@@ -79,6 +82,11 @@ All notable changes to Cynosure are documented in this file.
   work in all of them, and they stay inside the window. Escape did nothing in the
   account menu, the chat "…" menu, the composer's "+" menu and a chat's
   right-click menu.
+- Links in the memory editor have their own small form. The old one did not work
+  in the desktop app, and text typed after a link became part of it.
+- The history of a new memory document can be opened without reopening it, and
+  restoring a revision warns about unsaved changes.
+- A failed deletion of an agent or channel no longer goes unnoticed.
 - **Scheduled jobs keep their month:** opening and saving a job with a schedule
   like `0 9 24 12 *` turned the yearly run into a monthly one.
 - Arrow keys skipped dropdown options such as "None" and got stuck on a model

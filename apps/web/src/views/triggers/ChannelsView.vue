@@ -20,6 +20,7 @@ import ChannelDetailView from './ChannelDetailView.vue'
 import { useCynoStore } from '../../stores/cyno.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import AgentAvatar from '../../components/shared/AgentAvatar.vue'
+import { askConfirm, askDiscard } from '../../composables/useConfirm'
 
 const cyno = useCynoStore()
 const agentDefs = useAgentDefinitionsStore()
@@ -56,7 +57,6 @@ const dlgAllowedAgentIds = ref<string[]>([])
 const dlgAllowedUserIds = ref('')
 const addDraftBaseline = ref('')
 const addSaveStatus = ref<SettingsPersistenceState>('idle')
-const showAddDiscardConfirm = ref(false)
 const detailDirty = ref(false)
 const togglingIds = ref<Set<string>>(new Set())
 const toggleError = ref('')
@@ -91,11 +91,6 @@ const canSaveChannel = computed(() => {
   if ((dlgType.value === 'telegram' || dlgType.value === 'discord') && parseUserIds(dlgAllowedUserIds.value).length === 0) return false
   return true
 })
-
-// Delete confirm
-const showDeleteConfirm = ref(false)
-const pendingDeleteId = ref<string | null>(null)
-const pendingDeleteName = ref('')
 
 const channelTypeOptions = [
   { value: 'telegram' as ChannelType, label: 'Telegram', icon: 'mdi:telegram' },
@@ -150,17 +145,8 @@ async function openAddDialog() {
   showAddDialog.value = true
 }
 
-function closeAddDialog(): void {
-  if (addDraftDirty.value) {
-    showAddDiscardConfirm.value = true
-    return
-  }
-  showAddDialog.value = false
-}
-
-function discardAddDraft(): void {
-  showAddDiscardConfirm.value = false
-  showAddDialog.value = false
+async function closeAddDialog(): Promise<void> {
+  if (!addDraftDirty.value || await askDiscard('The new channel has not been created yet.')) showAddDialog.value = false
 }
 
 function buildConfig(): Record<string, unknown> {
@@ -239,18 +225,14 @@ async function toggleChannel(id: string) {
   }
 }
 
-function confirmDelete(ch: ChannelDefinition) {
-  pendingDeleteId.value = ch.id
-  pendingDeleteName.value = ch.name
-  showDeleteConfirm.value = true
-}
-
-async function deleteConfirmed() {
-  if (!pendingDeleteId.value) return
-  await api.channels.remove(pendingDeleteId.value)
-  showDeleteConfirm.value = false
-  pendingDeleteId.value = null
-  await loadChannels()
+function confirmDelete(channel: ChannelDefinition): void {
+  void askConfirm({
+    title: `Delete “${channel.name}”?`,
+    message: 'The bot stops receiving messages.',
+    confirmLabel: 'Delete channel',
+    tone: 'danger',
+    action: () => api.channels.remove(channel.id),
+  }).then((deleted) => { if (deleted) void loadChannels() })
 }
 
 async function loadChannels() {
@@ -702,66 +684,6 @@ onUnmounted(() => {
       </template>
     </ModalDialog>
 
-    <ModalDialog
-      :show="showAddDiscardConfirm"
-      title="Discard channel changes?"
-      icon="lucide:triangle-alert"
-      icon-color="amber"
-      :layer="props.embedded ? 'nested' : 'default'"
-      @close="showAddDiscardConfirm = false"
-    >
-      <p class="text-sm leading-relaxed text-ink-secondary">
-        The new channel has changes that have not been saved.
-      </p>
-      <template #actions>
-        <BaseButton
-          variant="danger"
-          size="lg"
-          class="w-full"
-          @click="discardAddDraft"
-        >
-          Discard changes
-        </BaseButton>
-        <BaseButton
-          size="lg"
-          class="w-full"
-          @click="showAddDiscardConfirm = false"
-        >
-          Keep editing
-        </BaseButton>
-      </template>
-    </ModalDialog>
-
     <!-- Delete Confirmation -->
-    <ModalDialog
-      :show="showDeleteConfirm"
-      title="Delete Channel"
-      icon="lucide:trash-2"
-      icon-color="red"
-      :layer="props.embedded ? 'nested' : 'default'"
-      @close="showDeleteConfirm = false"
-    >
-      <p class="text-ink-secondary leading-relaxed">
-        Are you sure you want to delete the channel
-        <strong class="text-theme-200">
-          {{ pendingDeleteName }}
-        </strong>?
-        The bot will stop receiving messages.
-      </p>
-      <template #actions>
-        <BaseButton
-          variant="danger"
-          @click="deleteConfirmed()"
-        >
-          Delete
-        </BaseButton>
-        <BaseButton
-          variant="ghost"
-          @click="showDeleteConfirm = false"
-        >
-          Cancel
-        </BaseButton>
-      </template>
-    </ModalDialog>
   </div>
 </template>

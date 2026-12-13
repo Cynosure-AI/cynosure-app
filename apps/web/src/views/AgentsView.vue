@@ -25,6 +25,7 @@ import type { Column } from '../components/shared/DataTable.vue'
 import type { AgentDefinition } from '../api/types'
 import type { SelectOption } from '../components/shared/select'
 import { NEW_AGENT_BEHAVIOR } from '../utils/agent-defaults'
+import { askConfirm } from '../composables/useConfirm'
 
 const agentDefs = useAgentDefinitionsStore()
 const agentStore = useAgentStore()
@@ -39,9 +40,6 @@ const TOOLTIP_MAX_TOOLS = 20
 const showCreateDialog = ref(false)
 const newName = ref('')
 const newDescription = ref('')
-const showDeleteConfirm = ref(false)
-const pendingDeleteId = ref<string | null>(null)
-const pendingDeleteName = ref('')
 const searchQuery = ref('')
 type StateFilter = 'all' | 'ready' | 'warning'
 const stateFilter = ref<StateFilter>('all')
@@ -164,16 +162,17 @@ async function createAgent(): Promise<void> {
   newDescription.value = ''
   router.push(`/agents/${agent.id}`)
 }
-async function deleteAgent(id: string): Promise<void> {
-  await agentDefs.remove(id)
-  selectedAgentIds.value = selectedAgentIds.value.filter(item => item !== id)
-  showDeleteConfirm.value = false
-  pendingDeleteId.value = null
-}
 function confirmDelete(agent: AgentDefinition): void {
-  pendingDeleteId.value = agent.id
-  pendingDeleteName.value = agent.name
-  showDeleteConfirm.value = true
+  void askConfirm({
+    title: `Delete “${agent.name}”?`,
+    message: 'The agent and its settings are deleted. This cannot be undone.',
+    confirmLabel: 'Delete agent',
+    tone: 'danger',
+    action: async () => {
+      await agentDefs.remove(agent.id)
+      selectedAgentIds.value = selectedAgentIds.value.filter(item => item !== agent.id)
+    },
+  })
 }
 async function duplicateAgent(id: string): Promise<void> { await agentDefs.duplicate(id) }
 async function toggleFavorite(agent: AgentDefinition): Promise<void> { await agentDefs.update(agent.id, { favorite: !agent.favorite }) }
@@ -640,33 +639,6 @@ function formatDate(timestamp: number): string {
               Create Agent
             </BaseButton>
           </div>
-        </template>
-      </ModalDialog>
-      <ModalDialog
-        :show="showDeleteConfirm"
-        title="Delete Agent"
-        icon="lucide:trash-2"
-        icon-color="red"
-        @close="showDeleteConfirm = false"
-      >
-        <p class="leading-relaxed text-ink-secondary">
-          Are you sure you want to delete <strong class="text-theme-200">{{ pendingDeleteName }}</strong>? This action cannot be undone.
-        </p>
-        <template #actions>
-          <BaseButton
-            variant="danger"
-            size="lg"
-            class="w-full"
-            @click="deleteAgent(pendingDeleteId!)"
-          >
-            Delete Agent
-          </BaseButton><BaseButton
-            size="lg"
-            class="w-full"
-            @click="showDeleteConfirm = false"
-          >
-            Cancel
-          </BaseButton>
         </template>
       </ModalDialog>
     </div>

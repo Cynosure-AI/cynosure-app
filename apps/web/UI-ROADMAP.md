@@ -22,7 +22,7 @@ Build each component, then migrate screen by screen.
 - [x] `Menu` / `Popover`: one implementation for positioning, outside click, Escape and arrow keys. About a dozen components did this themselves. Escape did nothing in the account menu, chat "…" menu, composer "+" menu and chat right-click menu
 - [x] `Button` and `IconButton` (535 buttons used 397 class combinations)
 - [x] `TextField`, and `Select` in place of the 38 native selects
-- [ ] `ConfirmDialog` in place of the 6 `window.confirm` calls
+- [x] `ConfirmDialog` in place of the 6 `window.confirm` calls and about 18 hand-built dialogs
 - [ ] `PageHeader` with slots for search, actions and tabs (copied into 15 views, with different heights and title positions)
 - [ ] One z-index scale (19 different values in use)
 
@@ -31,6 +31,8 @@ Notes on the menu: use `Menu` with `MenuItem` for actions and choices, and `Popo
 Notes on the buttons: use `BaseButton` for buttons with text (pass `to` for a link) and `IconButton` for icon-only ones, where `label` is required. Their `type` defaults to `button`, so a button that submits a form needs `type="submit"`. 224 plain `<button>` elements remain. Most are list rows, cards, tabs, switches, filter chips and text links, which are not standard buttons. The approval dialog, the green, amber and blue buttons, and view toggles still have their own styles; the coloured ones belong with the status colours in Step 5. Buttons and fields are both 36px high by default.
 
 Notes on the fields: put a `TextField`, `TextAreaField`, `SelectField` or `MultiSelect` into a `FormField`, which shows the label, hint and error and links them to the control without ids. Use one control per `FormField`. `class` on a field only sizes it; everything else goes to the input. `SelectField` replaced `CustomSelect` and all native selects, and opens in a `PopoverPanel`, so scrolling areas and dialogs no longer cut the list off. `AgentSelect` and `ProviderModelSelect` build on it, and both cron forms share `CronScheduleEditor`. The table's quick editor is now a `PopoverPanel` too. Tests find and operate fields with `src/test/fields.ts`. Still separate on purpose: the composer, message editing, the inline rename fields, the command palette, the approval dialog's input, and the search boxes in the chat, the tool picker and the folder picker.
+
+Notes on the questions: call `askConfirm()` from `src/composables/useConfirm.ts`, or `askDiscard()` for unsaved changes; both resolve to true or false, and `ConfirmDialog` is mounted once in `App.vue`. Pass the work as `action` when it can fail: the dialog stays open meanwhile and shows the error. ESLint's `no-alert` blocks the browser's own dialogs, as `window.prompt` does not work in Electron. Tests answer questions with `src/test/confirm.ts`, mounted after the page. Still separate on purpose: the data reset (typed confirmation), the changed embedding model (three choices) and the MCP sign-in.
 
 ## Step 3: Navigation and naming
 

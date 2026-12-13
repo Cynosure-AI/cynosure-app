@@ -11,6 +11,7 @@ import DataTable, { type Column } from "../shared/DataTable.vue";
 import ModalDialog from "../shared/ModalDialog.vue";
 import MemoryInlineDiff from "./MemoryInlineDiff.vue";
 import MemoryExplorerHeader from "./MemoryExplorerHeader.vue";
+import { askConfirm } from "../../composables/useConfirm";
 
 type DeletedMemory = { documentRef: string; folderId: string; fileName: string; revision: string; deletedAt: number };
 type RecentRow = MemoryFileSearchResult & { id: string };
@@ -36,10 +37,6 @@ const recent = ref<RecentRow[]>([]);
 const trash = ref<TrashRow[]>([]);
 const query = ref("");
 const restoringRef = ref("");
-const deletingRef = ref("");
-const pendingDelete = ref<TrashRow | null>(null);
-const showEmptyConfirmation = ref(false);
-const emptying = ref(false);
 const previewDocument = ref<VirtualRow | null>(null);
 const diffRevision = ref<MemoryRevisionSummary | null>(null);
 const diffSegments = ref<MemoryDiffSegment[]>([]);
@@ -174,34 +171,31 @@ async function restore(row: TrashRow): Promise<void> {
   }
 }
 
-async function permanentlyDelete(): Promise<void> {
-  const row = pendingDelete.value;
-  if (!row) return;
-  deletingRef.value = row.documentRef;
-  error.value = "";
-  try {
-    await api.memoryFolders.permanentlyDelete(row.documentRef);
-    trash.value = trash.value.filter(item => item.documentRef !== row.documentRef);
-    pendingDelete.value = null;
-  } catch (cause) {
-    error.value = (cause as Error).message || "Failed to permanently delete memory";
-  } finally {
-    deletingRef.value = "";
-  }
+function permanentlyDelete(row: TrashRow): void {
+  void askConfirm({
+    title: `Permanently delete “${row.fileName}”?`,
+    message: "The document and its revision history are gone for good.",
+    confirmLabel: "Delete forever",
+    tone: "danger",
+    action: async () => {
+      await api.memoryFolders.permanentlyDelete(row.documentRef);
+      trash.value = trash.value.filter(item => item.documentRef !== row.documentRef);
+    },
+  });
 }
 
-async function emptyTrash(): Promise<void> {
-  emptying.value = true;
-  error.value = "";
-  try {
-    await api.memoryFolders.emptyTrash();
-    trash.value = [];
-    showEmptyConfirmation.value = false;
-  } catch (cause) {
-    error.value = (cause as Error).message || "Failed to empty trash";
-  } finally {
-    emptying.value = false;
-  }
+function emptyTrash(): void {
+  const count = trash.value.length;
+  void askConfirm({
+    title: "Empty the memory trash?",
+    message: `${count === 1 ? "1 document is" : `All ${count} documents are`} permanently deleted, including the revision history.`,
+    confirmLabel: "Empty trash",
+    tone: "danger",
+    action: async () => {
+      await api.memoryFolders.emptyTrash();
+      trash.value = [];
+    },
+  });
 }
 
 watch(() => props.mode, () => {
@@ -234,7 +228,7 @@ onUnmounted(() => {
           variant="danger-soft"
           size="sm"
           icon="lucide:trash-2"
-          @click="showEmptyConfirmation = true"
+          @click="emptyTrash"
         >
           Empty trash
         </BaseButton>
@@ -340,7 +334,7 @@ onUnmounted(() => {
             <BaseButton
               variant="danger-soft"
               size="sm"
-              @click.stop="pendingDelete = row"
+              @click.stop="permanentlyDelete(row)"
             >
               Delete forever
             </BaseButton>
@@ -411,7 +405,7 @@ onUnmounted(() => {
             <BaseButton
               variant="danger-soft"
               size="sm"
-              @click="pendingDelete = row"
+              @click="permanentlyDelete(row)"
             >
               Delete forever
             </BaseButton>
@@ -478,64 +472,6 @@ onUnmounted(() => {
           class="min-h-0 flex-1"
         />
       </div>
-    </ModalDialog>
-
-    <ModalDialog
-      :show="Boolean(pendingDelete)"
-      title="Permanently delete document?"
-      icon="lucide:trash-2"
-      icon-color="red"
-      @close="pendingDelete = null"
-    >
-      <p class="leading-relaxed text-ink-secondary">
-        Permanently delete <strong class="text-theme-200">{{ pendingDelete?.fileName }}</strong> and all revision history? This cannot be undone.
-      </p>
-      <template #actions>
-        <BaseButton
-          variant="danger"
-          size="lg"
-          class="w-full"
-          :disabled="Boolean(deletingRef)"
-          @click="permanentlyDelete"
-        >
-          Delete forever
-        </BaseButton><BaseButton
-          size="lg"
-          class="w-full"
-          @click="pendingDelete = null"
-        >
-          Cancel
-        </BaseButton>
-      </template>
-    </ModalDialog>
-    <ModalDialog
-      :show="showEmptyConfirmation"
-      title="Empty memory trash?"
-      icon="lucide:trash-2"
-      icon-color="red"
-      @close="showEmptyConfirmation = false"
-    >
-      <p class="leading-relaxed text-ink-secondary">
-        Permanently delete all {{ trash.length }} trashed documents and their revision history? This cannot be undone.
-      </p>
-      <template #actions>
-        <BaseButton
-          variant="danger"
-          size="lg"
-          class="w-full"
-          :disabled="emptying"
-          @click="emptyTrash"
-        >
-          {{ emptying ? 'Emptying…' : 'Empty trash permanently' }}
-        </BaseButton><BaseButton
-          size="lg"
-          class="w-full"
-          :disabled="emptying"
-          @click="showEmptyConfirmation = false"
-        >
-          Cancel
-        </BaseButton>
-      </template>
     </ModalDialog>
   </div>
 </template>

@@ -16,6 +16,7 @@ import ArtifactThumbnail from '../components/artifacts/ArtifactThumbnail.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
 import { formatRelativeTime } from '../utils/project-format'
 import { SK_ARTIFACT_GALLERY_VIEW } from '../utils/storage-keys'
+import { askConfirm } from '../composables/useConfirm'
 
 const PAGE_SIZE = 60
 
@@ -106,9 +107,14 @@ function openArtifact(item: ArtifactSummary): void {
   void router.push({ name: 'artifact-detail', params: { id: item.id } })
 }
 
-async function deleteArtifact(item: ArtifactSummary): Promise<void> {
-  if (!window.confirm(`Delete "${item.title}" and all its versions? This cannot be undone.`)) return
-  await store.remove(item.id)
+function deleteArtifact(item: ArtifactSummary): void {
+  void askConfirm({
+    title: `Delete “${item.title}”?`,
+    message: 'The artifact and all its versions are deleted. This cannot be undone.',
+    confirmLabel: 'Delete artifact',
+    tone: 'danger',
+    action: () => store.remove(item.id),
+  })
 }
 
 /** Artifacts are made in chats: open one with a request for this type, ready to finish and send. */

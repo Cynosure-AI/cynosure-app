@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import type { ChannelDefinition } from '../../api/types'
 import SettingsPersistenceStatus from '../../components/settings/SettingsPersistenceStatus.vue'
-import ModalDialog from '../../components/shared/ModalDialog.vue'
 import ChannelDetailView from './ChannelDetailView.vue'
+import { mountConfirmDialog } from '../../test/confirm'
 
 const mocks = vi.hoisted(() => ({
   getChannel: vi.fn(),
@@ -74,12 +74,20 @@ describe('ChannelDetailView persistence', () => {
       props: { channelId: channel.id },
       global: { stubs: { BaseCard: false, BaseButton: false, IconButton: false, FormField: false, TextField: false } },
     })
+    const question = mountConfirmDialog()
     await flushPromises()
 
     await wrapper.get('input[type="text"]').setValue('Renamed bot')
     await wrapper.get('button[aria-label="Back to channels"]').trigger('click')
+    await flushPromises()
 
     expect(wrapper.emitted('close')).toBeUndefined()
-    expect(wrapper.getComponent(ModalDialog).props('show')).toBe(true)
+    await question.click('Keep editing')
+    expect(wrapper.emitted('close')).toBeUndefined()
+
+    await wrapper.get('button[aria-label="Back to channels"]').trigger('click')
+    await flushPromises()
+    await question.click('Discard changes')
+    expect(wrapper.emitted('close')).toHaveLength(1)
   })
 })

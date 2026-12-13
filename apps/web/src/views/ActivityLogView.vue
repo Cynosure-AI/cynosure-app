@@ -12,8 +12,8 @@ import BaseButton from "../components/shared/BaseButton.vue";
 import Menu from "../components/shared/Menu.vue";
 import MenuItem from "../components/shared/MenuItem.vue";
 import MenuSeparator from "../components/shared/MenuSeparator.vue";
-import ModalDialog from "../components/shared/ModalDialog.vue";
 import MemoryInlineDiff from "../components/memory/MemoryInlineDiff.vue";
+import { askConfirm } from "../composables/useConfirm";
 
 const router = useRouter();
 const agentDefs = useAgentDefinitionsStore();
@@ -31,9 +31,6 @@ const kindFilterButtonRef = ref<HTMLElement | null>(null);
 const now = ref(Date.now());
 const stoppingIds = ref<Set<string>>(new Set());
 const cancellingJobIds = ref<Set<string>>(new Set());
-const showStopAllConfirm = ref(false);
-const stoppingAll = ref(false);
-const stopAllError = ref("");
 const stopAllMessage = ref("");
 const PAGE_SIZE = 30;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
@@ -488,39 +485,30 @@ const emptyStateMessage = computed(() => {
 
 const knownActiveWorkCount = computed(() => activeInstances.value.length + memoryJobsStore.activeJobs.length + items.value.filter(isActiveDream).length);
 
-function openStopAllConfirm(): void {
-  stopAllError.value = "";
-  showStopAllConfirm.value = true;
-}
-
-function closeStopAllConfirm(): void {
-  if (stoppingAll.value) return;
-  showStopAllConfirm.value = false;
-  stopAllError.value = "";
-}
-
 async function stopAllActivity(): Promise<void> {
-  if (stoppingAll.value) return;
-  stoppingAll.value = true;
-  stopAllError.value = "";
-  try {
-    const result = await api.activity.stopAll();
-    showStopAllConfirm.value = false;
-    stopAllMessage.value = result.total > 0
-      ? `Stopped ${result.total} active operation${result.total === 1 ? "" : "s"}.`
-      : "No active operations were running.";
-    clearTimeout(stopAllMessageTimer);
-    stopAllMessageTimer = setTimeout(() => {
-      stopAllMessage.value = "";
-    }, 4_000);
-    stoppingIds.value.clear();
-    cancellingJobIds.value.clear();
-    await loadActivity();
-  } catch (error) {
-    stopAllError.value = error instanceof Error ? error.message : "Could not stop all activity.";
-  } finally {
-    stoppingAll.value = false;
-  }
+  const count = knownActiveWorkCount.value;
+  let stopped = 0;
+  const confirmed = await askConfirm({
+    title: "Stop all activity?",
+    message: "This cancels everything running on the server: chats, scheduled runs, channel agents, search indexing and re-embedding.",
+    detail: `${count > 0 ? `${count} active operation${count === 1 ? " is" : "s are"} visible here.` : "The server also checks for background work that is not visible here."} Schedules and channel connections stay enabled.`,
+    confirmLabel: "Stop everything",
+    cancelLabel: "Keep running",
+    tone: "danger",
+    icon: "lucide:square-stop",
+    action: async () => { stopped = (await api.activity.stopAll()).total; },
+  });
+  if (!confirmed) return;
+  stopAllMessage.value = stopped > 0
+    ? `Stopped ${stopped} active operation${stopped === 1 ? "" : "s"}.`
+    : "No active operations were running.";
+  clearTimeout(stopAllMessageTimer);
+  stopAllMessageTimer = setTimeout(() => {
+    stopAllMessage.value = "";
+  }, 4_000);
+  stoppingIds.value.clear();
+  cancellingJobIds.value.clear();
+  await loadActivity();
 }
 
 async function stopInstance(item: ActivityItem, event: Event): Promise<void> {
@@ -623,10 +611,9 @@ watch(searchQuery, () => {
             <BaseButton
               :variant="knownActiveWorkCount > 0 ? 'danger-soft' : 'secondary'"
               icon="lucide:square-stop"
-              :loading="stoppingAll"
               class="flex-1 sm:flex-none"
               :class="{ 'border border-red-500/35': knownActiveWorkCount > 0 }"
-              @click="openStopAllConfirm"
+              @click="stopAllActivity"
             >
               Stop All
             </BaseButton>
@@ -992,47 +979,6 @@ watch(searchQuery, () => {
       </div>
     </div>
   </div>
-
-  <ModalDialog
-    :show="showStopAllConfirm"
-    title="Stop all activity?"
-    icon="lucide:square-stop"
-    icon-color="red"
-    @close="closeStopAllConfirm"
-  >
-    <p class="text-sm leading-6 text-theme-300">
-      This cancels all work currently running on the server, including chats, cron runs, channel agents,
-      search indexing, vector re-embedding, and auxiliary chat actions.
-    </p>
-    <p class="mt-3 text-xs leading-5 text-ink-muted">
-      {{ knownActiveWorkCount > 0 ? `${knownActiveWorkCount} active operation${knownActiveWorkCount === 1 ? '' : 's'} currently visible.` : 'The server will also check for background work not currently visible in this view.' }}
-      Cron schedules and channel connections will remain enabled.
-    </p>
-    <p
-      v-if="stopAllError"
-      class="mt-3 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-xs text-red-300"
-      role="alert"
-    >
-      {{ stopAllError }}
-    </p>
-    <template #actions>
-      <BaseButton
-        :disabled="stoppingAll"
-        @click="closeStopAllConfirm"
-      >
-        Keep Running
-      </BaseButton>
-      <BaseButton
-        variant="danger"
-        icon="lucide:square-stop"
-        :loading="stoppingAll"
-        :disabled="stoppingAll"
-        @click="stopAllActivity"
-      >
-        {{ stoppingAll ? "Stopping..." : "Stop Everything Running" }}
-      </BaseButton>
-    </template>
-  </ModalDialog>
 </template>
 
 <style scoped>

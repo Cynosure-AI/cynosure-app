@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import ProjectsView from './ProjectsView.vue'
+import { mountConfirmDialog } from '../test/confirm'
 
 const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 
@@ -88,16 +89,15 @@ describe('ProjectsView card actions', () => {
   })
 
   test('deletes only after confirmation', async () => {
+    const question = mountConfirmDialog()
     const wrapper = mountView()
     await openMenu(wrapper)
     await menuItem(wrapper, 'Delete').trigger('click')
     await flushPromises()
     expect(projectsStore.remove).not.toHaveBeenCalled()
 
-    const confirm = [...document.body.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Delete project')!
-    expect(document.body.textContent).toContain('Delete Garden Planner?')
-    confirm.click()
-    await flushPromises()
+    expect(question.text()).toContain('Delete “Garden Planner”?')
+    await question.click('Delete project')
     expect(projectsStore.remove).toHaveBeenCalledWith('project-1')
     wrapper.unmount()
   })

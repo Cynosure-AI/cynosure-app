@@ -16,7 +16,6 @@ import MemoryExplorerContextMenu from "./MemoryExplorerContextMenu.vue";
 import MemoryExplorerBrowser from "./MemoryExplorerBrowser.vue";
 import MemoryExplorerSearchStatus from "./MemoryExplorerSearchStatus.vue";
 import MemoryExplorerToolbar from "./MemoryExplorerToolbar.vue";
-import MemoryLargeIndexWarning from "./MemoryLargeIndexWarning.vue";
 import ModalDialog from "../shared/ModalDialog.vue";
 import MenuItem from "../shared/MenuItem.vue";
 import SplitButton from "../shared/SplitButton.vue";
@@ -29,6 +28,7 @@ import type {
   GlobalDocumentRow,
   UploadResult,
 } from "./memory-file-explorer-types";
+import { askConfirm } from "../../composables/useConfirm";
 
 const DOCUMENT_DRAG_MIME = "application/x-cynosure-memory-documents";
 
@@ -105,9 +105,6 @@ const creatingFile = ref(false);
 const uploading = ref(false);
 const uploadProgress = ref({ current: 0, total: 0 });
 const uploadResults = ref<UploadResult[]>([]);
-const showLargeChunkWarning = ref(false);
-const largeChunkWarningFiles = ref<MemoryFileStatus[]>([]);
-let pendingIndexAction: (() => Promise<void>) | null = null;
 
 // Search + pagination
 const searchQuery = ref("");
@@ -527,29 +524,18 @@ function estimatedChunks(file: MemoryFileStatus): number {
   return file.estimatedChunkCount ?? file.chunkCount ?? 0;
 }
 
-async function confirmLargeIndex(): Promise<void> {
-  const action = pendingIndexAction;
-  pendingIndexAction = null;
-  showLargeChunkWarning.value = false;
-  largeChunkWarningFiles.value = [];
-  await action?.();
-}
-
-function cancelLargeIndex(): void {
-  pendingIndexAction = null;
-  showLargeChunkWarning.value = false;
-  largeChunkWarningFiles.value = [];
-}
-
 async function indexWithWarning(candidates: MemoryFileStatus[], action: () => Promise<void>): Promise<void> {
   const largeFiles = candidates.filter((file) => estimatedChunks(file) > LARGE_CHUNK_WARNING_THRESHOLD);
-  if (!largeFiles.length) {
-    await action();
-    return;
-  }
-  largeChunkWarningFiles.value = largeFiles;
-  pendingIndexAction = action;
-  showLargeChunkWarning.value = true;
+  if (largeFiles.length && !await askConfirm({
+    title: largeFiles.length === 1 ? "Index a large document?" : `Index ${largeFiles.length} large documents?`,
+    message: largeFiles.length === 1
+      ? `${largeFiles[0].fileName} is estimated to produce ${estimatedChunks(largeFiles[0])} chunks.`
+      : `${largeFiles.length} files are each estimated to produce more than ${LARGE_CHUNK_WARNING_THRESHOLD} chunks.`,
+    detail: "Very large documents can crowd out others in search results. They also take longer to embed and can cost more.",
+    confirmLabel: "Index anyway",
+    tone: "warning",
+  })) return;
+  await action();
 }
 
 async function reindexAll(): Promise<void> {
@@ -1390,14 +1376,6 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
         </div>
       </form>
     </ModalDialog>
-
-    <MemoryLargeIndexWarning
-      :show="showLargeChunkWarning"
-      :files="largeChunkWarningFiles"
-      :threshold="LARGE_CHUNK_WARNING_THRESHOLD"
-      @confirm="confirmLargeIndex"
-      @cancel="cancelLargeIndex"
-    />
 
     <!-- Hidden file input -->
     <input

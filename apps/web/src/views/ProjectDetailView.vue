@@ -7,7 +7,6 @@ import BaseButton from '../components/shared/BaseButton.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
 import BaseCard from '../components/shared/BaseCard.vue'
 import HoverTooltip from '../components/shared/HoverTooltip.vue'
-import ModalDialog from '../components/shared/ModalDialog.vue'
 import ProjectBoard from '../components/project/ProjectBoard.vue'
 import ProjectTimeline from '../components/project/ProjectTimeline.vue'
 import ProjectMemoryTab from '../components/project/ProjectMemoryTab.vue'
@@ -25,6 +24,7 @@ import { useProjectChat } from '../composables/useProjectChat'
 import { formatRelativeTime } from '../utils/project-format'
 import { cronToHuman } from '../utils/cron-helpers'
 import { useCynoStore } from '../stores/cyno.store'
+import { useDeleteProject } from '../composables/useDeleteProject'
 
 const cyno = useCynoStore()
 
@@ -51,7 +51,6 @@ const settingsDraft = ref<ProjectDraft | null>(null)
 const settingsSaved = ref(false)
 const saving = ref(false)
 const error = ref('')
-const confirmDelete = ref(false)
 
 const memoryFolder = computed(() => chatStore.memoryFolders.find((folder) => folder.id === project.value?.memoryFolderId))
 const memoryFileCount = computed(() => (memoryFolder.value?.fileCount ?? 0) + (memoryFolder.value?.descendantFileCount ?? 0))
@@ -163,9 +162,9 @@ async function toggleArchived(): Promise<void> {
   if (project.value) await guarded(() => projectsStore.update(projectId.value, { archived: !project.value!.archived }))
 }
 
+const askDeleteProject = useDeleteProject()
 async function deleteProject(): Promise<void> {
-  confirmDelete.value = false
-  if (await guarded(() => projectsStore.remove(projectId.value))) await router.push({ name: 'projects' })
+  if (project.value && await askDeleteProject(project.value)) await router.push({ name: 'projects' })
 }
 
 async function openConversation(row: ConversationRow): Promise<void> {
@@ -716,7 +715,7 @@ onBeforeUnmount(stopWaitUpdates)
             </div>
             <BaseButton
               variant="danger-soft"
-              @click="confirmDelete = true"
+              @click="deleteProject"
             >
               Delete
             </BaseButton>
@@ -724,33 +723,5 @@ onBeforeUnmount(stopWaitUpdates)
         </BaseCard>
       </div>
     </main>
-
-    <ModalDialog
-      :show="confirmDelete"
-      :title="`Delete ${project.name}?`"
-      icon="lucide:trash-2"
-      icon-color="red"
-      @close="confirmDelete = false"
-    >
-      <p class="text-sm text-theme-300">
-        The project and its {{ project.openTaskCount ?? 0 }} open tasks are removed. Its {{ project.conversationCount ?? 0 }} chats stay in your chat list, and the memory folder stays in Memory.
-      </p>
-      <template #actions>
-        <div class="flex flex-wrap justify-end gap-2">
-          <BaseButton
-            variant="ghost"
-            @click="confirmDelete = false"
-          >
-            Cancel
-          </BaseButton>
-          <BaseButton
-            variant="danger"
-            @click="deleteProject"
-          >
-            Delete project
-          </BaseButton>
-        </div>
-      </template>
-    </ModalDialog>
   </div>
 </template>

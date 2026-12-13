@@ -21,6 +21,7 @@ import { groupByNextRun, type ScheduleGroup } from '../../utils/schedule-groups'
 import { useCynoStore } from '../../stores/cyno.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import AgentAvatar from '../../components/shared/AgentAvatar.vue'
+import { askConfirm } from '../../composables/useConfirm'
 
 const cyno = useCynoStore()
 const agentDefs = useAgentDefinitionsStore()
@@ -53,7 +54,6 @@ const cronSaving = ref(false)
 const createError = ref('')
 /** Why the last list action (toggle, run, duplicate, delete) failed. */
 const actionError = ref('')
-const deletingJob = ref(false)
 
 function errorText(action: string, error: unknown): string {
   return `${action}: ${error instanceof Error ? error.message : 'unknown error'}`
@@ -114,10 +114,6 @@ async function toggleCronJob(jobId: string, enabled: boolean) {
   await loadSchedules()
 }
 
-const showDeleteConfirm = ref(false)
-const pendingDeleteId = ref<string | null>(null)
-const pendingDeleteName = ref('')
-
 const runningNow = ref(new Set<string>())
 const duplicatingNow = ref(new Set<string>())
 
@@ -161,27 +157,15 @@ async function duplicateCronJob(job: CronJob) {
   }
 }
 
-function confirmDeleteCron(job: CronJob) {
-  pendingDeleteId.value = job.id
-  pendingDeleteName.value = job.name.trim() || `${job.agentName} job`
+function confirmDeleteCron(job: CronJob): void {
   actionError.value = ''
-  showDeleteConfirm.value = true
-}
-
-async function deleteCronJobConfirmed() {
-  if (!pendingDeleteId.value || deletingJob.value) return
-  deletingJob.value = true
-  try {
-    await api.cronJobs.delete(pendingDeleteId.value)
-    showDeleteConfirm.value = false
-    pendingDeleteId.value = null
-    await loadSchedules()
-  } catch (error) {
-    showDeleteConfirm.value = false
-    actionError.value = errorText('The job could not be deleted', error)
-  } finally {
-    deletingJob.value = false
-  }
+  void askConfirm({
+    title: `Delete “${job.name.trim() || `${job.agentName} job`}”?`,
+    message: 'The job is deleted and no longer runs. Chats from earlier runs are kept.',
+    confirmLabel: 'Delete job',
+    tone: 'danger',
+    action: () => api.cronJobs.delete(job.id),
+  }).then((deleted) => { if (deleted) void loadSchedules() })
 }
 
 function matchesCronFilter(job: CronJob, q: string): boolean {
@@ -672,32 +656,5 @@ onUnmounted(() => {
     </ModalDialog>
 
     <!-- Delete Confirmation -->
-    <ModalDialog
-      :show="showDeleteConfirm"
-      title="Delete scheduled job?"
-      icon="lucide:trash-2"
-      icon-color="red"
-      @close="showDeleteConfirm = false"
-    >
-      <p class="text-ink-secondary leading-relaxed">
-        <strong class="text-theme-200">{{ pendingDeleteName }}</strong> will be deleted permanently and will no longer run.
-        Conversations from earlier runs are kept.
-      </p>
-      <template #actions>
-        <BaseButton
-          variant="danger"
-          :disabled="deletingJob"
-          @click="deleteCronJobConfirmed()"
-        >
-          {{ deletingJob ? 'Deleting…' : 'Delete' }}
-        </BaseButton>
-        <BaseButton
-          variant="ghost"
-          @click="showDeleteConfirm = false"
-        >
-          Cancel
-        </BaseButton>
-      </template>
-    </ModalDialog>
   </div>
 </template>

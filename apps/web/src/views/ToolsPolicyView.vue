@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { askRiskyTools } from '../composables/useConfirm'
 import TextField from '../components/shared/TextField.vue'
 import BaseButton from '@/components/shared/BaseButton.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -307,29 +308,24 @@ function applyMode(policyTools: ToolInfo[], mode: ApprovalMode): Promise<unknown
   return api.agent.setToolApprovalsBulk(approvals)
 }
 
-function confirmAllow(policyTools: ToolInfo[]): boolean {
+async function confirmAllow(policyTools: ToolInfo[]): Promise<boolean> {
   const risky = policyTools.filter((tool) => !tool.autoApprove && tool.annotations?.readOnlyHint !== true)
-  if (risky.length === 0) return true
-  const destructive = risky.filter((tool) => tool.annotations?.destructiveHint === true).length
-  const detail = destructive > 0 ? ` (${destructive} marked destructive)` : ''
-  return window.confirm(
-    `Allow ${risky.length} tool${risky.length === 1 ? '' : 's'} that may modify data${detail} to run without asking?`
-  )
+  return risky.length === 0 || await askRiskyTools(risky)
 }
 
 function setToolMode(tool: ToolInfo, mode: ApprovalMode): void {
   void runUpdate(() => applyMode([tool], mode))
 }
 
-function setGroupMode(group: NamespaceGroup, mode: ApprovalMode): void {
-  if (mode === 'allow' && group.tools.length > 1 && !confirmAllow(group.tools)) return
+async function setGroupMode(group: NamespaceGroup, mode: ApprovalMode): Promise<void> {
+  if (mode === 'allow' && group.tools.length > 1 && !await confirmAllow(group.tools)) return
   void runUpdate(() => applyMode(group.tools, mode))
 }
 
-function setVisibleMode(mode: ApprovalMode): void {
+async function setVisibleMode(mode: ApprovalMode): Promise<void> {
   const policyTools = filteredTools.value
   if (policyTools.length === 0) return
-  if (mode === 'allow' && !confirmAllow(policyTools)) return
+  if (mode === 'allow' && !await confirmAllow(policyTools)) return
   void runUpdate(() => applyMode(policyTools, mode))
 }
 

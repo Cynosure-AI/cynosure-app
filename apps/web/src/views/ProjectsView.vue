@@ -14,6 +14,7 @@ import { useAgentDefinitionsStore } from '../stores/agent-definitions.store'
 import { DEFAULT_PROJECT_ICON, PROJECT_COLORS, formatRelativeTime } from '../utils/project-format'
 import { useCynoStore } from '../stores/cyno.store'
 import type { ProjectDto } from '@shared/types'
+import { useDeleteProject } from '../composables/useDeleteProject'
 
 const cyno = useCynoStore()
 
@@ -28,8 +29,8 @@ const creating = ref(false)
 const createError = ref('')
 const draft = ref<ProjectDraft>(emptyDraft())
 const openMenu = ref<{ project: ProjectDto; anchor: HTMLElement } | null>(null)
-const pendingDelete = ref<ProjectDto | null>(null)
 const actionError = ref('')
+const deleteProject = useDeleteProject()
 
 const visibleProjects = computed(() => projectsStore.projects.filter((project) => project.archived === showArchived.value))
 const archivedCount = computed(() => projectsStore.projects.filter((project) => project.archived).length)
@@ -111,16 +112,6 @@ async function runAction(action: () => Promise<unknown>): Promise<void> {
 
 function toggleArchived(project: ProjectDto): void {
   void runAction(() => projectsStore.update(project.id, { archived: !project.archived }))
-}
-
-function requestDelete(project: ProjectDto): void {
-  pendingDelete.value = project
-}
-
-async function confirmDelete(): Promise<void> {
-  const project = pendingDelete.value
-  pendingDelete.value = null
-  if (project) await runAction(() => projectsStore.remove(project.id))
 }
 
 watch(() => route.query.new, (value) => {
@@ -328,39 +319,11 @@ onMounted(() => {
       <MenuItem
         icon="lucide:trash-2"
         tone="danger"
-        @select="requestDelete(openMenu!.project)"
+        @select="deleteProject(openMenu!.project)"
       >
         Delete
       </MenuItem>
     </Menu>
-
-    <ModalDialog
-      :show="Boolean(pendingDelete)"
-      :title="`Delete ${pendingDelete?.name ?? 'project'}?`"
-      icon="lucide:trash-2"
-      icon-color="red"
-      @close="pendingDelete = null"
-    >
-      <p class="text-sm text-theme-300">
-        The project and its {{ pendingDelete?.openTaskCount ?? 0 }} open tasks are removed. Its {{ pendingDelete?.conversationCount ?? 0 }} chats stay in your chat list, and the memory folder stays in Memory.
-      </p>
-      <template #actions>
-        <div class="flex flex-wrap justify-end gap-2">
-          <BaseButton
-            variant="ghost"
-            @click="pendingDelete = null"
-          >
-            Cancel
-          </BaseButton>
-          <BaseButton
-            variant="danger"
-            @click="confirmDelete"
-          >
-            Delete project
-          </BaseButton>
-        </div>
-      </template>
-    </ModalDialog>
 
     <ModalDialog
       :show="createOpen"

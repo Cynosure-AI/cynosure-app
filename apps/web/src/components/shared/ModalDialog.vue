@@ -83,11 +83,15 @@ function handleKeydown(event: KeyboardEvent): void {
 }
 
 function onShow(): void {
-  previouslyFocused = document.activeElement as HTMLElement | null
   openDialogs.push(dialogKey)
   document.addEventListener('keydown', handleKeydown)
   void nextTick(() => {
-    const first = panelRef.value?.querySelector<HTMLElement>(focusableSelector)
+    if (!openDialogs.includes(dialogKey)) return
+    // Only now: a menu that opened this dialog has just closed and given focus back to its button.
+    previouslyFocused = document.activeElement as HTMLElement | null
+    const panel = panelRef.value
+    // `data-autofocus` marks a better start than the first control.
+    const first = panel?.querySelector<HTMLElement>('[data-autofocus]') ?? panel?.querySelector<HTMLElement>(focusableSelector)
     ;(first || panelRef.value)?.focus()
   })
 }
@@ -153,7 +157,7 @@ onBeforeUnmount(onHide)
             </div>
             <h3
               :id="titleId"
-              class="min-w-0 flex-1 text-lg font-semibold text-theme-100"
+              class="min-w-0 flex-1 text-lg font-semibold text-theme-100 wrap-anywhere"
             >
               {{ title }}
             </h3>
