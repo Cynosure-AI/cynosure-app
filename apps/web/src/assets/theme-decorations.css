@@ -12,10 +12,14 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(var(--cp-yellow), var(--cp-yellow)) top left / 72px 3px no-repeat,
-    linear-gradient(var(--cp-yellow), var(--cp-yellow)) top left / 3px 24px no-repeat,
-    linear-gradient(var(--cp-cyan), var(--cp-cyan)) bottom right / 72px 3px no-repeat,
-    linear-gradient(var(--cp-cyan), var(--cp-cyan)) bottom right / 3px 24px no-repeat;
+    linear-gradient(var(--cp-yellow), var(--cp-yellow)) top left / 72px 3px
+      no-repeat,
+    linear-gradient(var(--cp-yellow), var(--cp-yellow)) top left / 3px 24px
+      no-repeat,
+    linear-gradient(var(--cp-cyan), var(--cp-cyan)) bottom right / 72px 3px
+      no-repeat,
+    linear-gradient(var(--cp-cyan), var(--cp-cyan)) bottom right / 3px 24px
+      no-repeat;
   pointer-events: none;
   z-index: 40;
 }
@@ -23,12 +27,18 @@
 [data-theme="cyberpunk"] .brand-area {
   border-bottom: 1px solid var(--cp-line);
   padding-bottom: 1.25rem;
-  background: repeating-linear-gradient(120deg, var(--cp-yellow) 0 2px, transparent 2px 6px)
+  background: repeating-linear-gradient(
+      120deg,
+      var(--cp-yellow) 0 2px,
+      transparent 2px 6px
+    )
     1.5rem bottom / 36px 3px no-repeat;
 }
 
 [data-theme="cyberpunk"] .logo-text {
-  text-shadow: 2px 0 rgba(255, 59, 129, 0.55), 0 0 18px rgba(249, 240, 2, 0.18);
+  text-shadow:
+    2px 0 rgba(255, 59, 129, 0.55),
+    0 0 18px rgba(249, 240, 2, 0.18);
 }
 
 [data-theme="cyberpunk"] .app-sidebar .nav-item {
@@ -44,7 +54,12 @@
 [data-theme="cyberpunk"] .chat-header-bar {
   border-bottom-color: var(--cp-line);
   background:
-    linear-gradient(90deg, var(--cp-yellow) 0 4rem, var(--cp-cyan) 4rem 5rem, transparent 5rem)
+    linear-gradient(
+        90deg,
+        var(--cp-yellow) 0 4rem,
+        var(--cp-cyan) 4rem 5rem,
+        transparent 5rem
+      )
       left bottom / 100% 2px no-repeat,
     linear-gradient(90deg, #10222c, #0a121a 65%);
 }
@@ -57,7 +72,9 @@
 }
 
 [data-theme="cyberpunk"] .accent-action:not(:disabled):hover {
-  box-shadow: inset -3px 0 var(--cp-cyan), 0 0 22px rgba(249, 240, 2, 0.28);
+  box-shadow:
+    inset -3px 0 var(--cp-cyan),
+    0 0 22px rgba(249, 240, 2, 0.28);
 }
 
 /* Edge circuits fade before reaching the reading column. */
@@ -67,22 +84,59 @@
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(135deg, transparent 28%, var(--cp-line) 28% calc(28% + 1px), transparent calc(28% + 1px)),
-    linear-gradient(45deg, transparent 65%, rgba(249, 240, 2, 0.16) 65% calc(65% + 1px), transparent calc(65% + 1px)),
+    linear-gradient(
+      135deg,
+      transparent 28%,
+      var(--cp-line) 28% calc(28% + 1px),
+      transparent calc(28% + 1px)
+    ),
+    linear-gradient(
+      45deg,
+      transparent 65%,
+      rgba(249, 240, 2, 0.16) 65% calc(65% + 1px),
+      transparent calc(65% + 1px)
+    ),
     linear-gradient(var(--cp-line-faint) 1px, transparent 1px) 0 0 / 64px 64px,
-    linear-gradient(90deg, var(--cp-line-faint) 1px, transparent 1px) 0 0 / 64px 64px;
-  mask-image: linear-gradient(90deg, #000, transparent calc(50% - 32rem), transparent calc(50% + 32rem), #000);
+    linear-gradient(90deg, var(--cp-line-faint) 1px, transparent 1px) 0 0 / 64px
+      64px;
+  mask-image: linear-gradient(
+    90deg,
+    #000,
+    transparent calc(50% - 32rem),
+    transparent calc(50% + 32rem),
+    #000
+  );
   pointer-events: none;
 }
 
 [data-theme="cyberpunk"] .chat-column--empty::before {
   background:
-    linear-gradient(135deg, transparent 22%, var(--cp-line) 22% calc(22% + 1px), transparent calc(22% + 1px)),
-    linear-gradient(135deg, transparent 25%, var(--cp-line-faint) 25% calc(25% + 6px), transparent calc(25% + 6px)),
-    linear-gradient(45deg, transparent 72%, rgba(249, 240, 2, 0.2) 72% calc(72% + 1px), transparent calc(72% + 1px)),
+    linear-gradient(
+      135deg,
+      transparent 22%,
+      var(--cp-line) 22% calc(22% + 1px),
+      transparent calc(22% + 1px)
+    ),
+    linear-gradient(
+      135deg,
+      transparent 25%,
+      var(--cp-line-faint) 25% calc(25% + 6px),
+      transparent calc(25% + 6px)
+    ),
+    linear-gradient(
+      45deg,
+      transparent 72%,
+      rgba(249, 240, 2, 0.2) 72% calc(72% + 1px),
+      transparent calc(72% + 1px)
+    ),
     linear-gradient(var(--cp-line-faint) 1px, transparent 1px) 0 0 / 64px 64px,
-    linear-gradient(90deg, var(--cp-line-faint) 1px, transparent 1px) 0 0 / 64px 64px;
-  mask-image: radial-gradient(ellipse 65% 65% at 50% 44%, transparent 30%, #000 100%);
+    linear-gradient(90deg, var(--cp-line-faint) 1px, transparent 1px) 0 0 / 64px
+      64px;
+  mask-image: radial-gradient(
+    ellipse 65% 65% at 50% 44%,
+    transparent 30%,
+    #000 100%
+  );
 }
 
 [data-theme="cyberpunk"] .chat-column--empty::after {
@@ -93,7 +147,9 @@
   padding-left: 0.75rem;
   border-left: 2px solid var(--cp-yellow);
   color: var(--cp-cyan);
-  font: 9px/1.6 "IBM Plex Mono", monospace;
+  font:
+    9px/1.6 "IBM Plex Mono",
+    monospace;
   letter-spacing: 0.18em;
   pointer-events: none;
 }
@@ -110,19 +166,9 @@
   color: var(--color-theme-100);
   font-weight: 700;
   letter-spacing: 0.07em;
-  text-shadow: 1px 0 rgba(64, 237, 255, 0.6), -1px 0 rgba(255, 59, 129, 0.35);
-}
-
-[data-theme="cyberpunk"] .chat-empty-state h2::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  width: 9rem;
-  max-width: 80%;
-  height: 3px;
-  transform: translateX(-50%);
-  background: linear-gradient(90deg, var(--cp-yellow) 0 65%, transparent 65% 69%, var(--cp-cyan) 69% 90%, transparent 90% 94%, var(--cp-pink) 94%);
+  text-shadow:
+    1px 0 rgba(64, 237, 255, 0.6),
+    -1px 0 rgba(255, 59, 129, 0.35);
 }
 
 [data-theme="cyberpunk"] .chat-empty-icon {
@@ -130,7 +176,9 @@
   border-radius: 2px;
   background: #0c1922;
   border-color: var(--cp-line);
-  box-shadow: 5px 5px 0 rgba(64, 237, 255, 0.08), 0 0 32px rgba(64, 237, 255, 0.08);
+  box-shadow:
+    5px 5px 0 rgba(64, 237, 255, 0.08),
+    0 0 32px rgba(64, 237, 255, 0.08);
 }
 
 [data-theme="cyberpunk"] .chat-empty-icon::before {
@@ -138,10 +186,14 @@
   position: absolute;
   inset: -9px;
   background:
-    linear-gradient(var(--cp-yellow), var(--cp-yellow)) top left / 24px 2px no-repeat,
-    linear-gradient(var(--cp-yellow), var(--cp-yellow)) top left / 2px 16px no-repeat,
-    linear-gradient(var(--cp-cyan), var(--cp-cyan)) bottom right / 24px 2px no-repeat,
-    linear-gradient(var(--cp-cyan), var(--cp-cyan)) bottom right / 2px 16px no-repeat;
+    linear-gradient(var(--cp-yellow), var(--cp-yellow)) top left / 24px 2px
+      no-repeat,
+    linear-gradient(var(--cp-yellow), var(--cp-yellow)) top left / 2px 16px
+      no-repeat,
+    linear-gradient(var(--cp-cyan), var(--cp-cyan)) bottom right / 24px 2px
+      no-repeat,
+    linear-gradient(var(--cp-cyan), var(--cp-cyan)) bottom right / 2px 16px
+      no-repeat;
   pointer-events: none;
 }
 
@@ -158,13 +210,20 @@
   right: -1px;
   width: 32px;
   height: 4px;
-  background: repeating-linear-gradient(120deg, var(--cp-cyan) 0 3px, transparent 3px 6px);
+  background: repeating-linear-gradient(
+    120deg,
+    var(--cp-cyan) 0 3px,
+    transparent 3px 6px
+  );
   pointer-events: none;
 }
 
 [data-theme="cyberpunk"] .chat-composer:focus-within {
   border-color: var(--cp-cyan);
-  box-shadow: 0 0 0 1px var(--cp-cyan), 0 0 28px rgba(64, 237, 255, 0.12), 0 16px 48px rgba(0, 0, 0, 0.4);
+  box-shadow:
+    0 0 0 1px var(--cp-cyan),
+    0 0 28px rgba(64, 237, 255, 0.12),
+    0 16px 48px rgba(0, 0, 0, 0.4);
 }
 
 [data-theme="cyberpunk"] .chat-composer--temporary {
@@ -183,7 +242,9 @@
 [data-theme="cyberpunk"] .command-palette,
 [data-theme="cyberpunk"] .planning-task-panel {
   border-color: var(--cp-line);
-  box-shadow: 0 -2px var(--cp-yellow), 0 24px 80px rgba(0, 0, 0, 0.6);
+  box-shadow:
+    0 -2px var(--cp-yellow),
+    0 24px 80px rgba(0, 0, 0, 0.6);
 }
 
 [data-theme="cyberpunk"] .palette-search,
@@ -210,49 +271,82 @@
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 45% 48% at 50% 25%, rgba(64,139,89,.07), transparent 80%),
-    linear-gradient(118deg, transparent 16%, rgba(203,165,87,.035) 32%, transparent 48%),
-    linear-gradient(128deg, transparent 38%, rgba(76,157,102,.055) 53%, transparent 70%);
+    radial-gradient(
+      ellipse 45% 48% at 50% 25%,
+      rgba(64, 139, 89, 0.07),
+      transparent 80%
+    ),
+    linear-gradient(
+      118deg,
+      transparent 16%,
+      rgba(203, 165, 87, 0.035) 32%,
+      transparent 48%
+    ),
+    linear-gradient(
+      128deg,
+      transparent 38%,
+      rgba(76, 157, 102, 0.055) 53%,
+      transparent 70%
+    );
   -webkit-mask-image: linear-gradient(#000, transparent 85%);
   mask-image: linear-gradient(#000, transparent 85%);
 }
 
 /* The gold lattice stays subtle, with a clear space for the greeting and text. */
 [data-theme="emerald"] .water-ripple-field {
-  opacity: .38;
-  -webkit-mask-image: radial-gradient(ellipse 42% 40% at 50% 40%, rgba(0,0,0,.2), #000);
-  mask-image: radial-gradient(ellipse 42% 40% at 50% 40%, rgba(0,0,0,.2), #000);
+  opacity: 0.38;
+  -webkit-mask-image: radial-gradient(
+    ellipse 42% 40% at 50% 40%,
+    rgba(0, 0, 0, 0.2),
+    #000
+  );
+  mask-image: radial-gradient(
+    ellipse 42% 40% at 50% 40%,
+    rgba(0, 0, 0, 0.2),
+    #000
+  );
 }
 
 [data-theme="emerald"] .chat-empty-state h2 {
-  font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  font-family:
+    "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia,
+    serif;
   font-weight: 500;
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
   color: #f1e4c6;
   text-wrap: balance;
-  text-shadow: 0 2px 24px rgba(203,165,87,.1);
+  text-shadow: 0 2px 24px rgba(203, 165, 87, 0.1);
 }
 
 [data-theme="emerald"] .chat-empty-icon {
-  border-color: rgba(230,200,136,.28);
+  border-color: rgba(230, 200, 136, 0.28);
   background: linear-gradient(145deg, #254c35, #10271c);
-  box-shadow: inset 0 1px 0 rgba(247,237,207,.12), 0 0 0 6px rgba(203,165,87,.025), 0 12px 40px rgba(0,8,5,.28);
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 207, 0.12),
+    0 0 0 6px rgba(203, 165, 87, 0.025),
+    0 12px 40px rgba(0, 8, 5, 0.28);
 }
 
 [data-theme="emerald"] .chat-header-bar,
 [data-theme="emerald"] .page-header {
-  border-bottom-color: rgba(230,200,136,.12);
+  border-bottom-color: rgba(230, 200, 136, 0.12);
   background: var(--color-page-header);
 }
 
 [data-theme="emerald"] .section-separator {
-  background: linear-gradient(90deg, rgba(230,200,136,.22), rgba(230,200,136,.03));
+  background: linear-gradient(
+    90deg,
+    rgba(230, 200, 136, 0.22),
+    rgba(230, 200, 136, 0.03)
+  );
 }
 
 [data-theme="emerald"] .command-palette,
 [data-theme="emerald"] .planning-task-panel {
-  border-color: rgba(230,200,136,.25);
-  box-shadow: inset 0 1px 0 rgba(247,237,207,.07), 0 24px 80px rgba(0,8,5,.55);
+  border-color: rgba(230, 200, 136, 0.25);
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 207, 0.07),
+    0 24px 80px rgba(0, 8, 5, 0.55);
 }
 
 [data-theme="monochrome"] img[src*="cynosure-logo"] {
