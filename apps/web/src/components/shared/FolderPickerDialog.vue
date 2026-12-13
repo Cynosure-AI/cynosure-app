@@ -155,7 +155,6 @@ function choose(): void {
         <input
           v-model="showHidden"
           type="checkbox"
-          class="accent-accent-500"
         >
         Show hidden folders
       </label>

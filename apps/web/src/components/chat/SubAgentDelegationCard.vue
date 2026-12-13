@@ -141,6 +141,7 @@ function liveActivity(run: SubAgentRun): string {
   const last = run.entries.at(-1)
   if (!last) return 'Getting ready…'
   if (last.type === 'message' && last.msg.role === 'assistant') {
+    if (last.msg.isStreaming && last.msg.pendingMedia) return `Generating ${last.msg.pendingMedia.kind}…`
     if (last.msg.isStreaming && !last.msg.content) return last.msg.thinking ? 'Thinking…' : 'Writing…'
     return firstLine(last.msg.content) || 'Writing…'
   }

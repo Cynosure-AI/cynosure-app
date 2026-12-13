@@ -357,6 +357,24 @@ describe('AgentExecutor tool-loop safety', () => {
     warn.mockRestore()
   })
 
+  test('announces an image the model has started on before it arrives', async () => {
+    const streamComplete = vi.fn(() => (async function* (): AsyncIterable<StreamChunk> {
+      yield { imagePending: true, done: false }
+      yield { content: 'Painted it.', done: true }
+    })())
+    const broadcast = vi.fn()
+    const executor = new AgentExecutor({
+      gateway: { streamComplete } as unknown as LLMGateway,
+      tools: [], conversationId: 'pending-image', broadcast, model: 'test',
+      saveMessages: false, emitEvents: false,
+    })
+
+    await executor.run([{ role: 'user', content: 'paint a cat' }])
+
+    const payloads = broadcast.mock.calls.map(([, draft]) => (draft as { payload: { type: string } }).payload)
+    expect(payloads).toContainEqual(expect.objectContaining({ type: 'media-pending', scope: 'main', media: { kind: 'image' } }))
+  })
+
   test('fails after repeated post-tool stream interruption instead of completing', async () => {
     const execute = vi.fn(async () => ({ success: true, output: 'tool result' }))
     const tool: ToolDefinition = {

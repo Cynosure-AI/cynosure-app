@@ -106,7 +106,7 @@ async function doReset(): Promise<void> {
         <input
           v-model="selectedModules[module.key]"
           type="checkbox"
-          class="mt-0.5 h-4 w-4 accent-status-danger shrink-0"
+          class="mt-0.5 [--checkbox-fill:var(--color-status-danger-solid)] [--checkbox-mark:white]"
         >
         <Icon
           :icon="module.icon"

@@ -404,7 +404,7 @@ onMounted(() => {
             class="flex cursor-pointer gap-2.5 rounded-lg px-2.5 py-2 hover:bg-theme-800"
           ><input
             type="checkbox"
-            class="mt-0.5 h-4 w-4 accent-accent-500"
+            class="mt-0.5"
             :checked="chatStore.selectedToolNames.includes(tool.key)"
             @change="toggleTool(tool)"
           ><span class="min-w-0"><span class="block truncate text-xs">{{ tool.name }}</span><span class="block text-[10px] text-ink-muted">{{ tool.description.replace(/^\[MCP:\s*[^\]]*\]\s*/, '') }}</span></span></label>
@@ -501,7 +501,6 @@ onMounted(() => {
           class="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-theme-800"
         ><input
           type="checkbox"
-          class="h-4 w-4 accent-accent-500"
           :checked="chatStore.sessionSubAgentIds.includes(agent.id)"
           @change="toggleAgent(agent.id)"
         ><span class="h-4 w-4 shrink-0 overflow-hidden rounded-sm"><AgentAvatar

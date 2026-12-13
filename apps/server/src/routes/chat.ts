@@ -389,8 +389,15 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
           attemptedVideoOutput = isVideoOutputModel
           emitChat({ type: 'stream-start', streamId, scope: 'main', agentId: agentId || undefined,
             agentName: planned.chatAgentName, agentIconUrl: planned.chatAgentIconUrl })
-          emitChat({ type: 'content-delta', streamId, scope: 'main', block: { type: 'text',
-            text: isVideoOutputModel ? 'Generating video...' : isDedicatedImageModel ? 'Generating image...' : 'Transcribing audio...' } })
+          if (isTranscriptionOutputModel) {
+            emitChat({ type: 'content-delta', streamId, scope: 'main', block: { type: 'text', text: 'Transcribing audio...' } })
+          } else {
+            emitChat({ type: 'media-pending', streamId, scope: 'main', media: {
+              kind: isVideoOutputModel ? 'video' : 'image',
+              aspectRatio: reqMediaGeneration?.aspect_ratio,
+              count: isVideoOutputModel ? undefined : reqMediaGeneration?.n,
+            } })
+          }
 
           const activeUserContent = [...turnMessages].reverse().find((message) => message.role === 'user')?.content
           const activeUserImages = Array.isArray(activeUserContent)

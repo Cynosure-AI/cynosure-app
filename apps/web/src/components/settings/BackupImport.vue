@@ -269,7 +269,7 @@ onBeforeUnmount(() => {
             <input
               v-model="importModules[key]"
               type="checkbox"
-              class="h-4 w-4 accent-status-success shrink-0"
+              class="[--checkbox-fill:var(--color-status-success-solid)] [--checkbox-mark:white]"
             >
             <Icon
               :icon="moduleLabels[key]?.icon || 'lucide:package'"

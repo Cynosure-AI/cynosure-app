@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
 import type { AgentDefinition } from '../../api/types'
 import { useAgentHealthStore } from '../../stores/agent-health.store'
 import { Icon } from '@iconify/vue'
@@ -14,7 +13,6 @@ const props = defineProps<{ agent: AgentDefinition }>()
 const emit = defineEmits<{ update: [field: string, value: unknown] }>()
 
 const agentHealth = useAgentHealthStore()
-const desktopToolList = useMediaQuery('(min-width: 640px)')
 
 const hasMemoryScope = computed(() => (props.agent.memoryFolders?.length ?? 0) > 0)
 const hasSelectableExecutionTools = computed(() => props.agent.tools.length > 0 || props.agent.autoToolRouting)
@@ -136,10 +134,7 @@ function removeMissing() {
     </div>
 
     <ToolSelector
-      class="min-w-0 shrink-0 "
       :model-value="agent.tools"
-      :show-approvals="true"
-      :scrollable="desktopToolList"
       :automatic-tool-states="automaticToolStates"
       @update:model-value="emit('update', 'tools', $event)"
     />

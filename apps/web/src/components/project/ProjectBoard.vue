@@ -11,6 +11,7 @@ import TextField from '../shared/TextField.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import IconButton from '../shared/IconButton.vue'
 import ModalDialog from '../shared/ModalDialog.vue'
+import RichContent from '../shared/RichContent.vue'
 import AgentSelect from '../shared/AgentSelect.vue'
 import ProjectTaskWorkLog from './ProjectTaskWorkLog.vue'
 import ProjectTaskAttachments from './ProjectTaskAttachments.vue'
@@ -42,6 +43,8 @@ const dropStatus = ref<ProjectTaskStatus | null>(null)
 const dropBeforeId = ref<string | null>(null)
 const showAllDone = ref(false)
 const editing = ref<(ProjectTaskDto & { assignee: string }) | null>(null)
+/** Notes open rendered; the text itself only shows while it is being changed. */
+const editingNotes = ref(false)
 const contextMenu = ref<TaskContextMenu | null>(null)
 let progressRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let stopPlanningListener: (() => void) | null = null
@@ -191,6 +194,12 @@ function moveTask(task: ProjectTaskDto, status: ProjectTaskStatus): void {
 
 function openEditor(task: ProjectTaskDto): void {
   editing.value = { ...task, assignee: task.assigneeAgentId ?? '' }
+  editingNotes.value = !task.notes.trim()
+}
+
+/** Notes on a card open the editor like the title does, but their links still work. */
+function onNotesClick(task: ProjectTaskDto, event: MouseEvent): void {
+  if (!(event.target as HTMLElement).closest('a')) openEditor(task)
 }
 
 function onCardClick(task: ProjectTaskDto, event: MouseEvent): void {
@@ -259,8 +268,10 @@ function agentIconUrl(agentId: string | null): string | null {
 function notesPreview(task: ProjectTaskDto): string {
   const notes = task.notes.trim()
   const title = task.title.trim()
-  if (!notes.toLowerCase().startsWith(title.toLowerCase())) return notes
-  return notes.slice(title.length).replace(/^[\s.:;,–—-]+/, '')
+  const text = notes.replace(/^#{1,6}[ \t]+/, '')
+  if (!text.toLowerCase().startsWith(title.toLowerCase())) return notes
+  // Only the rest of that line: a dash on the next one starts a list.
+  return text.slice(title.length).replace(/^[ \t.:;,–—-]+/, '').trim()
 }
 
 function runState(task: ProjectTaskDto): 'running' | 'awaiting' | null {
@@ -416,12 +427,17 @@ onBeforeUnmount(() => {
                   class="block text-sm text-theme-200"
                   :class="{ 'text-ink-muted line-through': task.status === 'done' }"
                 >{{ task.title }}</span>
-                <span
-                  v-if="notesPreview(task)"
-                  class="mt-1 line-clamp-2 text-xs [overflow-wrap:anywhere]"
-                  :class="task.status === 'done' ? 'text-ink-faint' : 'text-ink-muted'"
-                >{{ notesPreview(task) }}</span>
               </button>
+              <RichContent
+                v-if="notesPreview(task)"
+                :content="notesPreview(task)"
+                markdown
+                tone="muted"
+                class="task-notes mt-1 line-clamp-4 max-h-24 overflow-hidden! text-xs"
+                :class="{ 'opacity-80': task.status === 'done' }"
+                data-testid="task-notes"
+                @click="onNotesClick(task, $event)"
+              />
 
               <a
                 v-if="task.imageAttachmentId"
@@ -662,11 +678,35 @@ onBeforeUnmount(() => {
             label="Notes"
             class="min-w-0"
           >
+            <template
+              v-if="editing.notes.trim()"
+              #label-end
+            >
+              <BaseButton
+                variant="ghost"
+                size="sm"
+                :icon="editingNotes ? 'lucide:eye' : 'lucide:pencil'"
+                @click="editingNotes = !editingNotes"
+              >
+                {{ editingNotes ? 'Preview' : 'Edit notes' }}
+              </BaseButton>
+            </template>
+            <div
+              v-if="!editingNotes"
+              class="max-h-[50vh] min-h-48 overflow-y-auto rounded-lg border border-theme-800 bg-theme-950/30 px-4 py-3"
+            >
+              <RichContent
+                :content="editing.notes"
+                markdown
+                class="text-sm"
+              />
+            </div>
             <TextAreaField
+              v-else
               v-model="editing.notes"
               rows="12"
               maxlength="4000"
-              placeholder="Context an agent needs to do this without the original chat"
+              placeholder="Context an agent needs to do this without the original chat. Markdown works here."
               class="max-h-[50vh] min-h-48"
             />
           </FormField>
@@ -744,3 +784,27 @@ onBeforeUnmount(() => {
     </ModalDialog>
   </div>
 </template>
+
+<style scoped>
+/* Notes on a card keep their formatting at the size of the card's small text. */
+.task-notes :deep(:is(h1, h2, h3, h4, h5, h6)) {
+  margin: 0.25rem 0 0;
+  color: inherit;
+  font-size: inherit;
+  font-style: normal;
+  line-height: inherit;
+  text-transform: none;
+}
+.task-notes :deep(:is(p, ul, ol, blockquote, table, pre, .code-block-wrapper)) {
+  margin-block: 0.125rem;
+}
+.task-notes :deep(:is(ul, ol)) {
+  margin-left: 0;
+}
+.task-notes :deep(:is(img, .code-header)) {
+  display: none;
+}
+.task-notes :deep(pre code) {
+  padding: 0.25rem 0.5rem;
+}
+</style>

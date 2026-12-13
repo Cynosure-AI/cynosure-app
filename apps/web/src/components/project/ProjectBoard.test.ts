@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { reactive, ref } from 'vue'
 import type { ProjectDto, ProjectTaskDto } from '@shared/types'
@@ -82,6 +83,7 @@ function render() {
 
 beforeEach(() => {
   document.body.innerHTML = ''
+  setActivePinia(createPinia())
   mocks.listInstances.mockReset().mockResolvedValue([])
   mocks.updateTask.mockReset().mockResolvedValue({})
   mocks.removeTask.mockReset().mockResolvedValue(undefined)
@@ -137,7 +139,7 @@ test('cards show live run state and step progress, and skip notes that repeat th
   expect(idleChat.classes()).not.toContain('text-accent-fg')
   expect(idleChat.find('.animate-ping').exists()).toBe(false)
   expect(idle.find('button[aria-label="Start a chat for Sortable headers"]').exists()).toBe(true)
-  expect(idle.findAll('span.line-clamp-2')).toHaveLength(0)
+  expect(idle.findAll('[data-testid="task-notes"]')).toHaveLength(0)
 
   mocks.executing.value = new Set(['stale'])
   await flushPromises()
@@ -472,5 +474,25 @@ test('cards preview only image attachments and preserve bulk clicks and card dra
   expect(bulkClick.defaultPrevented).toBe(true)
   expect(mocks.selectedTaskIdsByProject.p1).toEqual(['b', 'a'])
   expect(wrapper.getComponent({ name: 'ModalDialog' }).props('show')).toBe(false)
+  wrapper.unmount()
+})
+
+test('notes are rendered as Markdown on the card, and clicking them opens the editor', async () => {
+  mocks.tasksByProject.p1 = reactive([
+    task({ id: 'a', title: 'Ship it', notes: '## Ship it\n- **first** step\n- see [docs](https://example.com)' }),
+  ])
+  const wrapper = render()
+  await flushPromises()
+  const notes = wrapper.get('[data-testid="task-notes"]')
+
+  expect(notes.findAll('li')).toHaveLength(2)
+  expect(notes.get('strong').text()).toBe('first')
+  expect(notes.find('h2').exists()).toBe(false)
+
+  const editor = wrapper.getComponent({ name: 'ModalDialog' })
+  await notes.get('a').trigger('click')
+  expect(editor.props('show')).toBe(false)
+  await notes.get('li').trigger('click')
+  expect(editor.props('show')).toBe(true)
   wrapper.unmount()
 })

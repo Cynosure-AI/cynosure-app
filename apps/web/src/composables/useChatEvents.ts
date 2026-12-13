@@ -74,6 +74,9 @@ export function useChatEvents(): () => void {
         chatStore.handleStreamDelta({ ...base, scope: event.scope,
           ...(event.block.type === 'reasoning' ? { thinking: event.block.text } : { content: event.block.text }) })
         return
+      case 'media-pending':
+        chatStore.handleStreamDelta({ ...base, scope: event.scope, pendingMedia: event.media })
+        return
       case 'media-added': {
         const images = event.blocks.flatMap((block) => block.type === 'image' ? [block.url] : [])
         const videos = event.blocks.flatMap((block) => block.type === 'video' ? [block.url] : [])

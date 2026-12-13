@@ -464,13 +464,13 @@ const badgeClass: Record<NonNullable<PaletteItem['badge']>['tone'], string> = {
           role="dialog"
           aria-modal="true"
           aria-label="Search"
-          class="command-palette flex max-h-[70vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-theme-800 bg-theme-900 shadow-2xl"
+          class="floating-panel flex max-h-[70vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-theme-800 bg-theme-900 shadow-2xl"
         >
           <!-- Search input -->
-          <div class="palette-search flex shrink-0 items-center gap-3 border-b border-theme-800 px-4">
+          <div class="floating-panel-header flex shrink-0 items-center gap-3 border-b border-theme-800 px-4">
             <Icon
               icon="lucide:search"
-              class="palette-search-icon h-4.5 w-4.5 shrink-0 text-ink-muted"
+              class="h-4.5 w-4.5 shrink-0 text-ink-muted"
             />
             <input
               ref="inputRef"
@@ -498,13 +498,13 @@ const badgeClass: Record<NonNullable<PaletteItem['badge']>['tone'], string> = {
           </div>
 
           <!-- Scope chips -->
-          <div class="palette-scopes flex shrink-0 gap-1 overflow-x-auto overflow-y-hidden border-b border-theme-800/60 px-3 py-2">
+          <div class="flex shrink-0 gap-1 overflow-x-auto overflow-y-hidden border-b border-theme-800/60 px-3 py-2">
             <button
               v-for="entry in SCOPES"
               :key="entry.id"
               type="button"
               tabindex="-1"
-              class="palette-scope flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors"
+              class="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors"
               :class="scope === entry.id
                 ? 'bg-accent-500/15 text-accent-fg'
                 : 'text-ink-muted hover:bg-theme-800 hover:text-theme-200'"
@@ -535,7 +535,7 @@ const badgeClass: Record<NonNullable<PaletteItem['badge']>['tone'], string> = {
               :aria-label="group.label"
               class="mb-1 last:mb-0"
             >
-              <div class="palette-group-label px-2 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
+              <div class="px-2 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
                 {{ group.label }}
               </div>
               <div
@@ -544,13 +544,13 @@ const badgeClass: Record<NonNullable<PaletteItem['badge']>['tone'], string> = {
                 :key="item.key"
                 role="option"
                 :aria-selected="activeItem === item"
-                class="palette-option flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 transition-colors"
+                class="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 transition-colors"
                 :class="activeItem === item ? 'bg-theme-800 text-theme-100' : 'text-theme-300'"
                 @mousemove="activeIndex = itemIndex(item)"
                 @mousedown.prevent
                 @click="runItem(item)"
               >
-                <div class="palette-option-icon flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-theme-800/80">
+                <div class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-theme-800/80">
                   <img
                     v-if="item.imageUrl"
                     :src="item.imageUrl"
@@ -609,7 +609,7 @@ const badgeClass: Record<NonNullable<PaletteItem['badge']>['tone'], string> = {
                 <Icon
                   v-if="activeItem === item"
                   icon="lucide:corner-down-left"
-                  class="palette-open-icon h-3.5 w-3.5 shrink-0 text-ink-faint"
+                  class="h-3.5 w-3.5 shrink-0 text-ink-faint"
                 />
               </div>
             </div>
@@ -629,7 +629,7 @@ const badgeClass: Record<NonNullable<PaletteItem['badge']>['tone'], string> = {
           </div>
 
           <!-- Footer hints -->
-          <div class="palette-footer hidden shrink-0 items-center gap-4 border-t border-theme-800 px-4 py-2 text-[11px] text-ink-faint sm:flex">
+          <div class="hidden shrink-0 items-center gap-4 border-t border-theme-800 px-4 py-2 text-[11px] text-ink-faint sm:flex">
             <span class="flex items-center gap-1"><kbd class="palette-kbd">↑</kbd><kbd class="palette-kbd">↓</kbd> navigate</span>
             <span class="flex items-center gap-1"><kbd class="palette-kbd">↵</kbd> open</span>
             <span class="flex items-center gap-1"><kbd class="palette-kbd">Tab</kbd> filter</span>

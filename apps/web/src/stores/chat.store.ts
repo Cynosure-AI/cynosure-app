@@ -6,7 +6,7 @@ import { StorageSerializers, useLocalStorage } from '@vueuse/core'
 import { api, type PendingWait } from '../api/client'
 import { isNotFound } from '../api/http'
 import type { ChatExecutionState, MemoryFolder, ModelPricing, ProjectFileContent } from '../api/types'
-import type { ChatQueueDelivery, MessageToolCall, ContextEvidence, MediaGenerationSettings, PermissionMode, QueuedChatMessageDto } from '@shared/types'
+import type { ChatQueueDelivery, MessageToolCall, ContextEvidence, MediaGenerationSettings, PendingMedia, PermissionMode, QueuedChatMessageDto } from '@shared/types'
 import { useAgentStore } from './agent-runtime.store'
 import { useAgentDefinitionsStore } from './agent-definitions.store'
 import { useProviderStore } from './provider.store'
@@ -45,6 +45,8 @@ export interface DisplayMessage {
   thinking?: string
   imageDataUrls?: string[]
   videoDataUrls?: string[]
+  /** An image or video the model is still making; shown only while streaming. */
+  pendingMedia?: PendingMedia
   audioDataUrls?: string[]
   structuredContent?: unknown
   contextEvidence?: ContextEvidence[]

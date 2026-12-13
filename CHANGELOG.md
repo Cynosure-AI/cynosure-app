@@ -36,9 +36,20 @@ All notable changes to Cynosure are documented in this file.
   Agents, Memory and project tasks. Shift-click selects a range, Escape clears,
   and the actions appear in one bar. For chats, use **Select** in a chat's menu
   or Ctrl/Cmd-click.
+- **Preview while an image or video is being made:** an animated placeholder in
+  the requested shape, with the elapsed time, instead of the text "Generating
+  image...". It works with OpenRouter's image and video models, OpenAI's image
+  generation and Gemini image models.
 
 ### Changed
 
+- **Project task notes show their Markdown formatting**, on the cards and in the
+  task editor, where **Edit notes** switches to the text.
+- **The tool list of an agent is reworked:** each tool shows its description, the
+  whole row opens a group, and approvals read **Allow** or **Ask**. It no longer
+  slides over the page header while scrolling.
+- Checkboxes look the same everywhere and their check is readable in every theme;
+  it was white on yellow in Netrunner.
 - Checkboxes in lists are always visible instead of only on hover.
 - **Deleting a chat asks first.** The sidebar used to delete it right away.
 - **Saving works the same everywhere.** Agents, schedules, channels, MCP servers,

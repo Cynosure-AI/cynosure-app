@@ -4,7 +4,8 @@ import { useAgentStore, type ToolInfo, type ToolNamespace } from '../../stores/a
 import { useMcpServers } from '../../composables/useMcpServers'
 import { Icon } from '@iconify/vue'
 import CollapsibleSection from './CollapsibleSection.vue'
-import HoverTooltip from './HoverTooltip.vue'
+import TextField from './TextField.vue'
+import BaseButton from './BaseButton.vue'
 import ToolBehaviorBadges from './ToolBehaviorBadges.vue'
 import { isAutoManagedBuiltInToolName, isBuiltInNamespaceId } from '../../utils/internal-tools'
 import { getToolNamespaceIcon } from '../../utils/tool-namespace-icons'
@@ -12,12 +13,9 @@ import { getToolNamespaceIcon } from '../../utils/tool-namespace-icons'
 const props = withDefaults(
   defineProps<{
     modelValue: string[]
-    showApprovals?: boolean
-    scrollable?: boolean
     automaticToolStates?: Record<string, { active: boolean; criteria: string }>
-    toolRequirements?: Record<string, { met: boolean; criteria: string }>
   }>(),
-  { showApprovals: false, scrollable: true, automaticToolStates: () => ({}), toolRequirements: () => ({}) }
+  { automaticToolStates: () => ({}) }
 )
 
 const emit = defineEmits<{
@@ -54,23 +52,6 @@ function isAutoManagedTool(tool: ToolInfo): boolean {
   return isAutoManagedBuiltInToolName(tool.name)
 }
 
-function toolRequirement(tool: ToolInfo): { met: boolean; criteria: string } | undefined {
-  if (!isBuiltInNamespaceId(tool.namespace.id)) return undefined
-  return props.toolRequirements[tool.name]
-}
-
-function hasUnmetRequirement(tool: ToolInfo): boolean {
-  return toolRequirement(tool)?.met === false
-}
-
-function isToolDisabled(tool: ToolInfo): boolean {
-  return isAutoManagedTool(tool) || hasUnmetRequirement(tool)
-}
-
-function requirementBadge(tool: ToolInfo): string {
-  return `requires: ${toolRequirement(tool)?.criteria || 'additional configuration'}`
-}
-
 function automaticToolState(tool: ToolInfo): { active: boolean; criteria: string } {
   return props.automaticToolStates[tool.name] ?? { active: false, criteria: automaticToolCriteria(tool.name) }
 }
@@ -89,11 +70,11 @@ function automaticToolBadge(tool: ToolInfo): string {
 }
 
 function selectableTools(tools: ToolInfo[]): ToolInfo[] {
-  return tools.filter((tool) => !isAutoManagedTool(tool) && !hasUnmetRequirement(tool))
+  return tools.filter((tool) => !isAutoManagedTool(tool))
 }
 
 function toggleTool(tool: ToolInfo): void {
-  if (isToolDisabled(tool)) return
+  if (isAutoManagedTool(tool)) return
   const key = toolKey(tool)
   if (isSelected(tool)) {
     emit('update:modelValue', props.modelValue.filter((n) => n !== key))
@@ -143,10 +124,6 @@ const groupedTools = computed<NamespaceGroup[]>(() => {
   })
 })
 
-function displayToolName(tool: ToolInfo): string {
-  return tool.name
-}
-
 function namespaceIcon(namespaceId: string): string | null {
   if (!namespaceId.startsWith('mcp:') || brokenIcons.value.has(namespaceId)) return null
   return servers.value.find((server) => server.id === namespaceId.slice(4))?.icon_url ?? null
@@ -156,31 +133,16 @@ function markIconBroken(namespaceId: string): void {
   brokenIcons.value = new Set([...brokenIcons.value, namespaceId])
 }
 
-function approvalName(tool: ToolInfo): string {
-  return tool.executionName
+function isAutoApproved(tool: ToolInfo): boolean {
+  return agentStore.isToolAutoApproved(tool.executionName)
+}
+
+function toggleApproval(tool: ToolInfo): void {
+  agentStore.setToolApproval(tool.executionName, !isAutoApproved(tool))
 }
 
 function displayToolDescription(tool: ToolInfo): string {
   return tool.description.replace(/^\[MCP:\s*[^\]]*\]\s*/, '')
-}
-
-interface ToolParam {
-  name: string
-  type: string
-  required: boolean
-  description?: string
-}
-
-function toolParams(tool: ToolInfo): ToolParam[] {
-  const schema = tool.parameters as { properties?: Record<string, { type?: string; description?: string }>; required?: string[] } | undefined
-  if (!schema?.properties) return []
-  const required = new Set(schema.required ?? [])
-  return Object.entries(schema.properties).map(([name, def]) => ({
-    name,
-    type: def.type ?? 'any',
-    required: required.has(name),
-    description: def.description,
-  }))
 }
 
 function toggleNamespace(group: NamespaceGroup): void {
@@ -218,10 +180,6 @@ function autoManagedCount(group: NamespaceGroup): number {
   return group.tools.filter(isAutoManagedTool).length
 }
 
-function unavailableCount(group: NamespaceGroup): number {
-  return group.tools.filter((tool) => !isAutoManagedTool(tool) && hasUnmetRequirement(tool)).length
-}
-
 function isNamespaceExpanded(namespaceId: string): boolean {
   return debouncedSearchExpansion.value || expandedNamespaces.value.has(namespaceId)
 }
@@ -255,234 +213,168 @@ onMounted(() => {
 </script>
 
 <template>
-  <div
-    class="flex min-w-0 flex-col rounded-xl border border-theme-700 bg-theme-800"
-    :class="scrollable ? 'h-full' : ''"
-  >
-    <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-theme-700 shrink-0">
-      <span class="text-sm font-medium text-ink-secondary">
+  <div class="min-w-0 overflow-hidden rounded-xl border border-theme-700 bg-theme-900">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-theme-700 p-3 sm:px-4">
+      <TextField
+        v-model="toolFilterText"
+        type="search"
+        placeholder="Search tools and MCP servers…"
+        aria-label="Search tools and MCP servers"
+        class="min-w-0 flex-1 basis-60"
+      />
+      <span class="text-xs tabular-nums text-ink-muted">
         {{ modelValue.length }}/{{ selectableToolCount }} enabled
       </span>
-      <div class="flex items-center gap-3">
-        <button
-          class="rounded py-1 text-xs font-medium text-accent-fg hover:text-accent-fg transition-colors"
+      <div class="ml-auto flex items-center gap-1">
+        <BaseButton
+          variant="ghost"
+          size="sm"
           @click="selectAllTools"
         >
           Enable all
-        </button>
-        <button
-          class="rounded py-1 text-xs font-medium text-ink-secondary hover:text-theme-200 transition-colors"
+        </BaseButton>
+        <BaseButton
+          variant="ghost"
+          size="sm"
           @click="clearAllTools"
         >
           Disable all
-        </button>
+        </BaseButton>
       </div>
     </div>
 
-    <div class="border-b border-theme-700 px-4 py-3 shrink-0">
-      <label class="flex items-center gap-2.5 rounded-lg border border-theme-600 bg-theme-900 px-3 py-2.5 focus-within:border-accent-500 focus-within:ring-1 focus-within:ring-accent-500">
-        <Icon
-          icon="lucide:search"
-          class="h-4 w-4 shrink-0 text-ink-muted"
-        />
-        <input
-          v-model="toolFilterText"
-          type="search"
-          placeholder="Search tools and MCP servers…"
-          aria-label="Search tools and MCP servers"
-          class="min-w-0 w-full bg-transparent text-sm text-theme-200 placeholder:text-ink-muted focus:outline-none"
+    <div class="divide-y divide-theme-800">
+      <section
+        v-for="group in groupedTools"
+        :key="group.namespace.id"
+        :aria-label="group.namespace.label"
+      >
+        <CollapsibleSection
+          :model-value="isNamespaceExpanded(group.namespace.id)"
+          @update:model-value="setNamespaceExpanded(group.namespace.id, $event)"
         >
-      </label>
-    </div>
-
-    <div :class="[scrollable ? 'overflow-y-auto min-h-0' : '', 'flex-1']">
-      <div class="divide-y divide-theme-800">
-        <template
-          v-for="group in groupedTools"
-          :key="group.namespace.id"
-        >
-          <section class="relative">
-            <CollapsibleSection
-              :model-value="isNamespaceExpanded(group.namespace.id)"
-              @update:model-value="setNamespaceExpanded(group.namespace.id, $event)"
+          <template #trigger="{ expanded, toggle, triggerAttrs }">
+            <div
+              class="flex min-w-0 items-center transition-colors hover:bg-theme-800/50"
+              :class="{ 'bg-theme-800/30': expanded }"
             >
-              <template #trigger="{ expanded, toggle, triggerAttrs }">
-                <div
-                  class="flex min-w-0 items-center gap-2 bg-theme-900/95 px-3 py-3 backdrop-blur-sm border-b border-theme-800/50 sm:gap-3 sm:px-4"
-                  :class="scrollable ? 'sticky top-0 z-sticky' : ''"
+              <!-- The padding makes the whole left edge of the row the checkbox's target. -->
+              <label
+                class="flex shrink-0 self-stretch items-center pl-3 pr-2 sm:pl-4"
+                :class="selectableCount(group) ? 'cursor-pointer' : 'cursor-not-allowed'"
+              >
+                <input
+                  type="checkbox"
+                  :checked="isNamespaceAllSelected(group)"
+                  :indeterminate="isNamespacePartiallySelected(group)"
+                  :disabled="selectableCount(group) === 0"
+                  :aria-label="`Toggle all ${group.namespace.label} tools`"
+                  @change="toggleNamespace(group)"
                 >
-                  <button
-                    v-bind="triggerAttrs"
-                    :aria-label="`${expanded ? 'Collapse' : 'Expand'} ${group.namespace.label}`"
-                    class="shrink-0 rounded-md p-1.5 text-ink-secondary hover:bg-theme-700 hover:text-theme-200 transition-colors"
-                    @click="toggle"
+              </label>
+              <button
+                v-bind="triggerAttrs"
+                class="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-1 pr-3 text-left focus-visible:-outline-offset-2 sm:pr-4"
+                @click="toggle"
+              >
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-theme-800">
+                  <img
+                    v-if="namespaceIcon(group.namespace.id)"
+                    :src="namespaceIcon(group.namespace.id)!"
+                    alt=""
+                    class="h-6 w-6 object-contain"
+                    @error="markIconBroken(group.namespace.id)"
                   >
-                    <Icon
-                      :icon="expanded ? 'lucide:chevron-down' : 'lucide:chevron-right'"
-                      class="w-4 h-4"
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    role="checkbox"
-                    :aria-checked="isNamespacePartiallySelected(group) ? 'mixed' : isNamespaceAllSelected(group)"
-                    :aria-label="`Toggle all ${group.namespace.label} tools`"
-                    :disabled="selectableCount(group) === 0"
-                    class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors disabled:cursor-not-allowed"
-                    :class="isNamespaceAllSelected(group) || isNamespacePartiallySelected(group)
-                      ? 'bg-accent-600 border-accent-600'
-                      : 'border-theme-500 bg-theme-800 hover:border-accent-500 disabled:border-theme-700'"
-                    @click="toggleNamespace(group)"
-                  >
-                    <Icon
-                      v-if="isNamespaceAllSelected(group) || isNamespacePartiallySelected(group)"
-                      :icon="isNamespaceAllSelected(group) ? 'lucide:check' : 'lucide:minus'"
-                      class="h-3.5 w-3.5 text-accent-on"
-                    />
-                  </button>
-                  <div
-                    class="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-3"
-                    @click="toggle"
-                  >
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-theme-800">
-                      <img
-                        v-if="namespaceIcon(group.namespace.id)"
-                        :src="namespaceIcon(group.namespace.id)!"
-                        alt=""
-                        class="h-7 w-7 object-contain"
-                        @error="markIconBroken(group.namespace.id)"
-                      >
-                      <Icon
-                        v-else
-                        :icon="getToolNamespaceIcon(group.namespace.id)"
-                        class="h-5 w-5 text-ink-secondary"
-                      />
-                    </span>
-                    <div class="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-2">
-                      <p
-                        class="min-w-0 break-words text-sm font-medium [overflow-wrap:anywhere]"
-                        :class="isBuiltInNamespaceId(group.namespace.id) ? 'text-accent-fg' : 'text-theme-200'"
-                      >
-                        {{ group.namespace.label }}
-                      </p>
-                      <p class="shrink-0 text-xs text-ink-secondary sm:ml-auto">
-                        {{ selectedCount(group) }}/{{ selectableCount(group) }} selected
-                        <span v-if="autoManagedCount(group)"> · {{ autoManagedCount(group) }} automatic</span>
-                        <span v-if="unavailableCount(group)"> · {{ unavailableCount(group) }} require agent</span>
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </template>
+                  <Icon
+                    v-else
+                    :icon="getToolNamespaceIcon(group.namespace.id)"
+                    class="h-4 w-4 text-ink-secondary"
+                  />
+                </span>
+                <span class="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
+                  <span
+                    class="min-w-0 text-sm font-medium wrap-anywhere"
+                    :class="isBuiltInNamespaceId(group.namespace.id) ? 'text-accent-fg' : 'text-theme-200'"
+                  >{{ group.namespace.label }}</span>
+                  <span class="shrink-0 text-xs tabular-nums text-ink-muted sm:ml-auto">
+                    <template v-if="selectableCount(group)">{{ selectedCount(group) }}/{{ selectableCount(group) }} enabled</template><template v-if="selectableCount(group) && autoManagedCount(group)"> · </template><template v-if="autoManagedCount(group)">{{ autoManagedCount(group) }} automatic</template>
+                  </span>
+                </span>
+                <Icon
+                  icon="lucide:chevron-down"
+                  class="h-4 w-4 shrink-0 text-ink-muted transition-transform"
+                  :class="{ 'rotate-180': expanded }"
+                />
+              </button>
+            </div>
+          </template>
 
-              <div class="space-y-1 bg-theme-900/40 px-3 py-3 sm:pl-14">
-                <label
-                  v-for="tool in group.tools"
-                  :key="toolKey(tool)"
-                  class="flex flex-col items-stretch gap-3 rounded-lg px-3 py-3 sm:flex-row sm:items-center"
-                  :class="isToolDisabled(tool) ? 'cursor-not-allowed opacity-55' : 'hover:bg-theme-800/70 cursor-pointer'"
+          <ul class="divide-y divide-theme-800/70 border-t border-theme-800 bg-theme-950/40">
+            <li
+              v-for="tool in group.tools"
+              :key="toolKey(tool)"
+              class="flex items-start gap-3 pr-3 transition-colors hover:bg-theme-800/30 sm:pr-4"
+            >
+              <label
+                class="flex min-w-0 flex-1 items-start gap-3 py-2.5 pl-3 sm:pl-4"
+                :class="isAutoManagedTool(tool) ? 'cursor-not-allowed' : 'cursor-pointer'"
+              >
+                <input
+                  type="checkbox"
+                  class="mt-0.5"
+                  :checked="isSelected(tool)"
+                  :disabled="isAutoManagedTool(tool)"
+                  :title="isAutoManagedTool(tool) ? automaticToolBadge(tool) : undefined"
+                  @change="toggleTool(tool)"
                 >
-                  <div class="flex min-w-0 flex-1 items-start gap-3">
-                    <input
-                      type="checkbox"
-                      class="mt-0.5 h-5 w-5 accent-accent-600 shrink-0"
-                      :checked="isSelected(tool)"
-                      :disabled="isToolDisabled(tool)"
-                      :title="isAutoManagedTool(tool) ? automaticToolBadge(tool) : hasUnmetRequirement(tool) ? requirementBadge(tool) : undefined"
-                      @change="toggleTool(tool)"
-                    >
-                    <HoverTooltip
-                      :block="true"
-                      placement="mouse"
-                      :max-width="260"
-                    >
-                      <div class="min-w-0 flex-1">
-                        <p class="break-words text-sm font-medium text-theme-200 [overflow-wrap:anywhere]">
-                          {{ displayToolName(tool) }}
-                          <span
-                            v-if="isAutoManagedTool(tool)"
-                            class="ml-1 rounded bg-theme-700 px-1 py-0.5 text-[11px] font-normal text-ink-secondary"
-                            :class="automaticToolState(tool).active ? 'bg-status-success/10 text-status-success' : ''"
-                          >
-                            {{ automaticToolBadge(tool) }}
-                          </span>
-                          <span
-                            v-else-if="toolRequirement(tool)"
-                            class="ml-1 rounded px-1 py-0.5 text-[11px] font-normal"
-                            :class="toolRequirement(tool)?.met ? 'bg-status-success/10 text-status-success' : 'bg-status-warning/10 text-status-warning'"
-                          >
-                            {{ requirementBadge(tool) }}
-                          </span>
-                        </p>
-                        <ToolBehaviorBadges
-                          :annotations="tool.annotations"
-                          class="mt-1"
-                        />
-                      </div>
-                      <template #content>
-                        <div
-                          v-if="isAutoManagedTool(tool)"
-                          class="mb-2 rounded border  bg-theme-900/70 px-2 py-1.5 text-xs leading-relaxed pt-1.5 border-t border-theme-800"
-                          :class="automaticToolState(tool).active ? 'text-status-success' : 'text-ink-secondary'"
-                        >
-                          {{ automaticToolState(tool).active ? 'Active' : 'Inactive' }} automatically when {{ automaticToolState(tool).criteria }}.
-                        </div>
-                        <div
-                          v-else-if="toolRequirement(tool)"
-                          class="mb-2 rounded border bg-theme-900/70 px-2 py-1.5 text-xs leading-relaxed"
-                          :class="toolRequirement(tool)?.met ? 'border-status-success/20 text-status-success' : 'border-status-warning/20 text-status-warning'"
-                        >
-                          {{ toolRequirement(tool)?.met ? 'Requirement met' : 'Unavailable' }}: {{ toolRequirement(tool)?.criteria }}.
-                        </div>
-                        <div
-                          class=" text-ink-secondary leading-snug"
-                          :class="toolParams(tool).length || isAutoManagedTool(tool) ? '' : ''"
-                        >
-                          {{ displayToolDescription(tool) }}
-                        </div>
-                      </template>
-                    </HoverTooltip>
-                  </div>
+                <span class="min-w-0 flex-1">
+                  <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span class="min-w-0 font-mono text-sm text-theme-200 wrap-anywhere">{{ tool.name }}</span>
+                    <span
+                      v-if="isAutoManagedTool(tool)"
+                      class="rounded px-1.5 py-0.5 text-[11px]"
+                      :class="automaticToolState(tool).active ? 'bg-status-success/10 text-status-success' : 'bg-theme-800 text-ink-secondary'"
+                    >{{ automaticToolBadge(tool) }}</span>
+                    <ToolBehaviorBadges :annotations="tool.annotations" />
+                  </span>
+                  <span
+                    class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-ink-muted wrap-anywhere"
+                    :title="displayToolDescription(tool)"
+                  >{{ displayToolDescription(tool) }}</span>
+                </span>
+              </label>
 
-                  <button
-                    v-if="showApprovals"
-                    class="flex shrink-0 items-center gap-1.5 self-end rounded-md px-2.5 py-1.5 text-xs transition-colors sm:self-auto"
-                    :class="
-                      agentStore.isToolAutoApproved(approvalName(tool))
-                        ? 'bg-status-success/15 text-status-success hover:bg-status-success/25'
-                        : 'bg-status-warning/10 text-status-warning hover:bg-status-warning/20'
-                    "
-                    :title="
-                      agentStore.isToolAutoApproved(approvalName(tool))
-                        ? 'Auto-approved — click to require confirmation'
-                        : 'Requires confirmation — click to auto-approve'
-                    "
-                    @click.stop.prevent="agentStore.setToolApproval(approvalName(tool), !agentStore.isToolAutoApproved(approvalName(tool)))"
-                  >
-                    <Icon
-                      :icon="agentStore.isToolAutoApproved(approvalName(tool)) ? 'mdi:shield-check' : 'mdi:alert-outline'"
-                      class="w-3 h-3"
-                    />
-                    {{ agentStore.isToolAutoApproved(approvalName(tool)) ? 'auto' : 'confirm' }}
-                  </button>
-                </label>
-              </div>
-            </CollapsibleSection>
-          </section>
-        </template>
+              <button
+                type="button"
+                class="mt-2 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs transition-colors"
+                :class="isAutoApproved(tool)
+                  ? 'bg-status-success/10 text-status-success hover:bg-status-success/20'
+                  : 'bg-status-warning/10 text-status-warning hover:bg-status-warning/20'"
+                :aria-label="`${tool.name}: ${isAutoApproved(tool) ? 'runs without asking' : 'asks before running'}`"
+                :title="isAutoApproved(tool)
+                  ? 'Runs without asking, for every agent. Click to require approval.'
+                  : 'Asks before running, for every agent. Click to always allow it.'"
+                @click="toggleApproval(tool)"
+              >
+                <Icon
+                  :icon="isAutoApproved(tool) ? 'lucide:shield-check' : 'lucide:hand'"
+                  class="h-3.5 w-3.5"
+                />
+                {{ isAutoApproved(tool) ? 'Allow' : 'Ask' }}
+              </button>
+            </li>
+          </ul>
+        </CollapsibleSection>
+      </section>
 
-        <div
-          v-if="filteredTools.length === 0"
-          class="px-4 py-8 text-center text-sm text-ink-muted"
-        >
-          <template v-if="toolFilterText">
-            No tools match "{{ toolFilterText }}"
-          </template>
-          <template v-else>
-            No tools available. Configure MCP servers to add external tools.
-          </template>
-        </div>
-      </div>
+      <p
+        v-if="filteredTools.length === 0"
+        class="px-4 py-8 text-center text-sm text-ink-muted"
+      >
+        {{ toolFilterText
+          ? `No tools match "${toolFilterText}"`
+          : 'No tools available. Configure MCP servers to add external tools.' }}
+      </p>
     </div>
   </div>
 </template>

@@ -113,7 +113,7 @@ async function doExport(): Promise<void> {
         <input
           v-model="exportModules[key as keyof typeof exportModules]"
           type="checkbox"
-          class="mt-0.5 h-4 w-4 accent-accent-600 shrink-0"
+          class="mt-0.5"
         >
         <div>
           <div class="flex items-center gap-1.5">

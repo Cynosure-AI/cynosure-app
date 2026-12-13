@@ -20,7 +20,6 @@ defineEmits<{ toggle: [range: boolean] }>()
   >
     <input
       type="checkbox"
-      class="h-4 w-4 cursor-pointer rounded accent-accent-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500"
       :checked="checked"
       :indeterminate="indeterminate"
       :aria-label="label"

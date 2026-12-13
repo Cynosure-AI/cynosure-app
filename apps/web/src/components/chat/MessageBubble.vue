@@ -10,9 +10,12 @@ import CollapsibleSection from '../shared/CollapsibleSection.vue'
 import ImageLightboxModal from '../shared/ImageLightboxModal.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import FileLinks from './FileLinks.vue'
+import MediaGenerationPreview from './MediaGenerationPreview.vue'
+import type { PendingMedia } from '@shared/types'
 import type { FileLink } from '../../utils/file-links'
 import type { AvatarConfig } from '../../utils/avatar'
 import { latestThoughtLine, type ThoughtLine } from '../../utils/thinking-preview'
+import { formatDuration } from '../../utils/format-duration'
 
 
 const props = defineProps<{
@@ -26,6 +29,8 @@ const props = defineProps<{
   thinkingEndedAt?: number
   imageDataUrls?: string[]
   videoDataUrls?: string[]
+  /** An image or video the model is still making. */
+  pendingMedia?: PendingMedia
   audioDataUrls?: string[]
   fileAttachments?: { name: string; href?: string }[]
   generatedFiles?: FileLink[]
@@ -78,12 +83,6 @@ watch(isThinking, (thinking) => {
   thinkingTimer = setInterval(() => { now.value = Date.now() }, 1000)
 }, { immediate: true })
 onBeforeUnmount(() => clearInterval(thinkingTimer))
-
-function formatDuration(ms: number): string {
-  const seconds = Math.max(1, Math.round(ms / 1000))
-  if (seconds < 60) return `${seconds}s`
-  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
-}
 
 const thinkingElapsed = computed(() => {
   if (!isThinking.value || props.thinkingStartedAt === undefined) return ''
@@ -230,6 +229,7 @@ const formattedLatency = computed(() => {
 const createdAtIso = computed(() => props.createdAt === undefined ? '' : new Date(props.createdAt).toISOString())
 const userInitial = computed(() => prefs.userName.trim().charAt(0).toLocaleUpperCase() || 'U')
 const isForkable = computed(() =>  props.role === 'assistant') //Could also include user too though it doesn't make as much sense since user messages are editable
+const generating = computed(() => !isUser.value && !props.isError && props.isStreaming ? props.pendingMedia : undefined)
 const hasAssistantImages = computed(() => !isUser.value && Boolean(props.imageDataUrls?.length))
 const hasAssistantVideos = computed(() => !isUser.value && Boolean(props.videoDataUrls?.length))
 const hasAssistantAudio = computed(() => !isUser.value && Boolean(props.audioDataUrls?.length))
@@ -683,9 +683,18 @@ const imageGridClass = computed(() => {
         />
       </div>
 
+      <!-- An image or video in the making, where the finished one will appear -->
+      <MediaGenerationPreview
+        v-if="generating"
+        :key="prefs.theme"
+        :media="generating"
+        :started-at="createdAt"
+        class="mt-2"
+      />
+
       <!-- Streaming caret before the first answer text; after that it rides the text itself. -->
       <span
-        v-if="isStreaming && !isThinking && !content && !isError"
+        v-if="isStreaming && !isThinking && !content && !isError && !generating"
         data-testid="streaming-cursor"
         class="stream-caret"
         aria-hidden="true"

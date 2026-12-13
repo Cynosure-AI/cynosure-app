@@ -129,7 +129,7 @@ const memoryFolderOptions = computed<SelectOption[]>(() => [
         <input
           v-model="draft.createMemoryFolder"
           type="checkbox"
-          class="mt-0.5 accent-[var(--color-accent-500)]"
+          class="mt-0.5"
         >
         <span>
           Create a memory folder

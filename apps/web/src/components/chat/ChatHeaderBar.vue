@@ -249,7 +249,7 @@ const { openNewChat } = useNewChat();
         class="h-4 w-4"
       />
       <span
-        class="planning-task-count absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-600 px-1 text-[9px] font-semibold leading-none text-accent-on"
+        class="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-600 px-1 text-[9px] font-semibold leading-none text-accent-on"
       >
         {{ planningTaskCount > 9 ? '9+' : planningTaskCount }}
       </span>

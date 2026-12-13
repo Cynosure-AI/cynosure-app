@@ -67,7 +67,9 @@ Notes on saving: a setting that stands on its own saves on every change, goes ba
 - [x] Status colours for backgrounds and borders, not only text
 - [x] Replace fixed Tailwind palette colours (661 uses in 85 files), including the 55 or more pale texts that had no light-theme variant
 - [x] Lint rule against fixed palette colours
-- [ ] Split `theme-decorations.css` (891 lines) per theme and document a small set of supported hooks
+- [x] Split `theme-decorations.css` (891 lines) per theme and document a small set of supported hooks
 - [ ] Larger small targets and text (Tools: 35 of 59 controls under 24px; Activity: 33 of 46 text items under 12px)
 
 Notes on the colours: `status-*` says how something is doing, `hue-*` tells kinds of things apart (file types, platforms, activity), and `status-*-solid` is for fills with white text; `THEMING.md` has the table. One class serves text, dots, tints and borders in every theme, so `dark:` pairs are not needed. ESLint rejects palette colours with a number. Still fixed on purpose: the paper documents in `DocumentTypeArt`, project and artifact type colours, the thinking levels, and white on images and dialog backdrops. Switches take `color="success"` or `"warning"`, dialogs `icon-color="danger"` or `"warning"`, and `BaseButton` has a `success` variant for allowing what an agent asks for.
+
+Notes on the artwork: each theme's is in `src/assets/themes/artwork/<id>.css`, and palette files hold only values. `THEMING.md` lists the classes artwork may style, and the tests hold it to that list.

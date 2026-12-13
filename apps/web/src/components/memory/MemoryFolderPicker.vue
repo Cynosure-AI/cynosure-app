@@ -309,7 +309,6 @@ function clearAll(): void {
           >
             <input
               type="checkbox"
-              class="h-4 w-4 shrink-0 accent-accent-500 disabled:opacity-60"
               :checked="infoFor(folder).state === 'selected' || infoFor(folder).state === 'inherited'"
               :indeterminate="infoFor(folder).state === 'partial'"
               :disabled="infoFor(folder).state === 'inherited'"

@@ -186,7 +186,6 @@ function onKeydown(event: KeyboardEvent) {
           <input
             type="checkbox"
             :checked="isSelected(opt.value)"
-            class="accent-accent-500"
             @change="toggle(opt.value)"
           >
           <span class="min-w-0 flex-1 truncate">{{ opt.label }}</span>

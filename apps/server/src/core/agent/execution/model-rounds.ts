@@ -208,6 +208,9 @@ export class ModelRounds {
                     round.thinking = thinking
                     this.events.chat({ type: 'content-delta', streamId, scope: this.events.scope, block: { type: 'reasoning', text: chunk.thinking } })
                 }
+                if (chunk.imagePending) {
+                    this.events.chat({ type: 'media-pending', streamId, scope: this.events.scope, media: { kind: 'image' } })
+                }
                 if (chunk.images?.length) {
                     let imageUrls = chunk.images
                     try {

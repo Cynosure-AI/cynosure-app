@@ -395,6 +395,11 @@ export class OpenAIProvider extends BaseLLMProvider {
           break
         }
 
+        case 'response.image_generation_call.in_progress': {
+          yield { imagePending: true, done: false }
+          break
+        }
+
         case 'response.output_item.done': {
           const item = event.item
           if (!item) break

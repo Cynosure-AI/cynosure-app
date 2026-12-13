@@ -325,6 +325,8 @@ export class GoogleProvider extends BaseLLMProvider {
     const model = request.model || this.config.defaultModel
 
     const config = await this.buildConfig(request, model, systemInstruction)
+    // Gemini reports no progress on images, and its image models answer with one.
+    if (config.responseModalities?.includes('IMAGE')) yield { imagePending: true, done: false }
 
     const stream = await this.client.models.generateContentStream({
       model,

@@ -359,7 +359,6 @@ defineExpose({ reload: () => load() })
       <input
         v-model="showHidden"
         type="checkbox"
-        class="accent-accent-500"
       >
       Show hidden files
     </label>

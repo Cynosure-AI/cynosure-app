@@ -48,7 +48,7 @@ describe('theme palette contract', () => {
     expect(imports.map(match => match[1]).sort()).toEqual(ids)
   })
 
-  test.each(THEMES)('$id keeps readable palette tokens and scoped decorative overrides', ({ id: theme, scheme }) => {
+  test.each(THEMES)('$id has one rule of readable palette values', ({ id: theme, scheme }) => {
     const css = readFileSync(resolve(process.cwd(), 'src/assets/themes', `${theme}.css`), 'utf8')
     const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '')
     const rules = [...withoutComments.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -56,17 +56,8 @@ describe('theme palette contract', () => {
     const paletteSelector = theme === 'crimson'
       ? `:is(${scope}, :root:not([data-theme]))`
       : scope
-    expect(rules[0]?.[1]?.trim()).toBe(paletteSelector)
-    expect(rules.filter(rule => rule[1]?.trim() === paletteSelector)).toHaveLength(1)
-
-    // Themes may decorate structural surfaces without overriding utility colors.
-    const decorativeProperties = new Set(['box-shadow', 'border-color', 'backdrop-filter'])
-    for (const rule of rules.slice(1)) {
-      expect(rule[1]?.trim().startsWith(`${scope} `)).toBe(true)
-      for (const declaration of rule[2]!.split(';').filter(value => value.trim())) {
-        expect(decorativeProperties.has(declaration.split(':')[0]!.trim())).toBe(true)
-      }
-    }
+    // Everything else belongs in the theme's artwork file.
+    expect(rules.map(rule => rule[1]!.trim())).toEqual([paletteSelector])
 
     const palette = rules[0]![2]!
     expect(palette.match(/color-scheme:\s*(\w+)/)?.[1]).toBe(scheme)
@@ -87,5 +78,44 @@ describe('theme palette contract', () => {
     for (const step of ['500', '600']) {
       expect(contrast(onAccent, color(palette, `color-accent-${step}`))).toBeGreaterThanOrEqual(4.5)
     }
+  })
+})
+
+describe('theme artwork', () => {
+  const directory = resolve(process.cwd(), 'src/assets/themes/artwork')
+  const files = readdirSync(directory)
+  // The table in THEMING.md is the list of classes artwork may style.
+  const section = readFileSync(resolve(process.cwd(), 'THEMING.md'), 'utf8').split('## Artwork')[1]!.split('\n## ')[0]!
+  const hooks = section.split('\n').filter(line => line.startsWith('|'))
+    .flatMap(line => [...line.split('|')[1]!.matchAll(/`\.([\w-]+)`/g)].map(match => match[1]!))
+
+  test('main.css loads every artwork file, each for a registered theme', () => {
+    const imports = [...mainCss.matchAll(/@import "\.\/themes\/artwork\/([\w-]+\.css)"/g)].map(match => match[1])
+    expect(imports.sort()).toEqual([...files].sort())
+    const ids: string[] = THEMES.map(theme => theme.id)
+    expect(files.filter(file => !ids.includes(file.replace('.css', '')))).toEqual([])
+  })
+
+  test.each(files)('%s styles only its own theme, through documented hooks', (file) => {
+    const id = file.replace('.css', '')
+    const css = readFileSync(resolve(directory, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const [, name] of css.matchAll(/@keyframes\s+([\w-]+)/g)) expect(name!.startsWith(`${id}-`), name).toBe(true)
+
+    const selectors = [...css.matchAll(/([^{};]+)\{/g)].map(match => match[1]!.trim())
+      .filter(selector => !selector.startsWith('@') && !/^(from|to|[\d.%,\s]+)$/.test(selector))
+    expect(selectors.length).toBeGreaterThan(0)
+    for (const selector of selectors) {
+      // Commas inside :is(…) do not start another selector.
+      for (const part of selector.split(/,(?![^(]*\))/)) expect(part.trim().startsWith(`[data-theme="${id}"]`), part).toBe(true)
+      for (const [, name] of selector.matchAll(/\.([a-z][\w-]*)/g)) expect(hooks, selector).toContain(name)
+    }
+  })
+
+  test('every hook is still in a component', () => {
+    const source = readdirSync(resolve(process.cwd(), 'src'), { recursive: true, encoding: 'utf8' })
+      .filter(path => path.endsWith('.vue') || path.endsWith('formField.ts'))
+      .map(path => readFileSync(resolve(process.cwd(), 'src', path), 'utf8')).join('\n')
+    expect(hooks.length).toBeGreaterThan(0)
+    expect(hooks.filter(hook => !new RegExp(`(?<![\\w-])${hook}(?![\\w-])`).test(source))).toEqual([])
   })
 })

@@ -7,10 +7,14 @@ import { useMermaidDiagrams } from '../../composables/useMermaidDiagrams'
 
 const props = defineProps<{
   content: unknown
+  /** The content is known to be Markdown, so do not guess whether it is JSON or code. */
+  markdown?: boolean
   tone?: 'default' | 'muted' | 'error'
 }>()
 
-const formatted = computed(() => formatRichContent(props.content))
+const formatted = computed(() => props.markdown
+  ? { kind: 'markdown' as const, markdown: String(props.content ?? '') }
+  : formatRichContent(props.content))
 const rendered = computed(() => renderMarkdown(formatted.value.markdown))
 const rootRef = ref<HTMLElement | null>(null)
 useMermaidDiagrams(rootRef, () => rendered.value)

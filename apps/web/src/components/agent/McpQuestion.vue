@@ -98,7 +98,6 @@ function isSingleField(field: { kind: string }): boolean {
             v-model="values[field.name]"
             :name="field.name"
             type="checkbox"
-            class="h-4 w-4 accent-accent-500"
           >{{ field.label }}
         </label>
         <fieldset v-else-if="field.kind === 'choices'">
@@ -117,7 +116,6 @@ function isSingleField(field: { kind: string }): boolean {
               type="checkbox"
               :name="field.name"
               :checked="(values[field.name] as string[]).includes(option.value)"
-              class="h-4 w-4 accent-accent-500"
               @change="toggleChoice(field.name, option.value)"
             >{{ option.label }}
           </label>
