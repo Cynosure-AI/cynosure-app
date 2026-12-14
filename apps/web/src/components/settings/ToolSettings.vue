@@ -7,6 +7,7 @@ import { Icon } from '@iconify/vue'
 import { api } from '../../api/client'
 import { useAgentStore, type ToolInfo, type ToolNamespace } from '../../stores/agent-runtime.store.ts'
 import IconButton from '../shared/IconButton.vue'
+import ApprovalReviewSettings from './ApprovalReviewSettings.vue'
 import DataTable, { type Column } from '../shared/DataTable.vue'
 import HoverTooltip from '../shared/HoverTooltip.vue'
 import ToolBehaviorBadges from '../shared/ToolBehaviorBadges.vue'
@@ -365,7 +366,8 @@ onMounted(() => {
 
 <template>
   <div class="space-y-3">
-    <div class="flex flex-wrap items-start justify-between gap-3">
+    <ApprovalReviewSettings />
+    <div class="flex flex-wrap items-start justify-between gap-3 pt-3">
       <p class="min-w-0 flex-1 basis-80 text-sm leading-relaxed text-ink-muted">
         <strong class="text-ink-secondary">Allow</strong> lets the agent call a tool without asking; <strong class="text-ink-secondary">Ask</strong> pauses for your approval; <strong class="text-ink-secondary">Default</strong> follows each tool's behavior annotations (read-only tools are allowed, everything else asks).
       </p>

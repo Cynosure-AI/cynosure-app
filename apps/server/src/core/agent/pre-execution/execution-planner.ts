@@ -17,7 +17,6 @@ import {
 import { isProjectToolName } from '../../projects/project-tools.js'
 import { DIRECT_TOOL_SELECTION_LIMIT } from '../../runtime-limits.js'
 import type { ExecutionRequest } from './execution-input.js'
-import type { ReviewerModel } from '../approval-review.js'
 import { assembleExecutionMessages } from '../../chat/message-history.js'
 import type { ContextEvidence } from '@shared/types'
 import type { ChatMessage, ToolDefinition } from '../../gateway/providers/base.provider.js'
@@ -28,7 +27,6 @@ export interface PlannedExecution {
     providerId: string | undefined
     responseProvider: string
     responseModel: string
-    reviewer: ReviewerModel
     hasSubAgents: boolean
     evidence: ContextEvidence[]
     planningRunId?: string
@@ -150,7 +148,6 @@ export async function planExecution(request: ExecutionRequest): Promise<PlannedE
         providerId: prepared.providerId,
         responseProvider,
         responseModel: prepared.model,
-        reviewer: prepared.reviewer,
         hasSubAgents: prepared.hasSubAgents,
         evidence: prepared.contextBundle.evidence,
         planningRunId: planning.runId,

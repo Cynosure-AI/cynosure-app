@@ -29,7 +29,6 @@ import { ARTIFACTS_PROMPT, isArtifactToolName } from '../artifacts/artifact-tool
 import { isConversationHistoryToolName } from '../tools/builtin/conversation-history-tool-names.js'
 import { mergeProjectMemoryScope, resolveProjectExecutionContext } from '../projects/project-context.js'
 import { getPermissionMode } from '../chat/permission-mode.js'
-import type { ReviewerModel } from './approval-review.js'
 import { isOfferedInReadOnlyMode } from '../tools/tool-policy.js'
 import { resolveMediaOutput } from '../media/media-output.js'
 import { buildMcpInstructionsPrompt } from '../tools/mcp/mcp-instructions.js'
@@ -114,8 +113,6 @@ export interface PreparedExecution {
     providerId: string | undefined
     /** Resolved model name */
     model: string
-    /** Reviews tool calls in Auto mode: the model that also routes tools and memory. */
-    reviewer: ReviewerModel
     /** Prepared model context plus the exact evidence that produced it. */
     contextBundle: ContextBundle
     /** Whether sub-agent delegation tools were added */
@@ -290,7 +287,6 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
             : toolLayer.tools,
         providerId: providerModel.providerId,
         model: providerModel.model,
-        reviewer: { providerId: taskContextRouter.providerId, model: taskContextRouter.model },
         contextBundle: { messages: systemMessages, evidence: memoryContext.evidence },
         hasSubAgents: toolLayer.hasSubAgents,
     }

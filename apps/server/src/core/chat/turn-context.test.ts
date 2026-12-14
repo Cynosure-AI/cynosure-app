@@ -50,7 +50,7 @@ describe('context added to a turn', () => {
         const history = buildConversationHistory({ db, conversationId: 'c1', mainAgentId: null, inlineAttachmentTextLimit: 1_000 })
         vi.mocked(planExecution).mockResolvedValue({
             messages: assembleExecutionMessages([{ role: 'system', content: 'sys' }, ...context], history.messages),
-            tools: [lookup], providerId: 'provider', responseProvider: 'provider', responseModel: 'model', reviewer: { providerId: 'provider', model: 'model' }, hasSubAgents: false, evidence: [],
+            tools: [lookup], providerId: 'provider', responseProvider: 'provider', responseModel: 'model', hasSubAgents: false, evidence: [],
         })
         const outcome = await runConversationTurn({
             conversationId: 'c1', streamId: `stream-${clock}`, broadcast: () => {}, signal: new AbortController().signal,

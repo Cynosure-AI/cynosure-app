@@ -114,7 +114,7 @@ const categories: SettingsCategory[] = [
   {
     id: 'tools',
     label: 'Tools',
-    description: 'Choose which MCP and built-in tools agents may use without asking you.',
+    description: 'Choose which tools agents may use without asking you, and which model reviews them in Auto.',
     icon: 'lucide:shield-check',
     component: ToolSettings,
     fullPage: true
@@ -219,6 +219,13 @@ const sections: SettingsSection[] = [
     label: 'Tool approval',
     description: 'Set for each tool whether it is allowed, asks first, or follows its default.',
     terms: ['tools', 'tool policy', 'approval', 'approvals', 'approve', 'allow', 'ask', 'permissions', 'auto approve', 'built-in tools']
+  },
+  {
+    id: 'approval-review',
+    categoryId: 'tools',
+    label: 'Automatic review',
+    description: 'Choose the model that checks tool calls in chats set to Auto.',
+    terms: ['tools', 'auto', 'auto mode', 'reviewer', 'reviewer model', 'approval', 'permissions', 'safety', 'shell commands']
   },
   {
     id: 'embedding-model',

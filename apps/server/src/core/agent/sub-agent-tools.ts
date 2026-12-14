@@ -252,7 +252,6 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
             providerId: prepared.providerId,
             model: prepared.model,
             hitl: !agentData.autoApproveTools,
-            reviewer: prepared.reviewer,
             maxRounds: SUB_AGENT_MAX_ROUNDS,
             thinkingEnabled: agentData.thinkingEnabled !== false,
             reasoningEffort: agentData.reasoningEffort,

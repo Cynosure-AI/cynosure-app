@@ -156,6 +156,9 @@ export interface ChatRunSettings {
   titleModel: string
   compactProviderId: string
   compactModel: string
+  /** Reviews tool calls of chats in Auto mode. */
+  reviewProviderId: string
+  reviewModel: string
 }
 
 export type ContextEvidenceKind = 'memory-chunk' | 'attachment-chunk'

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { closeDb, getDb } from '../../db/database.js'
 import type { LLMGateway } from '../gateway/gateway.js'
 import type { CompletionRequest } from '../gateway/providers/base.provider.js'
+import { saveChatRunSettings } from '../chat/chat-run-settings.js'
 import { waitMessageHeading } from '../triggers/wait-message.js'
 import { REVIEW_FAILED_REASON, reviewToolCalls, type ReviewCall } from './approval-review.js'
 
@@ -19,7 +20,8 @@ describe('reviewToolCalls', () => {
         content: '', toolCalls: [{ id: 'x', type: 'function', function: { name: 'report_review', arguments: JSON.stringify({ decisions }) } }],
     })
     const review = (calls: ReviewCall[], signal?: AbortSignal) => reviewToolCalls({
-        gateway: { complete } as unknown as LLMGateway, reviewer: { providerId: 'p', model: 'small' }, conversationId: 'chat', calls, signal,
+        gateway: { complete, getProvider: (id: string) => (id === 'reviewer' ? { config: { defaultModel: 'reviewer-default' } } : undefined) } as unknown as LLMGateway,
+        chatModel: { providerId: 'p', model: 'chat-model' }, conversationId: 'chat', calls, signal,
     })
     const sent = () => JSON.parse(complete.mock.calls[0][0].messages[1].content as string) as { userMessages: string[]; calls: Array<Record<string, unknown>> }
 
@@ -70,6 +72,18 @@ describe('reviewToolCalls', () => {
         const verdict = (await review([shell('a', 'x'.repeat(30_000))])).get('a')
         expect(verdict?.allow).toBe(false)
         expect(complete).not.toHaveBeenCalled()
+    })
+
+    test.each([
+        ['the chat model by default', {}, 'p', 'chat-model'],
+        ['the chosen model', { reviewProviderId: 'reviewer', reviewModel: 'careful' }, 'reviewer', 'careful'],
+        ['the default model of the chosen provider', { reviewProviderId: 'reviewer' }, 'reviewer', 'reviewer-default'],
+        ['the chat model when the chosen provider was removed', { reviewProviderId: 'gone', reviewModel: 'careful' }, 'p', 'chat-model'],
+    ])('reviews with %s', async (_label, settings, providerId, model) => {
+        saveChatRunSettings(settings)
+        answer([{ call: '1', decision: 'allow', reason: '' }])
+        await review([shell('a', 'npm test')])
+        expect(complete).toHaveBeenCalledWith(expect.objectContaining({ model }), providerId)
     })
 
     test('stops with the run', async () => {

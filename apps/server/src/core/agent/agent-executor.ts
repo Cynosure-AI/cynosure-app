@@ -338,14 +338,14 @@ export class AgentExecutor {
         state: RunState,
         iteration: number,
     ): Promise<RoundResult | null> {
-        const { conversationId, signal, gateway, reviewer } = this.config
+        const { conversationId, signal, gateway, providerId, model } = this.config
         const { taskId } = state
 
         if (this.config.hitl) this.events.step(taskId, iteration, 'awaiting-approval', 'Checking tool approvals...')
 
         const approval = await hitlGate.requestApproval(taskId, pendingToolCalls, signal, conversationId, this.config.tools, {
             autoApprove: !this.config.hitl,
-            review: reviewer && ((calls) => reviewToolCalls({ gateway, reviewer, conversationId, calls, signal })),
+            review: (calls) => reviewToolCalls({ gateway, chatModel: { providerId, model }, conversationId, calls, signal }),
         })
         if (approval.approved) return null
 

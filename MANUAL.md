@@ -132,7 +132,7 @@ The router provides these main destinations. Navigation presentation can vary wi
 | Usage, `/usage` | Usage reporting |
 | Settings, `/settings` | Profile, appearance, providers, MCP servers, tools, memory, chat, voice, channels, file access, backup, reset, and About |
 | Settings → MCP Servers, `/settings/mcp` | MCP server configuration and discovery |
-| Settings → Tools, `/settings/tools` | Per-tool approval behavior |
+| Settings → Tools, `/settings/tools` | Per-tool approval behavior and the reviewer model of Auto mode |
 
 **Selecting several items.** Schedules, Agents, Memory, the Library and project tasks have a checkbox on every item. Shift-click another checkbox to select everything in between. A bar shows what you can do with the selection; Escape or **×** clears it. For chats in the sidebar, choose **Select** in a chat's menu, or Ctrl-click (Cmd on a Mac) a chat; then pin, move or delete them together. Pinned chats are skipped when deleting. In the Library, generated files can be downloaded together and artifacts deleted together.
 
@@ -477,7 +477,7 @@ Auto adds to these rules:
 2. Every other call that would need approval goes to the **automatic review**, including shell commands and tools that reach other services. The reviewer sees the call, the working folders, and your last messages, not tool output or the assistant's replies. It can allow a call or ask you; the approval then shows its reason.
 3. You are always asked for tools set to **Ask**, for installing or changing MCP servers, and when the review fails, times out (30 seconds), or the call is too large for it.
 
-The review uses the auto-router model of the run, or the run's own provider and model where none is set. It costs one extra request per round of tool calls that needs it, listed as **Approval review** under auto routing in the usage metrics. A model's judgement is not a sandbox: choose Ask where a wrong decision would be costly.
+The review uses the **Reviewer model** from **Settings → Tools**, which applies to all chats, agents and sub-agents. By default, and when the chosen provider was removed, the run's own model reviews. A change applies from the next review, also in a running chat. Choose a model that is reliable at tool calls. It costs one extra request per round of tool calls that needs it, listed as **Approval review** under auto routing in the usage metrics. A model's judgement is not a sandbox: choose Ask where a wrong decision would be costly.
 
 Each shell command comes with a one-sentence purpose written by the assistant. It labels the command in the activity list and the approval. It is a claim, which the automatic review checks against the command.
 

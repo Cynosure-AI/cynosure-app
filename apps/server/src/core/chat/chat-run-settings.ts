@@ -13,6 +13,8 @@ export const DEFAULT_CHAT_RUN_SETTINGS: ChatRunSettings = {
     titleModel: '',
     compactProviderId: '',
     compactModel: '',
+    reviewProviderId: '',
+    reviewModel: '',
 }
 
 /** Settings saved on the server, and whether any were saved yet. */
@@ -50,5 +52,7 @@ function normalizeChatRunSettings(input: unknown, fallback: ChatRunSettings): Ch
         titleModel: text('titleModel'),
         compactProviderId: text('compactProviderId'),
         compactModel: text('compactModel'),
+        reviewProviderId: text('reviewProviderId'),
+        reviewModel: text('reviewModel'),
     }
 }

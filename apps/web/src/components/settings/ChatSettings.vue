@@ -24,6 +24,8 @@ const runSettings = ref<ChatRunSettings>({
   titleModel: "",
   compactProviderId: "",
   compactModel: "",
+  reviewProviderId: "",
+  reviewModel: "",
 });
 const runSettingsStatus = ref<"idle" | "saving" | "saved" | "error">("idle");
 const props = withDefaults(defineProps<{

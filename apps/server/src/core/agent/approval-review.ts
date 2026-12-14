@@ -1,4 +1,5 @@
 import { getDb } from '../../db/database.js'
+import { getChatRunSettings } from '../chat/chat-run-settings.js'
 import type { LLMGateway } from '../gateway/gateway.js'
 import type { ToolBehaviorAnnotations, ToolDefinition } from '../gateway/providers/base.provider.js'
 import { listEffectiveFileAccessRoots, listScopedFileAccessRoots, runInFileAccessScope } from '../tools/builtin/file-access-policy.js'
@@ -41,10 +42,16 @@ export interface ReviewVerdict {
     reason: string
 }
 
-/** The model that reviews tool calls. */
-export interface ReviewerModel {
-    providerId: string
-    model: string
+interface ModelChoice {
+    providerId?: string
+    model?: string
+}
+
+/** The reviewer model from Settings → Tools. Without one, or when its provider was removed, the run's own model reviews. */
+function resolveReviewer(gateway: LLMGateway, chatModel: ModelChoice): ModelChoice {
+    const { reviewProviderId, reviewModel } = getChatRunSettings()
+    const provider = reviewProviderId ? gateway.getProvider(reviewProviderId) : undefined
+    return provider ? { providerId: reviewProviderId, model: reviewModel || provider.config.defaultModel } : chatModel
 }
 
 const SYSTEM_PROMPT = [
@@ -146,12 +153,13 @@ function describeCall(call: ReviewCall, id: string, defaultFolder: string): Reco
 
 export async function reviewToolCalls(input: {
     gateway: LLMGateway
-    reviewer: ReviewerModel
+    /** The model of the run that makes the calls. */
+    chatModel: ModelChoice
     conversationId: string
     calls: ReviewCall[]
     signal?: AbortSignal
 }): Promise<Map<string, ReviewVerdict>> {
-    const { gateway, reviewer, conversationId, signal } = input
+    const { gateway, chatModel, conversationId, signal } = input
     const result = new Map<string, ReviewVerdict>()
     const calls = input.calls.filter((call) => {
         if (call.arguments.length <= MAX_ARGUMENTS_CHARS) return true
@@ -164,6 +172,7 @@ export async function reviewToolCalls(input: {
     const ids = calls.map((_, index) => String(index + 1))
     let verdicts: Map<string, ReviewVerdict> | null = null
     try {
+        const reviewer = resolveReviewer(gateway, chatModel)
         const workingFolders = runInFileAccessScope(conversationId, listEffectiveFileAccessRoots)
         const defaultFolder = listScopedFileAccessRoots(conversationId)[0] ?? process.cwd()
         const timeout = AbortSignal.timeout(REVIEW_TIMEOUT_MS)

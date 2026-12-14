@@ -2,7 +2,6 @@ import type { ReasoningEffort } from '@shared/types'
 import type { LLMGateway } from '../../gateway/gateway.js'
 import type { ChatMessage, CompletionResponse, ReasoningReplay, ToolCall, ToolDefinition, ToolResultContent } from '../../gateway/providers/base.provider.js'
 import type { ContextStrategy } from '../context-trimmer.js'
-import type { ReviewerModel } from '../approval-review.js'
 
 type BroadcastFn = (event: string, data: unknown) => void
 
@@ -21,8 +20,6 @@ export interface AgentExecutorConfig {
     model?: string
     /** Whether tool calls follow the approval policy (default: false). Read Only chats are enforced either way. */
     hitl?: boolean
-    /** Reviews tool calls when the chat is in Auto mode. Without it, the user is asked. */
-    reviewer?: ReviewerModel
     /** Tool-calling rounds per budget; unfinished task lists may continue (default: 50). */
     maxRounds?: number
     /** LLM temperature (default: provider default) */
