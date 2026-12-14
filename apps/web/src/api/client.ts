@@ -196,7 +196,7 @@ export const api = {
       get<{ events: ChatEvent[]; latestSequence: number }>(`/api/chat/conversations/${encodeURIComponent(conversationId)}/events?after=${after}&limit=${limit}${types?.length ? `&types=${types.join(',')}` : ''}`),
     onEvent: (cb: (event: ChatEvent) => void) => onWsEvent('chat:event', cb as WsHandler),
     getPendingHITL: (conversationId: string) =>
-      get<{ taskId: string; toolCalls: { name: string; arguments: string; fileAccess?: { path: string; folder: string; toolName: string }; shell?: { command: string; explanation?: string; cwd?: string; readOnly: boolean; reasons: string[] }; elicitation?: McpElicitation }[] }[]>(
+      get<{ taskId: string; toolCalls: { name: string; arguments: string; fileAccess?: { path: string; folder: string; toolName: string }; shell?: { command: string; explanation?: string; cwd?: string; readOnly: boolean; reasons: string[] }; reviewReason?: string; elicitation?: McpElicitation }[] }[]>(
         `/api/chat/conversations/${encodeURIComponent(conversationId)}/hitl`
       ),
     getPlanningState: (conversationId: string) =>

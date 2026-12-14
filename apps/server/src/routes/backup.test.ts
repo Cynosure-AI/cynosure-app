@@ -346,4 +346,31 @@ describe('usage backup', () => {
             await app.close()
         }
     })
+
+    test.each([
+        ['an older backup', undefined, 'ask'],
+        ['a current backup', 51, 'auto'],
+    ])('restores an auto chat from %s with the meaning it had', async (_label, schemaVersion, expected) => {
+        const db = getDb()
+        const zip = new AdmZip()
+        zip.addFile('manifest.json', Buffer.from(JSON.stringify({ version: 1, createdAt: '', schemaVersion, modules: { conversations: { count: 1 } } })))
+        zip.addFile('conversations/conversations.json', Buffer.from(JSON.stringify([{ id: 'chat', created_at: 1, updated_at: 1, permission_mode: 'auto' }])))
+        const app = Fastify()
+        await app.register(async registeredApp => registerBackupRoutes(registeredApp), { prefix: '/api/backup' })
+        try {
+            const boundary = '----cynosure-mode-backup-test'
+            const payload = Buffer.concat([
+                Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="backup.zip"\r\nContent-Type: application/zip\r\n\r\n`),
+                zip.toBuffer(),
+                Buffer.from(`\r\n--${boundary}--\r\n`),
+            ])
+            const imported = await app.inject({ method: 'POST', url: '/api/backup/import',
+                headers: { 'content-type': `multipart/form-data; boundary=${boundary}`, 'content-length': String(payload.length) },
+                payload })
+            expect(imported.statusCode, imported.body).toBe(200)
+            expect(db.prepare('SELECT permission_mode FROM conversations WHERE id = ?').get('chat')).toEqual({ permission_mode: expected })
+        } finally {
+            await app.close()
+        }
+    })
 })

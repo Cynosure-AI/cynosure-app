@@ -56,6 +56,20 @@ All notable changes to Cynosure are documented in this file.
 
 ### Changed
 
+- **Clearer tool permissions: Read Only, Ask, Auto, Full Access.**
+  - **Ask** is the former Auto: it asks before every change. It is the default.
+  - **Auto** is new and replaces Edit. Local changes run; a model reviews shell
+    commands, deletions, overwrites and anything that reaches other services, and
+    asks you when in doubt, with its reason. It uses the auto-router model.
+  - **Read Only** can now run read-only shell commands such as `git log`.
+  - Agents that auto-approve all tools are held to Read Only during a run too, and
+    the selector shows that they otherwise have Full Access.
+
+  Chats in the former Auto and Edit modes become Ask chats. The API value `auto`
+  has the new meaning, `ask` is new and `edit` is gone. Older backups are
+  converted on restore. Schema migration `v51`.
+- **Stricter read-only check for shell commands:** options and variables that make
+  a reading command write files or run other programs now ask.
 - **More of a chat is read from the provider's prompt cache**, which makes long
   chats cheaper:
   - OpenRouter gets the chat's ID as `session_id`, so a chat stays with one

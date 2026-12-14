@@ -1,24 +1,39 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { PermissionMode } from '@shared/types'
 import { useChatStore } from '../../../stores/chat.store'
+import { useAgentDefinitionsStore } from '../../../stores/agent-definitions.store'
 import SelectField from '../../shared/SelectField.vue'
 
 const chatStore = useChatStore()
+const agentDefs = useAgentDefinitionsStore()
 const modeColors: Record<PermissionMode, string> = {
   'read-only': 'text-status-info',
-  edit: 'text-status-success',
+  ask: 'text-status-success',
   auto: 'text-status-warning',
   full: 'text-status-danger',
 }
-const groups = [{
-  label: 'Permissions',
-  options: [
-    { value: 'read-only', label: 'Read Only', iconName: 'lucide:eye', iconClass: modeColors['read-only'], tooltip: 'Offers read-only tools and project planning.' },
-    { value: 'edit', label: 'Edit', iconName: 'lucide:pencil', iconClass: modeColors.edit, tooltip: 'Runs reads and file edits without asking; asks before deleting, overwriting, and other destructive tools.' },
-    { value: 'auto', label: 'Auto', iconName: 'lucide:shield-check', iconClass: modeColors.auto, tooltip: 'Runs safe tools and asks before the rest.' },
-    { value: 'full', label: 'Full Access', iconName: 'lucide:zap', iconClass: modeColors.full, tooltip: 'Runs every tool in this chat without asking.' },
-  ],
-}]
+
+/** An agent with "Auto-approve all tools" never asks, whatever the chat says. Only Read Only still applies. */
+const agentApprovesAll = computed(() =>
+  Boolean(chatStore.activeAgentId && agentDefs.get(chatStore.activeAgentId)?.autoApproveTools))
+const effectiveMode = computed<PermissionMode>(() =>
+  agentApprovesAll.value && chatStore.permissionMode !== 'read-only' ? 'full' : chatStore.permissionMode)
+
+const groups = computed(() => {
+  const overridden = agentApprovesAll.value
+  const overriddenTooltip = 'This agent auto-approves all tools. Turn that off in its Advanced settings to use this mode.'
+  return [{
+    label: 'Permissions',
+    hint: overridden ? 'Set by agent' : undefined,
+    options: [
+      { value: 'read-only', label: 'Read Only', iconName: 'lucide:eye', iconClass: modeColors['read-only'], tooltip: 'Only reads: read-only tools and commands, and project planning.' },
+      { value: 'ask', label: 'Ask', iconName: 'lucide:hand', iconClass: modeColors.ask, disabled: overridden, tooltip: overridden ? overriddenTooltip : 'Reads freely and asks before every change, except with tools you set to Allow.' },
+      { value: 'auto', label: 'Auto', iconName: 'lucide:shield-check', iconClass: modeColors.auto, disabled: overridden, tooltip: overridden ? overriddenTooltip : 'Edits files freely. A model reviews commands, deletions and external actions, and asks you when in doubt.' },
+      { value: 'full', label: 'Full Access', iconName: 'lucide:zap', iconClass: modeColors.full, tooltip: overridden ? 'This agent auto-approves all tools.' : 'Runs every tool in this chat without asking.' },
+    ],
+  }]
+})
 
 function setPermissionMode(value: string): void {
   chatStore.setPermissionMode(value as PermissionMode).catch((err: unknown) => {
@@ -31,9 +46,9 @@ function setPermissionMode(value: string): void {
   <SelectField
     title="Tool permissions"
     aria-label="Tool permissions"
-    :model-value="chatStore.permissionMode"
+    :model-value="effectiveMode"
     :groups="groups"
-    :chevron-class="modeColors[chatStore.permissionMode]"
+    :chevron-class="modeColors[effectiveMode]"
     bare
     mobile-icon-only
     placement="above"

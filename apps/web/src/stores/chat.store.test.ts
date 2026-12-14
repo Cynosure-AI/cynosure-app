@@ -241,7 +241,7 @@ test('leaving a loading conversation clears its queue and releases live events f
 
   // The abandoned history request must not restore the previous chat's state.
   resolveHistory({
-    messages: [], conversationAgentId: null, latestEventSequence: 0, lastContextTokens: null, permissionMode: 'auto',
+    messages: [], conversationAgentId: null, latestEventSequence: 0, lastContextTokens: null, permissionMode: 'ask',
     executionConfig: {
       allowedTools: [], subAgents: [], memoryFolderIds: [], systemPrompt: '', model: '', providerId: '',
       thinkingEnabled: false, reasoningEffort: 'medium', autoToolRouting: false, autoMemory: false,

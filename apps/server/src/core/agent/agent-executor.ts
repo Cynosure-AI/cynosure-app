@@ -1,5 +1,6 @@
 import { nanoid } from 'nanoid'
 import { getHITLGate } from './hitl-gate.js'
+import { reviewToolCalls } from './approval-review.js'
 import { EMPTY_REPLY } from './agent-reply.js'
 import type { ChatMessage, ToolCall } from '../gateway/providers/base.provider.js'
 import { publishExecutionMarker, publishToolCalls } from '../chat/execution-events.js'
@@ -174,7 +175,7 @@ export class AgentExecutor {
 
     /** Run the pending tool calls and ask the model again, until it stops calling tools or runs out of rounds. */
     private async runToolRounds(state: RunState, currentMessages: ChatMessage[]): Promise<void> {
-        const hitlGate = this.config.hitl ? getHITLGate() : null
+        const hitlGate = getHITLGate()
 
         for (let round = 0; state.pendingToolCalls?.length; round++) {
             if (this.config.signal?.aborted) break
@@ -203,8 +204,8 @@ export class AgentExecutor {
             this.events.execution((scope) => publishToolCalls(scope, state.taskId, round + 1,
                 pendingToolCalls.map(tc => ({ id: tc.id, name: tc.function.name, arguments: tc.function.arguments }))))
 
-            // HITL approval: a denial gets the model's next answer instead of running the tools.
-            if (hitlGate && !wrapUp) {
+            // Tool approval: a denial gets the model's next answer instead of running the tools.
+            if (!wrapUp) {
                 const denied = await this.askApproval(hitlGate, pendingToolCalls, currentMessages, state, round + 1)
                 if (denied) {
                     this.absorbRound(state, currentMessages, denied)
@@ -337,12 +338,15 @@ export class AgentExecutor {
         state: RunState,
         iteration: number,
     ): Promise<RoundResult | null> {
-        const { conversationId, signal } = this.config
+        const { conversationId, signal, gateway, reviewer } = this.config
         const { taskId } = state
 
-        this.events.step(taskId, iteration, 'awaiting-approval', 'Checking tool approvals...')
+        if (this.config.hitl) this.events.step(taskId, iteration, 'awaiting-approval', 'Checking tool approvals...')
 
-        const approval = await hitlGate.requestApproval(taskId, pendingToolCalls, signal, conversationId, this.config.tools)
+        const approval = await hitlGate.requestApproval(taskId, pendingToolCalls, signal, conversationId, this.config.tools, {
+            autoApprove: !this.config.hitl,
+            review: reviewer && ((calls) => reviewToolCalls({ gateway, reviewer, conversationId, calls, signal })),
+        })
         if (approval.approved) return null
 
         const reason = approval.reason?.trim()

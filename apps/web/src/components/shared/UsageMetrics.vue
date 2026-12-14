@@ -62,7 +62,7 @@ const maxToolCalls = computed(() => {
 const memoryModelUsage = computed(() => metrics.value?.auxiliaryModelUsage
   .filter(item => ['embedding', 'reranker', 'deep-research'].includes(item.kind)) ?? [])
 const autoRoutingUsage = computed(() => metrics.value?.auxiliaryModelUsage
-  .filter(item => item.kind === 'task-context' || item.kind === 'memory-router' || item.kind === 'tool-router') ?? [])
+  .filter(item => ['task-context', 'memory-router', 'tool-router', 'approval-review'].includes(item.kind)) ?? [])
 const cacheHitPercent = computed(() => {
   const totals = metrics.value?.totals
   return totals?.promptTokens ? Math.round((totals.cacheReadTokens / totals.promptTokens) * 100) : 0
@@ -77,6 +77,7 @@ function auxiliaryKindLabel(kind: MetricsSummary['auxiliaryModelUsage'][number][
   if (kind === 'task-context') return 'Task context'
   if (kind === 'memory-router') return 'Memory routing'
   if (kind === 'tool-router') return 'Tool routing'
+  if (kind === 'approval-review') return 'Approval review'
   return 'Dreaming'
 }
 

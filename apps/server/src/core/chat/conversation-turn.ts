@@ -143,6 +143,7 @@ export async function runConversationTurn(turn: ConversationTurn): Promise<TurnO
       providerId: planned.providerId,
       model: planned.responseModel,
       hitl: settings.hitl,
+      reviewer: planned.reviewer,
       maxRounds: MAIN_AGENT_MAX_ROUNDS,
       thinkingEnabled: settings.thinkingEnabled,
       reasoningEffort: settings.reasoningEffort,

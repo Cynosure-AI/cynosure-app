@@ -40,7 +40,7 @@ export function makeShellTool(options: { defaultCwd?: string } = {}): ToolDefini
                     type: 'string',
                     minLength: 1,
                     maxLength: MAX_EXPLANATION_LENGTH,
-                    description: 'A short, plain-language description of what the command does and what it changes, shown to the user when they approve it. Example: "Delete all .tmp files under build/ recursively".',
+                    description: 'One short, plain-language sentence saying what the command does, including everything it changes. The user sees it as the label of the command, and it is checked against the command before it runs. Example: "Delete all .tmp files under build/ recursively".',
                 },
                 cwd: {
                     type: 'string',

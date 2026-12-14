@@ -16,6 +16,7 @@ import { parseExecutionConfig, runConfigFromExecutionConfig } from '../chat/run-
 import { enqueueChatMessage, runNextQueuedMessage, whenChatQueueReady } from '../chat/message-queue.js'
 import { cancelExecutionsByConversation, getExecutionIdsByConversation } from '../chat/active-executions.js'
 import { cynoExecutionConfig } from '../cyno/cyno-run.js'
+import { waitMessageHeading } from './wait-message.js'
 
 type CronNotificationMode = 'always' | 'conditional'
 
@@ -389,7 +390,7 @@ async function resumeConversation(job: CronJobData, scheduledAt: number): Promis
 
     await whenChatQueueReady()
     const content = [
-        `Scheduled wait ended (requested ${new Date(job.createdAt).toISOString()}, due ${new Date(scheduledAt).toISOString()}, resumed ${new Date().toISOString()}).`,
+        waitMessageHeading({ createdAt: job.createdAt, scheduledAt, resumedAt: Date.now() }),
         job.prompt ? `Continue where you left off: ${job.prompt}` : 'Continue where you left off.',
     ].join('\n\n')
     // A turn in progress picks the wake-up up when it finishes; an idle conversation runs it now.

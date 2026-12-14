@@ -720,7 +720,7 @@ const MIGRATIONS: SchemaMigration[] = [
             // SQLite cannot change a CHECK constraint, so swap the column for one with the new list.
             db.exec(`
                 ALTER TABLE conversations ADD COLUMN permission_mode_next TEXT NOT NULL DEFAULT 'auto' CHECK(permission_mode_next IN ('read-only', 'edit', 'auto', 'full'));
-                UPDATE conversations SET permission_mode_next = permission_mode;
+                UPDATE conversations SET permission_mode_next = permission_mode WHERE permission_mode IN ('read-only', 'edit', 'auto', 'full');
                 ALTER TABLE conversations DROP COLUMN permission_mode;
                 ALTER TABLE conversations RENAME COLUMN permission_mode_next TO permission_mode;
             `)
@@ -985,6 +985,19 @@ const MIGRATIONS: SchemaMigration[] = [
         up: (db) => {
             const columns = db.pragma('table_info(messages)') as Array<{ name: string }>
             if (!columns.some((column) => column.name === 'turn_context_json')) db.exec('ALTER TABLE messages ADD COLUMN turn_context_json TEXT')
+        },
+    },
+    {
+        version: 51,
+        description: 'Rename the auto permission mode to ask; auto now runs reviewed tool calls',
+        up: (db) => {
+            // Chats in the former edit mode ask too: nobody chose the review that the new auto mode relies on.
+            db.exec(`
+                ALTER TABLE conversations ADD COLUMN permission_mode_next TEXT NOT NULL DEFAULT 'ask' CHECK(permission_mode_next IN ('read-only', 'ask', 'auto', 'full'));
+                UPDATE conversations SET permission_mode_next = CASE WHEN permission_mode IN ('read-only', 'full') THEN permission_mode ELSE 'ask' END;
+                ALTER TABLE conversations DROP COLUMN permission_mode;
+                ALTER TABLE conversations RENAME COLUMN permission_mode_next TO permission_mode;
+            `)
         },
     },
 ]

@@ -48,6 +48,11 @@ function toolEffectBadgeClass(toolCall: ToolCallDisplay): string {
   return 'border-theme-700/60 bg-theme-900/60 text-ink-muted'
 }
 
+/** The reviewer names the actual risk, which says more than the command rules that made it look. */
+function approvalReasons(toolCall: ToolCallDisplay): string[] {
+  return toolCall.reviewReason ? [toolCall.reviewReason] : toolCall.shell?.reasons ?? []
+}
+
 const approveAllLabel = computed(() => {
   const names = [...new Set(agentStore.pendingHITL?.toolCalls.map(tc => tc.name) ?? [])]
   return `Allow All (${names.join(', ')})`
@@ -213,17 +218,13 @@ function resetState(): void {
           </div>
 
           <template v-if="tc.shell">
-            <div class="rounded-lg border border-status-warning/30 bg-status-warning/10 px-2.5 py-2">
-              <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-status-warning">
-                Command purpose
-              </p>
-              <p
-                class="hitl-shell-explanation break-words text-sm leading-relaxed"
-                :class="tc.shell.explanation ? 'font-semibold text-theme-100' : 'italic text-ink-muted'"
-              >
-                {{ tc.shell.explanation || 'No explanation was given for this command.' }}
-              </p>
-            </div>
+            <p
+              class="hitl-shell-explanation break-words text-sm leading-relaxed"
+              :class="tc.shell.explanation ? 'text-theme-100' : 'italic text-ink-muted'"
+              title="Stated by the assistant. Check it against the command."
+            >
+              {{ tc.shell.explanation || 'No explanation was given for this command.' }}
+            </p>
             <div class="hitl-shell overflow-hidden rounded-lg border border-theme-700/50 bg-theme-950/50 shadow-inner">
               <div
                 v-if="tc.shell.cwd"
@@ -245,26 +246,6 @@ function resetState(): void {
                 >$ </span>{{ tc.shell.command }}</pre>
               </ClampedContent>
             </div>
-            <div
-              v-if="tc.shell.reasons.length"
-              class="hitl-shell-reasons rounded-lg border border-status-warning/20 bg-status-warning/5 px-2.5 py-2"
-            >
-              <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-status-warning">
-                Needs approval because
-              </p>
-              <ul class="space-y-0.5 text-xs text-status-warning">
-                <li
-                  v-for="reason in tc.shell.reasons"
-                  :key="reason"
-                  class="flex items-start gap-1.5"
-                >
-                  <Icon
-                    icon="lucide:shield-alert"
-                    class="mt-0.5 h-3 w-3 shrink-0"
-                  />{{ reason }}
-                </li>
-              </ul>
-            </div>
           </template>
           <div
             v-else-if="tc.arguments"
@@ -276,6 +257,26 @@ function resetState(): void {
                 class="hitl-arguments text-xs"
               />
             </ClampedContent>
+          </div>
+          <div
+            v-if="approvalReasons(tc).length"
+            class="hitl-reasons rounded-lg border border-status-warning/20 bg-status-warning/5 px-2.5 py-2"
+          >
+            <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-status-warning">
+              Needs approval because
+            </p>
+            <ul class="space-y-0.5 text-xs text-status-warning">
+              <li
+                v-for="reason in approvalReasons(tc)"
+                :key="reason"
+                class="flex items-start gap-1.5"
+              >
+                <Icon
+                  icon="lucide:shield-alert"
+                  class="mt-0.5 h-3 w-3 shrink-0"
+                />{{ reason }}
+              </li>
+            </ul>
           </div>
         </div>
       </div>

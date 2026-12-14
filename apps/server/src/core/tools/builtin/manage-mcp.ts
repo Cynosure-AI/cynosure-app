@@ -3,8 +3,9 @@ import type { ToolDefinition, ToolResult } from '../../gateway/providers/base.pr
 import { getToolRegistry, type ToolNamespace } from '../tool-registry.js'
 import { createMcpServerId } from '../../../routes/mcp/server-id.js'
 import { getMcpManager, McpManager, type McpServerConfig } from '../mcp/mcp-manager.js'
+import { MANAGE_MCP_TOOL_NAME } from './manage-mcp-name.js'
 
-export const MANAGE_MCP_TOOL_NAME = 'manage_mcp'
+export { MANAGE_MCP_TOOL_NAME }
 
 type McpServerRow = {
   id: string

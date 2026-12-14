@@ -24,6 +24,12 @@ describe('channel approvals', () => {
         expect(text).toBe('• **Shell execute**\n   Delete the  old  draft\n```\nrm hello.txt\n```')
     })
 
+    test('shows why the automatic review asks', () => {
+        const text = describeChannelApproval(request({ toolCalls: [{ id: 'call', reviewReason: 'Deletes `hello.txt`, which you did not ask for',
+            function: { name: 'shell_execute', arguments: JSON.stringify({ command: 'rm hello.txt', explanation: 'Clean up' }) } }] }))
+        expect(text).toContain('rm hello.txt\n```\n⚠️ Deletes  hello.txt , which you did not ask for')
+    })
+
     test('shows questions from MCP servers', () => {
         const ask = (elicitation: Record<string, unknown>) => describeChannelApproval(request({ toolCalls: [{ id: 'call',
             function: { name: 'mcp_question', arguments: '{}' }, elicitation: { serverName: 'Files', message: 'Connect?', ...elicitation } as never }] }))

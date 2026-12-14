@@ -815,6 +815,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
                 annotations?: ToolBehaviorAnnotations
                 fileAccess?: { path: string; folder: string; toolName: string }
                 shell?: ShellApprovalDetails
+                reviewReason?: string
                 elicitation?: McpElicitation
             }>
         }))
@@ -830,10 +831,10 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
         return getPendingWait(req.params.id)
     })
 
-    // PUT /api/chat/conversations/:id/permission-mode — read-only tools only, non-destructive writes (edit), saved approval policy (auto), or every tool without asking (full)
+    // PUT /api/chat/conversations/:id/permission-mode — what runs may do with tools; see PermissionMode
     app.put<{ Params: { id: string }; Body: { mode: PermissionMode } }>('/conversations/:id/permission-mode', async (req, reply) => {
         const { mode } = req.body ?? {}
-        if (!isPermissionMode(mode)) return reply.status(400).send({ error: 'mode must be read-only, edit, auto or full' })
+        if (!isPermissionMode(mode)) return reply.status(400).send({ error: 'mode must be read-only, ask, auto or full' })
         if (!getDb().prepare('SELECT 1 FROM conversations WHERE id = ?').get(req.params.id)) {
             return reply.status(404).send({ error: 'Conversation not found' })
         }

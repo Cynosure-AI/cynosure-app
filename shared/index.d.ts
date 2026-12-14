@@ -136,11 +136,12 @@ export interface ChatEventDraft {
 export type ContextStrategy = 'sliding-window' | 'truncate-middle' | 'compact' | 'none'
 
 /**
- * What a chat's runs may do with tools: only read-only tools (read-only),
- * non-destructive writes without asking (edit), saved approval policy (auto),
- * or every tool without asking (full).
+ * What a chat's runs may do with tools, from strict to free: only read (read-only);
+ * ask before anything that changes something, unless the user allowed the tool (ask);
+ * make local changes and have a model review the rest, asking when in doubt (auto);
+ * or run every tool without asking (full).
  */
-export type PermissionMode = 'read-only' | 'edit' | 'auto' | 'full'
+export type PermissionMode = 'read-only' | 'ask' | 'auto' | 'full'
 
 export type ReasoningEffort ='minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 

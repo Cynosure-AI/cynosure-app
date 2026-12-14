@@ -102,7 +102,7 @@ Open `/chat`, choose Cyno or an agent, and confirm the provider/model selection.
 
 > Help me plan tomorrow. Ask for any information you need, then make a short checklist.
 
-You do not need to create a specialist agent first. Start with **Auto** permissions unless you have a reason to choose another mode. Add memory and tool integrations when the task calls for them.
+You do not need to create a specialist agent first. Start with **Ask** permissions unless you have a reason to choose another mode. Add memory and tool integrations when the task calls for them.
 
 ### 2.5 Start the desktop development app
 
@@ -450,28 +450,40 @@ Choose a mode from the composer permission selector:
 
 | UI label | API value | Behavior |
 | --- | --- | --- |
-| Read Only | `read-only` | Offers read-only tools and defined internal/project exceptions; an active HITL gate rejects other calls |
-| Auto | `auto` | Uses system rules, saved per-tool choices, annotations, and session approvals |
+| Read Only | `read-only` | Offers read-only tools, shell commands recognized as read-only, and defined internal/project exceptions; rejects other calls |
+| Ask (default) | `ask` | Uses system rules, saved per-tool choices, annotations, and session approvals; asks for the rest |
+| Auto | `auto` | Like Ask, but local changes run and a model reviews the rest, asking you when in doubt |
 | Full Access | `full` | Bypasses the normal tool approval gate for the conversation |
 
 **Read Only has deliberate exceptions.** Internal planning, retrieval, attachment reads, discovery, sub-agent delegation, and project brief/task updates remain available. Project tools can therefore change the brief and board. Sub-agents share the parent conversation mode.
 
-A run without a saved mode defaults to Auto. Permissions regulate tools, not the correctness of an answer.
+A run without a saved mode defaults to Ask. Permissions regulate tools, not the correctness of an answer.
 
 ### 9.2 Human-in-the-loop (HITL)
 
 When approval is needed, execution pauses and presents the requested action. The web dialog supports **Allow**, **Deny Request**, an optional denial reason, **Allow in this Session**, and **Allow All Tools in this Session**. The all-tools option changes the conversation to Full Access through the server approval handler. Channels offer platform-specific approve/deny buttons.
 
-For normal Auto mode, the gate applies these rules:
+In Ask mode, the gate applies these rules:
 
 1. Internal and project tools are system auto-approved.
 2. An explicit per-tool choice takes precedence over annotation defaults.
 3. `readOnlyHint: true` is allowed by default unless `destructiveHint: true` conflicts.
-4. Other tools need approval unless already approved for the conversation.
+4. Shell commands recognized as read-only run, unless the shell tool has a saved choice.
+5. Other tools need approval unless already approved for the conversation.
+
+Auto adds to these rules:
+
+1. Native file tools run unless they delete or overwrite. Other tools run if they declare themselves non-destructive and local (`destructiveHint: false`, `openWorldHint: false`).
+2. Every other call that would need approval goes to the **automatic review**, including shell commands and tools that reach other services. The reviewer sees the call, the working folders, and your last messages, not tool output or the assistant's replies. It can allow a call or ask you; the approval then shows its reason.
+3. You are always asked for tools set to **Ask**, for installing or changing MCP servers, and when the review fails, times out (30 seconds), or the call is too large for it.
+
+The review uses the auto-router model of the run, or the run's own provider and model where none is set. It costs one extra request per round of tool calls that needs it, listed as **Approval review** under auto routing in the usage metrics. A model's judgement is not a sandbox: choose Ask where a wrong decision would be costly.
+
+Each shell command comes with a one-sentence purpose written by the assistant. It labels the command in the activity list and the approval. It is a claim, which the automatic review checks against the command.
 
 Tool Policy offers **Allow**, **Ask**, and **Default**. Session approvals are persisted against the conversation and survive page reload; “session” does not mean only the current browser tab.
 
-An agent's **Auto-Approve All Tools** disables its normal HITL gate. Consider it when a run does not ask despite an Ask policy. Read Only still filters tools prepared for the run.
+An agent's **Auto-Approve All Tools** skips approvals and the automatic review. The permission selector then shows Full Access, set by the agent. Read Only still applies.
 
 ### 9.3 Folder permission is separate
 
@@ -481,7 +493,7 @@ Full Access and agent auto-approval do not populate the folder allowlist. File p
 
 Pending approvals have no surviving executor after restart and are cleared at database startup. Restarting work requires a new execution rather than answering an old prompt.
 
-Sources: [selector](../apps/web/src/components/chat/inputbar/PermissionModeSelect.vue), [policy](../apps/server/src/core/tools/tool-policy.ts), [HITL gate](../apps/server/src/core/agent/hitl-gate.ts), [dialog](../apps/web/src/components/agent/HITLDialog.vue), [folder checks](../apps/server/src/core/tools/builtin/file-access-policy.ts), [server approval handler](../apps/server/src/index.ts).
+Sources: [selector](../apps/web/src/components/chat/inputbar/PermissionModeSelect.vue), [policy](../apps/server/src/core/tools/tool-policy.ts), [HITL gate](../apps/server/src/core/agent/hitl-gate.ts), [automatic review](../apps/server/src/core/agent/approval-review.ts), [dialog](../apps/web/src/components/agent/HITLDialog.vue), [folder checks](../apps/server/src/core/tools/builtin/file-access-policy.ts), [server approval handler](../apps/server/src/index.ts).
 
 ## 10. Sub-agents
 
@@ -837,7 +849,7 @@ Sources: [trimmer](../apps/server/src/core/agent/context-trimmer.ts), [compactor
 | Dream review | Available | Global configuration plus assistant eligibility |
 | File tools and shell | Available | File roots; separate server process permissions for shell |
 | MCP stdio/HTTP/SSE | Available | External server/runtime and credentials/OAuth |
-| Three permission modes and HITL | Available | Policies and documented exceptions |
+| Four permission modes and HITL | Available | Policies and documented exceptions |
 | Sub-agent spawn/continue | Available | Assigned specialist, same parent conversation |
 | Recurring and one-off jobs | Available | Running server, server-local schedule |
 | Conversation waits | Available | Saved chat, 1–60 minutes |
@@ -902,7 +914,7 @@ Use opt-in folders for explicit selection. The curator may correctly select no e
 
 ### 18.4 Read Only architecture review
 
-**Outcome:** review local code without ordinary write or shell tools.
+**Outcome:** review local code without ordinary write tools; only read-only shell commands run.
 
 1. Configure a review agent with reading/search tools and a tool-capable model.
 2. Choose **Read Only** and authorize the repository for native file tools.
@@ -1306,7 +1318,7 @@ This checkout reports 1.0.2 and schema 34. The older changelog is historical, no
 | MCP | Model Context Protocol for external tools |
 | Memory folder | Filesystem-backed scope including descendants |
 | Namespace | Group identifying tool source/category |
-| Permission mode | Read Only, Auto, or Full Access |
+| Permission mode | Read Only, Ask, Auto, or Full Access |
 | Project | Shared work context, tasks, memory, optional root |
 | Provider | Hosted API or local model connection |
 | RAG | Retrieval-augmented generation |

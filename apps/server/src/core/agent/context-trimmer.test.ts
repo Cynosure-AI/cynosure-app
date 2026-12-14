@@ -10,6 +10,8 @@ import {
     trimMessagesToContextLimit,
 } from './context-trimmer.js'
 
+vi.mock('../chat/permission-mode.js', () => ({ getPermissionMode: () => 'ask' }))
+
 function tool(name: string, description: string): ToolDefinition {
     return {
         name,

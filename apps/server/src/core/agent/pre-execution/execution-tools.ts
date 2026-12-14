@@ -10,7 +10,7 @@ import type { RegistryAwareToolDefinition } from '../../gateway/providers/base.p
 import type { ToolRegistry } from '../../tools/tool-registry.js'
 import { MANAGE_MCP_TOOL_NAME } from '../../tools/builtin/manage-mcp.js'
 import { TOOL_SEARCH_TOOL_NAME } from '../../tools/builtin/expand-available-toolset.js'
-import { isReadOnlyModeTool } from '../../tools/tool-policy.js'
+import { isOfferedInReadOnlyMode } from '../../tools/tool-policy.js'
 import { filterSchedulingTools } from '../../tools/builtin/schedule-tools.js'
 import { isConversationHistoryAvailable, makeConversationHistoryTools } from '../../tools/builtin/conversation-history-tools.js'
 
@@ -70,7 +70,7 @@ export async function resolveExecutionTools(input: ResolveExecutionToolsInput): 
 
     const permitted = (candidates: RegistryAwareToolDefinition[]) => {
         const available = filterSchedulingTools(candidates, conversationId, { allowWait })
-        return readOnlyTools ? available.filter(isReadOnlyModeTool) : available
+        return readOnlyTools ? available.filter(isOfferedInReadOnlyMode) : available
     }
     const autoRoutingEnabled = isToolRoutingEnabled(preset, autoToolRouting)
     const candidateTools = permitted(autoRoutingEnabled

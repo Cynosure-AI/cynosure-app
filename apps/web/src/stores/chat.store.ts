@@ -98,7 +98,7 @@ export const useChatStore = defineStore('chat', () => {
   /** The empty new chat will be created as an incognito chat. */
   const incognitoPending = ref(false)
   /** Tool approval for the active chat, or for the empty new chat once it is created. */
-  const permissionMode = ref<PermissionMode>('auto')
+  const permissionMode = ref<PermissionMode>('ask')
   /** Bumped when a chat joins the history without changing identity, so lists refetch. */
   const conversationListRevision = ref(0)
   const messages = ref<DisplayMessage[]>([])
@@ -308,7 +308,7 @@ export const useChatStore = defineStore('chat', () => {
       undefined,
       activeProjectId.value,
       incognitoPending.value,
-      permissionMode.value === 'auto' ? undefined : permissionMode.value,
+      permissionMode.value === 'ask' ? undefined : permissionMode.value,
     )
     conversations.value.unshift({
       id: conv.id,
@@ -404,7 +404,7 @@ export const useChatStore = defineStore('chat', () => {
       // This prevents a flash where the agent defaults are briefly shown.
       const cfg = response.executionConfig
       agentConfig.restoreConversationConfig(cfg)
-      permissionMode.value = response.permissionMode ?? 'auto'
+      permissionMode.value = response.permissionMode ?? 'ask'
 
       const lastContextTokens = response.lastContextTokens
       messages.value = response.messages.map((item) => toDisplayMessage(item))
@@ -671,12 +671,12 @@ export const useChatStore = defineStore('chat', () => {
 
   // ── Tool permissions ──
 
-  // Full access is granted per chat; every new chat starts on auto.
+  // Full access is granted per chat; every new chat starts on ask.
   watch(activeConversationId, (id) => {
-    if (!id) permissionMode.value = 'auto'
+    if (!id) permissionMode.value = 'ask'
   })
 
-  /** Set what the active chat's runs may do with tools: read-only tools, saved policy (auto), or every tool (full). */
+  /** Set what the active chat's runs may do with tools. */
   async function setPermissionMode(mode: PermissionMode): Promise<void> {
     const conversationId = activeConversationId.value
     const previous = permissionMode.value

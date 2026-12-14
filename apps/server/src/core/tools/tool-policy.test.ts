@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { isAnnotationAutoApprovedTool, isEditModeTool, isReadOnlyModeTool, isSystemAutoApprovedTool } from './tool-policy.js'
+import { isAnnotationAutoApprovedTool, isAutoModeTool, isOfferedInReadOnlyMode, isReadOnlyModeTool, isSystemAutoApprovedTool } from './tool-policy.js'
 
 describe('tool approval policy', () => {
     test('auto-approves memory reads, but not writes', () => {
@@ -33,7 +33,14 @@ describe('tool approval policy', () => {
     })
 })
 
-describe('isEditModeTool', () => {
+test('Read Only offers the shell, whose commands the gate checks, but no other writer', () => {
+    const annotations = { readOnlyHint: false, destructiveHint: true }
+    expect(isOfferedInReadOnlyMode({ name: 'shell_execute', namespaceId: 'builtin:shell', annotations })).toBe(true)
+    expect(isReadOnlyModeTool({ name: 'shell_execute', annotations })).toBe(false)
+    expect(isOfferedInReadOnlyMode({ name: 'file_write', namespaceId: 'builtin:files', annotations })).toBe(false)
+})
+
+describe('isAutoModeTool', () => {
     const files = (name: string, readOnlyHint = false) => ({ name, namespaceId: 'builtin:files', originalName: name, annotations: { readOnlyHint, destructiveHint: !readOnlyHint } })
 
     test.each([
@@ -42,9 +49,9 @@ describe('isEditModeTool', () => {
         ['file_edit', files('file_edit'), { path: 'a.txt' }],
         ['file_move without overwrite', files('file_move'), { source: 'a', destination: 'b' }],
         ['directory_create', files('directory_create'), { path: 'dir' }],
-        ['a declared non-destructive writer', { name: 'mcp_write', annotations: { readOnlyHint: false, destructiveHint: false } }, {}],
+        ['a declared local, non-destructive writer', { name: 'mcp_write', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } }, {}],
     ])('runs %s', (_label, tool, args) => {
-        expect(isEditModeTool(tool, args)).toBe(true)
+        expect(isAutoModeTool(tool, args)).toBe(true)
     })
 
     test.each([
@@ -55,7 +62,9 @@ describe('isEditModeTool', () => {
         ['a destructive tool', { name: 'mcp_drop', annotations: { readOnlyHint: false, destructiveHint: true } }, {}],
         ['a tool without hints', { name: 'mcp_unknown' }, {}],
         ['a writer that does not deny being destructive', { name: 'mcp_write', annotations: { readOnlyHint: false } }, {}],
-    ])('asks for %s', (_label, tool, args) => {
-        expect(isEditModeTool(tool, args)).toBe(false)
+        ['a non-destructive tool that reaches other services', { name: 'mcp_send_mail', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true } }, {}],
+        ['a non-destructive tool that may reach other services', { name: 'mcp_send_mail', annotations: { readOnlyHint: false, destructiveHint: false } }, {}],
+    ])('does not run %s unreviewed', (_label, tool, args) => {
+        expect(isAutoModeTool(tool, args)).toBe(false)
     })
 })
