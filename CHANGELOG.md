@@ -103,6 +103,8 @@ All notable changes to Cynosure are documented in this file.
 - Checkboxes in lists are always visible instead of only on hover.
 - **Image, video and transcription models start right away.** They skip automatic
   memory and tool selection, which chat results from these models never used.
+- The moon on chats that Dream is reviewing is larger, with a soft glow and a
+  twinkling star.
 - **Deleting a chat asks first.** The sidebar used to delete it right away.
 - **Saving works the same everywhere.** Agents, schedules, channels, MCP servers,
   project settings and Memory documents show one bar with **Save** and **Discard**
@@ -184,6 +186,10 @@ All notable changes to Cynosure are documented in this file.
 
 ### Fixed
 
+- **The Activity Log keeps its place while you scroll.** Every few seconds it
+  shrank back to its first entries and jumped up, and **Refresh** spun on its own.
+  Filtered to one type, such as Chats, it also ended after 30 entries, and the
+  counts in the filter menu grew while scrolling.
 - **Scheduled reports are no longer lost after `/new`.** A report finishing
   before your next message had no recipient and was dropped.
 - A notification or report arriving while the assistant was using a tool could

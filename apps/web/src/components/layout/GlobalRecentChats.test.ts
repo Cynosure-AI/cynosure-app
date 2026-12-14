@@ -88,6 +88,6 @@ test('marks a chat Dream is reviewing with a moon', async () => {
   } finally { idle.unmount() }
   const wrapper = await render({ dreamingConversationIds: ['chat'] })
   try {
-    expect(wrapper.find('[aria-label="Dreaming over this chat"] [icon="lucide:moon"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Dreaming over this chat"] .dreaming-moon').exists()).toBe(true)
   } finally { wrapper.unmount() }
 })

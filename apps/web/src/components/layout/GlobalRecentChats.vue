@@ -406,47 +406,52 @@ onBeforeUnmount(() => {
         </span>
         <span
           v-else
-          class="relative flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-theme-800 text-ink-muted"
+          class="relative h-5 w-5 shrink-0"
         >
           <span
-            v-if="conversation.agentId && agentDefs.get(conversation.agentId)"
-            class="h-full w-full"
-            :class="{ 'opacity-15': runningIds.has(conversation.id) || isWaiting(conversation) }"
+            class="relative flex h-5 w-5 items-center justify-center overflow-hidden rounded-lg bg-theme-800 text-ink-muted"
           >
-            <AgentAvatar
-              :name="agentDefs.get(conversation.agentId)!.name"
-              :icon-url="agentDefs.get(conversation.agentId)!.iconUrl"
-              :avatar="agentDefs.get(conversation.agentId)!.avatar"
-            />
-          </span>
-          <Icon
-            v-else
-            :icon="conversation.agentId ? 'lucide:bot' : 'lucide:message-square'"
-            class="h-3.5 w-3.5"
-            :class="{ 'opacity-15': runningIds.has(conversation.id) || isWaiting(conversation) }"
-          />
-          <span
-            v-if="runningIds.has(conversation.id)"
-            class="absolute inset-0 flex items-center justify-center bg-theme-950/30"
-            aria-label="Chat is running"
-          >
+            <span
+              v-if="conversation.agentId && agentDefs.get(conversation.agentId)"
+              class="h-full w-full"
+              :class="{ 'opacity-15': runningIds.has(conversation.id) || isWaiting(conversation) }"
+            >
+              <AgentAvatar
+                :name="agentDefs.get(conversation.agentId)!.name"
+                :icon-url="agentDefs.get(conversation.agentId)!.iconUrl"
+                :avatar="agentDefs.get(conversation.agentId)!.avatar"
+              />
+            </span>
             <Icon
-              icon="lucide:loader-circle"
-              class="h-3.5 w-3.5 animate-spin text-accent-fg drop-shadow-sm"
+              v-else
+              :icon="conversation.agentId ? 'lucide:bot' : 'lucide:message-square'"
+              class="h-3.5 w-3.5"
+              :class="{ 'opacity-15': runningIds.has(conversation.id) || isWaiting(conversation) }"
             />
+            <span
+              v-if="runningIds.has(conversation.id)"
+              class="absolute inset-0 flex items-center justify-center bg-theme-950/30"
+              aria-label="Chat is running"
+            >
+              <Icon
+                icon="lucide:loader-circle"
+                class="h-3.5 w-3.5 animate-spin text-accent-fg drop-shadow-sm"
+              />
+            </span>
+            <span
+              v-else-if="isWaiting(conversation)"
+              class="absolute inset-0 flex items-center justify-center bg-theme-950/30"
+              role="img"
+              :aria-label="`Waiting. ${resumeLabel(conversation)}`"
+              :title="`Waiting. ${resumeLabel(conversation)}`"
+            >
+              <Icon
+                icon="lucide:hourglass"
+                class="h-3.5 w-3.5 text-status-info drop-shadow-sm"
+              />
+            </span>
           </span>
-          <span
-            v-else-if="isWaiting(conversation)"
-            class="absolute inset-0 flex items-center justify-center bg-theme-950/30"
-            role="img"
-            :aria-label="`Waiting. ${resumeLabel(conversation)}`"
-            :title="`Waiting. ${resumeLabel(conversation)}`"
-          >
-            <Icon
-              icon="lucide:hourglass"
-              class="h-3.5 w-3.5 text-status-info drop-shadow-sm"
-            />
-          </span>
+          <!-- Outside the clipped avatar, so they can hang over its corner. -->
           <span
             v-if="awaitingIds.has(conversation.id)"
             class="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-status-warning ring-2 ring-theme-900 animate-pulse"

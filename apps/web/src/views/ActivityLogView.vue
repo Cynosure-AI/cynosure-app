@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
+import { useThrottleFn } from "@vueuse/core";
 import { Icon } from "@iconify/vue";
 import { api } from "../api/client";
 import type { ActivityItem, ActivityKind, ActivityTotalsByKind, AgentInstance, MemoryIndexJob } from "../api/types";
@@ -22,10 +23,13 @@ const memoryJobsStore = useMemoryJobsStore();
 
 const items = ref<ActivityItem[]>([]);
 const activeInstances = ref<AgentInstance[]>([]);
+/** A first load, or one for other filters. Background reloads stay silent. */
 const loading = ref(true);
+/** Reloading because Refresh was clicked. */
+const refreshing = ref(false);
 const loadingMore = ref(false);
 const hasMore = ref(false);
-const totalItems = ref(0);
+const scrollerRef = ref<HTMLElement | null>(null);
 const searchQuery = ref("");
 const kindFilterOpen = ref(false);
 const kindFilterButtonRef = ref<HTMLElement | null>(null);
@@ -34,6 +38,10 @@ const stoppingIds = ref<Set<string>>(new Set());
 const cancellingJobIds = ref<Set<string>>(new Set());
 const stopAllMessage = ref("");
 const PAGE_SIZE = 30;
+/** The most entries the server returns at once. */
+const MAX_RELOAD_SIZE = 500;
+/** How far above the end of the list the next page starts loading. */
+const LOAD_AHEAD_PX = 800;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 let tickTimer: ReturnType<typeof setInterval> | undefined;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -44,7 +52,12 @@ let unsubChatExecutionState: (() => void) | undefined;
 let activityLoadPromise: Promise<void> | undefined;
 let liveWorkRefreshPromise: Promise<void> | undefined;
 let activityLoadQueued = false;
-let activityLoadGeneration = 0;
+/** Counts filter and search changes, so answers to an earlier query are dropped. */
+let queryVersion = 0;
+/** The query that `items` answers. */
+let shownQueryVersion = -1;
+/** The search the list is loaded with; follows `searchQuery` once typing pauses. */
+let appliedSearch = "";
 let stopAllMessageTimer: ReturnType<typeof setTimeout> | undefined;
 
 const filterOptions: { value: ActivityKind; label: string; icon: string }[] = [
@@ -171,7 +184,12 @@ function matchesLiveFilters(item: ActivityItem): boolean {
     .some((value) => value.toLowerCase().includes(query));
 }
 
-const liveItems = computed<ActivityItem[]>(() => {
+/** Lets a reload without news keep the old array, so the list is not rendered again. */
+function sameEntries(a: ActivityItem[], b: ActivityItem[]): boolean {
+  return a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
+}
+
+const liveItems = computed<ActivityItem[]>((previous) => {
   const byIdentity = new Map<string, ActivityItem>();
   for (const instance of activeInstances.value) {
     const item = instanceActivityItem(instance);
@@ -179,10 +197,11 @@ const liveItems = computed<ActivityItem[]>(() => {
     const existing = byIdentity.get(identity);
     if (!existing || item.status === "awaiting-approval") byIdentity.set(identity, item);
   }
-  return [
+  const next = [
     ...byIdentity.values(),
     ...memoryJobsStore.activeJobs.map(memoryJobActivityItem),
   ].filter(matchesLiveFilters);
+  return previous && sameEntries(previous, next) ? previous : next;
 });
 
 const filteredItems = computed(() => {
@@ -242,7 +261,7 @@ function activityRequestOptions(offset = 0) {
     limit: PAGE_SIZE,
     offset,
     types: selectedKinds.value,
-    search: searchQuery.value,
+    search: appliedSearch,
   };
 }
 
@@ -276,40 +295,55 @@ async function refreshLiveWork(): Promise<void> {
   return refresh;
 }
 
-async function performActivityLoad(generation: number): Promise<void> {
+function withoutShown(entries: ActivityItem[], shown: ActivityItem[]): ActivityItem[] {
+  const shownIds = new Set(shown.map((item) => item.id));
+  return entries.filter((item) => !shownIds.has(item.id));
+}
+
+async function performActivityLoad(): Promise<void> {
+  const version = queryVersion;
   if (selectedKinds.value.length === 0) {
     items.value = [];
     hasMore.value = false;
-    totalItems.value = 0;
+    shownQueryVersion = version;
     loading.value = false;
     return;
   }
 
   // Live-work requests enrich the timeline but should not hold up its first paint.
   void refreshLiveWork();
+  // Reload everything scrolled to so far. Going back to the first page would
+  // shorten the list under the reader and throw them to the top.
+  const limit = shownQueryVersion === version
+    ? Math.min(MAX_RELOAD_SIZE, Math.max(PAGE_SIZE, items.value.length))
+    : PAGE_SIZE;
   try {
-    loading.value = true;
-    const response = await api.activity.list(activityRequestOptions(0));
-    if (generation !== activityLoadGeneration) return;
-    items.value = response.items;
-    hasMore.value = Boolean(response.hasMore);
-    totalItems.value = response.total ?? response.items.length;
-    serverTotalsByKind.value = response.totalsByKind ?? emptyTotalsByKind();
+    const response = await api.activity.list({ ...activityRequestOptions(0), limit });
+    if (version !== queryVersion) return;
+    // Entries past the reloaded part: a page that arrived meanwhile, or a very long list.
+    const rest = shownQueryVersion === version
+      ? withoutShown(items.value.slice(limit), response.items)
+      : [];
+    const next = [...response.items, ...rest];
+    if (!sameEntries(items.value, next)) items.value = next;
+    if (rest.length === 0) hasMore.value = Boolean(response.hasMore);
+    if (response.totalsByKind) serverTotalsByKind.value = response.totalsByKind;
+    shownQueryVersion = version;
   } catch {
-    // Keep the last successful page visible during a transient refresh failure.
+    // Keep the last successful list visible during a transient refresh failure.
   } finally {
-    if (generation === activityLoadGeneration) loading.value = false;
+    if (version === queryVersion) loading.value = false;
   }
 }
 
+/** Brings the list up to date. A call during a running load starts one more after it. */
 function loadActivity(): Promise<void> {
-  const generation = ++activityLoadGeneration;
   if (activityLoadPromise) {
     activityLoadQueued = true;
     return activityLoadPromise;
   }
 
-  const load = performActivityLoad(generation).finally(() => {
+  const load = performActivityLoad().finally(() => {
     if (activityLoadPromise === load) activityLoadPromise = undefined;
     if (activityLoadQueued) {
       activityLoadQueued = false;
@@ -320,15 +354,36 @@ function loadActivity(): Promise<void> {
   return load;
 }
 
-async function loadMoreActivity() {
-  if (selectedKinds.value.length === 0 || loading.value || loadingMore.value || !hasMore.value) return;
+/** Starts over at the top with the current filters and search. */
+function restartActivity(): void {
+  queryVersion += 1;
+  appliedSearch = searchQuery.value;
+  loading.value = true;
+  if (scrollerRef.value) scrollerRef.value.scrollTop = 0;
+  void loadActivity();
+}
+
+async function refreshActivity(): Promise<void> {
+  refreshing.value = true;
+  try {
+    await loadActivity();
+  } finally {
+    refreshing.value = false;
+  }
+}
+
+async function loadMoreActivity(): Promise<void> {
+  if (loading.value || loadingMore.value || !hasMore.value || shownQueryVersion !== queryVersion) return;
+  const version = queryVersion;
   loadingMore.value = true;
   try {
-    const response = await api.activity.list(activityRequestOptions(items.value.length));
-    items.value = [...items.value, ...response.items];
+    const response = await api.activity.list({ ...activityRequestOptions(items.value.length), totals: false });
+    if (version !== queryVersion) return;
+    // New activity moves entries down, so a page can repeat some already shown.
+    items.value = [...items.value, ...withoutShown(response.items, items.value)];
     hasMore.value = Boolean(response.hasMore);
-    totalItems.value = response.total ?? items.value.length;
-    if (response.totalsByKind) serverTotalsByKind.value = response.totalsByKind;
+  } catch {
+    // "Load more" stays available, and scrolling tries again.
   } finally {
     loadingMore.value = false;
   }
@@ -338,7 +393,7 @@ function handleScroll(event: Event): void {
   const el = event.currentTarget as HTMLElement | null;
   if (!el) return;
   const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-  if (distanceToBottom < 360) void loadMoreActivity();
+  if (distanceToBottom < LOAD_AHEAD_PX) void loadMoreActivity();
 }
 
 function formatTimeAgo(ts: number): string {
@@ -566,9 +621,14 @@ function isImageFile(kind: string): boolean {
   return kind === "image";
 }
 
+// A working chat reports every step; once a second is enough for this page.
+const loadActivityForChat = useThrottleFn(() => void loadActivity(), 1_000, true);
+
 onMounted(() => {
   void loadActivity();
-  refreshTimer = setInterval(() => void loadActivity(), 5_000);
+  refreshTimer = setInterval(() => {
+    if (!document.hidden) void loadActivity();
+  }, 5_000);
   tickTimer = setInterval(() => {
     now.value = Date.now();
   }, 30_000);
@@ -577,7 +637,7 @@ onMounted(() => {
   unsubHITLRequest = api.agent.onHITLRequest(() => void loadActivity());
   unsubChatExecutionState = api.chat.onEvent((event) => {
     if (event.type === 'execution-state' || event.type === 'execution-step' || event.type === 'tool-results' ||
-      event.type === 'transcript-item' && event.item.type === 'execution-marker' && event.item.status === 'completed') void loadActivity();
+      event.type === 'transcript-item' && event.item.type === 'execution-marker' && event.item.status === 'completed') void loadActivityForChat();
   });
 });
 
@@ -594,17 +654,18 @@ onUnmounted(() => {
 
 watch(selectedKinds, () => {
   writeSelectedKinds();
-  void loadActivity();
+  restartActivity();
 });
 
 watch(searchQuery, () => {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => void loadActivity(), 250);
+  searchTimer = setTimeout(restartActivity, 250);
 });
 </script>
 
 <template>
   <div
+    ref="scrollerRef"
     class="h-full overflow-y-auto"
     @scroll.passive="handleScroll"
   >
@@ -624,9 +685,9 @@ watch(searchQuery, () => {
         </BaseButton>
         <BaseButton
           icon="lucide:refresh-cw"
-          :loading="loading"
+          :loading="refreshing"
           class="flex-1 sm:flex-none"
-          @click="loadActivity"
+          @click="refreshActivity"
         >
           Refresh
         </BaseButton>
@@ -1021,7 +1082,6 @@ watch(searchQuery, () => {
 }
 
 article.cursor-pointer:hover .activity-card {
-  transform: translateX(2px);
   border-color: color-mix(in srgb, var(--activity-color) 35%, var(--color-theme-800));
   background:
     linear-gradient(

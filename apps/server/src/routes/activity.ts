@@ -46,10 +46,13 @@ interface ActivityDreamChange {
 
 type ActivityTotalsByKind = Record<ActivityKind, number>
 
+// High enough for the Activity Log to reload everything it has scrolled to in one request.
+const MAX_LIMIT = 500
+
 function clampLimit(value: string | undefined): number {
     const parsed = Number.parseInt(value || '', 10)
     if (!Number.isFinite(parsed)) return 30
-    return Math.min(100, Math.max(1, parsed))
+    return Math.min(MAX_LIMIT, Math.max(1, parsed))
 }
 
 function clampOffset(value: string | undefined): number {
@@ -81,11 +84,20 @@ function parseTypeFilter(value: string | undefined): Set<ActivityKind> | null {
     return kinds.length ? new Set(kinds) : null
 }
 
-function agentInfo(agentId: string | null): Pick<ActivityItem, 'agentName' | 'agentIconUrl'> {
-    const agent = agentId ? getAgent(agentId) : null
-    return {
-        agentName: agent?.name || null,
-        agentIconUrl: agent?.iconUrl || null,
+type AgentInfo = Pick<ActivityItem, 'agentName' | 'agentIconUrl'>
+
+/** Looks up each agent once per request, however many entries it has. */
+function createAgentInfo(): (agentId: string | null) => AgentInfo {
+    const known = new Map<string, AgentInfo>()
+    return (agentId) => {
+        if (!agentId) return { agentName: null, agentIconUrl: null }
+        let info = known.get(agentId)
+        if (!info) {
+            const agent = getAgent(agentId)
+            info = { agentName: agent?.name || null, agentIconUrl: agent?.iconUrl || null }
+            known.set(agentId, info)
+        }
+        return info
     }
 }
 
@@ -184,13 +196,16 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
         const limit = clampLimit(req.query.limit)
         const offset = clampOffset(req.query.offset)
         const searchQuery = cleanSearchQuery(req.query.search)
-        const queryLimit = searchQuery ? -1 : Math.max(limit + offset, limit)
+        // One row past the page, so a single kind can tell whether more follows.
+        const queryLimit = searchQuery ? -1 : offset + limit + 1
         const typeFilter = parseTypeFilter(req.query.types)
         // Per-kind totals need every kind; callers that skip them (totals=0) pay only for the kinds they list.
         const includeTotals = req.query.totals !== '0'
         const builds = (kind: ActivityKind) => includeTotals || !typeFilter || typeFilter.has(kind)
         const statusFilter = req.query.status?.trim() || null
         const items: ActivityItem[] = []
+        const agentInfo = createAgentInfo()
+        const dreamChangesByItem = new Map<string, DreamChange[]>()
         const activeInstancesByIdentity = new Map<string, ReturnType<typeof listActiveInstances>[number]>()
         for (const instance of listActiveInstances()) {
             const identity = instance.conversationId ? `conversation:${instance.conversationId}` : `instance:${instance.id}`
@@ -200,11 +215,8 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
             }
         }
         const activeInstances = [...activeInstancesByIdentity.values()]
-        const activeConversationIds = new Set(
-            activeInstances
-                .filter((instance) => instance.conversationId)
-                .map((instance) => instance.conversationId!)
-        )
+        // Left out in SQL, so running chats neither shorten a page nor count twice.
+        const activeConversationIds = JSON.stringify(activeInstances.flatMap((instance) => instance.conversationId ?? []))
 
         for (const instance of activeInstances) {
             const typeLabel = instance.type === 'multi-agent'
@@ -230,10 +242,9 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
 
         if (builds('cron')) {
             const cronRows = db.prepare(
-                "SELECT id, title, agent_id, created_at, updated_at FROM conversations WHERE origin = 'cron' ORDER BY updated_at DESC LIMIT ?"
-            ).all(queryLimit) as { id: string; title: string | null; agent_id: string | null; created_at: number; updated_at: number }[]
+                "SELECT id, title, agent_id, created_at, updated_at FROM conversations WHERE origin = 'cron' AND id NOT IN (SELECT value FROM json_each(?)) ORDER BY updated_at DESC, id DESC LIMIT ?"
+            ).all(activeConversationIds, queryLimit) as { id: string; title: string | null; agent_id: string | null; created_at: number; updated_at: number }[]
             for (const row of cronRows) {
-                if (activeConversationIds.has(row.id)) continue
                 const title = row.title && row.title !== 'New Chat'
                     ? row.title
                     : 'Scheduled run'
@@ -262,10 +273,10 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
                          ORDER BY m.created_at DESC
                          LIMIT 1) AS last_user_message
                  FROM conversations c
-                 WHERE c.origin = 'chat' AND c.temporary = 0
-                 ORDER BY c.updated_at DESC
+                 WHERE c.origin = 'chat' AND c.temporary = 0 AND c.id NOT IN (SELECT value FROM json_each(?))
+                 ORDER BY c.updated_at DESC, c.id DESC
                  LIMIT ?`
-            ).all(queryLimit) as {
+            ).all(activeConversationIds, queryLimit) as {
                 id: string
                 title: string | null
                 agent_id: string | null
@@ -275,7 +286,6 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
             }[]
 
             for (const row of chatRows) {
-                if (activeConversationIds.has(row.id)) continue
                 const title = row.title && row.title !== 'New Chat' ? row.title : 'Chat message'
                 items.push({
                     id: `chat:${row.id}`,
@@ -302,10 +312,10 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
                          ORDER BY m.created_at DESC
                          LIMIT 1) AS last_user_message
                  FROM conversations c
-                 WHERE c.origin = 'channel'
-                 ORDER BY c.updated_at DESC
+                 WHERE c.origin = 'channel' AND c.id NOT IN (SELECT value FROM json_each(?))
+                 ORDER BY c.updated_at DESC, c.id DESC
                  LIMIT ?`
-            ).all(queryLimit) as {
+            ).all(activeConversationIds, queryLimit) as {
                 id: string
                 title: string | null
                 agent_id: string | null
@@ -315,7 +325,6 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
             }[]
 
             for (const row of channelRows) {
-                if (activeConversationIds.has(row.id)) continue
                 const title = row.title && row.title !== 'New Chat' ? row.title : 'Channel message'
                 items.push({
                     id: `channels:${row.id}`,
@@ -356,7 +365,8 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
                 `SELECT mfi.category_id, mfi.file_name, mfi.chunk_count, mfi.created_at, mfi.last_indexed_at, ms.name AS category_name
                  FROM memory_file_index mfi
                  LEFT JOIN memory_folders ms ON ms.id = mfi.category_id
-                 ORDER BY MAX(mfi.last_indexed_at, mfi.created_at) DESC
+                 WHERE MAX(mfi.last_indexed_at, mfi.created_at) > 0
+                 ORDER BY MAX(mfi.last_indexed_at, mfi.created_at) DESC, mfi.category_id DESC, mfi.file_name DESC
                  LIMIT ?`
             ).all(queryLimit) as {
                 category_id: string
@@ -369,7 +379,6 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
 
             for (const row of memoryRows) {
                 const createdAt = Math.max(row.last_indexed_at || 0, row.created_at || 0)
-                if (!createdAt) continue
                 items.push({
                     id: `memory-file:${row.category_id}:${row.file_name}:${createdAt}`,
                     kind: 'memory',
@@ -392,7 +401,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
                 SELECT id, status, error, progress_current, progress_total, updated_at
                 FROM memory_index_jobs
                 WHERE kind = 'tool-embeddings' AND status NOT IN ('queued', 'running', 'retrying')
-                ORDER BY updated_at DESC LIMIT ?
+                ORDER BY updated_at DESC, id DESC LIMIT ?
             `).all(queryLimit) as Array<{ id: string; status: string; error: string | null; progress_current: number | null; progress_total: number | null; updated_at: number }>
             for (const job of toolIndexJobs) {
                 items.push({
@@ -406,20 +415,19 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
         }
 
         if (builds('dream')) {
+            const conversationTitleOf = db.prepare('SELECT title FROM conversations WHERE id = ?')
             for (const run of listDreamRuns(queryLimit)) {
-                // Checked before building memory diffs, the expensive part of each run.
                 if (statusFilter && run.status !== statusFilter) continue
                 const changes = JSON.parse(run.changes_json) as DreamChange[]
                 const changeSummary = changes.length
                     ? `${changes.length} memory change${changes.length === 1 ? '' : 's'}`
                     : 'No new memories'
 
-                const conversation = db
-                    .prepare('SELECT title FROM conversations WHERE id = ?')
-                    .get(run.conversation_id) as { title: string | null } | undefined
+                const conversation = conversationTitleOf.get(run.conversation_id) as { title: string | null } | undefined
 
                 const conversationTitle = conversation?.title || 'Untitled conversation'
 
+                dreamChangesByItem.set(`dream:${run.id}`, changes)
                 items.push({
                     id: `dream:${run.id}`,
                     kind: 'dream',
@@ -435,7 +443,6 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
                     sourceId: run.id,
                     sourceLabel: 'Dream',
                     model: run.model,
-                    dreamChanges: changes.map(dreamChangeForActivity),
                 })
             }
         }
@@ -454,6 +461,20 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
             channels: 0,
             dream: 0,
         })
+        // Without a search only a page's worth of rows was read, so the full numbers are counted.
+        if (!searchQuery && !statusFilter) {
+            const count = (sql: string, ...params: string[]) => (db.prepare(sql).get(...params) as { count: number }).count
+            const countConversations = (where: string) => count(
+                `SELECT COUNT(*) AS count FROM conversations WHERE ${where} AND id NOT IN (SELECT value FROM json_each(?))`, activeConversationIds)
+            if (builds('cron')) totalsByKind.cron = countConversations("origin = 'cron'")
+            if (builds('chat')) totalsByKind.chat = countConversations("origin = 'chat' AND temporary = 0")
+            if (builds('channels')) totalsByKind.channels = countConversations("origin = 'channel'")
+            if (builds('memory')) {
+                totalsByKind.memory = count('SELECT COUNT(*) AS count FROM memory_file_index WHERE MAX(last_indexed_at, created_at) > 0')
+                    + count("SELECT COUNT(*) AS count FROM memory_index_jobs WHERE kind = 'tool-embeddings' AND status NOT IN ('queued', 'running', 'retrying')")
+            }
+            if (builds('dream')) totalsByKind.dream = count('SELECT COUNT(*) AS count FROM dream_runs')
+        }
         const filtered = searched.filter((item) => !typeFilter || typeFilter.has(item.kind))
         const sorted = filtered
             .sort((a, b) => {
@@ -463,10 +484,17 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
                 const bActiveInstance = b.kind === 'instance' && bActive
                 if (aActiveInstance !== bActiveInstance) return aActiveInstance ? -1 : 1
                 if (aActive !== bActive) return aActive ? -1 : 1
-                return b.createdAt - a.createdAt
+                // The id settles ties, so entries of the same moment keep their place between pages.
+                return b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
             })
-        const page = sorted.slice(offset, offset + limit)
+        // Memory diffs are the expensive part of a Dream run, so only listed runs get them.
+        const page = sorted.slice(offset, offset + limit).map((item) => {
+            const changes = dreamChangesByItem.get(item.id)
+            return changes ? { ...item, dreamChanges: changes.map(dreamChangeForActivity) } : item
+        })
+        const total = (Object.keys(totalsByKind) as ActivityKind[])
+            .reduce((sum, kind) => !typeFilter || typeFilter.has(kind) ? sum + totalsByKind[kind] : sum, 0)
 
-        return { items: page, hasMore: offset + limit < sorted.length, total: sorted.length, ...(includeTotals ? { totalsByKind } : {}) }
+        return { items: page, hasMore: offset + limit < sorted.length, total, ...(includeTotals ? { totalsByKind } : {}) }
     })
 }

@@ -263,6 +263,36 @@ describe('activity media discovery', () => {
         }
     })
 
+    test('pages through a single kind and counts everything, not just the rows read so far', async () => {
+        const db = getDb()
+        const now = Date.now()
+        const insert = db.prepare(`INSERT INTO conversations (id, title, origin, created_at, updated_at) VALUES (?, ?, 'chat', ?, ?)`)
+        // All from the same moment: only the id can keep the pages from overlapping.
+        db.transaction(() => {
+            for (let index = 0; index < 75; index++) insert.run(`chat-${index}`, `Chat ${index}`, now, now)
+        })()
+        const controller = new AbortController()
+        registerActiveExecution({
+            origin: 'chat', id: 'running-chat', conversationId: 'chat-0', agentId: null, model: null, startedAt: now,
+        }, controller)
+        const app = Fastify()
+        await app.register(registerActivityRoutes, { prefix: '/api/activity' })
+        try {
+            const page = async (offset: number) => (await app.inject({ method: 'GET', url: `/api/activity?types=chat&limit=30&offset=${offset}` })).json() as
+                { items: { id: string }[]; hasMore: boolean; total: number; totalsByKind: Record<string, number> }
+            const pages = [await page(0), await page(30), await page(60)]
+            expect(pages.map((entry) => [entry.items.length, entry.hasMore])).toEqual([[30, true], [30, true], [14, false]])
+            expect(pages.map((entry) => [entry.total, entry.totalsByKind.chat])).toEqual([[74, 74], [74, 74], [74, 74]])
+            expect(new Set(pages.flatMap((entry) => entry.items.map((item) => item.id))).size).toBe(74)
+
+            const whole = (await app.inject({ method: 'GET', url: '/api/activity?types=chat&limit=200' })).json() as { items: unknown[] }
+            expect(whole.items).toHaveLength(74)
+        } finally {
+            unregisterActiveExecution('running-chat')
+            await app.close()
+        }
+    })
+
     test('stops active server work through one endpoint', async () => {
         const controller = new AbortController()
         registerActiveExecution({
