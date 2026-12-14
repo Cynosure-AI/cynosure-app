@@ -260,7 +260,7 @@ A project says **what the work is and where it lives**. An agent says **who does
 
 Create a project under Projects. Give it a name and description, then configure instructions and, if needed, an existing server-host directory. The detail view provides **Overview**, **Board**, **Chats**, **Memory**, **Timeline**, and **Settings**; **Folder** appears when a root directory is configured.
 
-A project normally creates memory under `Projects/<name>`. The store also supports selecting an existing folder or skipping creation. Conversations and schedules retain their project ID.
+A project normally creates memory under `Projects/<name>`; the form also lets you pick an existing folder or none. Renaming the project renames that folder too, unless the name is taken, other projects share the folder, or you picked the folder yourself. The **Memory** tab can create a missing folder. Conversations and schedules retain their project ID.
 
 The root is an existing absolute directory, validated and canonicalized on the server. It is not the browser device's filesystem unless browser and server run on the same machine.
 
@@ -291,7 +291,7 @@ Native file tools may access the project root within that conversation's executi
 
 ### 6.4 Archive or delete
 
-Archiving removes a project from normal available-project lists and channel suggestions. Deleting it unassigns its conversations/jobs and preserves its memory folder. Tasks and project history belong to the deleted project; unused task attachment files are removed, while files already used in chats are preserved according to the store's cleanup policy.
+Archiving removes a project from normal available-project lists and channel suggestions, and leaves its memory folder out of All Memory until the project is restored. The folder stays where it is, and the project's own chats and explicit selections still reach it. Deleting it unassigns its conversations/jobs and preserves its memory folder. Tasks and project history belong to the deleted project; unused task attachment files are removed, while files already used in chats are preserved according to the store's cleanup policy.
 
 Sources: [store](../apps/server/src/core/projects/project-store.ts), [run context](../apps/server/src/core/projects/project-context.ts), [tools](../apps/server/src/core/projects/project-tools.ts), [project view](../apps/web/src/views/ProjectDetailView.vue), [routes](../apps/server/src/routes/projects.ts).
 
@@ -333,27 +333,45 @@ Memory settings separately configure embeddings, reranking/curation, and Dream. 
 
 An explicit empty folder selection suppresses turn-time automatic retrieval and runtime memory tools, including automatic addition of project memory. Turning off automatic memory alone is different: selected folders can still make runtime memory tools available.
 
-### 7.3 Search and maintenance
+### 7.3 How memory is organized
+
+New installations start with five folders. Each answers one question, so a fact has one place:
+
+| Folder | Holds |
+| --- | --- |
+| `User` | Who you are: identity, preferences, routines, personal goals |
+| `People` | Other people and organizations, one file each |
+| `Projects` | Work with a goal and an end, one folder per project |
+| `Areas` | Ongoing parts of life and work: health, finances, home, career, hobbies |
+| `Topics` | General knowledge not tied to you or a project |
+
+This is PARA with people split out. There is no archive folder: archiving a project, or making a folder opt-in, takes it out of All Memory without moving it.
+
+Chats, agents, and Dream all receive the same filing rules from one place, together with the current folders and their descriptions. Existing folders come first, so a tree you arranged yourself keeps working. Runs limited to selected folders file only within those. Short folder descriptions help the assistant choose well.
+
+Moving or renaming a folder outside the app keeps its description, links, and index when its files identify it clearly. If several folders could match, it is treated as new.
+
+### 7.4 Search and maintenance
 
 Current file search supports names/folder paths and a semantic content mode backed by embeddings. It no longer searches removed analysis tags or summaries described in the old changelog.
 
-`memory_search` retrieves scoped knowledge; `memory_create`, `memory_patch`, and `memory_delete` maintain canonical files. Memory tools are added according to memory availability rather than treated as ordinary manually selected tools. Mutation approvals follow applicable policy.
+`memory_search` retrieves scoped knowledge and `memory_list` shows folders and files. `memory_create`, `memory_patch`, and `memory_delete` maintain canonical files, `memory_move` moves or renames one, and `memory_folder` creates, describes, moves, and removes folders. Moves never replace a file. Only empty folders can be removed, and the standard folders and project folders are protected. Memory tools are added according to memory availability rather than treated as ordinary manually selected tools. Mutation approvals follow applicable policy.
 
 Use clear titles and headings. Ask the assistant to search before creating, update matching files instead of duplicating facts, and preserve provenance through revisions. Removing an index and deleting a document are different: indexes can be rebuilt; source deletion changes the knowledge base.
 
-### 7.4 Dream Mode: background memory review
+### 7.5 Dream Mode: background memory review
 
 Dream is a separate background curator. Configure its provider/model in **Settings → Memory** and enable eligibility for Cyno or the agent. No configured Dream provider means Dream is off, even when an assistant's eligibility flag is on.
 
 The worker checks roughly once per minute and considers inactive, non-temporary **chat and channel** conversations after **five minutes** of inactivity. Its eligibility window begins when configured; it does not simply sweep all historic messages. Cron-origin conversations are not selected by the current sweep query.
 
-Dream reviews enduring facts, preferences, decisions, corrections, and reusable lessons. It searches before writing, can create/patch/delete memory, records changes, and may make no changes. In projects it prioritizes project memory and can update the brief. Activity exposes Dream runs and cancellation.
+Dream reviews enduring facts, preferences, decisions, corrections, and reusable lessons. It searches before writing, can create/patch/move/delete memory, records changes, and may make no changes. In projects it prioritizes project memory and can update the brief. Activity exposes Dream runs and cancellation.
 
 Its prompt asks it to omit secrets and unsupported claims; review the actual changes. Dream uses its own scoped executor rather than a user-facing approval for each mutation.
 
 **Memory-off distinction:** Dream's scope resolver falls back to assigned/default folders when the saved selection is empty. Selecting no folders for turn-time retrieval therefore does not disable Dream. Disable that assistant's eligibility or clear the global Dream provider to prevent these reviews. Read Only likewise describes the interactive tool run, not a switch that disables Dream.
 
-Sources: [file manager](../apps/server/src/core/memory/memory-file-manager.ts), [folder scope](../apps/server/src/core/memory/memory-folder-scope.ts), [routes](../apps/server/src/routes/memory-folders.ts), [memory preparation](../apps/server/src/core/agent/pre-execution/execution-memory.ts), [Dream worker](../apps/server/src/core/memory/dream-worker.ts).
+Sources: [file manager](../apps/server/src/core/memory/memory-file-manager.ts), [folder scope](../apps/server/src/core/memory/memory-folder-scope.ts), [filing rules](../apps/server/src/core/memory/memory-filing.ts), [routes](../apps/server/src/routes/memory-folders.ts), [memory preparation](../apps/server/src/core/agent/pre-execution/execution-memory.ts), [Dream worker](../apps/server/src/core/memory/dream-worker.ts).
 
 ## 8. Tools and MCP
 
@@ -748,7 +766,7 @@ Web chat starts title work after saving the first user message, before planning/
 
 **Settings → Chat** controls generated titles, optional **Quick Responses**, and context strategy. Quick Responses defaults off and can produce up to three follow-up suggestions after a turn.
 
-Dream is an independent idle background reviewer, not an unconditional last step. See [Dream Mode](#74-dream-mode-background-memory-review).
+Dream is an independent idle background reviewer, not an unconditional last step. See [Dream Mode](#75-dream-mode-background-memory-review).
 
 Sources: [preset](../apps/server/src/core/agent/execution-preset.ts), [planner](../apps/server/src/core/agent/pre-execution/execution-planner.ts), [preparation](../apps/server/src/core/agent/prepare-execution.ts), [task context](../apps/server/src/core/agent/pre-execution/task-context.ts), [memory routing](../apps/server/src/core/agent/pre-execution/auto-memory-routing.ts), [tool routing](../apps/server/src/core/agent/pre-execution/auto-tool-routing.ts), [executor](../apps/server/src/core/agent/agent-executor.ts) and [its parts](../apps/server/src/core/agent/execution/), [post-actions](../apps/server/src/core/agent/post-execution.ts).
 

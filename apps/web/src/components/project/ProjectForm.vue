@@ -23,15 +23,14 @@ export interface ProjectDraft {
   defaultAgentId: string
   color: string
   icon: string
-  /** Memory folder id; '' means none. Only shown when `showMemoryFolder` is set. */
+  /** Memory folder id; '' means none. Ignored while `createMemoryFolder` is set. */
   memoryFolderId: string
+  /** Create and link `Projects/<name>`. */
   createMemoryFolder: boolean
 }
 
 const props = defineProps<{
   showInstructions?: boolean
-  /** New projects get their own folder by default; existing ones pick a folder. */
-  mode: 'create' | 'edit'
 }>()
 
 const draft = defineModel<ProjectDraft>({ required: true })
@@ -39,14 +38,26 @@ const draft = defineModel<ProjectDraft>({ required: true })
 const agentDefs = useAgentDefinitionsStore()
 const chatStore = useChatStore()
 
+const CREATE_FOLDER = 'create'
+
 const memoryFolderOptions = computed<SelectOption[]>(() => [
+  { value: CREATE_FOLDER, label: `New folder: Projects/${draft.value.name.trim() || '…'}`, iconName: 'lucide:folder-plus' },
   { value: '', label: 'No memory folder', iconName: 'lucide:circle-off' },
-  ...chatStore.memoryFolders.map((folder) => ({
+  // The memory root would make all memory part of the project.
+  ...chatStore.memoryFolders.filter((folder) => !folder.isUncategorized || folder.id === draft.value.memoryFolderId).map((folder) => ({
     value: folder.id,
     label: folder.folderPath || folder.name,
     iconName: 'lucide:folder',
   })),
 ])
+
+const memoryFolderChoice = computed({
+  get: () => draft.value.createMemoryFolder ? CREATE_FOLDER : draft.value.memoryFolderId,
+  set: (choice) => {
+    draft.value.createMemoryFolder = choice === CREATE_FOLDER
+    draft.value.memoryFolderId = choice === CREATE_FOLDER ? '' : choice
+  },
+})
 </script>
 
 <template>
@@ -113,29 +124,15 @@ const memoryFolderOptions = computed<SelectOption[]>(() => [
       </FormField>
 
       <FormField
-        v-if="props.mode === 'edit'"
         label="Memory folder"
+        hint="Agents keep what they learn about the project here."
       >
         <SelectField
-          v-model="draft.memoryFolderId"
+          v-model="memoryFolderChoice"
           :options="memoryFolderOptions"
           filterable
         />
       </FormField>
-      <label
-        v-else
-        class="flex items-start gap-2 self-end rounded-lg border border-theme-800 bg-theme-900/50 px-3 py-2 text-sm text-theme-300"
-      >
-        <input
-          v-model="draft.createMemoryFolder"
-          type="checkbox"
-          class="mt-0.5"
-        >
-        <span>
-          Create a memory folder
-          <span class="block text-xs text-ink-faint">Projects/{{ draft.name.trim() || '…' }}</span>
-        </span>
-      </label>
     </div>
 
     <div>

@@ -8,12 +8,14 @@ import IconButton from '../shared/IconButton.vue'
 import MemoryDocumentSection from '../memory/MemoryDocumentSection.vue'
 import MemoryFolderDialogs from '../memory/MemoryFolderDialogs.vue'
 import { useChatStore } from '../../stores/chat.store'
+import { useProjectsStore } from '../../stores/projects.store'
 
 /** The project's memory folder and its subfolders, browsed with the same explorer as the Memory page. */
 const props = defineProps<{ project: ProjectDto }>()
 const emit = defineEmits<{ openSettings: [] }>()
 
 const chatStore = useChatStore()
+const projectsStore = useProjectsStore()
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
@@ -37,6 +39,21 @@ async function refresh(): Promise<void> {
     await chatStore.loadMemoryFolders()
   } finally {
     loading.value = false
+  }
+}
+
+const creating = ref(false)
+async function createFolder(): Promise<void> {
+  if (creating.value) return
+  creating.value = true
+  actionError.value = ''
+  try {
+    await projectsStore.update(props.project.id, { createMemoryFolder: true })
+    await refresh()
+  } catch (cause) {
+    actionError.value = cause instanceof Error ? cause.message : String(cause)
+  } finally {
+    creating.value = false
   }
 }
 
@@ -78,13 +95,26 @@ onMounted(() => void refresh())
       icon="lucide:database"
       class="mx-auto mb-3 h-8 w-8 text-ink-faint"
     />
-    <p>This project has no memory folder yet. Link or create one so agents can keep lasting knowledge for it.</p>
-    <BaseButton
-      class="mt-4"
-      @click="emit('openSettings')"
+    <p>This project has no memory folder yet. With one, agents can keep lasting knowledge for it.</p>
+    <div class="mt-4 flex flex-wrap justify-center gap-2">
+      <BaseButton
+        variant="primary"
+        :loading="creating"
+        @click="createFolder"
+      >
+        Create memory folder
+      </BaseButton>
+      <BaseButton @click="emit('openSettings')">
+        Choose an existing folder
+      </BaseButton>
+    </div>
+    <p
+      v-if="actionError"
+      role="alert"
+      class="mt-3 text-status-danger"
     >
-      Choose a memory folder
-    </BaseButton>
+      {{ actionError }}
+    </p>
   </div>
 
   <div
@@ -116,7 +146,10 @@ onMounted(() => void refresh())
   <div v-else>
     <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
       <p class="max-w-2xl text-xs leading-relaxed text-ink-muted">
-        Lasting facts and documents for this project. Agents working in the project read and add to this folder; you can browse, edit, and upload here.
+        What will still matter later: facts, research, and decisions. The brief says where the project stands now. Agents read and add to this folder; you can browse, edit, and upload here.
+        <template v-if="project.archived">
+          While the project is archived, this folder is left out of All Memory.
+        </template>
       </p>
       <RouterLink
         :to="{ name: 'memory-folders', params: { section: 'documents' }, query: { folder: selectedFolderId || rootFolder.id } }"

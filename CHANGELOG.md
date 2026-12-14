@@ -40,9 +40,25 @@ All notable changes to Cynosure are documented in this file.
   the requested shape, with the elapsed time, instead of the text "Generating
   image...". It works with OpenRouter's image and video models, OpenAI's image
   generation and Gemini image models.
+- **The assistant can keep memory in order itself.** `memory_list` shows folders
+  and files, `memory_move` moves or renames a file with its history and index,
+  and `memory_folder` creates, describes, moves and removes folders. Nothing is
+  replaced, only empty folders can be removed, and the standard folders and
+  project folders are protected. Dream can also move misfiled entries.
 
 ### Changed
 
+- **One set of rules for where memory goes.** Chats, agents and Dream share the
+  same filing guide and see the actual folders with their paths and
+  descriptions. Before, the rules disagreed (health was in two places) and new
+  folders could appear next to ones that already fit. Who you are goes to
+  `User`, or stays in `People/<name>` where an older install has that.
+- **Project memory follows the project.** Renaming a project renames its folder,
+  archiving takes it out of All Memory until the project is restored, and the
+  form offers a new folder, an existing one or none. A missing folder can be
+  created in the project's **Memory** tab.
+- **Memory folders moved or renamed outside the app** keep their description,
+  project link and index when their files identify them.
 - **Project task notes show their Markdown formatting**, on the cards and in the
   task editor, where **Edit notes** switches to the text.
 - **The tool list of an agent is reworked:** each tool shows its description, the

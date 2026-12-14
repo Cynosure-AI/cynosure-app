@@ -42,7 +42,7 @@ describe('ToolSelector', () => {
     expect(wrapper.emitted('update:modelValue')).toEqual([[['builtin::read_file']]])
   })
 
-  test.each(['memory_create', 'memory_patch', 'memory_delete'])('automatically enables %s with a memory folder', async (name) => {
+  test.each(['memory_create', 'memory_patch', 'memory_move', 'memory_delete', 'memory_folder'])('automatically enables %s with a memory folder', async (name) => {
     const store = useAgentStore()
     store.availableTools = [tool(`builtin:memory::${name}`, name)]
     const wrapper = mount(ToolSelector, {

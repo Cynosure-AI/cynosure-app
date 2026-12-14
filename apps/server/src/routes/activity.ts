@@ -134,7 +134,7 @@ function dreamChangeForActivity(change: DreamChange): ActivityDreamChange {
     const revisionLabel = previousRevision !== undefined && revision !== undefined
         ? ` · revision ${previousRevision} → ${revision}`
         : revision !== undefined ? ` · revision ${revision}` : ''
-    const action = change.tool === 'memory_create' ? 'Created' : change.tool === 'memory_delete' ? 'Deleted' : 'Updated'
+    const action = change.tool === 'memory_create' ? 'Created' : change.tool === 'memory_delete' ? 'Deleted' : change.tool === 'memory_move' ? 'Moved' : 'Updated'
     return {
         tool: change.tool,
         output: change.output,

@@ -96,6 +96,8 @@ Thus image/video generation and dedicated transcription are specialized branches
 
 The saved Markdown file is the source of truth. A memory folder (the UI's category/scope) organizes the document and limits which agents or chats can retrieve it. Indexing splits the document into chunks and keeps, per chunk, the original text, its source position, and a search text that prefixes the chunk with its document title and section path. That search text is embedded and BM25-indexed, so every chunk carries its document context; retrieval returns the original chunk as evidence. Embeddings and the lexical index are rebuildable; the Markdown and its revision history remain authoritative.
 
+Where a document belongs is decided in one place, `memory-filing.ts`. Every run with memory write tools and every Dream review gets its guide: the standard layout (`STANDARD_MEMORY_FOLDERS`, also the starter folders), the rules, and the current folders. Change the layout or the rules there, never in a tool or prompt. Moves go through `memory-organize.ts` for both the API and the tools, so a document keeps its identity, revisions and vectors. Folder links use ids, and `syncMemoryFoldersFromFolders` keeps an id when a folder was moved outside the app and its files identify it. Folders of archived projects count as excluded from All Memory; this is derived from the project, not stored on the folder.
+
 ```mermaid
 flowchart TD
   A[Memory folder / category] --> B[Authoritative Markdown document]

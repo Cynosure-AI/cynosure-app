@@ -170,6 +170,7 @@ async function saveSettings(): Promise<void> {
     rootPath: draft.rootPath,
     defaultAgentId: draft.defaultAgentId || null,
     memoryFolderId: draft.memoryFolderId || null,
+    createMemoryFolder: draft.createMemoryFolder,
     color: draft.color,
     icon: draft.icon,
   }
@@ -177,6 +178,8 @@ async function saveSettings(): Promise<void> {
     .filter(([field]) => draft[field as keyof typeof values] !== base[field as keyof typeof values]))
   if (await guarded(async () => {
     await projectsStore.update(projectId.value, changed)
+    // A renamed project takes its memory folder along.
+    if ('name' in changed) void chatStore.loadMemoryFolders()
     resetSettings()
   })) return
   error.value = `Changes were not saved: ${error.value}`
@@ -670,7 +673,6 @@ onBeforeUnmount(stopWaitUpdates)
           <form @submit.prevent="saveSettings">
             <ProjectForm
               v-model="settingsDraft"
-              mode="edit"
               show-instructions
             />
           </form>

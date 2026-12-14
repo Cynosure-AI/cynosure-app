@@ -74,6 +74,7 @@ async function create(): Promise<void> {
       color: draft.value.color,
       icon: draft.value.icon,
       createMemoryFolder: draft.value.createMemoryFolder,
+      ...(draft.value.memoryFolderId ? { memoryFolderId: draft.value.memoryFolderId } : {}),
     })
     createOpen.value = false
     await router.push({ name: 'project-detail', params: { id: project.id } })
@@ -332,10 +333,7 @@ onMounted(() => {
         id="create-project-form"
         @submit.prevent="create"
       >
-        <ProjectForm
-          v-model="draft"
-          mode="create"
-        />
+        <ProjectForm v-model="draft" />
         <p
           v-if="createError"
           role="alert"

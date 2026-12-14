@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildUserContextPrompt, userMemoryFilingHint } from './user-context.js'
+import { buildUserContextPrompt } from './user-context.js'
 import { resolveSystemPromptMessages } from './execution-prompts.js'
 
 describe('user context prompt', () => {
@@ -21,18 +21,6 @@ describe('user context prompt', () => {
 
         expect(buildUserContextPrompt(profile)).toContain('<user_instructions>\nI understand allegories best.\n</user_instructions>')
         expect(buildUserContextPrompt(profile, { includeInstructions: false })).not.toContain('allegories')
-    })
-
-    test('files facts about the user under their name', () => {
-        expect(userMemoryFilingHint('Andi')).toContain('People/Andi')
-        expect(userMemoryFilingHint('')).toBe('')
-    })
-
-    test('files facts about the user in the user folder when the install has one', () => {
-        expect(userMemoryFilingHint('Andi', 'User')).toContain('User/Preferences')
-        expect(userMemoryFilingHint('Andi', 'User')).toContain('about Andi by name')
-        expect(userMemoryFilingHint('Andi', 'User')).not.toContain('People/')
-        expect(userMemoryFilingHint('', 'User')).toContain('belong in User/')
     })
 
     test('is appended after smart tags resolve so user text stays literal', async () => {

@@ -2,13 +2,19 @@ import { existsSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { customAlphabet, nanoid } from 'nanoid'
 import { getDb } from '../../db/database.js'
-import { ensureMemoryFolderPath, ensureMemoryRoot, makeChildFolderPath } from '../memory/memory-folder-directories.js'
+import {
+    PROJECTS_MEMORY_FOLDER,
+    ensureMemoryFolderPath,
+    ensureMemoryRoot,
+    folderPathForDirectory,
+    makeChildFolderPath,
+    type MemoryFolderDirectoryRow,
+} from '../memory/memory-folder-directories.js'
+import { moveMemoryFolder } from '../memory/memory-organize.js'
 import type { ProjectDto, ProjectTaskDto, ProjectTaskStatus } from '@shared/types'
 import { USER_CHANGE, recordBriefRevision, recordTaskEvent, type ProjectChangeContext } from './project-history.js'
 import { removeUnusedAttachmentFiles } from './project-task-attachments.js'
 
-/** Parent memory folder that holds one subfolder per project. */
-export const PROJECTS_MEMORY_FOLDER = 'Projects'
 export const MAX_PROJECT_BRIEF_CHARS = 6000
 export const PROJECT_TASK_STATUSES: readonly ProjectTaskStatus[] = ['todo', 'in_progress', 'blocked', 'done']
 
@@ -21,6 +27,8 @@ interface ProjectRow {
     brief_updated_at: number | null
     root_path: string
     memory_folder_id: string | null
+    /** The linked folder's id, or null when that folder is gone. */
+    existing_memory_folder_id: string | null
     default_agent_id: string | null
     color: string
     icon: string
@@ -63,7 +71,8 @@ export interface CreateProjectInput {
     icon?: string
 }
 
-export type UpdateProjectInput = Partial<Omit<CreateProjectInput, 'createMemoryFolder'>> & {
+/** `createMemoryFolder` links a new `Projects/<name>` folder and wins over `memoryFolderId`. */
+export type UpdateProjectInput = Partial<CreateProjectInput> & {
     archived?: boolean
     sortOrder?: number
     /** The brief the writer last saw; a brief change is rejected when the stored brief differs. */
@@ -87,6 +96,7 @@ export interface ProjectTaskInput {
     conversationId?: string | null
 }
 
+const PROJECT_FOLDER_SQL = '(SELECT f.id FROM memory_folders f WHERE f.id = p.memory_folder_id) AS existing_memory_folder_id'
 const PROJECT_STATS_SQL = `
     (SELECT COUNT(*) FROM conversations c WHERE c.project_id = p.id AND c.temporary = 0) AS conversation_count,
     (SELECT COUNT(*) FROM project_tasks t WHERE t.project_id = p.id AND t.status != 'done') AS open_task_count,
@@ -101,7 +111,7 @@ function rowToProject(row: ProjectRow): ProjectDto {
         brief: row.brief,
         briefUpdatedAt: row.brief_updated_at,
         rootPath: row.root_path,
-        memoryFolderId: row.memory_folder_id,
+        memoryFolderId: row.existing_memory_folder_id,
         defaultAgentId: row.default_agent_id,
         color: row.color,
         icon: row.icon ?? '',
@@ -166,6 +176,10 @@ function assertAgent(id: string | null | undefined): string | null {
     return id
 }
 
+function projectFolderDescription(name: string): string {
+    return `Knowledge for the "${name}" project`
+}
+
 function createProjectMemoryFolder(name: string): string {
     const db = getDb()
     ensureMemoryRoot()
@@ -173,19 +187,38 @@ function createProjectMemoryFolder(name: string): string {
     // Reuse is intentional: recreating a project with the same name reconnects its memory.
     const folder = ensureMemoryFolderPath(db, base)
     if (!folder.description) {
-        db.prepare('UPDATE memory_folders SET description = ? WHERE id = ?').run(`Knowledge for the "${name}" project`, folder.id)
+        db.prepare('UPDATE memory_folders SET description = ? WHERE id = ?').run(projectFolderDescription(name), folder.id)
     }
     return folder.id
 }
 
+/**
+ * Keep `Projects/<name>` in step with a renamed project. Folders the user
+ * picked or moved elsewhere, and names that are already taken, stay as they are.
+ */
+function renameProjectMemoryFolder(project: Pick<ProjectRow, 'id' | 'name' | 'memory_folder_id'>, nextName: string): void {
+    if (!project.memory_folder_id || project.name === nextName) return
+    const db = getDb()
+    const folder = db.prepare('SELECT * FROM memory_folders WHERE id = ?').get(project.memory_folder_id) as MemoryFolderDirectoryRow | undefined
+    if (!folder || db.prepare('SELECT 1 FROM projects WHERE memory_folder_id = ? AND id != ?').get(folder.id, project.id)) return
+    try {
+        if (folderPathForDirectory(folder.directory_path) !== makeChildFolderPath(project.name, PROJECTS_MEMORY_FOLDER)) return
+        moveMemoryFolder(db, folder, makeChildFolderPath(nextName, PROJECTS_MEMORY_FOLDER))
+        db.prepare('UPDATE memory_folders SET description = ? WHERE id = ? AND description = ?')
+            .run(projectFolderDescription(nextName), folder.id, projectFolderDescription(project.name))
+    } catch (error) {
+        console.warn(`[projects] Kept the memory folder name of "${nextName}":`, error instanceof Error ? error.message : error)
+    }
+}
+
 export function listProjects(options: { includeArchived?: boolean } = {}): ProjectDto[] {
     const where = options.includeArchived ? '' : 'WHERE p.archived = 0'
-    const rows = getDb().prepare(`SELECT p.*, ${PROJECT_STATS_SQL} FROM projects p ${where} ORDER BY p.archived ASC, p.sort_order ASC, p.created_at DESC`).all() as ProjectRow[]
+    const rows = getDb().prepare(`SELECT p.*, ${PROJECT_FOLDER_SQL}, ${PROJECT_STATS_SQL} FROM projects p ${where} ORDER BY p.archived ASC, p.sort_order ASC, p.created_at DESC`).all() as ProjectRow[]
     return rows.map(rowToProject)
 }
 
 export function getProject(id: string): ProjectDto | undefined {
-    const row = getDb().prepare(`SELECT p.*, ${PROJECT_STATS_SQL} FROM projects p WHERE p.id = ?`).get(id) as ProjectRow | undefined
+    const row = getDb().prepare(`SELECT p.*, ${PROJECT_FOLDER_SQL}, ${PROJECT_STATS_SQL} FROM projects p WHERE p.id = ?`).get(id) as ProjectRow | undefined
     return row ? rowToProject(row) : undefined
 }
 
@@ -219,6 +252,10 @@ export function updateProject(id: string, input: UpdateProjectInput, context: Pr
     if (briefChanged && input.expectedBrief !== undefined && input.expectedBrief !== existing.brief) {
         throw new BriefConflictError(existing.brief)
     }
+    const name = input.name !== undefined ? requireName(input.name) : existing.name
+    const memoryFolderId = input.createMemoryFolder
+        ? createProjectMemoryFolder(name)
+        : input.memoryFolderId !== undefined ? assertMemoryFolder(input.memoryFolderId) : existing.memory_folder_id
     const brief = briefChanged ? input.brief!.slice(0, MAX_PROJECT_BRIEF_CHARS) : existing.brief
     db.transaction(() => {
         if (briefChanged) {
@@ -228,13 +265,13 @@ export function updateProject(id: string, input: UpdateProjectInput, context: Pr
         }
         db.prepare(`UPDATE projects SET name = ?, description = ?, instructions = ?, brief = ?, brief_updated_at = ?,
             root_path = ?, memory_folder_id = ?, default_agent_id = ?, color = ?, icon = ?, archived = ?, sort_order = ?, updated_at = ? WHERE id = ?`).run(
-            input.name !== undefined ? requireName(input.name) : existing.name,
+            name,
             input.description !== undefined ? input.description.trim() : existing.description,
             input.instructions ?? existing.instructions,
             brief,
             briefChanged ? now : existing.brief_updated_at,
             input.rootPath !== undefined ? normalizeProjectRootPath(input.rootPath) : existing.root_path,
-            input.memoryFolderId !== undefined ? assertMemoryFolder(input.memoryFolderId) : existing.memory_folder_id,
+            memoryFolderId,
             input.defaultAgentId !== undefined ? assertAgent(input.defaultAgentId) : existing.default_agent_id,
             input.color ?? existing.color,
             input.icon !== undefined ? normalizeIcon(input.icon) : existing.icon,
@@ -244,6 +281,7 @@ export function updateProject(id: string, input: UpdateProjectInput, context: Pr
             id,
         )
     })()
+    if (memoryFolderId === existing.memory_folder_id) renameProjectMemoryFolder(existing, name)
     return getProject(id)
 }
 
@@ -290,7 +328,7 @@ export function getConversationProjectId(conversationId: string): string | null 
 export function getProjectForConversation(conversationId: string): ProjectDto | undefined {
     const projectId = getConversationProjectId(conversationId)
     if (!projectId) return undefined
-    const row = getDb().prepare('SELECT * FROM projects WHERE id = ?').get(projectId) as ProjectRow | undefined
+    const row = getDb().prepare(`SELECT p.*, ${PROJECT_FOLDER_SQL} FROM projects p WHERE p.id = ?`).get(projectId) as ProjectRow | undefined
     return row ? rowToProject(row) : undefined
 }
 

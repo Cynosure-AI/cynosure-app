@@ -25,6 +25,7 @@ import {
     MEMORY_READ_TOOL_NAMES,
     MEMORY_TOOL_NAMES,
 } from "./builtin/memory-tools.js";
+import { makeMemoryFolderTool, makeMemoryListTool, makeMemoryMoveTool } from "./builtin/memory-organize-tools.js";
 export { makeSearchAvailableMcpToolsTool } from "./builtin/expand-available-toolset.js";
 
 type BroadcastFn = (event: string, data: unknown) => void;
@@ -129,6 +130,7 @@ const BUILTIN_TOOL_HYDRATORS = {
         folderFilter: ctx.folderFilter,
         assignedFolders: ctx.assignedFolders,
     }),
+    memory_list: (ctx: BuiltInHydrationContext) => makeMemoryListTool({ assignedFolders: ctx.assignedFolders }),
     memory_create: (ctx: BuiltInHydrationContext) => makeMemoryCreateTool({
         assignedFolders: ctx.assignedFolders,
         revisionContext: { source: 'ai', conversationId: ctx.conversationId, agentId: ctx.agentId },
@@ -137,6 +139,8 @@ const BUILTIN_TOOL_HYDRATORS = {
         assignedFolders: ctx.assignedFolders,
         revisionContext: { source: 'ai', conversationId: ctx.conversationId, agentId: ctx.agentId },
     }),
+    memory_move: (ctx: BuiltInHydrationContext) => makeMemoryMoveTool({ assignedFolders: ctx.assignedFolders }),
+    memory_folder: (ctx: BuiltInHydrationContext) => makeMemoryFolderTool({ assignedFolders: ctx.assignedFolders }),
     memory_delete: (ctx: BuiltInHydrationContext) => makeMemoryDeleteTool({
         assignedFolders: ctx.assignedFolders,
         revisionContext: { source: 'ai', conversationId: ctx.conversationId, agentId: ctx.agentId },
@@ -188,16 +192,11 @@ export function isBuiltInMemoryToolKey(toolKey: string): boolean {
 }
 
 export function getBuiltInMemoryToolKeys(): string[] {
-    return [
-        ...getBuiltInMemoryReadToolKeys(),
-        getBuiltInToolKey('memory_create'),
-        getBuiltInToolKey('memory_patch'),
-        getBuiltInToolKey('memory_delete'),
-    ];
+    return MEMORY_TOOL_NAMES.map(getBuiltInToolKey);
 }
 
 export function getBuiltInMemoryReadToolKeys(): string[] {
-    return [...MEMORY_READ_TOOL_NAMES].map(getBuiltInToolKey);
+    return MEMORY_READ_TOOL_NAMES.map(getBuiltInToolKey);
 }
 
 /**
