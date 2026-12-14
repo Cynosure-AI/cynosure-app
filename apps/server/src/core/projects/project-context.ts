@@ -77,7 +77,10 @@ export function buildProjectSystemPrompt(project: ProjectDto, memoryFolders: Mem
         lines.push(`Project directory: ${project.rootPath}. File tools may access it without asking, and shell commands run there unless you pass another cwd.`)
     }
     if (memoryFolders.length) {
-        lines.push(`Project knowledge lives in the memory folder "${memoryFolders[0].folderPath || memoryFolders[0].name}". Store durable project facts there rather than in general folders.`)
+        lines.push(
+            `Project knowledge lives in the memory folder "${memoryFolders[0].folderPath || memoryFolders[0].name}": facts that stay useful, how things work, research, and decisions with their reasons. Use one file per subject, such as "Architecture" or "Decisions".`,
+            'The brief says where the project stands now, the task board what is left to do, and memory what will still matter later; keep each fact in one of them. Facts about the user or other people belong in their own folders.',
+        )
     }
     lines.push(
         'A project brief and open tasks are provided as project state. Treat them as the shared, current picture of the project.',

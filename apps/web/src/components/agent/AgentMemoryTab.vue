@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import IconButton from '@/components/shared/IconButton.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAgentHealthStore } from '../../stores/agent-health.store'
 import { api } from '../../api/client'
 import type { AgentDefinition, MemoryFolder } from '../../api/types'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../shared/BaseButton.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
 import MemoryFolderPicker from '../memory/MemoryFolderPicker.vue'
@@ -113,27 +115,20 @@ onMounted(() => loadFolders())
           </h3>
         </div>
         <div class="flex items-center gap-2">
-          <button
-            class="px-2 py-1 text-xs text-ink-secondary hover:text-theme-200 transition-colors flex items-center gap-1"
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            icon="lucide:external-link"
             @click="goToMemory"
           >
-            <Icon
-              icon="lucide:external-link"
-              class="w-3 h-3"
-            />
             Manage
-          </button>
-          <button
-            :disabled="spacesLoading"
-            class="px-2 py-1.5 text-xs text-ink-secondary hover:text-theme-200 transition-colors"
+          </BaseButton>
+          <IconButton
+            icon="lucide:refresh-cw"
+            label="Reload memory folders"
+            :loading="spacesLoading"
             @click="loadFolders"
-          >
-            <Icon
-              :icon="spacesLoading ? 'lucide:loader-2' : 'lucide:refresh-cw'"
-              class="w-3.5 h-3.5"
-              :class="{ 'animate-spin': spacesLoading }"
-            />
-          </button>
+          />
         </div>
       </div>
       <p class="text-xs text-ink-muted mb-3">
@@ -142,7 +137,7 @@ onMounted(() => loadFolders())
 
       <div
         v-if="missingFolderIds.length"
-        class="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3"
+        class="mb-3 rounded-lg border border-status-warning/30 bg-status-warning/5 px-4 py-3"
       >
         <div class="flex items-start gap-2">
           <Icon
@@ -150,17 +145,17 @@ onMounted(() => loadFolders())
             class="mt-0.5 h-4 w-4 shrink-0 text-status-warning"
           />
           <div class="min-w-0 flex-1">
-            <p class="text-xs font-medium text-amber-300">
+            <p class="text-xs font-medium text-status-warning">
               {{ missingFolderIds.length }} assigned memory folder{{ missingFolderIds.length > 1 ? 's' : '' }} unavailable
             </p>
-            <p class="mt-0.5 text-[11px] text-status-warning/60">
+            <p class="mt-0.5 text-xs text-status-warning">
               These folders are assigned to this agent but no longer found in Memory.
             </p>
             <div class="mt-2 flex flex-wrap gap-1.5">
               <span
                 v-for="id in missingFolderIds"
                 :key="id"
-                class="inline-flex max-w-full items-center gap-1 break-all rounded bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-300/80"
+                class="inline-flex max-w-full items-center gap-1 break-all rounded bg-status-warning/10 px-2 py-0.5 font-mono text-xs text-status-warning"
               >
                 <Icon
                   icon="lucide:folder-x"
@@ -170,7 +165,7 @@ onMounted(() => loadFolders())
               </span>
             </div>
             <button
-              class="mt-2.5 flex items-center gap-1 text-[11px] font-medium text-status-warning transition-colors hover:text-amber-300"
+              class="hit-area mt-2.5 flex items-center gap-1 text-xs font-medium text-status-warning transition-colors hover:underline"
               @click="removeMissingFolders"
             >
               <Icon

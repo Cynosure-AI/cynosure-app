@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, toRef, watch } from "vue";
+import { ref, computed, onUnmounted, toRef, watch } from "vue";
 import { api } from "../../api/client";
 import type { MemoryFolder, MemoryFileStatus, MemoryFileSearchResult, MemoryIndexJob } from "../../api/types";
 import { Icon } from "@iconify/vue";
+import FormField from "../shared/FormField.vue";
+import TextField from "../shared/TextField.vue";
+import BaseButton from "../shared/BaseButton.vue";
+import IconButton from "../shared/IconButton.vue";
 import MemoryDocumentEditor from "./MemoryDocumentEditor.vue";
 import type { Column } from "../shared/DataTable.vue";
 import { useMemoryDocumentJobs } from "../../composables/useMemoryDocumentJobs";
@@ -12,8 +16,10 @@ import MemoryExplorerContextMenu from "./MemoryExplorerContextMenu.vue";
 import MemoryExplorerBrowser from "./MemoryExplorerBrowser.vue";
 import MemoryExplorerSearchStatus from "./MemoryExplorerSearchStatus.vue";
 import MemoryExplorerToolbar from "./MemoryExplorerToolbar.vue";
-import MemoryLargeIndexWarning from "./MemoryLargeIndexWarning.vue";
+import MemorySelectionBar from "./MemorySelectionBar.vue";
+import { useSelection } from "../../composables/useSelection";
 import ModalDialog from "../shared/ModalDialog.vue";
+import MenuItem from "../shared/MenuItem.vue";
 import SplitButton from "../shared/SplitButton.vue";
 import type {
   DocumentDragPayload,
@@ -24,6 +30,7 @@ import type {
   GlobalDocumentRow,
   UploadResult,
 } from "./memory-file-explorer-types";
+import { askConfirm } from "../../composables/useConfirm";
 
 const DOCUMENT_DRAG_MIME = "application/x-cynosure-memory-documents";
 
@@ -64,11 +71,11 @@ const bulkQueueing = ref(false);
 const bulkIndexFeedback = ref("");
 let folderJobPollTimer: ReturnType<typeof setInterval> | null = null;
 let folderJobPollInFlight = false;
-const gridSelectionAnchor = ref<string | null>(null);
 const deleting = ref(false);
 const forgettingMemories = ref(false);
 const moving = ref(false);
 const showMoveDialog = ref(false);
+const moveError = ref("");
 const moveContextFile = ref<MemoryFileStatus | null>(null);
 const savedExplorerView = localStorage.getItem(EXPLORER_VIEW_KEY);
 const explorerView = ref<"list" | "grid">(
@@ -100,9 +107,6 @@ const creatingFile = ref(false);
 const uploading = ref(false);
 const uploadProgress = ref({ current: 0, total: 0 });
 const uploadResults = ref<UploadResult[]>([]);
-const showLargeChunkWarning = ref(false);
-const largeChunkWarningFiles = ref<MemoryFileStatus[]>([]);
-let pendingIndexAction: (() => Promise<void>) | null = null;
 
 // Search + pagination
 const searchQuery = ref("");
@@ -198,7 +202,7 @@ async function copyCurrentFolderPath(): Promise<void> {
 
 function navigateHistory(offset: -1 | 1): void {
   if (editorFileName.value) {
-    closeEditor();
+    void leaveEditor();
     return;
   }
   const nextIndex = folderHistoryIndex.value + offset;
@@ -208,14 +212,14 @@ function navigateHistory(offset: -1 | 1): void {
   emit("navigateFolder", folderId);
 }
 
-function navigateHome(): void {
-  closeEditor();
+async function navigateHome(): Promise<void> {
+  if (!await leaveEditor()) return;
   if (rootFolder.value && rootFolder.value.id !== props.folderId) emit("navigateFolder", rootFolder.value.id);
 }
 
-function navigateBreadcrumb(folderId?: string): void {
-  if (folderId) closeEditor();
-  if (folderId && folderId !== props.folderId) emit("navigateFolder", folderId);
+async function navigateBreadcrumb(folderId?: string): Promise<void> {
+  if (!folderId || !await leaveEditor()) return;
+  if (folderId !== props.folderId) emit("navigateFolder", folderId);
 }
 
 function setExplorerView(view: "list" | "grid"): void {
@@ -273,27 +277,6 @@ function isExplorerRowSelectable(item: ExplorerRow): boolean {
   return item.kind === "folder" || (item.kind === "file" && item.supported);
 }
 
-function toggleGridSelection(item: ExplorerRow, event: MouseEvent): void {
-  if (!isExplorerRowSelectable(item)) return;
-  const next = new Set(selectedExplorerIds.value);
-  const anchorIndex = gridSelectionAnchor.value
-    ? documentRows.value.findIndex((candidate) => candidate.id === gridSelectionAnchor.value)
-    : -1;
-  const clickedIndex = documentRows.value.findIndex((candidate) => candidate.id === item.id);
-  if (event.shiftKey && anchorIndex >= 0 && clickedIndex >= 0) {
-    const start = Math.min(anchorIndex, clickedIndex);
-    const end = Math.max(anchorIndex, clickedIndex);
-    for (const candidate of documentRows.value.slice(start, end + 1)) {
-      if (isExplorerRowSelectable(candidate)) next.add(candidate.id);
-    }
-  } else {
-    if (next.has(item.id)) next.delete(item.id);
-    else next.add(item.id);
-  }
-  if (!event.shiftKey || anchorIndex < 0) gridSelectionAnchor.value = item.id;
-  selectedExplorerIds.value = [...next];
-}
-
 function rowForFolder(folder: MemoryFolder): FolderRow {
   return documentRows.value.find((item): item is FolderRow => item.kind === "folder" && item.folder.id === folder.id)!;
 }
@@ -329,14 +312,12 @@ function openContextMenu(
   item: MemoryFolder | MemoryFileStatus,
 ): void {
   event.preventDefault();
-  const menuWidth = 240;
-  const menuHeight = kind === "folder" ? 248 : 286;
   contextMenu.value = {
     kind,
     folder: kind === "folder" ? item as MemoryFolder : undefined,
     file: kind === "document" ? item as MemoryFileStatus : undefined,
-    x: Math.min(event.clientX, window.innerWidth - menuWidth - 8),
-    y: Math.min(event.clientY, window.innerHeight - menuHeight - 8),
+    x: event.clientX,
+    y: event.clientY,
   };
 }
 
@@ -426,16 +407,9 @@ const searchColumns = computed(() => semanticSearch.value
   ? [...globalColumns.slice(0, 2), semanticMatchColumn, ...globalColumns.slice(2)]
   : globalColumns);
 
-const allFilteredSelected = computed(
-  () => {
-    const selectable = documentRows.value.filter(isExplorerRowSelectable);
-    return selectable.length > 0 && selectable.every((item) => item.kind === "folder"
-      ? selectedFolders.value.has(item.folder.id)
-      : item.kind === "file" && selectedFiles.value.has(item.fileName));
-  },
-);
 const selectedItemCount = computed(() => selectedFiles.value.size + selectedFolders.value.size);
-const selectableRowCount = computed(() => documentRows.value.filter(isExplorerRowSelectable).length);
+const selectableRowIds = computed(() => documentRows.value.filter(isExplorerRowSelectable).map((item) => item.id));
+const selection = useSelection(() => selectableRowIds.value, selectedExplorerIds);
 
 const supportedFiles = computed(() => files.value.filter((f) => f.supported));
 const needsAttentionCount = computed(
@@ -524,29 +498,18 @@ function estimatedChunks(file: MemoryFileStatus): number {
   return file.estimatedChunkCount ?? file.chunkCount ?? 0;
 }
 
-async function confirmLargeIndex(): Promise<void> {
-  const action = pendingIndexAction;
-  pendingIndexAction = null;
-  showLargeChunkWarning.value = false;
-  largeChunkWarningFiles.value = [];
-  await action?.();
-}
-
-function cancelLargeIndex(): void {
-  pendingIndexAction = null;
-  showLargeChunkWarning.value = false;
-  largeChunkWarningFiles.value = [];
-}
-
 async function indexWithWarning(candidates: MemoryFileStatus[], action: () => Promise<void>): Promise<void> {
   const largeFiles = candidates.filter((file) => estimatedChunks(file) > LARGE_CHUNK_WARNING_THRESHOLD);
-  if (!largeFiles.length) {
-    await action();
-    return;
-  }
-  largeChunkWarningFiles.value = largeFiles;
-  pendingIndexAction = action;
-  showLargeChunkWarning.value = true;
+  if (largeFiles.length && !await askConfirm({
+    title: largeFiles.length === 1 ? "Index a large document?" : `Index ${largeFiles.length} large documents?`,
+    message: largeFiles.length === 1
+      ? `${largeFiles[0].fileName} is estimated to produce ${estimatedChunks(largeFiles[0])} chunks.`
+      : `${largeFiles.length} files are each estimated to produce more than ${LARGE_CHUNK_WARNING_THRESHOLD} chunks.`,
+    detail: "Very large documents can crowd out others in search results. They also take longer to embed and can cost more.",
+    confirmLabel: "Index anyway",
+    tone: "warning",
+  })) return;
+  await action();
 }
 
 async function reindexAll(): Promise<void> {
@@ -679,19 +642,9 @@ async function refreshTrackedFolderJobs(): Promise<void> {
   }
 }
 
-function selectAllOnPage() {
-  selectedExplorerIds.value = visibleDocumentRows.value.filter(isExplorerRowSelectable).map((item) => item.id);
-}
-
-function selectAll() {
-  selectedFolders.value = new Set(childFolders.value.map((folder) => folder.id));
-  selectedFiles.value = new Set(filteredFiles.value.filter((f) => f.supported).map((f) => f.fileName));
-}
-
 function clearSelection(): void {
   selectedFiles.value = new Set();
   selectedFolders.value = new Set();
-  gridSelectionAnchor.value = null;
 }
 
 function selectedFolderScope(): MemoryFolder[] {
@@ -716,10 +669,11 @@ async function resolveSelectedFileGroups(targetFile?: MemoryFileStatus): Promise
   return groups;
 }
 
+/** Folders shown as move targets: everything in scope except the folders being moved. */
 const moveTargetSpaces = computed(() => {
-  if (moveContextFile.value) return scopedSpaces.value.filter((candidate) => candidate.id !== props.folderId);
+  if (moveContextFile.value) return scopedSpaces.value;
   const selected = props.spaces.filter((folder) => selectedFolders.value.has(folder.id));
-  return scopedSpaces.value.filter((candidate) => candidate.id !== props.folderId && !selected.some((folder) =>
+  return scopedSpaces.value.filter((candidate) => !selected.some((folder) =>
     candidate.id === folder.id || Boolean(folder.folderPath && candidate.folderPath.startsWith(`${folder.folderPath}/`)),
   ));
 });
@@ -782,6 +736,7 @@ async function moveSelectedFiles(targetFolderId: string) {
   const target = props.spaces.find((folder) => folder.id === targetFolderId);
   if (!target) return;
   moving.value = true;
+  moveError.value = "";
   try {
     if (targetFile) {
       await api.memoryFolders.moveDocuments(props.folderId, [targetFile.fileName], targetFolderId);
@@ -805,7 +760,7 @@ async function moveSelectedFiles(targetFolderId: string) {
     moveContextFile.value = null;
     emit("spacesChanged");
   } catch (cause) {
-    reportActionError("Move", cause);
+    moveError.value = `Move failed: ${cause instanceof Error ? cause.message : String(cause)}`;
     void loadFiles();
   }
   moving.value = false;
@@ -818,6 +773,8 @@ function openContextMove(file: MemoryFileStatus): void {
 }
 
 function closeMoveDialog(): void {
+  if (moving.value) return;
+  moveError.value = "";
   showMoveDialog.value = false;
   moveContextFile.value = null;
 }
@@ -927,6 +884,7 @@ async function createFile(): Promise<void> {
 }
 
 const editorFileName = ref("");
+const documentEditor = ref<InstanceType<typeof MemoryDocumentEditor> | null>(null);
 
 function openEditor(fileName: string) {
   const file = files.value.find((f) => f.fileName === fileName);
@@ -941,6 +899,13 @@ function openDocument(fileName: string) {
 
 function closeEditor() {
   editorFileName.value = "";
+}
+
+/** Closes the open document, after asking about unsaved changes. */
+async function leaveEditor(): Promise<boolean> {
+  if (documentEditor.value && !await documentEditor.value.confirmLeave()) return false;
+  closeEditor();
+  return true;
 }
 
 function openGlobalResult(file: GlobalDocumentRow) {
@@ -1010,7 +975,7 @@ function folderIndexSummary(folder: MemoryFolder): {
     return {
       label: `${indexed}/${total} Partially Indexed · Indexing…`,
       icon: "lucide:loader-2",
-      colorClass: "text-orange-400",
+      colorClass: "text-status-warning",
       ratio: total ? indexed / total : 0,
     };
   }
@@ -1019,7 +984,7 @@ function folderIndexSummary(folder: MemoryFolder): {
     return { label: "Empty", icon: "lucide:circle-dashed", colorClass: "text-ink-faint", ratio: 0 };
   }
   if (indexed >= total) {
-    return { label: "Indexed", icon: "lucide:check-circle", colorClass: "text-status-green", ratio: 1 };
+    return { label: "Indexed", icon: "lucide:check-circle", colorClass: "text-status-success", ratio: 1 };
   }
   if (indexed > 0) {
     return {
@@ -1095,30 +1060,15 @@ watch([searchQuery, () => props.folderId, semanticSearch], ([query]) => {
   }, 200);
 }, { immediate: true });
 
-function handleExplorerPointerDown(event: MouseEvent): void {
-  if (!(event.target as HTMLElement).closest("[data-memory-context-menu]")) closeContextMenu();
-}
-
-function handleExplorerKeydown(event: KeyboardEvent): void {
-  if (event.key === "Escape") closeContextMenu();
-}
-
-onMounted(() => {
-  document.addEventListener("mousedown", handleExplorerPointerDown);
-  window.addEventListener("keydown", handleExplorerKeydown);
-});
-
 onUnmounted(() => {
   stopFolderJobPolling();
   if (globalSearchTimer !== null) window.clearTimeout(globalSearchTimer);
   if (pathCopiedTimer !== null) window.clearTimeout(pathCopiedTimer);
   window.clearInterval(dreamIndicatorTimer);
   unsubscribeDreamUpdate();
-  document.removeEventListener("mousedown", handleExplorerPointerDown);
-  window.removeEventListener("keydown", handleExplorerKeydown);
 });
 
-defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
+defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument, leaveEditor });
 </script>
 
 <template>
@@ -1138,73 +1088,50 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
         v-if="!editorFileName"
         #path-actions
       >
-        <button
-          type="button"
-          class="ml-1 shrink-0 rounded p-1 text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200"
+        <IconButton
+          :icon="pathCopied ? 'lucide:check' : 'lucide:clipboard'"
+          label="Copy current folder path"
+          size="sm"
+          class="ml-1"
           :title="pathCopied ? 'Path copied' : 'Copy folder path'"
-          aria-label="Copy current folder path"
           @click="copyCurrentFolderPath"
-        >
-          <Icon
-            :icon="pathCopied ? 'lucide:check' : 'lucide:clipboard'"
-            class="h-3.5 w-3.5"
-          />
-        </button>
-        <button
-          type="button"
+        />
+        <IconButton
+          icon="lucide:pencil"
+          :label="currentSpace?.isUncategorized ? 'Memory root cannot be edited' : currentIsLocked ? `The ${lockedReason} cannot be edited here` : `Edit ${currentSpace?.name || 'folder'}`"
+          size="sm"
           :disabled="currentIsLocked"
           :title="currentIsLocked ? `Cannot edit the ${lockedReason}` : 'Edit folder'"
-          :aria-label="currentSpace?.isUncategorized ? 'Memory root cannot be edited' : currentIsLocked ? `The ${lockedReason} cannot be edited here` : `Edit ${currentSpace?.name || 'folder'}`"
-          class="shrink-0 rounded p-1 text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200 disabled:cursor-not-allowed disabled:opacity-30"
           @click="emit('editSpace')"
-        >
-          <Icon
-            icon="lucide:pencil"
-            class="h-3.5 w-3.5"
-          />
-        </button>
-        <button
-          type="button"
+        />
+        <IconButton
+          icon="lucide:trash-2"
+          :label="currentSpace?.isUncategorized ? 'Uncategorized memory cannot be removed' : currentIsLocked ? `The ${lockedReason} cannot be removed here` : `Remove ${currentSpace?.name || 'folder'}`"
+          variant="danger"
+          size="sm"
           :disabled="currentIsLocked"
           :title="currentIsLocked ? `Cannot remove the ${lockedReason}` : 'Remove folder'"
-          :aria-label="currentSpace?.isUncategorized ? 'Uncategorized memory cannot be removed' : currentIsLocked ? `The ${lockedReason} cannot be removed here` : `Remove ${currentSpace?.name || 'folder'}`"
-          class="shrink-0 rounded p-1 text-ink-muted transition-colors hover:bg-theme-800 hover:text-status-danger disabled:cursor-not-allowed disabled:opacity-30"
           @click="emit('deleteSpace')"
-        >
-          <Icon
-            icon="lucide:trash-2"
-            class="h-3.5 w-3.5"
-          />
-        </button>
+        />
       </template>
       <template
         v-if="!editorFileName"
         #actions
       >
-        <button
+        <BaseButton
           v-if="currentSpace"
-          type="button"
-          class="flex items-center gap-2 rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-sm text-theme-300 transition-colors hover:bg-table-hover"
+          icon="lucide:file-plus-2"
           @click="openNewFileDialog"
         >
-          <Icon
-            icon="lucide:file-plus-2"
-            class="h-4 w-4 text-accent-fg"
-          />
           New file
-        </button>
-        <button
+        </BaseButton>
+        <BaseButton
           v-if="currentSpace"
-          type="button"
-          class="flex items-center gap-2 rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-sm text-theme-300 transition-colors hover:bg-table-hover"
+          icon="lucide:folder-plus"
           @click="emit('createFolder', currentSpace)"
         >
-          <Icon
-            icon="lucide:folder-plus"
-            class="h-4 w-4 text-status-warning"
-          />
           New folder
-        </button>
+        </BaseButton>
         <SplitButton
           v-if="recursiveNeedsAttentionCount > 0 || bulkIndexProcessing"
           title="Indexing files makes them available for semantic searching."
@@ -1221,19 +1148,13 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
             :class="{ 'animate-spin': bulkIndexProcessing }"
           />
           {{ bulkQueueing ? 'Adding to queue…' : bulkIndexProcessing ? 'Processing…' : currentIndexLabel }}
-          <template #menu="{ close }">
-            <button
-              type="button"
-              role="menuitem"
-              class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-theme-200 hover:bg-theme-800 focus:outline-none focus-visible:bg-theme-800"
-              @click="close(); reindexAllIncludingSubfolders()"
+          <template #menu>
+            <MenuItem
+              icon="lucide:folders"
+              @select="reindexAllIncludingSubfolders"
             >
-              <Icon
-                icon="lucide:folders"
-                class="h-4 w-4 shrink-0 text-accent-fg"
-              />
               {{ recursiveIndexLabel }}
-            </button>
+            </MenuItem>
           </template>
         </SplitButton>
         <span
@@ -1241,18 +1162,14 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
           role="status"
           class="text-xs text-accent-fg"
         >{{ bulkIndexFeedback }}</span>
-        <button
+        <BaseButton
+          icon="lucide:upload"
+          :loading="uploading"
           :disabled="uploading"
-          class="flex items-center gap-2 rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-sm text-theme-300 transition-colors hover:bg-table-hover disabled:opacity-50"
           @click="fileInput?.click()"
         >
-          <Icon
-            :icon="uploading ? 'lucide:loader-2' : 'lucide:upload'"
-            class="w-4 h-4"
-            :class="{ 'animate-spin': uploading }"
-          />
           Upload
-        </button>
+        </BaseButton>
       </template>
     </MemoryExplorerHeader>
 
@@ -1282,17 +1199,13 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
         class="mt-0.5 h-3.5 w-3.5 shrink-0"
       />
       <span class="min-w-0 flex-1 break-words">{{ actionError }}</span>
-      <button
-        type="button"
-        class="shrink-0 rounded px-1.5 py-0.5 transition-colors hover:bg-red-500/10"
-        aria-label="Dismiss error"
+      <IconButton
+        icon="lucide:x"
+        label="Dismiss error"
+        variant="danger"
+        size="sm"
         @click="actionError = ''"
-      >
-        <Icon
-          icon="lucide:x"
-          class="h-3.5 w-3.5"
-        />
-      </button>
+      />
     </div>
 
     <MemoryExplorerToolbar
@@ -1304,27 +1217,8 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
       :folder-count="childFolders.length"
       :file-count="files.length"
       :running-job-count="runningJobs.length"
-      :selected-count="selectedItemCount"
-      :row-count="documentRows.length"
-      :selectable-count="selectableRowCount"
-      :all-selected="allFilteredSelected"
-      :space-count="scopedSpaces.length"
-      :selected-folder-count="selectedFolders.size"
-      :can-index="selectedSearchIndexFiles.length > 0"
-      :index-idle-count="selectedSearchIndexIdleCount"
-      :can-forget="canForgetSelected"
-      :moving="moving"
-      :forgetting="forgettingMemories"
-      :deleting="deleting"
       :files-loading="filesLoading"
       @update:view="setExplorerView"
-      @select-page="selectAllOnPage"
-      @select-all="selectAll"
-      @move="showMoveDialog = true"
-      @index="makeSearchableSelected()"
-      @forget="forgetSelectedMemories()"
-      @remove="deleteSelectedFiles()"
-      @clear-selection="clearSelection"
       @refresh="loadFiles"
     />
 
@@ -1345,7 +1239,6 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
       :columns="columns"
       :selected-files="selectedFiles"
       :selected-folders="selectedFolders"
-      :selected-item-count="selectedItemCount"
       :highlighted-folder-id="highlightedFolderId"
       :drop-target-folder-id="dropTargetFolderId"
       :is-row-selectable="isExplorerRowSelectable"
@@ -1363,7 +1256,7 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
       @open-folder="openFolder"
       @open-document="(fileName, event) => !isRepeatClick(event) && openEditor(fileName)"
       @open-context-menu="openContextMenu"
-      @toggle-grid-selection="toggleGridSelection"
+      @toggle-grid-selection="(item, range) => selection.toggle(item.id, range)"
       @folder-drag-over="onFolderDocumentDragOver"
       @folder-drag-leave="onFolderDocumentDragLeave"
       @folder-drop="onFolderDocumentDrop"
@@ -1378,6 +1271,25 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
       @visible-items-change="visibleDocumentRows = $event"
       @new-file="openNewFileDialog"
       @upload="fileInput?.click()"
+    />
+
+    <MemorySelectionBar
+      v-if="!editorFileName && !searchQuery.trim()"
+      :count="selectedItemCount"
+      :total="selectableRowIds.length"
+      :can-move="scopedSpaces.length > 1"
+      :can-index="selectedSearchIndexFiles.length > 0 || selectedFolders.size > 0"
+      :indexing="selectedFolders.size === 0 && selectedSearchIndexIdleCount === 0"
+      :can-forget="canForgetSelected"
+      :moving="moving"
+      :forgetting="forgettingMemories"
+      :deleting="deleting"
+      @select-all="selection.selectAll"
+      @clear="clearSelection"
+      @move="showMoveDialog = true"
+      @index="makeSearchableSelected()"
+      @forget="forgetSelectedMemories()"
+      @remove="deleteSelectedFiles()"
     />
 
     <MemoryExplorerContextMenu
@@ -1398,6 +1310,7 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
 
     <MemoryDocumentEditor
       v-if="editorFileName"
+      ref="documentEditor"
       :folder-id="folderId"
       :source-file="editorFileName"
       @close="closeEditor"
@@ -1411,54 +1324,34 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
       @close="!creatingFile && (showNewFileDialog = false)"
     >
       <form @submit.prevent="createFile">
-        <label
-          for="new-memory-file-name"
-          class="mb-2 block text-sm text-theme-300"
-        >File name</label>
-        <input
-          id="new-memory-file-name"
-          v-model="newFileName"
-          type="text"
-          class="w-full rounded-lg border border-theme-700 bg-theme-950 px-3 py-2 text-sm text-theme-200 focus:outline-none focus:border-accent-500"
-          :disabled="creatingFile"
+        <FormField
+          label="File name"
+          hint="Files are created as Markdown unless you use a .txt extension."
+          :error="newFileError"
         >
-        <p class="mt-2 text-xs text-ink-muted">
-          Files are created as Markdown unless you use a .txt extension.
-        </p>
-        <p
-          v-if="newFileError"
-          role="alert"
-          class="mt-2 text-sm text-status-danger"
-        >
-          {{ newFileError }}
-        </p>
+          <TextField
+            v-model="newFileName"
+            :disabled="creatingFile"
+          />
+        </FormField>
         <div class="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            class="rounded-lg px-3 py-2 text-sm text-ink-secondary hover:bg-theme-800 hover:text-theme-200"
+          <BaseButton
+            variant="ghost"
             :disabled="creatingFile"
             @click="showNewFileDialog = false"
           >
             Cancel
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
             type="submit"
-            class="rounded-lg accent-action bg-accent-500 px-3 py-2 text-sm font-medium text-accent-on hover:bg-accent-400 disabled:opacity-50"
+            variant="primary"
             :disabled="creatingFile"
           >
             {{ creatingFile ? 'Creating…' : 'Create file' }}
-          </button>
+          </BaseButton>
         </div>
       </form>
     </ModalDialog>
-
-    <MemoryLargeIndexWarning
-      :show="showLargeChunkWarning"
-      :files="largeChunkWarningFiles"
-      :threshold="LARGE_CHUNK_WARNING_THRESHOLD"
-      @confirm="confirmLargeIndex"
-      @cancel="cancelLargeIndex"
-    />
 
     <!-- Hidden file input -->
     <input
@@ -1476,6 +1369,7 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument });
       :selected-count="moveContextFile ? 1 : selectedItemCount"
       :spaces="moveTargetSpaces"
       :moving="moving"
+      :error="moveError"
       @close="closeMoveDialog"
       @move="moveSelectedFiles"
     />

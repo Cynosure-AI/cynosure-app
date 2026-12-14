@@ -4,10 +4,11 @@ import { api } from '../../api/client'
 import type { MetricsSummary } from '../../api/types'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { Icon } from '@iconify/vue'
-import ModalDialog from './ModalDialog.vue'
+import BaseButton from './BaseButton.vue'
 import DailyActivityChart from './DailyActivityChart.vue'
 import HoverTooltip from './HoverTooltip.vue'
 import BaseCard from './BaseCard.vue'
+import { askConfirm } from '../../composables/useConfirm'
 
 const agentDefs = useAgentDefinitionsStore()
 
@@ -86,27 +87,15 @@ function formatCost(cost: number | null): string {
   return '$' + cost.toFixed(2)
 }
 
-const showResetModal = ref(false)
-const resetting = ref(false)
-const resetError = ref('')
-
-function openResetModal(): void {
-  resetError.value = ''
-  showResetModal.value = true
-}
-
-async function confirmReset(): Promise<void> {
-  resetting.value = true
-  resetError.value = ''
-  try {
-    await api.metrics.reset()
-    showResetModal.value = false
-    await loadMetrics()
-  } catch (error) {
-    resetError.value = `Usage data was not reset: ${error instanceof Error ? error.message : 'unknown error'}`
-  } finally {
-    resetting.value = false
-  }
+function resetMetrics(): void {
+  void askConfirm({
+    title: 'Reset usage metrics?',
+    message: 'All usage recorded so far is cleared, and counting starts again from now. Your chats are not affected.',
+    confirmLabel: 'Reset usage',
+    tone: 'danger',
+    icon: 'lucide:rotate-ccw',
+    action: () => api.metrics.reset(),
+  }).then((reset) => { if (reset) void loadMetrics() })
 }
 </script>
 
@@ -130,54 +119,19 @@ async function confirmReset(): Promise<void> {
           {{ d }}d
         </button>
       </div>
-      <button
-        class="flex items-center gap-1.5 px-2.5 py-1 text-xs text-ink-muted hover:text-status-danger border border-transparent hover:border-red-500/30 hover:bg-red-500/10 rounded-md transition-colors"
+      <BaseButton
+        variant="danger-soft"
+        size="sm"
+        icon="lucide:rotate-ccw"
         title="Reset usage metrics"
-        @click="openResetModal"
+        @click="resetMetrics"
       >
-        <Icon
-          icon="lucide:rotate-ccw"
-          class="w-3.5 h-3.5"
-        />
         Reset
-      </button>
+      </BaseButton>
     </div>
   </div>
 
   <!-- Reset confirmation modal -->
-  <ModalDialog
-    :show="showResetModal"
-    title="Reset Usage Metrics"
-    icon="lucide:rotate-ccw"
-    icon-color="red"
-    @close="showResetModal = false"
-  >
-    <p class="text-sm text-ink-secondary">
-      This will clear all recorded usage data up to this point. New metrics will be tracked from now on. Your chat history is not affected.
-    </p>
-    <p
-      v-if="resetError"
-      class="mt-3 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-xs text-status-danger"
-      role="alert"
-    >
-      {{ resetError }}
-    </p>
-    <template #actions>
-      <button
-        :disabled="resetting"
-        class="w-full px-4 py-2.5 bg-red-600 hover:bg-red-500 disabled:bg-theme-700 disabled:text-ink-muted text-white text-sm font-medium rounded-xl transition-colors"
-        @click="confirmReset"
-      >
-        {{ resetting ? 'Resetting...' : 'Reset Usage' }}
-      </button>
-      <button
-        class="w-full px-4 py-2.5 bg-theme-800 hover:bg-theme-700 text-theme-300 text-sm rounded-xl transition-colors border border-theme-700"
-        @click="showResetModal = false"
-      >
-        Cancel
-      </button>
-    </template>
-  </ModalDialog>
 
   <!-- Loading / Error -->
   <div
@@ -203,7 +157,7 @@ async function confirmReset(): Promise<void> {
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
       <HoverTooltip>
         <BaseCard class="p-4 w-full">
-          <div class="text-[11px] text-ink-muted uppercase tracking-wider mb-1">
+          <div class="text-xs text-ink-muted uppercase tracking-wider mb-1">
             Conversations
           </div>
           <div class="text-xl font-semibold text-theme-100">
@@ -217,14 +171,14 @@ async function confirmReset(): Promise<void> {
           <div class="text-ink-secondary">
             Total: {{ metrics.totals.conversations.toLocaleString() }}
           </div>
-          <div class="text-ink-muted text-[10px] mt-1">
+          <div class="text-ink-muted text-xs mt-1">
             Unique chat sessions in the selected period
           </div>
         </template>
       </HoverTooltip>
       <HoverTooltip>
         <BaseCard class="p-4 w-full">
-          <div class="text-[11px] text-ink-muted uppercase tracking-wider mb-1">
+          <div class="text-xs text-ink-muted uppercase tracking-wider mb-1">
             Messages
           </div>
           <div class="text-xl font-semibold text-theme-100">
@@ -238,20 +192,20 @@ async function confirmReset(): Promise<void> {
           <div class="text-ink-secondary">
             Total: {{ metrics.totals.messages.toLocaleString() }}
           </div>
-          <div class="text-ink-muted text-[10px] mt-1">
+          <div class="text-ink-muted text-xs mt-1">
             User + assistant messages across all conversations
           </div>
         </template>
       </HoverTooltip>
       <HoverTooltip>
         <BaseCard class="p-4 w-full">
-          <div class="text-[11px] text-ink-muted uppercase tracking-wider mb-1">
+          <div class="text-xs text-ink-muted uppercase tracking-wider mb-1">
             Total Tokens
           </div>
           <div class="text-xl font-semibold text-theme-100">
             {{ formatNumber(metrics.totals.totalTokens) }}
           </div>
-          <div class="text-[10px] text-ink-faint mt-0.5">
+          <div class="text-xs text-ink-faint mt-0.5">
             {{ formatNumber(metrics.totals.promptTokens) }} in · {{ formatNumber(metrics.totals.completionTokens) }} out
           </div>
         </BaseCard>
@@ -278,7 +232,7 @@ async function confirmReset(): Promise<void> {
       </HoverTooltip>
       <HoverTooltip>
         <BaseCard class="p-4 w-full">
-          <div class="text-[11px] text-ink-muted uppercase tracking-wider mb-1">
+          <div class="text-xs text-ink-muted uppercase tracking-wider mb-1">
             Est. Cost
           </div>
           <div
@@ -287,7 +241,7 @@ async function confirmReset(): Promise<void> {
           >
             {{ formatCost(metrics.totals.estimatedCost) }}
           </div>
-          <div class="text-[10px] text-ink-faint mt-0.5">
+          <div class="text-xs text-ink-faint mt-0.5">
             {{ metrics.totals.avgLatencyMs.toLocaleString() }}ms avg latency
           </div>
         </BaseCard>
@@ -313,7 +267,7 @@ async function confirmReset(): Promise<void> {
           <div class="flex justify-between text-ink-secondary">
             <span>Avg latency</span><span class="text-theme-300">{{ metrics.totals.avgLatencyMs.toLocaleString() }}ms</span>
           </div>
-          <div class="text-ink-muted text-[10px] mt-1">
+          <div class="text-ink-muted text-xs mt-1">
             Cost estimates via models.dev pricing data
           </div>
         </template>
@@ -323,7 +277,7 @@ async function confirmReset(): Promise<void> {
     <!-- Cost attribution -->
     <p
       v-if="metrics.totals.estimatedCost !== null"
-      class="text-[10px] text-ink-faint mb-4 -mt-4 text-right"
+      class="text-xs text-ink-faint mb-4 -mt-4 text-right"
     >
       Cost estimates via
       <a
@@ -369,15 +323,15 @@ async function confirmReset(): Promise<void> {
             </div>
             <div class="w-full h-1.5 bg-theme-800 rounded-full overflow-hidden">
               <div
-                class="h-full bg-emerald-500/70 rounded-full"
+                class="h-full bg-hue-green/70 rounded-full"
                 :style="{ width: (m.requestCount / maxModelRequests * 100) + '%' }"
               />
             </div>
-            <div class="text-[10px] text-ink-faint mt-0.5">
+            <div class="text-xs text-ink-faint mt-0.5">
               {{ m.provider }} · {{ formatNumber(m.totalPromptTokens + m.totalCompletionTokens) }} tokens
               <span
                 v-if="m.estimatedCost !== null"
-                class="text-status-warning/80 ml-1"
+                class="text-status-warning ml-1"
               >· {{ formatCost(m.estimatedCost) }}</span>
             </div>
           </div>
@@ -409,15 +363,15 @@ async function confirmReset(): Promise<void> {
             </div>
             <div class="w-full h-1.5 bg-theme-800 rounded-full overflow-hidden">
               <div
-                class="h-full bg-sky-500/70 rounded-full"
+                class="h-full bg-hue-sky/70 rounded-full"
                 :style="{ width: (m.requestCount / maxMemoryRequests * 100) + '%' }"
               />
             </div>
-            <div class="text-[10px] text-ink-faint mt-0.5">
+            <div class="text-xs text-ink-faint mt-0.5">
               {{ auxiliaryKindLabel(m.kind) }} · {{ m.provider }} · {{ formatNumber(m.totalPromptTokens + m.totalCompletionTokens) }} tokens
               <span
                 v-if="m.estimatedCost !== null"
-                class="text-status-warning/80 ml-1"
+                class="text-status-warning ml-1"
               >· {{ formatCost(m.estimatedCost) }}</span>
             </div>
           </div>
@@ -449,15 +403,15 @@ async function confirmReset(): Promise<void> {
             </div>
             <div class="w-full h-1.5 bg-theme-800 rounded-full overflow-hidden">
               <div
-                class="h-full bg-cyan-500/70 rounded-full"
+                class="h-full bg-hue-cyan/70 rounded-full"
                 :style="{ width: (m.requestCount / maxAutoRoutingRequests * 100) + '%' }"
               />
             </div>
-            <div class="text-[10px] text-ink-faint mt-0.5">
+            <div class="text-xs text-ink-faint mt-0.5">
               {{ auxiliaryKindLabel(m.kind) }} · {{ m.provider }} · {{ formatNumber(m.totalPromptTokens + m.totalCompletionTokens) }} tokens
               <span
                 v-if="m.estimatedCost !== null"
-                class="text-status-warning/80 ml-1"
+                class="text-status-warning ml-1"
               >· {{ formatCost(m.estimatedCost) }}</span>
             </div>
           </div>
@@ -484,12 +438,12 @@ async function confirmReset(): Promise<void> {
             :key="t.toolName"
           >
             <div class="flex items-center justify-between text-xs mb-0.5">
-              <span class="text-theme-300 truncate mr-2 font-mono text-[11px]">{{ t.toolName }}</span>
+              <span class="text-theme-300 truncate mr-2 font-mono text-xs">{{ t.toolName }}</span>
               <span class="text-ink-muted shrink-0">{{ formatNumber(t.callCount) }}</span>
             </div>
             <div class="w-full h-1.5 bg-theme-800 rounded-full overflow-hidden">
               <div
-                class="h-full bg-violet-500/70 rounded-full"
+                class="h-full bg-hue-violet/70 rounded-full"
                 :style="{ width: (t.callCount / maxToolCalls * 100) + '%' }"
               />
             </div>
@@ -521,7 +475,7 @@ async function confirmReset(): Promise<void> {
             class="flex items-center justify-between py-1.5 first:pt-0 last:pb-0"
           >
             <span class="text-xs text-theme-300 truncate mr-2">{{ resolveAgentName(a.agentId) }}</span>
-            <div class="flex items-center gap-3 shrink-0 text-[11px]">
+            <div class="flex items-center gap-3 shrink-0 text-xs">
               <span class="text-ink-muted">{{ a.conversationCount }} convos</span>
               <span class="text-ink-faint">{{ formatNumber(a.messageCount) }} msgs</span>
             </div>
@@ -554,14 +508,14 @@ async function confirmReset(): Promise<void> {
                 :icon="o.origin === 'chat' ? 'lucide:message-circle'
                   : o.origin === 'heartbeat' ? 'lucide:heart-pulse'
                     : o.origin === 'webhook' ? 'lucide:webhook'
-                      : o.origin === 'cron' ? 'lucide:clock'
+                      : o.origin === 'cron' ? 'lucide:calendar-clock'
                         : o.origin === 'dreaming' ? 'lucide:moon-star'
                           : o.origin === 'discord' ? 'simple-icons:discord'
                             : o.origin === 'slack' ? 'simple-icons:slack'
                               : 'lucide:zap'"
                 class="w-3.5 h-3.5 text-ink-muted"
               />
-              <span class="text-xs text-theme-300 capitalize">{{ o.origin }}</span>
+              <span class="text-xs text-theme-300 capitalize">{{ o.origin === 'cron' ? 'Schedules' : o.origin }}</span>
             </div>
             <span class="text-xs text-ink-muted">{{ formatNumber(o.count) }}</span>
           </div>

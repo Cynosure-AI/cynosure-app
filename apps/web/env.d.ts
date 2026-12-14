@@ -5,3 +5,9 @@ declare module '*.vue' {
   const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown>
   export default component
 }
+
+declare module 'virtual:bundled-icons' {
+  import type { IconifyJSON } from '@iconify/vue'
+  const collections: IconifyJSON[]
+  export default collections
+}

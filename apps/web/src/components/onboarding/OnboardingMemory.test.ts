@@ -1,6 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, test, vi } from 'vitest'
 import OnboardingMemory from './OnboardingMemory.vue'
+import { chooseOption } from '../../test/fields'
 
 const mocks = vi.hoisted(() => ({
   getEmbeddingConfig: vi.fn(),
@@ -14,6 +16,7 @@ vi.mock('../../api/client', () => ({
 vi.mock('../../stores/provider.store', () => ({
   useProviderStore: () => ({
     providers: [{ id: 'local', name: 'LM Studio', type: 'lmstudio' }],
+    enabledProviders: [{ id: 'local', name: 'LM Studio', type: 'lmstudio' }],
     lastUsedProviderId: 'local',
     loadProviders: async () => undefined,
     listModels: mocks.listModels,
@@ -23,6 +26,7 @@ vi.mock('../../stores/provider.store', () => ({
 type MemoryStep = { save: () => Promise<boolean> }
 
 beforeEach(() => {
+  setActivePinia(createPinia())
   mocks.getEmbeddingConfig.mockReset().mockResolvedValue({ providerId: null, model: '', dimensions: 0 })
   mocks.configureEmbeddings.mockReset()
   mocks.listModels.mockReset().mockResolvedValue(['embed-small'])
@@ -57,7 +61,7 @@ test('choosing to set up memory later saves nothing', async () => {
   const wrapper = mount(OnboardingMemory, { global: { stubs: { Icon: true } } })
   await flushPromises()
 
-  await wrapper.get('#onboarding-embedding-provider').setValue('')
+  await chooseOption(wrapper.get('[role="combobox"]'), '')
   await flushPromises()
 
   expect(wrapper.emitted('state-change')?.at(-1)).toEqual([{ pending: false, busy: false }])

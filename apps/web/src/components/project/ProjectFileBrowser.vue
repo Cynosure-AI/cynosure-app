@@ -5,6 +5,7 @@ import { api } from '../../api/client'
 import type { ProjectFileEntry } from '../../api/types'
 import { formatBytes } from '../../utils/format-bytes'
 import { documentTypeStyle, normalizeExtension } from '../../utils/document-types'
+import TextField from '../shared/TextField.vue'
 import DocumentTypeArt from '../shared/DocumentTypeArt.vue'
 
 type BrowserLayout = 'list' | 'grid'
@@ -131,19 +132,13 @@ defineExpose({ reload: () => load() })
 <template>
   <div class="flex flex-col gap-3">
     <div class="flex shrink-0 items-center gap-2">
-      <label class="relative block min-w-0 flex-1">
-        <span class="sr-only">Search project files</span>
-        <Icon
-          icon="lucide:search"
-          class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-        />
-        <input
-          v-model="query"
-          type="search"
-          placeholder="Search files by path…"
-          class="w-full rounded-lg border border-theme-700 bg-theme-800 py-2.5 pl-9 pr-3 text-sm text-theme-100 outline-none placeholder:text-ink-muted focus:border-accent-500"
-        >
-      </label>
+      <TextField
+        v-model="query"
+        type="search"
+        placeholder="Search files by path…"
+        aria-label="Search project files"
+        class="flex-1"
+      />
       <div
         role="group"
         aria-label="Layout"
@@ -180,7 +175,7 @@ defineExpose({ reload: () => load() })
     >
       <button
         type="button"
-        class="rounded px-1.5 py-0.5 hover:bg-theme-800 hover:text-theme-100"
+        class="hit-area rounded px-1.5 py-0.5 hover:bg-theme-800 hover:text-theme-100"
         :class="!folder ? 'text-theme-100' : ''"
         @click="load('')"
       >
@@ -196,7 +191,7 @@ defineExpose({ reload: () => load() })
         />
         <button
           type="button"
-          class="max-w-48 truncate rounded px-1.5 py-0.5 hover:bg-theme-800 hover:text-theme-100"
+          class="max-w-48 truncate rounded px-1.5 py-1 -my-0.5 hover:bg-theme-800 hover:text-theme-100"
           :class="crumb.path === folder ? 'text-theme-100' : ''"
           @click="load(crumb.path)"
         >
@@ -208,7 +203,7 @@ defineExpose({ reload: () => load() })
     <div
       v-if="error"
       role="alert"
-      class="flex items-start gap-2 whitespace-pre-line rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300"
+      class="flex items-start gap-2 whitespace-pre-line rounded-lg border border-status-danger/30 bg-status-danger/10 px-3 py-2 text-sm text-status-danger"
     >
       <Icon
         icon="lucide:circle-alert"
@@ -282,7 +277,7 @@ defineExpose({ reload: () => load() })
             <span class="min-w-0 flex-1 truncate">{{ searching ? entry.path : entry.name }}</span>
             <span
               v-if="entry.type === 'file'"
-              class="shrink-0 text-[11px]"
+              class="shrink-0 text-xs"
               :class="reason(entry) ? 'text-ink-secondary' : 'text-ink-faint'"
             >{{ sizeLabel(entry) }}</span>
             <Icon
@@ -345,7 +340,7 @@ defineExpose({ reload: () => load() })
             <span class="block px-2 py-1.5">
               <span class="block truncate text-xs text-theme-200">{{ searching ? entry.path : entry.name }}</span>
               <span
-                class="block truncate text-[10px]"
+                class="block truncate text-xs"
                 :class="reason(entry) ? 'text-ink-secondary' : 'text-ink-faint'"
               >{{ entry.type === 'directory' ? 'Folder' : sizeLabel(entry) }}</span>
             </span>
@@ -354,17 +349,16 @@ defineExpose({ reload: () => load() })
       </ul>
       <p
         v-if="searching && truncated"
-        class="px-4 py-2 text-[11px] text-ink-muted"
+        class="px-4 py-2 text-xs text-ink-muted"
       >
         Showing the first matches. Refine the search to narrow them down.
       </p>
     </div>
 
-    <label class="flex shrink-0 items-center gap-2 text-xs text-ink-muted">
+    <label class="hit-area flex shrink-0 items-center gap-2 text-xs text-ink-muted">
       <input
         v-model="showHidden"
         type="checkbox"
-        class="accent-accent-500"
       >
       Show hidden files
     </label>

@@ -21,6 +21,7 @@ import { registerChatSteeringHandler, takeSteeringMessages } from './message-que
 import type { BuiltChatHistory } from './message-history.js'
 import { persistAssistantTurn } from './persist-assistant.js'
 import { publishChatEvent } from './transcript.js'
+import { dropRepeatedTurnContext, saveTurnContext } from './turn-context.js'
 
 type BroadcastFn = (event: string, data: unknown) => void
 
@@ -130,6 +131,9 @@ export async function runConversationTurn(turn: ConversationTurn): Promise<TurnO
       messages = fitted.messages
       contextStrategy = fitted.strategy
     }
+
+    messages = dropRepeatedTurnContext(messages)
+    saveTurnContext(db, conversationId, messages)
 
     const activeExecutor = executor = new AgentExecutor({
       gateway,

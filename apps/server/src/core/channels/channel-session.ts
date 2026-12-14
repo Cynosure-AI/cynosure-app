@@ -175,6 +175,13 @@ export function findHomeConversation<K extends ChannelTargetId>(
     return { conversationId: existing.id, agentId }
 }
 
+/** Whether a turn is running or waiting for this target, or its active conversation is running from elsewhere. */
+export function isTargetBusy<K extends ChannelTargetId>(state: ChannelSessionState<K>, target: K): boolean {
+    if (state.targetLocks.has(target)) return true
+    const home = findHomeConversation(state, target)
+    return home !== null && isConversationRunning(home.conversationId)
+}
+
 /**
  * A conversation a channel message continues explicitly, such as a scheduled
  * run the user replied to. It keeps its own agent (Cyno when it has none) when

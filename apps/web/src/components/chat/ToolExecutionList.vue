@@ -88,7 +88,7 @@ function isRunning(row: ExecutionRow): boolean {
               >{{ summaries[index]!.text }}</span>
             </span>
             <span
-              class="hidden shrink-0 text-[11px] text-ink-muted sm:inline"
+              class="hidden shrink-0 text-xs text-ink-muted sm:inline"
               :class="{ 'text-shimmer': isRunning(row) }"
             >{{ statusLabel(row) }}</span>
             <Icon
@@ -119,7 +119,7 @@ function isRunning(row: ExecutionRow): boolean {
             >
             <span
               v-if="row.result.images.length > 1"
-              class="absolute bottom-0 right-0 bg-theme-950/85 px-1 text-[9px] text-ink-secondary"
+              class="absolute bottom-0 right-0 bg-theme-950/85 px-1 text-xs text-ink-secondary"
             >+{{ row.result.images.length - 1 }}</span>
           </span>
           <FileLinks
@@ -135,13 +135,13 @@ function isRunning(row: ExecutionRow): boolean {
           v-if="row.call?.arguments && row.call.arguments !== '{}'"
           :content="row.call.arguments"
           tone="muted"
-          class="max-h-50 overflow-auto rounded-lg bg-theme-900/60 px-3 py-2 text-[11px]"
+          class="max-h-50 overflow-auto rounded-lg bg-theme-900/60 px-3 py-2 text-xs"
         />
         <RichContent
           v-if="row.result?.output"
           :content="row.result.output"
           :tone="row.result.success === false ? 'error' : 'default'"
-          class="max-h-64 overflow-auto rounded-lg bg-theme-900/40 px-3 py-2 text-[11px]"
+          class="max-h-64 overflow-auto rounded-lg bg-theme-900/40 px-3 py-2 text-xs"
         />
         <div
           v-if="row.result?.images?.length"
@@ -163,13 +163,13 @@ function isRunning(row: ExecutionRow): boolean {
         </div>
         <p
           v-if="row.result?.error"
-          class="whitespace-pre-wrap text-xs text-status-danger"
+          class="whitespace-pre-wrap px-3 py-2 text-xs text-status-danger"
         >
           {{ row.result.error }}
         </p>
         <p
           v-if="!row.result && (!row.call?.arguments || row.call.arguments === '{}')"
-          class="text-xs text-ink-muted"
+          class="px-3 py-2 text-xs text-ink-muted"
         >
           {{ statusLabel(row) }}
         </p>

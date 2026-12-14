@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../shared/BaseButton.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
 import SettingsSubheading from './SettingsSubheading.vue'
@@ -236,14 +237,13 @@ function record(event: KeyboardEvent): void {
             >
               {{ recording ? 'Press shortcut…' : displayAccelerator }}
             </button>
-            <button
-              type="button"
-              class="rounded-lg border border-theme-700 bg-theme-800 px-3 py-2 text-xs font-medium text-theme-300 transition hover:bg-theme-700 disabled:opacity-50"
+            <BaseButton
+              size="sm"
               :disabled="saving || !hotkeyEnabled || accelerator === 'Control+Space'"
               @click="save('Control+Space')"
             >
               Reset
-            </button>
+            </BaseButton>
             <ToggleSwitch
               class="ml-2"
               :model-value="hotkeyEnabled"

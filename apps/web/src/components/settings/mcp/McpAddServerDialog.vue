@@ -3,6 +3,9 @@ import { computed, reactive, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../../api/client'
 import { useMcpServers } from '../../../composables/useMcpServers'
+import FormField from '../../shared/FormField.vue'
+import TextField from '../../shared/TextField.vue'
+import BaseButton from '../../shared/BaseButton.vue'
 import ModalDialog from '../../shared/ModalDialog.vue'
 import McpServerForm from './McpServerForm.vue'
 import { canSubmitServerForm, configFromForm, emptyServerForm } from './mcp-server-form'
@@ -25,7 +28,6 @@ const form = ref(emptyServerForm())
 /** Server created by an attempt that failed to connect; the next attempt updates it instead of adding another. */
 const pendingId = ref<string | null>(null)
 const connected = ref(false)
-const inputClass = 'w-full bg-theme-900 border border-theme-700 text-theme-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500 placeholder:text-ink-faint'
 
 const canSubmit = computed(() => canSubmitServerForm(form.value))
 const error = computed(() => actionError.value['add'])
@@ -106,36 +108,30 @@ async function cancel(): Promise<void> {
   >
     <div class="space-y-4">
       <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div>
-          <label class="mb-1 block text-sm text-ink-secondary">Name</label>
-          <input
+        <FormField label="Name">
+          <TextField
             v-model="details.name"
-            type="text"
             placeholder="Use original MCP name"
-            :class="inputClass"
-          >
-        </div>
-        <div>
-          <label class="mb-1 block text-sm text-ink-secondary">Description</label>
-          <input
+          />
+        </FormField>
+        <FormField label="Description">
+          <TextField
             v-model="details.description"
-            type="text"
             placeholder="What this MCP server is useful for"
-            :class="inputClass"
-          >
-        </div>
+          />
+        </FormField>
       </div>
       <McpServerForm v-model="form" />
       <div
         v-if="error"
-        class="whitespace-pre-wrap break-words rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-status-danger"
+        class="whitespace-pre-wrap break-words rounded-lg border border-status-danger/30 bg-status-danger/10 px-3 py-2 text-xs text-status-danger"
         role="alert"
       >
         {{ error }}
       </div>
       <div
         v-if="connected"
-        class="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300"
+        class="flex items-center gap-2 rounded-lg border border-status-success/30 bg-status-success/10 px-3 py-2 text-sm text-status-success"
       >
         <Icon
           icon="lucide:circle-check"
@@ -147,50 +143,45 @@ async function cancel(): Promise<void> {
     <template #actions>
       <div class="flex justify-end gap-2">
         <template v-if="connected">
-          <button
-            class="rounded-lg bg-theme-800 px-4 py-2 text-sm text-theme-300 transition-colors hover:bg-theme-700"
-            @click="cancel"
-          >
+          <BaseButton @click="cancel">
             Close
-          </button>
-          <button
-            class="accent-action rounded-lg bg-accent-600 px-4 py-2 text-sm text-accent-on transition-colors hover:bg-accent-500"
+          </BaseButton>
+          <BaseButton
+            variant="primary"
             @click="keep"
           >
             Open settings
-          </button>
+          </BaseButton>
         </template>
         <template v-else-if="error">
-          <button
+          <BaseButton
             :disabled="isLoading('add')"
-            class="rounded-lg bg-theme-800 px-4 py-2 text-sm text-theme-300 transition-colors hover:bg-theme-700"
             @click="cancel"
           >
             Cancel
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
             :disabled="isLoading('add') || !pendingId"
-            class="rounded-lg bg-theme-700 px-4 py-2 text-sm text-theme-200 transition-colors hover:bg-theme-600"
             @click="keep"
           >
             Add Anyway
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
+            variant="primary"
             :disabled="!canSubmit || isLoading('add')"
-            class="accent-action rounded-lg bg-accent-600 px-4 py-2 text-sm text-accent-on transition-colors hover:bg-accent-500 disabled:bg-theme-700 disabled:text-ink-muted"
             @click="save"
           >
             {{ isLoading('add') ? 'Reconnecting...' : 'Re-connect' }}
-          </button>
+          </BaseButton>
         </template>
-        <button
+        <BaseButton
           v-else
+          variant="primary"
           :disabled="!canSubmit || isLoading('add')"
-          class="accent-action rounded-lg bg-accent-600 px-4 py-2 text-sm text-accent-on transition-colors hover:bg-accent-500 disabled:bg-theme-700 disabled:text-ink-muted"
           @click="save"
         >
           {{ isLoading('add') ? 'Connecting...' : 'Save & Connect' }}
-        </button>
+        </BaseButton>
       </div>
     </template>
   </ModalDialog>

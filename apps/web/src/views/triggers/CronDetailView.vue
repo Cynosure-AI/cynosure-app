@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
+import { ref, computed, onMounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { api } from "../../api/client";
 import type {
   AgentDefinition,
@@ -8,27 +8,24 @@ import type {
   CronJob,
 } from "../../api/types";
 import { Icon } from "@iconify/vue";
+import BaseButton from "../../components/shared/BaseButton.vue";
+import PageHeader from "../../components/shared/PageHeader.vue";
+import SaveBar from "../../components/shared/SaveBar.vue";
 import AgentSelect from "../../components/shared/AgentSelect.vue";
-import CustomSelect, { type SelectOptionGroup } from "../../components/shared/CustomSelect.vue";
+import FormField from "../../components/shared/FormField.vue";
+import SelectField from "../../components/shared/SelectField.vue";
+import TextAreaField from "../../components/shared/TextAreaField.vue";
+import TextField from "../../components/shared/TextField.vue";
+import CronScheduleEditor from "../../components/cron/CronScheduleEditor.vue";
+import type { SelectOption } from "../../components/shared/select";
 import type { ProjectDto } from "@shared/types";
 import BaseCard from "../../components/shared/BaseCard.vue";
-import HoverMenu from "../../components/shared/HoverMenu.vue";
-import {
-  parseCronExpr,
-  buildCronExpr,
-  cronToHuman,
-  WEEKDAYS,
-  HOUR_OPTIONS,
-  MINUTE_OPTIONS,
-  INTERVAL_MINUTES,
-  FREQUENCY_OPTIONS,
-  type CronFrequency,
-} from "../../utils/cron-helpers";
+import { buildCronExpr, parseCronExpr } from "../../utils/cron-helpers";
 import ToggleSwitch from "@/components/shared/ToggleSwitch.vue";
-import ModalDialog from "@/components/shared/ModalDialog.vue";
 import { useCynoStore } from '../../stores/cyno.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import AgentAvatar from '../../components/shared/AgentAvatar.vue'
+import { useUnsavedChanges } from "../../composables/useUnsavedChanges";
 
 const cyno = useCynoStore()
 const agentDefs = useAgentDefinitionsStore()
@@ -43,26 +40,14 @@ const allAgents = ref<AgentDefinition[]>([]);
 const allChannels = ref<ChannelDefinition[]>([]);
 const loading = ref(true);
 const saving = ref(false);
-const saveMessage = ref("");
 const saveError = ref("");
 const loadError = ref("");
-const showDiscardConfirm = ref(false);
-let pendingLeave: string | null = null;
-let allowLeave = false;
-const promptTextarea = ref<HTMLTextAreaElement | null>(null);
-
-function resizePrompt() {
-  nextTick(() => {
-    const el = promptTextarea.value;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = el.scrollHeight + "px";
-  });
-}
 
 // Editable fields
 const cronName = ref("");
 const cronAgentId = ref("");
+/** An older schedule that still runs with settings frozen from the chat that created it. */
+const usesFrozenSettings = ref(false);
 const cronPrompt = ref("");
 const cronEnabled = ref(true);
 const cronOneOff = ref(false);
@@ -71,23 +56,23 @@ const cronNotificationMode = ref<"always" | "conditional">("always");
 const cronNotificationCondition = ref("");
 const cronProjectId = ref("");
 const allProjects = ref<ProjectDto[]>([]);
-const projectOptions = computed<SelectOptionGroup[]>(() => [{
-  options: [
-    { value: "", label: "No project", iconName: "lucide:circle-off" },
-    ...allProjects.value
-      .filter((project) => !project.archived || project.id === cronProjectId.value)
-      .map((project) => ({ value: project.id, label: project.name, iconName: "lucide:folder-kanban" })),
-  ],
-}]);
+const projectOptions = computed<SelectOption[]>(() => [
+  { value: "", label: "No project", iconName: "lucide:circle-off" },
+  ...allProjects.value
+    .filter((project) => !project.archived || project.id === cronProjectId.value)
+    .map((project) => ({ value: project.id, label: project.name, iconName: "lucide:folder-kanban" })),
+]);
+const channelOptions = computed<SelectOption[]>(() => [
+  { value: "", label: "None" },
+  ...allChannels.value.map((channel) => ({ value: channel.id, label: `${channel.name} (${channel.type})` })),
+]);
+const NOTIFICATION_OPTIONS: SelectOption<"always" | "conditional">[] = [
+  { value: "always", label: "Always" },
+  { value: "conditional", label: "Conditional" },
+];
 
-// Schedule builder refs
-const dlgFrequency = ref<CronFrequency>("daily");
-const dlgEveryMinutes = ref(30);
-const dlgAtMinute = ref(0);
-const dlgAtHour = ref(9);
-const dlgWeekday = ref(1);
-const dlgMonthDay = ref(1);
-const dlgCustomExpr = ref("");
+const schedule = ref(parseCronExpr(""));
+const scheduleExpression = computed(() => buildCronExpr(schedule.value).trim());
 
 const jobId = computed(() => route.params.id as string);
 
@@ -101,22 +86,12 @@ function formatTimestamp(timestamp: number): string {
   });
 }
 
-const dlgParts = computed(() => ({
-  frequency: dlgFrequency.value,
-  everyMinutes: dlgEveryMinutes.value,
-  atMinute: dlgAtMinute.value,
-  atHour: dlgAtHour.value,
-  weekday: dlgWeekday.value,
-  monthDay: dlgMonthDay.value,
-  customExpr: dlgCustomExpr.value,
-}));
-const dlgGeneratedExpr = computed(() => buildCronExpr(dlgParts.value));
-
 /** Everything Save sends, so unsaved edits can be detected and protected. */
 const editableSnapshot = computed(() => JSON.stringify({
   name: cronName.value.trim(),
   agentId: cronAgentId.value,
-  schedule: dlgGeneratedExpr.value.trim(),
+  usesFrozenSettings: usesFrozenSettings.value,
+  schedule: scheduleExpression.value,
   prompt: cronPrompt.value,
   enabled: cronEnabled.value,
   oneOff: cronOneOff.value,
@@ -127,10 +102,6 @@ const editableSnapshot = computed(() => JSON.stringify({
 }));
 const savedSnapshot = ref("");
 const isDirty = computed(() => Boolean(job.value) && editableSnapshot.value !== savedSnapshot.value);
-const dlgHumanReadable = computed(() => cronToHuman(dlgParts.value));
-const selectedFrequencyOption = computed(() =>
-  FREQUENCY_OPTIONS.find((opt) => opt.value === dlgFrequency.value) || FREQUENCY_OPTIONS[0]
-);
 const stateMeta = computed(() => {
   if (job.value?.isRunning) {
     return {
@@ -138,8 +109,8 @@ const stateMeta = computed(() => {
       description: "A run is currently in progress.",
       icon: "lucide:loader-2",
       color: "text-status-success",
-      bg: "bg-emerald-500/10",
-      border: "border-emerald-500/25",
+      bg: "bg-status-success/10",
+      border: "border-status-success/25",
       spin: true,
     };
   }
@@ -149,17 +120,17 @@ const stateMeta = computed(() => {
   if (job.value?.enabled) {
     return {
       label: "Scheduled",
-      description: `This job is enabled and will run on schedule.${enabledChange}`,
+      description: `This schedule is enabled and runs at its set times.${enabledChange}`,
       icon: "lucide:calendar-check",
       color: "text-status-info",
-      bg: "bg-sky-500/10",
-      border: "border-sky-500/25",
+      bg: "bg-status-info/10",
+      border: "border-status-info/25",
       spin: false,
     };
   }
   return {
     label: "Paused",
-    description: `This job is disabled and will not run automatically.${enabledChange}`,
+    description: `This schedule is paused and does not run automatically.${enabledChange}`,
     icon: "lucide:pause-circle",
     color: "text-ink-muted",
     bg: "bg-theme-800",
@@ -171,6 +142,7 @@ const stateMeta = computed(() => {
 function populateFields(j: CronJob) {
   cronName.value = j.name || "";
   cronAgentId.value = j.agentId;
+  usesFrozenSettings.value = Boolean(j.executionConfig);
   cronPrompt.value = j.prompt || "";
   cronEnabled.value = j.enabled;
   cronOneOff.value = j.oneOff;
@@ -179,14 +151,7 @@ function populateFields(j: CronJob) {
   cronNotificationCondition.value = j.notificationCondition || "";
   cronProjectId.value = j.projectId || "";
 
-  const p = parseCronExpr(j.schedule);
-  dlgFrequency.value = p.frequency;
-  dlgEveryMinutes.value = p.everyMinutes;
-  dlgAtMinute.value = p.atMinute;
-  dlgAtHour.value = p.atHour;
-  dlgWeekday.value = p.weekday;
-  dlgMonthDay.value = p.monthDay;
-  dlgCustomExpr.value = p.customExpr;
+  schedule.value = parseCronExpr(j.schedule);
   savedSnapshot.value = editableSnapshot.value;
 }
 
@@ -206,13 +171,13 @@ async function loadJob() {
     allChannels.value = channels;
     const found = jobs.find((j) => j.id === jobId.value);
     if (!found) {
-      router.push("/cron");
+      router.push("/schedules");
       return;
     }
     job.value = found;
     populateFields(found);
   } catch (error) {
-    loadError.value = error instanceof Error ? error.message : "The scheduled job could not be loaded.";
+    loadError.value = error instanceof Error ? error.message : "The schedule could not be loaded.";
   } finally {
     loading.value = false;
   }
@@ -220,18 +185,16 @@ async function loadJob() {
 
 async function save() {
   if (!job.value || saving.value || !isDirty.value) return;
-  const expr = dlgGeneratedExpr.value;
-  if (!expr.trim()) return;
+  if (!scheduleExpression.value) return;
 
   saving.value = true;
   saveError.value = "";
-  saveMessage.value = "";
   try {
     const updated = await api.cronJobs.update(jobId.value, {
       name: cronName.value.trim(),
-      // Jobs saved from a chat keep that chat's settings; others run as an agent or as Cyno ('').
-      ...(!job.value.executionConfig ? { agentId: cronAgentId.value } : {}),
-      schedule: expr.trim(),
+      // An agent id, or '' for Cyno, replaces frozen chat settings, so leave it out to keep them.
+      ...(!usesFrozenSettings.value ? { agentId: cronAgentId.value } : {}),
+      schedule: scheduleExpression.value,
       prompt: cronPrompt.value,
       enabled: cronEnabled.value,
       oneOff: cronOneOff.value,
@@ -249,8 +212,6 @@ async function save() {
       agentIconUrl: sameAgent ? job.value.agentIconUrl : selectedAgent?.iconUrl ?? null,
     };
     populateFields(job.value);
-    saveMessage.value = "Saved";
-    setTimeout(() => (saveMessage.value = ""), 2000);
   } catch (error) {
     saveError.value = `Changes were not saved: ${error instanceof Error ? error.message : "unknown error"}`;
   } finally {
@@ -258,155 +219,87 @@ async function save() {
   }
 }
 
-onBeforeRouteLeave((to) => {
-  if (saving.value) return false;
-  if (allowLeave || !isDirty.value) return true;
-  pendingLeave = to.fullPath;
-  showDiscardConfirm.value = true;
-  return false;
+function discard(): void {
+  if (job.value) populateFields(job.value);
+  saveError.value = "";
+}
+
+useUnsavedChanges({
+  dirty: () => isDirty.value,
+  saving: () => saving.value,
+  message: "This schedule has changes that have not been saved.",
+  discard,
 });
-
-onBeforeRouteUpdate(() => !saving.value);
-
-function keepEditing() {
-  pendingLeave = null;
-  showDiscardConfirm.value = false;
-}
-
-function discardAndLeave() {
-  if (saving.value) return;
-  const target = pendingLeave;
-  showDiscardConfirm.value = false;
-  pendingLeave = null;
-  if (!target) return;
-  allowLeave = true;
-  void router.push(target);
-}
-
-function beforeUnload(event: BeforeUnloadEvent): void {
-  if (!isDirty.value && !saving.value) return;
-  event.preventDefault();
-  event.returnValue = '';
-}
-onMounted(() => window.addEventListener('beforeunload', beforeUnload));
-onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
 onMounted(loadJob);
-watch(cronPrompt, resizePrompt, { immediate: true });
 </script>
 
 <template>
   <div class="h-full overflow-y-auto">
-    <header
+    <PageHeader
       v-if="job"
-      class="page-header z-10 border-b border-theme-800/60 bg-theme-950/95 py-4 backdrop-blur-sm sm:sticky sm:top-0 sm:py-5"
+      :title="cronName || 'Unnamed schedule'"
+      back-to="/schedules"
+      back-label="Schedules"
     >
-      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-300"
+      <template #actions>
+        <div class="flex items-center gap-2">
+          <span class="text-sm text-theme-300">Enabled</span>
+          <ToggleSwitch
+            :model-value="cronEnabled"
             :disabled="saving"
-            aria-label="Back to scheduled jobs"
-            @click="router.push('/cron')"
-          >
-            <Icon
-              icon="lucide:arrow-left"
-              class="h-4 w-4"
-            />
-            <span>Scheduled Jobs</span>
-          </button>
-          <div class="flex flex-wrap items-center justify-end gap-3">
-            <div class="flex items-center gap-2">
-              <span class="text-sm text-theme-300">Enabled</span>
-              <ToggleSwitch
-                :model-value="cronEnabled"
-                :disabled="saving"
-                label="Enable scheduled job"
-                size="md"
-                color="emerald"
-                @update:model-value="!saving && (cronEnabled = $event)"
-              />
-            </div>
-            <span
-              v-if="saveMessage && !isDirty"
-              class="text-sm text-status-green"
-              role="status"
-            >{{ saveMessage }}</span>
-            <span
-              v-else-if="isDirty"
-              class="text-sm text-status-warning"
-            >Unsaved changes</span>
-            <button
-              type="button"
-              class="rounded-lg accent-action header-save-action bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on transition-colors enabled:hover:bg-accent-500 disabled:cursor-not-allowed disabled:bg-theme-700 disabled:text-ink-muted"
-              :disabled="saving || !isDirty || !dlgGeneratedExpr.trim()"
-              @click="save"
-            >
-              {{ saving ? "Saving…" : "Save Changes" }}
-            </button>
-          </div>
+            label="Enable schedule"
+            size="md"
+            color="success"
+            @update:model-value="!saving && (cronEnabled = $event)"
+          />
         </div>
-
-        <div class="mt-3 flex min-w-0 items-center gap-3">
-          <button
-            type="button"
-            class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-linear-to-br from-sky-500/20 to-indigo-500/20 transition-shadow hover:ring-2 hover:ring-accent-500/60"
-            :disabled="saving"
-            :title="`Open ${job.agentName} agent details`"
-            :aria-label="`Open ${job.agentName} agent details`"
-            @click="router.push(job.agentId ? `/agents/${job.agentId}` : { name: 'cyno' })"
-          >
-            <AgentAvatar
-                      :name="job.agentName || cyno.name"
-                      :icon-url="job.agentIconUrl"
-                      :avatar="job.agentId ? agentDefs.get(job.agentId)?.avatar : cyno.avatar"
-                      :pending="job.agentId ? !agentDefs.loaded : !cyno.profile"
-                      :mood="job.conversationId ? 'sleepy' : 'idle'"
-                      animate="always"
-                    />
-          </button>
-          <div class="min-w-0">
-            <h1 class="break-words text-2xl font-bold leading-tight text-theme-100">
-              {{ cronName || "Unnamed scheduled job" }}
-            </h1>
-            <div
-              class="flex mt-1 items-center gap-2 text-xs"
-              :class="stateMeta.color"
-            >
-              <Icon
-                :icon="stateMeta.icon"
-                class="h-4 w-4"
-                :class="{ 'animate-spin': stateMeta.spin }"
-              />
-              <span>{{ stateMeta.label }}</span>
-              <span class="text-ink-muted">{{ stateMeta.description }}</span>
-            </div>
-          </div>
-        </div>
-
-
-        <p
-          v-if="saveError"
-          class="mt-3 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-sm text-status-danger"
-          role="alert"
+      </template>
+      <template #icon>
+        <button
+          type="button"
+          class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-linear-to-br from-status-info/20 to-hue-indigo/20 transition-shadow hover:ring-2 hover:ring-accent-500/60"
+          :disabled="saving"
+          :title="`Open ${job.agentName} agent details`"
+          :aria-label="`Open ${job.agentName} agent details`"
+          @click="router.push(job.agentId ? `/agents/${job.agentId}` : { name: 'cyno' })"
         >
-          {{ saveError }}
-        </p>
-
-        <dl class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
-          <div class="flex items-center gap-1">
-            <dt>Created</dt><dd class="text-ink-secondary">
-              {{ formatTimestamp(job.createdAt) }}
-            </dd>
-          </div>
-          <div class="flex items-center gap-1">
-            <dt>Last changed</dt><dd class="text-ink-secondary">
-              {{ formatTimestamp(job.updatedAt) }}
-            </dd>
-          </div>
-        </dl>
-      </div>
-    </header>
+          <AgentAvatar
+            :name="job.agentName || cyno.name"
+            :icon-url="job.agentIconUrl"
+            :avatar="job.agentId ? agentDefs.get(job.agentId)?.avatar : cyno.avatar"
+            :pending="job.agentId ? !agentDefs.loaded : !cyno.profile"
+            :mood="job.conversationId ? 'sleepy' : 'idle'"
+            animate="always"
+          />
+        </button>
+      </template>
+      <template #description>
+        <div
+          class="flex mt-1 items-center gap-2 text-xs"
+          :class="stateMeta.color"
+        >
+          <Icon
+            :icon="stateMeta.icon"
+            class="h-4 w-4 shrink-0"
+            :class="{ 'animate-spin': stateMeta.spin }"
+          />
+          <span>{{ stateMeta.label }}</span>
+          <span class="text-ink-muted">{{ stateMeta.description }}</span>
+        </div>
+      </template>
+      <dl class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
+        <div class="flex items-center gap-1">
+          <dt>Created</dt><dd class="text-ink-secondary">
+            {{ formatTimestamp(job.createdAt) }}
+          </dd>
+        </div>
+        <div class="flex items-center gap-1">
+          <dt>Last changed</dt><dd class="text-ink-secondary">
+            {{ formatTimestamp(job.updatedAt) }}
+          </dd>
+        </div>
+      </dl>
+    </PageHeader>
 
     <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <div
@@ -417,19 +310,18 @@ watch(cronPrompt, resizePrompt, { immediate: true });
       </div>
       <div
         v-else-if="loadError"
-        class="mx-auto max-w-md rounded-xl border border-red-400/25 bg-red-400/10 px-5 py-8 text-center"
+        class="mx-auto max-w-md rounded-xl border border-status-danger/25 bg-status-danger/10 px-5 py-8 text-center"
         role="alert"
       >
         <p class="text-sm text-status-danger">
           {{ loadError }}
         </p>
-        <button
-          type="button"
-          class="mt-4 rounded-lg bg-theme-800 px-4 py-2 text-sm text-theme-200 transition-colors hover:bg-theme-700"
+        <BaseButton
+          class="mt-4"
           @click="loadJob"
         >
           Try again
-        </button>
+        </BaseButton>
       </div>
       <fieldset
         v-else-if="job"
@@ -450,50 +342,53 @@ watch(cronPrompt, resizePrompt, { immediate: true });
                 Identity
               </h3>
             </div>
-            <div>
-              <label class="block text-xs text-ink-secondary mb-1.5">Name</label>
-              <input
+            <FormField label="Name">
+              <TextField
                 v-model="cronName"
-                type="text"
                 placeholder="e.g. Daily health check"
-                class="w-full bg-theme-900 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500"
-              >
-            </div>
-            <div>
-              <label class="block text-xs text-ink-secondary mb-1.5">Agent</label>
+              />
+            </FormField>
+            <FormField label="Agent">
               <AgentSelect
-                v-if="!job.executionConfig"
+                v-if="!usesFrozenSettings"
                 :model-value="cronAgentId"
                 :agents="allAgents"
                 include-default
                 :default-label="cyno.name"
                 :default-img-src="cyno.brandIconUrl"
                 agents-group-label="Agents"
-                placeholder="Select an agent…"
+                :disabled="saving"
                 @update:model-value="!saving && (cronAgentId = $event)"
               />
               <div
                 v-else
-                class="flex items-center gap-2 rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm text-theme-300"
+                class="flex flex-wrap items-center gap-2 rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm text-theme-300"
               >
                 <Icon
                   icon="lucide:message-square"
                   class="h-4 w-4 text-accent-fg"
                 />
-                Settings saved from the chat that created it
+                <span class="min-w-0 flex-1">Uses a copy of the settings from the chat that created it. Later changes to {{ cyno.name }} do not apply.</span>
+                <BaseButton
+                  size="sm"
+                  :disabled="saving"
+                  @click="usesFrozenSettings = false"
+                >
+                  Use current settings
+                </BaseButton>
               </div>
-            </div>
-            <div>
-              <label class="block text-xs text-ink-secondary mb-1.5">Project</label>
-              <CustomSelect
+            </FormField>
+            <FormField
+              label="Project"
+              hint="Runs start inside the project, with its instructions, brief, tasks, memory folder, and project folder."
+            >
+              <SelectField
                 :model-value="cronProjectId"
-                :groups="projectOptions"
+                :options="projectOptions"
+                :disabled="saving"
                 @update:model-value="!saving && (cronProjectId = $event)"
               />
-              <p class="mt-1.5 text-xs text-ink-faint">
-                Runs start inside the project, with its instructions, brief, tasks, memory folder, and project folder.
-              </p>
-            </div>
+            </FormField>
           </BaseCard>
 
           <!-- Schedule -->
@@ -504,268 +399,18 @@ watch(cronPrompt, resizePrompt, { immediate: true });
                 class="w-4 h-4 text-ink-secondary"
               />
               <h3 class="text-sm font-medium text-theme-200">
-                Schedule
+                Timing
               </h3>
             </div>
             <p class="text-xs text-ink-muted leading-relaxed mb-4">
-              Define when this job should run. Choose a frequency and configure the timing below.
+              Choose how often the agent runs, and at what time.
             </p>
 
-            <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <HoverMenu
-                placement="below"
-                :max-width="240"
-                :close-delay="180"
-              >
-                <template #trigger="{ open, toggle }">
-                  <button
-                    type="button"
-                    class="inline-flex w-full items-center justify-between gap-3 rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm text-theme-200 transition hover:border-theme-600 hover:bg-theme-800 sm:w-48"
-                    aria-haspopup="menu"
-                    :aria-expanded="open"
-                    @click.stop="toggle"
-                  >
-                    <span class="inline-flex min-w-0 items-center gap-2">
-                      <Icon
-                        :icon="selectedFrequencyOption.icon"
-                        class="w-4 h-4 shrink-0 text-status-indigo"
-                      />
-                      <span class="truncate">{{ selectedFrequencyOption.label }}</span>
-                    </span>
-                    <Icon
-                      icon="lucide:chevron-down"
-                      class="w-4 h-4 shrink-0 text-ink-muted transition"
-                      :class="{ 'rotate-180': open }"
-                    />
-                  </button>
-                </template>
-
-                <template #content="{ close }">
-                  <div
-                    class="w-56"
-                    role="menu"
-                    @click.stop
-                  >
-                    <button
-                      v-for="opt in FREQUENCY_OPTIONS"
-                      :key="opt.value"
-                      type="button"
-                      class="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition hover:bg-theme-800"
-                      :class="
-                        dlgFrequency === opt.value
-                          ? 'text-accent-fg bg-accent-500/10'
-                          : 'text-theme-300 hover:text-theme-100'
-                      "
-                      :disabled="saving"
-                      @click="if (!saving) { dlgFrequency = opt.value; close() }"
-                    >
-                      <Icon
-                        :icon="opt.icon"
-                        class="w-3.5 h-3.5"
-                      />
-                      <span class="flex-1">{{ opt.label }}</span>
-                      <Icon
-                        v-if="dlgFrequency === opt.value"
-                        icon="lucide:check"
-                        class="w-3.5 h-3.5"
-                      />
-                    </button>
-                  </div>
-                </template>
-              </HoverMenu>
-
-              <!-- Every X minutes -->
-              <div
-                v-if="dlgFrequency === 'minutes'"
-                class="flex min-w-0 flex-wrap items-center gap-2"
-              >
-                <span class="text-sm text-ink-secondary">Every</span>
-                <select
-                  v-model.number="dlgEveryMinutes"
-                  class="px-3 py-1.5 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="m in INTERVAL_MINUTES"
-                    :key="m"
-                    :value="m"
-                  >
-                    {{ m }}
-                  </option>
-                </select>
-                <span class="text-sm text-ink-secondary">minutes</span>
-              </div>
-
-              <!-- Hourly -->
-              <div
-                v-else-if="dlgFrequency === 'hourly'"
-                class="flex min-w-0 flex-wrap items-center gap-2"
-              >
-                <span class="text-sm text-ink-secondary">Every hour at minute</span>
-                <select
-                  v-model.number="dlgAtMinute"
-                  class="px-3 py-1.5 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="m in MINUTE_OPTIONS"
-                    :key="m"
-                    :value="m"
-                  >
-                    :{{ String(m).padStart(2, "0") }}
-                  </option>
-                </select>
-              </div>
-
-              <!-- Daily -->
-              <div
-                v-else-if="dlgFrequency === 'daily'"
-                class="flex min-w-0 flex-wrap items-center gap-2"
-              >
-                <span class="text-sm text-ink-secondary">Every day at</span>
-                <select
-                  v-model.number="dlgAtHour"
-                  class="px-3 py-1.5 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="h in HOUR_OPTIONS"
-                    :key="h"
-                    :value="h"
-                  >
-                    {{ String(h).padStart(2, "0") }}
-                  </option>
-                </select>
-                <span class="text-sm text-ink-secondary">:</span>
-                <select
-                  v-model.number="dlgAtMinute"
-                  class="px-3 py-1.5 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="m in MINUTE_OPTIONS"
-                    :key="m"
-                    :value="m"
-                  >
-                    {{ String(m).padStart(2, "0") }}
-                  </option>
-                </select>
-              </div>
-
-              <!-- Weekly -->
-              <div
-                v-else-if="dlgFrequency === 'weekly'"
-                class="flex min-w-0 flex-wrap items-center gap-2"
-              >
-                <span class="text-sm text-ink-secondary">Every</span>
-                <select
-                  v-model.number="dlgWeekday"
-                  class="px-3 py-1.5 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="(label, i) in WEEKDAYS"
-                    :key="i"
-                    :value="i"
-                  >
-                    {{ label }}
-                  </option>
-                </select>
-                <span class="text-sm text-ink-secondary">at</span>
-                <select
-                  v-model.number="dlgAtHour"
-                  class="px-3 py-1.5 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="h in HOUR_OPTIONS"
-                    :key="h"
-                    :value="h"
-                  >
-                    {{ String(h).padStart(2, "0") }}
-                  </option>
-                </select>
-                <span class="text-sm text-ink-secondary">:</span>
-                <select
-                  v-model.number="dlgAtMinute"
-                  class="px-3 py-1.5 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="m in MINUTE_OPTIONS"
-                    :key="m"
-                    :value="m"
-                  >
-                    {{ String(m).padStart(2, "0") }}
-                  </option>
-                </select>
-              </div>
-
-              <!-- Monthly -->
-              <div
-                v-else-if="dlgFrequency === 'monthly'"
-                class="flex min-w-0 flex-wrap items-center gap-2"
-              >
-                <span class="text-sm text-ink-secondary">On day</span>
-                <select
-                  v-model.number="dlgMonthDay"
-                  class="px-3 py-1.5 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="d in 28"
-                    :key="d"
-                    :value="d"
-                  >
-                    {{ d }}
-                  </option>
-                </select>
-                <span class="text-sm text-ink-secondary">at</span>
-                <select
-                  v-model.number="dlgAtHour"
-                  class="px-3 py-1.5 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="h in HOUR_OPTIONS"
-                    :key="h"
-                    :value="h"
-                  >
-                    {{ String(h).padStart(2, "0") }}
-                  </option>
-                </select>
-                <span class="text-sm text-ink-secondary">:</span>
-                <select
-                  v-model.number="dlgAtMinute"
-                  class="px-3 py-1.5 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="m in MINUTE_OPTIONS"
-                    :key="m"
-                    :value="m"
-                  >
-                    {{ String(m).padStart(2, "0") }}
-                  </option>
-                </select>
-              </div>
-
-              <!-- Custom -->
-              <div
-                v-else-if="dlgFrequency === 'custom'"
-                class="min-w-0 flex-1"
-              >
-                <input
-                  v-model="dlgCustomExpr"
-                  type="text"
-                  placeholder="*/30 * * * *"
-                  class="w-full px-3 py-1.5 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500 font-mono"
-                >
-                <p class="text-[11px] text-ink-faint mt-1">
-                  Standard cron: minute hour day-of-month month day-of-week
-                </p>
-              </div>
-            </div>
-
-            <!-- Schedule summary -->
-            <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-theme-900/70 border border-theme-700/50">
-              <Icon
-                icon="lucide:calendar-clock"
-                class="w-3.5 h-3.5 text-status-info shrink-0"
-              />
-              <span class="text-xs text-theme-300">{{ dlgHumanReadable }}</span>
-              <code class="ml-auto text-[11px] text-ink-faint font-mono">{{ dlgGeneratedExpr }}</code>
-            </div>
+            <CronScheduleEditor
+              :model-value="schedule"
+              :disabled="saving"
+              @update:model-value="!saving && (schedule = $event)"
+            />
 
             <!-- One-off -->
             <div class="mt-4 pt-4 border-t border-theme-700 flex items-start justify-between gap-4">
@@ -780,7 +425,7 @@ watch(cronPrompt, resizePrompt, { immediate: true });
                   </h3>
                 </div>
                 <p class="text-xs text-ink-muted leading-relaxed">
-                  When enabled, the job will automatically disable itself after the first successful run.
+                  The schedule turns itself off after its first successful run.
                 </p>
               </div>
               <ToggleSwitch
@@ -788,7 +433,7 @@ watch(cronPrompt, resizePrompt, { immediate: true });
                 :disabled="saving"
                 label="Disable after first successful run"
                 size="md"
-                color="amber"
+                color="warning"
                 class="mt-0.5"
                 @update:model-value="!saving && (cronOneOff = $event)"
               />
@@ -805,53 +450,38 @@ watch(cronPrompt, resizePrompt, { immediate: true });
               <h3 class="text-sm font-medium text-theme-200">
                 Output Channel
               </h3>
-              <span class="text-[10px] text-ink-faint font-mono ml-1">optional</span>
+              <span class="text-xs text-ink-faint font-mono ml-1">optional</span>
             </div>
             <p class="text-xs text-ink-muted leading-relaxed mb-4">
               Send the agent's result to a messaging channel after each run.
             </p>
-            <select
+            <SelectField
               v-model="cronOutputChannelId"
-              class="w-full bg-theme-900 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500"
-            >
-              <option value="">
-                None
-              </option>
-              <option
-                v-for="ch in allChannels"
-                :key="ch.id"
-                :value="ch.id"
-              >
-                {{ ch.name }} ({{ ch.type }})
-              </option>
-            </select>
+              :options="channelOptions"
+              :disabled="saving"
+              aria-label="Output channel"
+            />
             <div
               v-if="cronOutputChannelId"
               class="mt-4 space-y-3"
             >
-              <div>
-                <label class="block text-xs text-ink-secondary mb-1.5">Notify</label>
-                <select
+              <FormField label="Notify">
+                <SelectField
                   v-model="cronNotificationMode"
-                  class="w-full bg-theme-900 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option value="always">
-                    Always
-                  </option>
-                  <option value="conditional">
-                    Conditional
-                  </option>
-                </select>
-              </div>
-              <div v-if="cronNotificationMode === 'conditional'">
-                <label class="block text-xs text-ink-secondary mb-1.5">Condition</label>
-                <textarea
+                  :options="NOTIFICATION_OPTIONS"
+                  :disabled="saving"
+                />
+              </FormField>
+              <FormField
+                v-if="cronNotificationMode === 'conditional'"
+                label="Condition"
+              >
+                <TextAreaField
                   v-model="cronNotificationCondition"
                   placeholder="If the webpage mentions topic XY, which I'm interested in"
-                  class="w-full bg-theme-900 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500 resize-vertical"
                   rows="3"
                 />
-              </div>
+              </FormField>
             </div>
           </BaseCard>
         </div>
@@ -870,45 +500,25 @@ watch(cronPrompt, resizePrompt, { immediate: true });
             <p class="text-xs text-ink-muted leading-relaxed mb-4">
               What the agent should do on each run, such as checking a source, processing data, or writing a summary.
             </p>
-            <textarea
-              ref="promptTextarea"
+            <TextAreaField
               v-model="cronPrompt"
+              mono
+              grow
               placeholder="Describe what the agent should do on each run…"
-              class="w-full bg-theme-900 border border-theme-700 text-theme-100 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-accent-500 resize-vertical overflow-hidden"
-              style="min-height: 5rem"
-              @input="resizePrompt"
+              aria-label="Instructions"
+              class="min-h-20"
             />
           </BaseCard>
         </div>
       </fieldset>
+      <SaveBar
+        :dirty="isDirty"
+        :saving="saving"
+        :error="saveError"
+        :problem="scheduleExpression ? '' : 'Choose when it should run.'"
+        @save="save"
+        @discard="discard"
+      />
     </main>
-
-    <ModalDialog
-      :show="showDiscardConfirm"
-      title="Discard unsaved changes?"
-      icon="lucide:triangle-alert"
-      icon-color="amber"
-      @close="keepEditing"
-    >
-      <p class="text-sm leading-relaxed text-ink-secondary">
-        This scheduled job has changes that have not been saved.
-      </p>
-      <template #actions>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500"
-          @click="discardAndLeave"
-        >
-          Discard
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
-          @click="keepEditing"
-        >
-          Continue editing
-        </button>
-      </template>
-    </ModalDialog>
   </div>
 </template>

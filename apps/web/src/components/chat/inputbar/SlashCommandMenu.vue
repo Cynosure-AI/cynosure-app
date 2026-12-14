@@ -65,7 +65,7 @@ defineExpose({ optionId })
 <template>
   <div
     ref="root"
-    class="absolute inset-x-0 z-30 overflow-hidden rounded-xl border border-theme-700 bg-theme-900 text-theme-200 shadow-2xl"
+    class="absolute inset-x-0 z-floating overflow-hidden rounded-xl border border-theme-700 bg-theme-900 text-theme-200 shadow-2xl"
     :class="openAbove ? 'bottom-full mb-2' : 'top-full mt-2'"
   >
     <div
@@ -81,7 +81,7 @@ defineExpose({ optionId })
       >
         <div
           v-if="showsGroup(index)"
-          class="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-ink-muted first:pt-1"
+          class="px-2.5 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-ink-muted first:pt-1"
           aria-hidden="true"
         >
           {{ option.group }}
@@ -127,21 +127,21 @@ defineExpose({ optionId })
           />
           <span
             v-if="option.detail"
-            class="max-w-40 shrink-0 truncate text-[11px] text-ink-muted"
+            class="max-w-40 shrink-0 truncate text-xs text-ink-muted"
           >{{ option.detail }}</span>
           <span
             v-if="option.state"
-            class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide"
+            class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide"
             :class="option.state === 'on'
               ? 'bg-accent-600/20 text-accent-fg'
               : option.state === 'mixed'
-                ? 'bg-amber-500/15 text-status-warning'
+                ? 'bg-status-warning/15 text-status-warning'
                 : 'bg-theme-800 text-ink-muted'"
           >{{ option.state === 'mixed' ? 'Some' : option.state }}</span>
         </div>
       </template>
     </div>
-    <div class="hidden gap-3 border-t border-theme-800 px-3 py-1.5 text-[10px] text-ink-muted sm:flex">
+    <div class="hidden gap-3 border-t border-theme-800 px-3 py-1.5 text-xs text-ink-muted sm:flex">
       <span><kbd class="font-sans">↑↓</kbd> navigate</span>
       <span><kbd class="font-sans">Tab</kbd> complete</span>
       <span><kbd class="font-sans">Enter</kbd> run</span>

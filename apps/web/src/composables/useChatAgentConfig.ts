@@ -42,7 +42,9 @@ export interface ChatAgentConfigApi {
     agentOverrideFields: ComputedRef<string[]>
     cynoOverrideFields: ComputedRef<string[]>
     hasCynoOverrides: ComputedRef<boolean>
+    defaultToolNames: ComputedRef<string[]>
     markOverridesModified(): void
+    resetChangedField(field: string): void
     setSelectedToolNames(names: string[]): void
     resetAgentOverrides(): void
     resetToDefaults(): void
@@ -319,11 +321,11 @@ export function useChatAgentConfig(
         const fields: string[] = []
         if (!arraysEqual(selectedToolNames.value, preset.tools)) fields.push('Tools')
         if (!arraysEqual(sessionSubAgentIds.value, preset.subAgentIds)) fields.push('Sub-agents')
-        if (!arraysEqual(sessionMemoryFolderIds.value, preset.memoryFolderIds)) fields.push('Memory folders')
+        if (!arraysEqual(sessionMemoryFolderIds.value, preset.memoryFolderIds)) fields.push('Memory')
         if (sessionSystemPrompt.value !== preset.systemPrompt) fields.push('System prompt')
         if (sessionThinkingEnabled.value !== preset.thinkingEnabled) fields.push('Thinking mode')
         if (sessionReasoningEffort.value !== preset.reasoningEffort) fields.push('Reasoning effort')
-        if (sessionAutoToolRouting.value !== preset.autoToolRouting) fields.push('Automatic tool routing')
+        if (sessionAutoToolRouting.value !== preset.autoToolRouting) fields.push('Automatic tools')
         if (sessionAutoMemory.value !== preset.autoMemory) fields.push('Automatic memory')
         return fields
     }
@@ -352,7 +354,28 @@ export function useChatAgentConfig(
         return !presetsEqualWithoutProviderModel(currentPreset(), cynoDefaultPreset())
     })
 
+    /** What the current agent, or Cyno, starts a chat with. */
+    function currentDefaults(): ChatPreset {
+        return activeAgentId.value ? agentPreset(activeAgentId.value).preset : cynoDefaultPreset()
+    }
+
+    const defaultToolNames = computed(() => currentDefaults().tools)
+
     function markOverridesModified(): void {
+        captureCynoPreset()
+    }
+
+    /** Put one setting, as named in the override fields, back to the agent's default. */
+    function resetChangedField(field: string): void {
+        const defaults = currentDefaults()
+        switch (field) {
+            case 'Tools': selectedToolNames.value = [...defaults.tools]; break
+            case 'Sub-agents': sessionSubAgentIds.value = [...defaults.subAgentIds]; break
+            case 'Memory': sessionMemoryFolderIds.value = [...defaults.memoryFolderIds]; break
+            case 'Automatic tools': sessionAutoToolRouting.value = defaults.autoToolRouting; break
+            case 'Automatic memory': sessionAutoMemory.value = defaults.autoMemory; break
+            default: return
+        }
         captureCynoPreset()
     }
 
@@ -627,7 +650,9 @@ export function useChatAgentConfig(
         agentOverrideFields,
         cynoOverrideFields,
         hasCynoOverrides,
+        defaultToolNames,
         markOverridesModified,
+        resetChangedField,
         setSelectedToolNames,
         resetAgentOverrides,
         resetToDefaults,

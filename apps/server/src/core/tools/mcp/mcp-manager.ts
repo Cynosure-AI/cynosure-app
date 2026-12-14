@@ -197,7 +197,7 @@ export class McpManager {
 
     private createClient(config: McpServerConfig, mode: VersionNegotiationMode): Client {
         const refresh = { autoRefresh: false, onChanged: () => { void this.refreshTools(config.id, client) } }
-        const client: Client = new Client({ name: 'cynosure', version: '1.0.2-beta.1' }, {
+        const client: Client = new Client({ name: 'cynosure', version: '1.0.2' }, {
             capabilities: { elicitation: { form: {}, url: {} } },
             versionNegotiation: { mode, probe: { timeoutMs: VERSION_PROBE_TIMEOUT_MS } },
             listChanged: { tools: refresh, prompts: refresh, resources: refresh },

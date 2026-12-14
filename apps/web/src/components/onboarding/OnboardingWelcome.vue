@@ -134,7 +134,7 @@ const features = [
 
 .welcome-eyebrow {
   color: var(--color-accent-300);
-  font-size: .6875rem;
+  font-size: .75rem;
   font-weight: 650;
   letter-spacing: .16em;
   text-transform: uppercase;

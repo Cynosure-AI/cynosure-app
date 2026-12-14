@@ -42,9 +42,12 @@ export const SK_ONBOARDING_COMPLETE = 'cy-onboarding-complete'
 // ── Layout state ───────────────────────────────────────────────────────────────
 export const SK_SIDEBAR_COLLAPSED = 'sidebar-collapsed'
 export const SK_ACTIVE_AGENT = 'cy-active-agent'
+export const SK_LAST_CHAT = 'cy-last-chat'
 export const SK_ACTIVITY_LOG_FILTERS = 'cy-activity-log-filters'
 export const SK_RECENT_CHAT_FILTER = 'cy-recent-chat-filter'
 export const SK_SIDEBAR_CHAT_VIEW = 'cy-sidebar-chat-view'
+/** Order of the model picker: name, price or context. */
+export const SK_MODEL_SORT = 'cy-model-sort'
 export const SK_CHAT_DRAFT_PREFIX = 'cy-chat-draft:'
 
 /**
@@ -66,6 +69,7 @@ export const ELECTRON_SYNCED_KEYS = [
     SK_MA_CATEGORIES,
     SK_RECENT_CHAT_FILTER,
     SK_SIDEBAR_CHAT_VIEW,
+    SK_MODEL_SORT,
     SK_WHISPER_MODEL,
     SK_WHISPER_ENABLED,
     SK_WHISPER_QUANTIZATION,
@@ -80,4 +84,5 @@ export const ELECTRON_SYNCED_KEYS = [
 /** Width of the artifact panel beside the chat, in pixels. */
 export const SK_ARTIFACT_PANEL_WIDTH = 'cy-artifact-panel-width'
 /** Grid or list layout of the Artifacts gallery. */
-export const SK_ARTIFACT_GALLERY_VIEW = 'cy-artifact-gallery-view'
+/** Named after the Artifacts page the Library took over, so the chosen layout is kept. */
+export const SK_LIBRARY_LAYOUT = 'cy-artifact-gallery-view'

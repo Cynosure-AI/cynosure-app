@@ -28,6 +28,7 @@ export interface MessageFields {
   promptTokens?: number | null
   completionTokens?: number | null
   contextTokens?: number | null
+  cacheReadTokens?: number | null
   latencyMs?: number | null
   toolCallIds?: string[]
   toolCalls?: MessageToolCall[]
@@ -87,6 +88,7 @@ export function messageToTranscriptItem(message: MessageFields, executionId?: st
     promptTokens: message.promptTokens,
     completionTokens: message.completionTokens,
     contextTokens: message.contextTokens,
+    cacheReadTokens: message.cacheReadTokens,
     latencyMs: message.latencyMs,
     toolCallIds: message.toolCallIds,
     toolCalls: message.toolCalls,

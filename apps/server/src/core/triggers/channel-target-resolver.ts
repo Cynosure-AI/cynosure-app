@@ -2,6 +2,7 @@ import { getDb } from '../../db/database.js'
 
 /**
  * Resolve the most-recently-active chat/channel target for a given channel ID.
+ * Archived conversations count: "/new" archives the chat, but the user is still there.
  * Returns the platform-specific target identifier (Telegram chatId, Discord/Slack channel ID),
  * or null if no conversation has been seen on this channel yet.
  */
@@ -15,7 +16,6 @@ export function resolveChannelTarget(channelId: string): string | null {
          FROM conversations
          WHERE origin = 'channel'
            AND json_extract(metadata_json, '$.channelKey') LIKE ?
-           AND json_extract(metadata_json, '$.archived') IS NULL
          ORDER BY updated_at DESC
          LIMIT 1`
     ).get(`${prefix}%`) as { channel_key: string } | undefined

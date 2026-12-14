@@ -8,6 +8,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useToolPresentation } from '../../composables/useToolPresentation'
+import IconButton from '../shared/IconButton.vue'
 import ToolExecutionList from './ToolExecutionList.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import type { AgentMood } from '../../composables/useAgentMood'
@@ -140,6 +141,7 @@ function liveActivity(run: SubAgentRun): string {
   const last = run.entries.at(-1)
   if (!last) return 'Getting ready…'
   if (last.type === 'message' && last.msg.role === 'assistant') {
+    if (last.msg.isStreaming && last.msg.pendingMedia) return `Generating ${last.msg.pendingMedia.kind}…`
     if (last.msg.isStreaming && !last.msg.content) return last.msg.thinking ? 'Thinking…' : 'Writing…'
     return firstLine(last.msg.content) || 'Writing…'
   }
@@ -269,7 +271,7 @@ function toggleRun(key: string): void {
         </div>
         <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-theme-200">{{ summaryLabel }}</span>
         <span
-          class="flex shrink-0 items-center gap-1.5 text-[11px]"
+          class="flex shrink-0 items-center gap-1.5 text-xs"
           :class="STATUS_META[summaryStatus].tone"
         >
           <Icon
@@ -330,11 +332,11 @@ function toggleRun(key: string): void {
                 <span class="truncate text-[13px] font-medium text-theme-200">{{ displayName(run) }}</span>
                 <span
                   v-if="displayName(run) !== run.codename"
-                  class="hidden shrink-0 truncate text-[10px] text-ink-faint sm:inline"
+                  class="hidden shrink-0 truncate text-xs text-ink-faint sm:inline"
                 >{{ run.codename }}</span>
                 <span
                   v-if="run.continued"
-                  class="inline-flex shrink-0 items-center gap-1 self-center rounded-md border border-theme-600/50 bg-theme-700/30 px-1.5 py-px text-[10px] text-ink-secondary"
+                  class="inline-flex shrink-0 items-center gap-1 self-center rounded-md border border-theme-600/50 bg-theme-700/30 px-1.5 py-px text-[11px] text-ink-secondary"
                   title="Continues an earlier session with this sub-agent"
                 >
                   <Icon
@@ -346,7 +348,7 @@ function toggleRun(key: string): void {
               </span>
               <span
                 v-if="activity(run, statuses[index])"
-                class="mt-0.5 grid min-w-0 overflow-hidden text-[11px]"
+                class="mt-0.5 grid min-w-0 overflow-hidden text-xs"
                 :class="statuses[index] === 'failed' || statuses[index] === 'denied' ? 'text-status-danger' : 'text-ink-muted'"
                 :title="activity(run, statuses[index])"
                 role="status"
@@ -367,7 +369,7 @@ function toggleRun(key: string): void {
             </span>
 
             <span
-              class="hidden shrink-0 items-center gap-1 text-[11px] sm:flex"
+              class="hidden shrink-0 items-center gap-1 text-xs sm:flex"
               :class="STATUS_META[statuses[index]].tone"
             >
               <Icon
@@ -385,23 +387,18 @@ function toggleRun(key: string): void {
             />
             <span
               v-if="elapsed(run, statuses[index])"
-              class="shrink-0 text-[10px] tabular-nums text-ink-faint"
+              class="shrink-0 text-xs tabular-nums text-ink-faint"
             >{{ elapsed(run, statuses[index]) }}</span>
             <span
               v-if="run.entries.length"
-              class="hidden shrink-0 text-[10px] tabular-nums text-ink-faint md:inline"
+              class="hidden shrink-0 text-xs tabular-nums text-ink-faint md:inline"
             >{{ stepsLabel(run) }}</span>
-            <button
+            <IconButton
               v-if="isRunExpanded(run.key) && run.entries.length"
-              class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-theme-700/40 hover:text-theme-200"
-              :title="fullHeightRuns.has(run.key) ? 'Collapse to compact view' : 'Expand to full height'"
+              :icon="fullHeightRuns.has(run.key) ? 'lucide:minimize-2' : 'lucide:maximize-2'"
+              :label="fullHeightRuns.has(run.key) ? 'Collapse to compact view' : 'Expand to full height'"
               @click.stop="toggleFullHeight(run.key)"
-            >
-              <Icon
-                :icon="fullHeightRuns.has(run.key) ? 'lucide:minimize-2' : 'lucide:maximize-2'"
-                class="h-3.5 w-3.5"
-              />
-            </button>
+            />
             <Icon
               icon="lucide:chevron-down"
               class="h-4 w-4 shrink-0 text-ink-faint transition-transform duration-200"
@@ -444,7 +441,7 @@ function toggleRun(key: string): void {
       >
         <button
           type="button"
-          class="flex w-full items-center gap-2 px-3 py-2 text-left text-[11px] text-ink-muted transition-colors hover:bg-theme-700/20 hover:text-theme-200"
+          class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-ink-muted transition-colors hover:bg-theme-700/20 hover:text-theme-200"
           :aria-expanded="otherToolsOpen"
           @click="otherToolsOpen = !otherToolsOpen"
         >

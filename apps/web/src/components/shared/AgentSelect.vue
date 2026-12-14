@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import CustomSelect, { type SelectOptionGroup, type SelectSize } from './CustomSelect.vue'
+import SelectField from './SelectField.vue'
+import type { SelectOptionGroup } from './select'
 import type { AgentDefinition } from '../../api/types'
 import { agentAvatarSrc } from '../../utils/avatar'
 
@@ -22,12 +23,8 @@ const props = withDefaults(
      */
     agentsGroupLabel?: string
     placeholder?: string
-    maxHeight?: string
-    filterable?: boolean
-    dropUp?: boolean
-    align?: 'left' | 'center' | 'right'
-    dropdownWidth?: string
-    size?: SelectSize
+    size?: 'sm' | 'md'
+    disabled?: boolean
   }>(),
   {
     includeDefault: false,
@@ -35,20 +32,11 @@ const props = withDefaults(
     defaultIcon: 'lucide:message-square',
     agentsGroupLabel: undefined,
     placeholder: 'Select an agent…',
-    maxHeight: 'max-h-80',
-    filterable: true,
-    dropUp: false,
-    align: 'left',
-    dropdownWidth: 'w-full',
     size: 'md',
   },
 )
 
-const emit = defineEmits<{
-  'update:modelValue': [value: string]
-  change: [value: string]
-}>()
-
+const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 function agentSort(a: AgentDefinition, b: AgentDefinition): number {
   if (a.favorite !== b.favorite) return a.favorite ? -1 : 1
@@ -87,18 +75,14 @@ const groups = computed((): SelectOptionGroup[] => {
 </script>
 
 <template>
-  <CustomSelect
+  <SelectField
     :model-value="modelValue"
     :groups="groups"
     :placeholder="placeholder"
     placeholder-icon="lucide:bot"
-    :max-height="maxHeight"
-    :filterable="filterable"
-    :drop-up="dropUp"
-    :align="align"
-    :dropdown-width="dropdownWidth"
     :size="size"
+    :disabled="disabled"
+    filterable
     @update:model-value="emit('update:modelValue', $event)"
-    @change="emit('change', $event)"
   />
 </template>

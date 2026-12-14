@@ -123,7 +123,6 @@ export async function planExecution(request: ExecutionRequest): Promise<PlannedE
         userQuery: userText,
         memoryFolderOverrides,
         eventMeta,
-        scheduleSelectedToolKeys: selectedToolKeys,
         thinkingEnabled,
         reasoningEffort,
     })

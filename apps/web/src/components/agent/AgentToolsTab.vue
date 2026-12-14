@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
 import type { AgentDefinition } from '../../api/types'
 import { useAgentHealthStore } from '../../stores/agent-health.store'
 import { Icon } from '@iconify/vue'
@@ -14,7 +13,6 @@ const props = defineProps<{ agent: AgentDefinition }>()
 const emit = defineEmits<{ update: [field: string, value: unknown] }>()
 
 const agentHealth = useAgentHealthStore()
-const desktopToolList = useMediaQuery('(min-width: 640px)')
 
 const hasMemoryScope = computed(() => (props.agent.memoryFolders?.length ?? 0) > 0)
 const hasSelectableExecutionTools = computed(() => props.agent.tools.length > 0 || props.agent.autoToolRouting)
@@ -71,7 +69,7 @@ function removeMissing() {
             </p>
             <span
               v-if="usesSelectionCapRouting && !agent.autoToolRouting"
-              class="rounded bg-accent-500/10 px-1.5 py-0.5 text-[10px] text-accent-fg"
+              class="rounded bg-accent-500/10 px-1.5 py-0.5 text-[11px] text-accent-fg"
             >
               Auto for {{ agent.tools.length }} tools
             </span>
@@ -94,7 +92,7 @@ function removeMissing() {
     <!-- Missing tools warning -->
     <div
       v-if="missingTools.length"
-      class="shrink-0 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3"
+      class="shrink-0 rounded-lg border border-status-warning/30 bg-status-warning/5 px-4 py-3"
     >
       <div class="flex items-start gap-2">
         <Icon
@@ -102,17 +100,17 @@ function removeMissing() {
           class="w-4 h-4 text-status-warning shrink-0 mt-0.5"
         />
         <div class="flex-1 min-w-0">
-          <p class="text-xs font-medium text-amber-300">
+          <p class="text-xs font-medium text-status-warning">
             {{ missingTools.length }} assigned tool{{ missingTools.length > 1 ? 's' : '' }} unavailable
           </p>
-          <p class="text-[11px] text-status-warning/60 mt-0.5">
+          <p class="text-xs text-status-warning mt-0.5">
             These tools are assigned to the agent but no longer found in any MCP server or built-in tools.
           </p>
           <div class="mt-2 flex flex-wrap gap-1.5">
             <span
               v-for="name in missingTools"
               :key="name"
-              class="inline-flex max-w-full items-center gap-1 break-all px-2 py-0.5 rounded bg-amber-500/10 text-[10px] font-mono text-amber-300/80"
+              class="inline-flex max-w-full items-center gap-1 break-all px-2 py-0.5 rounded bg-status-warning/10 text-xs font-mono text-status-warning"
             >
               <Icon
                 icon="lucide:unplug"
@@ -122,7 +120,7 @@ function removeMissing() {
             </span>
           </div>
           <button
-            class="mt-2.5 text-[11px] font-medium text-status-warning hover:text-amber-300 transition-colors flex items-center gap-1"
+            class="hit-area mt-2.5 text-xs font-medium text-status-warning hover:underline transition-colors flex items-center gap-1"
             @click="removeMissing"
           >
             <Icon
@@ -136,10 +134,7 @@ function removeMissing() {
     </div>
 
     <ToolSelector
-      class="min-w-0 shrink-0 "
       :model-value="agent.tools"
-      :show-approvals="true"
-      :scrollable="desktopToolList"
       :automatic-tool-states="automaticToolStates"
       @update:model-value="emit('update', 'tools', $event)"
     />

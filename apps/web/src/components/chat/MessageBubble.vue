@@ -10,9 +10,12 @@ import CollapsibleSection from '../shared/CollapsibleSection.vue'
 import ImageLightboxModal from '../shared/ImageLightboxModal.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import FileLinks from './FileLinks.vue'
+import MediaGenerationPreview from './MediaGenerationPreview.vue'
+import type { PendingMedia } from '@shared/types'
 import type { FileLink } from '../../utils/file-links'
 import type { AvatarConfig } from '../../utils/avatar'
 import { latestThoughtLine, type ThoughtLine } from '../../utils/thinking-preview'
+import { formatDuration } from '../../utils/format-duration'
 
 
 const props = defineProps<{
@@ -26,6 +29,8 @@ const props = defineProps<{
   thinkingEndedAt?: number
   imageDataUrls?: string[]
   videoDataUrls?: string[]
+  /** An image or video the model is still making. */
+  pendingMedia?: PendingMedia
   audioDataUrls?: string[]
   fileAttachments?: { name: string; href?: string }[]
   generatedFiles?: FileLink[]
@@ -78,12 +83,6 @@ watch(isThinking, (thinking) => {
   thinkingTimer = setInterval(() => { now.value = Date.now() }, 1000)
 }, { immediate: true })
 onBeforeUnmount(() => clearInterval(thinkingTimer))
-
-function formatDuration(ms: number): string {
-  const seconds = Math.max(1, Math.round(ms / 1000))
-  if (seconds < 60) return `${seconds}s`
-  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
-}
 
 const thinkingElapsed = computed(() => {
   if (!isThinking.value || props.thinkingStartedAt === undefined) return ''
@@ -230,6 +229,7 @@ const formattedLatency = computed(() => {
 const createdAtIso = computed(() => props.createdAt === undefined ? '' : new Date(props.createdAt).toISOString())
 const userInitial = computed(() => prefs.userName.trim().charAt(0).toLocaleUpperCase() || 'U')
 const isForkable = computed(() =>  props.role === 'assistant') //Could also include user too though it doesn't make as much sense since user messages are editable
+const generating = computed(() => !isUser.value && !props.isError && props.isStreaming ? props.pendingMedia : undefined)
 const hasAssistantImages = computed(() => !isUser.value && Boolean(props.imageDataUrls?.length))
 const hasAssistantVideos = computed(() => !isUser.value && Boolean(props.videoDataUrls?.length))
 const hasAssistantAudio = computed(() => !isUser.value && Boolean(props.audioDataUrls?.length))
@@ -295,7 +295,7 @@ const imageGridClass = computed(() => {
       </button>
       <span
         v-if="agentName"
-        class="text-[10px] text-ink-muted max-w-15 truncate leading-tight"
+        class="text-xs text-ink-muted max-w-15 truncate leading-tight"
         :title="agentName"
       >{{ agentName }}</span>
     </div>
@@ -309,18 +309,18 @@ const imageGridClass = computed(() => {
         isUser ? 'chat-user-message bg-user-message text-user-message-text md:rounded-tr-sm' : 'text-theme-200 max-md:w-full max-md:max-w-full',
         showBubble ? 'rounded-3xl shadow-sm' : 'bg-transparent max-md:px-0',
         !isUser && showBubble ? 'bg-theme-800/60 border md:rounded-tl-sm' : '',
-        !isUser && showBubble ? (isError ? 'border-red-500/40' : 'border-theme-700/50') : '',
+        !isUser && showBubble ? (isError ? 'border-status-danger/40' : 'border-theme-700/50') : '',
         isEditing ? 'w-[85%] md:w-[80%]' : ''
       ]"
     >
       <!-- Action buttons: copy/fork (all normal messages), retry + edit (user only) -->
       <div
         v-if="content && !isStreaming"
-        class="msg-actions absolute -top-3.5 right-2 z-10 flex items-center gap-0.5 rounded-lg border border-theme-700/60 bg-theme-900/90 p-0.5 opacity-0 shadow-md shadow-black/20 backdrop-blur-sm transition-all duration-150 translate-y-0.5 group-hover/msg:translate-y-0 group-hover/msg:opacity-100 focus-within:translate-y-0 focus-within:opacity-100"
+        class="msg-actions absolute -top-3.5 right-2 z-1 flex items-center gap-0.5 rounded-lg border border-theme-700/60 bg-theme-900/90 p-0.5 opacity-0 shadow-md shadow-black/20 backdrop-blur-sm transition-all duration-150 translate-y-0.5 group-hover/msg:translate-y-0 group-hover/msg:opacity-100 focus-within:translate-y-0 focus-within:opacity-100"
       >
         <button
           v-if="isUser && !isEditing && !readonly"
-          class="p-1 rounded-md text-ink-muted transition-colors hover:bg-theme-700/60 hover:text-theme-100"
+          class="p-1.25 rounded-md text-ink-muted transition-colors hover:bg-theme-700/60 hover:text-theme-100"
           title="Edit"
           @click="startEditing"
         >
@@ -331,7 +331,7 @@ const imageGridClass = computed(() => {
         </button>
         <button
           v-if="isUser && !readonly"
-          class="p-1 rounded-md text-ink-muted transition-colors hover:bg-theme-700/60 hover:text-theme-100"
+          class="p-1.25 rounded-md text-ink-muted transition-colors hover:bg-theme-700/60 hover:text-theme-100"
           title="Retry"
           @click="$emit('retry')"
         >
@@ -342,7 +342,7 @@ const imageGridClass = computed(() => {
         </button>
         <button
           v-if="isForkable"
-          class="disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent p-1 rounded-md text-ink-muted transition-colors hover:bg-theme-700/60 hover:text-theme-100"
+          class="disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent p-1.25 rounded-md text-ink-muted transition-colors hover:bg-theme-700/60 hover:text-theme-100"
           :disabled="forkDisabled || !messageId || /^(streaming_|sa_stream_|error_)/.test(messageId)"
           :title="forkDisabled ? 'Wait for the response to finish before forking' : 'Fork'"
           @click="$emit('fork')"
@@ -353,7 +353,7 @@ const imageGridClass = computed(() => {
           />
         </button>
         <button
-          class="p-1 rounded-md text-ink-muted transition-colors hover:bg-theme-700/60 hover:text-theme-100"
+          class="p-1.25 rounded-md text-ink-muted transition-colors hover:bg-theme-700/60 hover:text-theme-100"
           :title="copied ? 'Copied!' : 'Copy'"
           @click="copyContent"
         >
@@ -434,7 +434,7 @@ const imageGridClass = computed(() => {
               </span>
               <span
                 v-if="thinkingElapsed"
-                class="shrink-0 text-[11px] tabular-nums text-ink-faint"
+                class="shrink-0 text-xs tabular-nums text-ink-faint"
               >{{ thinkingElapsed }}</span>
               <Icon
                 icon="lucide:chevron-down"
@@ -466,7 +466,7 @@ const imageGridClass = computed(() => {
           ref="editTextareaRef"
           v-model="editContent"
           autofocus
-          class="w-full bg-transparent resize-none outline-none text-white placeholder-white/40 text-[15px] leading-relaxed overflow-hidden"
+          class="w-full bg-transparent resize-none outline-none text-user-message-text placeholder-user-message-text/40 text-[15px] leading-relaxed overflow-hidden"
           @input="autoResizeEdit"
           @keydown.enter.meta.prevent="submitEdit"
           @keydown.enter.ctrl.prevent="submitEdit"
@@ -480,7 +480,7 @@ const imageGridClass = computed(() => {
             v-for="(url, idx) in imageDataUrls"
             :key="idx"
             :src="url"
-            class="h-24 rounded-lg object-cover border border-white/20"
+            class="h-24 rounded-lg object-cover border border-user-message-text/20"
             alt="Attached image"
           >
         </div>
@@ -507,8 +507,8 @@ const imageGridClass = computed(() => {
             :href="file.href"
             :target="file.href ? '_blank' : undefined"
             :rel="file.href ? 'noopener noreferrer' : undefined"
-            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-black/25 text-white/90 border border-white/15"
-            :class="file.href ? 'cursor-pointer hover:bg-black/35 focus-visible:outline-2 focus-visible:outline-white/70' : ''"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs bg-user-message-text/15 text-user-message-text border border-user-message-text/15"
+            :class="file.href ? 'cursor-pointer hover:bg-user-message-text/25 focus-visible:outline-2 focus-visible:outline-user-message-text/70' : ''"
             :title="file.href ? `Open ${file.name}` : file.name"
           >
             <Icon
@@ -520,13 +520,13 @@ const imageGridClass = computed(() => {
         </div>
         <div class="flex gap-2 mt-2 justify-end">
           <button
-            class="px-2.5 py-1 rounded-lg text-xs text-white/60 hover:text-white/90 transition-colors"
+            class="px-2.5 py-1 rounded-lg text-xs text-user-message-text/75 hover:text-user-message-text transition-colors"
             @click="cancelEdit"
           >
             Cancel
           </button>
           <button
-            class="px-2.5 py-1 rounded-lg text-xs bg-white/20 hover:bg-white/30 text-white font-medium transition-colors"
+            class="px-2.5 py-1 rounded-lg text-xs bg-user-message-text/20 hover:bg-user-message-text/30 text-user-message-text font-medium transition-colors"
             @click="submitEdit"
           >
             Send
@@ -550,7 +550,7 @@ const imageGridClass = computed(() => {
             v-for="(url, idx) in imageDataUrls"
             :key="idx"
             :src="url"
-            class="h-32 rounded-lg object-cover border border-white/20 cursor-pointer hover:opacity-80 transition-opacity"
+            class="h-32 rounded-lg object-cover border border-user-message-text/20 cursor-pointer hover:opacity-80 transition-opacity"
             title="Click to enlarge"
             @click="lightboxSrc = url"
           >
@@ -579,8 +579,8 @@ const imageGridClass = computed(() => {
             :href="file.href"
             :target="file.href ? '_blank' : undefined"
             :rel="file.href ? 'noopener noreferrer' : undefined"
-            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-black/25 text-white/90 backdrop-blur-sm border border-white/15"
-            :class="file.href ? 'cursor-pointer hover:bg-black/35 focus-visible:outline-2 focus-visible:outline-white/70' : ''"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs bg-user-message-text/15 text-user-message-text backdrop-blur-sm border border-user-message-text/15"
+            :class="file.href ? 'cursor-pointer hover:bg-user-message-text/25 focus-visible:outline-2 focus-visible:outline-user-message-text/70' : ''"
             :title="file.href ? `Open ${file.name}` : file.name"
           >
             <Icon
@@ -683,9 +683,18 @@ const imageGridClass = computed(() => {
         />
       </div>
 
+      <!-- An image or video in the making, where the finished one will appear -->
+      <MediaGenerationPreview
+        v-if="generating"
+        :key="prefs.theme"
+        :media="generating"
+        :started-at="createdAt"
+        class="mt-2"
+      />
+
       <!-- Streaming caret before the first answer text; after that it rides the text itself. -->
       <span
-        v-if="isStreaming && !isThinking && !content && !isError"
+        v-if="isStreaming && !isThinking && !content && !isError && !generating"
         data-testid="streaming-cursor"
         class="stream-caret"
         aria-hidden="true"
@@ -694,7 +703,7 @@ const imageGridClass = computed(() => {
       <!-- Message metadata (assistant) -->
       <div
         v-if="!isUser && !isStreaming && (hasTokenUsage || stopped)"
-        class="msg-meta mt-2 pt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-muted"
+        class="msg-meta mt-2 pt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted"
         :class="showBubble ? 'border-t border-theme-700/50' : ''"
       >
         <span
@@ -763,7 +772,7 @@ const imageGridClass = computed(() => {
       v-if="formattedCreatedAt"
       data-testid="message-row-time"
       :datetime="createdAtIso"
-      class="mb-1 shrink-0 text-[10px] leading-none tabular-nums text-ink-muted opacity-0 transition-opacity group-hover/msg:opacity-100 max-md:absolute max-md:bottom-0.5 max-md:left-1/2 max-md:mb-0 max-md:-translate-x-1/2"
+      class="mb-1 shrink-0 text-xs leading-none tabular-nums text-ink-muted opacity-0 transition-opacity group-hover/msg:opacity-100 max-md:absolute max-md:bottom-0.5 max-md:left-1/2 max-md:mb-0 max-md:-translate-x-1/2"
     >
       {{ formattedCreatedAt }}
     </time>

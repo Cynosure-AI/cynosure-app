@@ -9,6 +9,7 @@ import { isTurnLocalContextMessage, type ChatMessage, type ContentPart, type Rea
 import type { ContentBlock } from '@shared/types'
 import { repairInterruptedToolRounds } from './tool-round-repair.js'
 import { contentBlocksToProviderContent, messageTextSql } from './transcript.js'
+import { parseTurnContext } from './turn-context.js'
 
 export interface ChatHistoryRow {
     id: string
@@ -24,6 +25,9 @@ export interface ChatHistoryRow {
     created_at: number
     /** The row as it is sent to the model, with its attachments. Set on the rows kept for the model. */
     message?: ChatMessage
+    turn_context_json?: string | null
+    /** The context an earlier turn saved with this user message. Set on the rows kept for the model. */
+    context?: ChatMessage[]
 }
 
 export interface BuiltChatHistory {
@@ -172,7 +176,7 @@ export function insertTurnLocalUntrustedContext(
 /**
  * Place per-turn context directly before the active user message. The system
  * prompt and earlier history then stay byte-identical between turns, which is
- * what provider prompt caches match on.
+ * what provider prompt caches match on. `saveTurnContext` keeps it there.
  */
 export function insertTurnLocalContext(messages: ChatMessage[], contextMessages: ChatMessage[]): ChatMessage[] {
     if (!contextMessages.length) return messages
@@ -209,7 +213,7 @@ export function buildConversationHistory(input: {
     const { db, conversationId, mainAgentId, inlineAttachmentTextLimit } = input
     const historyRows = db
         .prepare(
-            `SELECT id, role, is_error, stopped, ${messageTextSql()} AS content, tool_calls_json, tool_call_id, agent_id, content_blocks_json, reasoning_json, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at ASC`
+            `SELECT id, role, is_error, stopped, ${messageTextSql()} AS content, tool_calls_json, tool_call_id, agent_id, content_blocks_json, reasoning_json, turn_context_json, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at ASC`
         )
         .all(conversationId) as ChatHistoryRow[]
     const attachmentsByMessage = listConversationFileAttachmentsByMessage(db, conversationId)
@@ -244,7 +248,7 @@ export function buildConversationHistory(input: {
         return true
     })
 
-    const messages = filteredRows.map((row) => {
+    const messages = filteredRows.flatMap((row, index) => {
         const reasoning = parseReasoning(row.reasoning_json)
         row.message = {
             role: row.role as ChatMessage['role'],
@@ -253,7 +257,9 @@ export function buildConversationHistory(input: {
             toolCallId: row.tool_call_id || undefined,
             ...(reasoning ? { reasoning } : {}),
         }
-        return row.message
+        // The message being answered gets new context, also when it is sent again.
+        if (row.role === 'user' && index < filteredRows.length - 1) row.context = parseTurnContext(row.turn_context_json)
+        return [...(row.context ?? []), row.message]
     })
 
     return { historyRows, filteredRows, messages: leadWithUserTurn(repairInterruptedToolRounds(messages)) }

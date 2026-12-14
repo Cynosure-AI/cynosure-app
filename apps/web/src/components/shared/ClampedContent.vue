@@ -37,7 +37,7 @@ onBeforeUnmount(() => observer?.disconnect())
     <button
       v-if="overflowing"
       type="button"
-      class="clamped-toggle mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-ink-muted transition-colors hover:bg-theme-700/40 hover:text-theme-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/60"
+      class="hit-area clamped-toggle mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-ink-muted transition-colors hover:bg-theme-700/40 hover:text-theme-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/60"
       :aria-expanded="expanded"
       @click="expanded = !expanded"
     >

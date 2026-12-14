@@ -12,8 +12,15 @@ import { TableHeader } from "@tiptap/extension-table-header";
 import { TableRow } from "@tiptap/extension-table-row";
 import { api } from "../../api/client";
 import type { MemoryDiffSegment, MemoryDocumentChunks, MemoryRevisionSummary } from "../../api/types";
+import TextField from "../shared/TextField.vue";
+import BaseButton from "../shared/BaseButton.vue";
+import IconButton from "../shared/IconButton.vue";
+import PopoverPanel from "../shared/PopoverPanel.vue";
+import SaveBar from "../shared/SaveBar.vue";
 import MemoryInlineDiff from "./MemoryInlineDiff.vue";
 import MemoryChunkMarkers from "./MemoryChunkMarkers.vue";
+import { askConfirm } from "../../composables/useConfirm";
+import { useUnsavedChanges } from "../../composables/useUnsavedChanges";
 
 const props = defineProps<{
   folderId: string;
@@ -66,6 +73,7 @@ turndown.addRule("table", {
 const loading = ref(false);
 const saving = ref(false);
 const error = ref("");
+const saveError = ref("");
 const loadedRevision = ref("");
 const editableTitle = ref("");
 const currentFileName = ref("");
@@ -86,7 +94,8 @@ const editor = useEditor({
     StarterKit.configure({
       link: false,
     }),
-    Link.configure({
+    // Text typed after a link is not part of it.
+    Link.extend({ inclusive: false }).configure({
       autolink: true,
       openOnClick: false,
       HTMLAttributes: {
@@ -115,7 +124,21 @@ const editor = useEditor({
 const hasChanges = computed(() => editorDirty.value);
 
 const hasNameChange = computed(() => titleToFileName(editableTitle.value) !== currentFileName.value);
-const canSave = computed(() => Boolean(titleToFileName(editableTitle.value)) && (hasChanges.value || hasNameChange.value));
+const isDirty = computed(() => !loading.value && (hasChanges.value || hasNameChange.value));
+const canSave = computed(() => Boolean(titleToFileName(editableTitle.value)) && isDirty.value);
+
+const { confirmLeave } = useUnsavedChanges({
+  dirty: () => isDirty.value,
+  saving: () => saving.value,
+  message: "This document has changes that have not been saved.",
+  discard: () => {
+    editorDirty.value = false;
+    editableTitle.value = splitFileName(currentFileName.value).stem;
+  },
+  // The folder and the view are part of the address, and changing them closes the document.
+  staysOpen: () => false,
+});
+defineExpose({ confirmLeave });
 
 function splitFileName(fileName: string): { stem: string; ext: string } {
   const dotIndex = fileName.lastIndexOf(".");
@@ -153,6 +176,7 @@ async function loadContent() {
   ++historyLoadSequence;
   loading.value = true;
   error.value = "";
+  saveError.value = "";
   showHistory.value = false;
   revisions.value = [];
   selectedRevisionId.value = "";
@@ -194,11 +218,17 @@ async function loadChunks() {
 }
 
 async function loadHistory() {
-  if (!documentRef.value) return;
   const sequence = ++historyLoadSequence;
-  const targetDocumentRef = documentRef.value;
   historyLoading.value = true;
   try {
+    // A new document has no reference until it is indexed, some time after the first save.
+    if (!documentRef.value) {
+      const res = await api.memoryFolders.getFileContent(props.folderId, currentFileName.value);
+      if (sequence !== historyLoadSequence) return;
+      documentRef.value = res.documentRef || "";
+      if (!documentRef.value) return;
+    }
+    const targetDocumentRef = documentRef.value;
     const nextRevisions = await api.memoryFolders.listRevisions(targetDocumentRef);
     if (sequence !== historyLoadSequence || targetDocumentRef !== documentRef.value) return;
     revisions.value = nextRevisions;
@@ -242,18 +272,22 @@ async function toggleHistory() {
 }
 
 async function restoreSelectedRevision() {
-  if (!selectedRevisionId.value || !window.confirm("Restore this revision as the current memory?")) return;
-  saving.value = true;
-  try {
-    await api.memoryFolders.restoreRevision(documentRef.value, selectedRevisionId.value, loadedRevision.value);
-    showHistory.value = false;
-    await loadContent();
-    emit("saved", { fileName: currentFileName.value, chunksStored: 0 });
-  } catch (err) {
-    error.value = (err as Error).message || "Failed to restore revision";
-  } finally {
-    saving.value = false;
-  }
+  const revisionId = selectedRevisionId.value;
+  if (!revisionId) return;
+  const restored = await askConfirm({
+    title: "Restore this revision?",
+    message: hasChanges.value
+      ? "It becomes the current version of the document. Your unsaved changes are lost."
+      : "It becomes the current version of the document.",
+    confirmLabel: "Restore",
+    tone: hasChanges.value ? "danger" : "default",
+    icon: "lucide:history",
+    action: () => api.memoryFolders.restoreRevision(documentRef.value, revisionId, loadedRevision.value),
+  });
+  if (!restored) return;
+  showHistory.value = false;
+  await loadContent();
+  emit("saved", { fileName: currentFileName.value, chunksStored: 0 });
 }
 
 async function applyRename() {
@@ -268,7 +302,7 @@ async function applyRename() {
 async function saveContent() {
   if (!editor.value || saving.value || !canSave.value) return;
   saving.value = true;
-  error.value = "";
+  saveError.value = "";
   try {
     const markdown = editorToMarkdown();
     const chunksStored = 0;
@@ -287,29 +321,38 @@ async function saveContent() {
     editableTitle.value = splitFileName(fileName).stem;
     emit("saved", { fileName, chunksStored });
   } catch (err) {
-    error.value = (err as Error).message || "Failed to save memory";
+    saveError.value = `Changes were not saved: ${(err as Error).message}`;
   } finally {
     saving.value = false;
   }
 }
 
-function toggleLink() {
-  const href = window.prompt("Link URL", editor.value?.getAttributes("link").href || "");
-  if (href === null) return;
-  if (!href.trim()) {
-    editor.value?.chain().focus().unsetLink().run();
-    return;
-  }
-  editor.value?.chain().focus().setLink({ href: href.trim() }).run();
+const linkAnchor = ref<HTMLElement | null>(null);
+const linkUrl = ref("");
+
+function openLink(event: MouseEvent) {
+  linkUrl.value = editor.value?.getAttributes("link").href || "";
+  linkAnchor.value = event.currentTarget as HTMLElement;
+}
+
+/** An empty address removes the link. Without selected text the address itself becomes the text. */
+function applyLink() {
+  linkAnchor.value = null;
+  const href = linkUrl.value.trim();
+  const chain = editor.value?.chain().focus().extendMarkRange("link");
+  if (!chain) return;
+  if (!href) chain.unsetLink().run();
+  else if (editor.value?.state.selection.empty && !editor.value.isActive("link")) {
+    chain.insertContent({ type: "text", text: href, marks: [{ type: "link", attrs: { href } }] }).run();
+  } else chain.setLink({ href }).run();
 }
 
 function toggleHeading(level: HeadingLevel) {
   editor.value?.chain().focus().toggleHeading({ level }).run();
 }
 
-function close() {
-  if (saving.value) return;
-  emit("close");
+async function close() {
+  if (await confirmLeave()) emit("close");
 }
 
 watch(
@@ -335,45 +378,27 @@ onBeforeUnmount(() => {
   >
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div class="flex items-center gap-3 px-5 py-3 border-b border-theme-800 bg-theme-950/25 shrink-0">
-        <button
-          aria-label="Back to files"
-          title="Back to files"
-          class="shrink-0 rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-theme-800 hover:text-theme-100 disabled:opacity-40"
+        <IconButton
+          icon="lucide:arrow-left"
+          label="Back to files"
           :disabled="saving"
           @click="close"
-        >
-          <Icon
-            icon="lucide:arrow-left"
-            class="h-4 w-4"
-          />
-        </button>
+        />
         <label class="text-xs text-ink-muted shrink-0">Name</label>
-        <input
+        <TextField
           v-model="editableTitle"
           aria-label="Document name"
-          class="flex-1 min-w-0 bg-theme-950 border border-theme-700 rounded-lg px-3 py-1.5 text-sm text-theme-200 focus:outline-none focus:border-accent-500"
           :disabled="loading || saving"
+          class="flex-1"
           @keydown.enter.prevent="saveContent"
-        >
-        <button
-          :disabled="loading || saving || !canSave"
-          class="px-3 py-1.5 bg-accent-500/15 hover:bg-accent-500/25 text-accent-fg rounded-lg text-sm transition-colors shrink-0 flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-          @click="saveContent"
-        >
-          <Icon
-            :icon="saving ? 'lucide:loader-2' : 'lucide:save'"
-            class="w-4 h-4"
-            :class="{ 'animate-spin': saving }"
-          />
-          Save
-        </button>
+        />
       </div>
 
       <div class="flex items-center gap-1 px-4 py-2 border-b border-theme-800 bg-theme-950/35 shrink-0 overflow-x-auto">
         <button
           class="mr-2 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs text-ink-secondary transition hover:bg-theme-800 hover:text-theme-100"
           :class="{ 'bg-accent-500/15 text-accent-fg': showHistory }"
-          :disabled="!documentRef || loading"
+          :disabled="loading"
           title="Revision history"
           @click="toggleHistory"
         >
@@ -425,7 +450,7 @@ onBeforeUnmount(() => {
             { icon: 'lucide:list-ordered', title: 'Numbered list', action: () => editor?.chain().focus().toggleOrderedList().run(), active: editor?.isActive('orderedList') },
             { icon: 'lucide:quote', title: 'Quote', action: () => editor?.chain().focus().toggleBlockquote().run(), active: editor?.isActive('blockquote') },
             { icon: 'lucide:square-code', title: 'Code block', action: () => editor?.chain().focus().toggleCodeBlock().run(), active: editor?.isActive('codeBlock') },
-            { icon: 'lucide:link', title: 'Link', action: toggleLink, active: editor?.isActive('link') },
+            { icon: 'lucide:link', title: 'Link', action: openLink, active: editor?.isActive('link') },
           ]"
           :key="button.title"
           :title="button.title"
@@ -441,9 +466,37 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
+      <PopoverPanel
+        :open="Boolean(linkAnchor)"
+        :anchor="linkAnchor"
+        label="Link"
+        :initial-focus="panel => panel.querySelector('input')"
+        class="w-80 max-w-[calc(100vw-1rem)] p-3"
+        @close="linkAnchor = null"
+      >
+        <form
+          class="flex items-center gap-2"
+          @submit.prevent="applyLink"
+        >
+          <TextField
+            v-model="linkUrl"
+            placeholder="https://…"
+            aria-label="Link address"
+            autocomplete="off"
+            class="flex-1"
+          />
+          <BaseButton
+            type="submit"
+            variant="primary"
+          >
+            {{ linkUrl.trim() || !editor?.isActive('link') ? 'Apply' : 'Remove' }}
+          </BaseButton>
+        </form>
+      </PopoverPanel>
+
       <div
         v-if="error"
-        class="px-5 py-2 bg-red-500/10 border-b border-red-500/20 text-xs text-red-300 shrink-0"
+        class="px-5 py-2 bg-status-danger/10 border-b border-status-danger/20 text-xs text-status-danger shrink-0"
       >
         {{ error }}
       </div>
@@ -459,6 +512,12 @@ onBeforeUnmount(() => {
           >
             Loading history…
           </div>
+          <div
+            v-else-if="!revisions.length"
+            class="p-3 text-xs text-ink-muted"
+          >
+            No revisions yet. The first one appears once the document is indexed.
+          </div>
           <button
             v-for="revision in revisions"
             :key="revision.id"
@@ -467,7 +526,7 @@ onBeforeUnmount(() => {
             @click="selectRevision(revision.id)"
           >
             <span class="block font-medium">Revision {{ revision.revisionNumber }}</span>
-            <span class="block text-[10px] opacity-75">{{ revision.source }} · {{ new Date(revision.createdAt).toLocaleString() }}</span>
+            <span class="block text-xs opacity-75">{{ revision.source }} · {{ new Date(revision.createdAt).toLocaleString() }}</span>
           </button>
         </div>
         <MemoryInlineDiff
@@ -481,7 +540,7 @@ onBeforeUnmount(() => {
       >
         <div
           v-if="loading"
-          class="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-theme-950/65 text-ink-muted text-sm"
+          class="absolute inset-0 z-cover flex items-center justify-center gap-2 bg-theme-950/65 text-ink-muted text-sm"
         >
           <Icon
             icon="lucide:loader-2"
@@ -509,14 +568,24 @@ onBeforeUnmount(() => {
       v-if="showHistory && selectedRevisionId"
       class="flex shrink-0 justify-end gap-2 border-t border-theme-800 bg-theme-950/25 px-5 py-3"
     >
-      <button
-        class="px-3 py-1.5 text-amber-300 hover:bg-amber-500/10 rounded-lg text-sm transition-colors"
+      <BaseButton
+        variant="secondary"
         :disabled="saving"
         @click="restoreSelectedRevision"
       >
         Restore revision
-      </button>
+      </BaseButton>
     </div>
+    <SaveBar
+      docked
+      :dirty="isDirty"
+      :saving="saving"
+      :error="saveError"
+      :problem="titleToFileName(editableTitle) ? '' : 'Enter a name.'"
+      @save="saveContent"
+      @discard="loadContent"
+      @dismiss-error="saveError = ''"
+    />
   </section>
 </template>
 

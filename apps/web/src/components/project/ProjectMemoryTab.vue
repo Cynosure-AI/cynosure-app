@@ -3,15 +3,19 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import type { ProjectDto } from '@shared/types'
+import BaseButton from '../shared/BaseButton.vue'
+import IconButton from '../shared/IconButton.vue'
 import MemoryDocumentSection from '../memory/MemoryDocumentSection.vue'
 import MemoryFolderDialogs from '../memory/MemoryFolderDialogs.vue'
 import { useChatStore } from '../../stores/chat.store'
+import { useProjectsStore } from '../../stores/projects.store'
 
 /** The project's memory folder and its subfolders, browsed with the same explorer as the Memory page. */
 const props = defineProps<{ project: ProjectDto }>()
 const emit = defineEmits<{ openSettings: [] }>()
 
 const chatStore = useChatStore()
+const projectsStore = useProjectsStore()
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
@@ -35,6 +39,21 @@ async function refresh(): Promise<void> {
     await chatStore.loadMemoryFolders()
   } finally {
     loading.value = false
+  }
+}
+
+const creating = ref(false)
+async function createFolder(): Promise<void> {
+  if (creating.value) return
+  creating.value = true
+  actionError.value = ''
+  try {
+    await projectsStore.update(props.project.id, { createMemoryFolder: true })
+    await refresh()
+  } catch (cause) {
+    actionError.value = cause instanceof Error ? cause.message : String(cause)
+  } finally {
+    creating.value = false
   }
 }
 
@@ -76,14 +95,26 @@ onMounted(() => void refresh())
       icon="lucide:database"
       class="mx-auto mb-3 h-8 w-8 text-ink-faint"
     />
-    <p>This project has no memory folder yet. Link or create one so agents can keep lasting knowledge for it.</p>
-    <button
-      type="button"
-      class="mt-4 rounded-lg border border-theme-700 px-3 py-1.5 text-sm text-theme-300 hover:bg-theme-800"
-      @click="emit('openSettings')"
+    <p>This project has no memory folder yet. With one, agents can keep lasting knowledge for it.</p>
+    <div class="mt-4 flex flex-wrap justify-center gap-2">
+      <BaseButton
+        variant="primary"
+        :loading="creating"
+        @click="createFolder"
+      >
+        Create memory folder
+      </BaseButton>
+      <BaseButton @click="emit('openSettings')">
+        Choose an existing folder
+      </BaseButton>
+    </div>
+    <p
+      v-if="actionError"
+      role="alert"
+      class="mt-3 text-status-danger"
     >
-      Choose a memory folder
-    </button>
+      {{ actionError }}
+    </p>
   </div>
 
   <div
@@ -104,7 +135,7 @@ onMounted(() => void refresh())
       <p>The linked memory folder no longer exists.</p>
       <button
         type="button"
-        class="mt-3 text-xs text-accent-fg hover:underline"
+        class="hit-area mt-3 text-xs text-accent-fg hover:underline"
         @click="emit('openSettings')"
       >
         Choose another folder
@@ -115,11 +146,14 @@ onMounted(() => void refresh())
   <div v-else>
     <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
       <p class="max-w-2xl text-xs leading-relaxed text-ink-muted">
-        Lasting facts and documents for this project. Agents working in the project read and add to this folder; you can browse, edit, and upload here.
+        What will still matter later: facts, research, and decisions. The brief says where the project stands now. Agents read and add to this folder; you can browse, edit, and upload here.
+        <template v-if="project.archived">
+          While the project is archived, this folder is left out of All Memory.
+        </template>
       </p>
       <RouterLink
         :to="{ name: 'memory-folders', params: { section: 'documents' }, query: { folder: selectedFolderId || rootFolder.id } }"
-        class="inline-flex shrink-0 items-center gap-1.5 text-xs text-ink-secondary hover:text-accent-fg"
+        class="hit-area inline-flex shrink-0 items-center gap-1.5 text-xs text-ink-secondary hover:text-accent-fg"
       >
         <Icon
           icon="lucide:external-link"
@@ -135,17 +169,12 @@ onMounted(() => void refresh())
       class="mb-3 flex items-center gap-2 rounded-lg bg-status-danger/10 px-3 py-2 text-sm text-status-danger"
     >
       <span class="min-w-0 flex-1">{{ actionError }}</span>
-      <button
-        type="button"
-        class="shrink-0 rounded p-1 hover:bg-status-danger/10"
-        aria-label="Dismiss error"
+      <IconButton
+        icon="lucide:x"
+        label="Dismiss error"
+        size="sm"
         @click="actionError = ''"
-      >
-        <Icon
-          icon="lucide:x"
-          class="h-3.5 w-3.5"
-        />
-      </button>
+      />
     </p>
 
     <MemoryDocumentSection

@@ -16,7 +16,7 @@ import type {
   UserProfile,
 } from './types'
 import type { WsHandler } from './http'
-import type { ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationExecutionConfig, ConversationMessagesResponse, McpElicitation, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto } from '@shared/types'
+import type { ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationMessagesResponse, LibraryEntry, LibraryKind, McpElicitation, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto, StorageUsage } from '@shared/types'
 
 export interface ConversationRow {
   id: string
@@ -176,9 +176,10 @@ export const api = {
       const params = new URLSearchParams({ q: query, limit: String(limit) })
       return get<{ items: MessageSearchHit[] }>(`/api/chat/message-search?${params}`)
     },
-    listUploads: (limit: number, offset: number, search?: string) => {
+    listUploads: (limit: number, offset: number, search?: string, projectId?: string) => {
       const params = new URLSearchParams({ limit: String(limit), offset: String(offset) })
       if (search?.trim()) params.set('search', search.trim())
+      if (projectId) params.set('projectId', projectId)
       return get<{ items: ConversationUpload[]; total: number }>(`/api/chat/uploads?${params}`)
     },
     resolveUploads: (ids: string[]) =>
@@ -532,6 +533,17 @@ export const api = {
     stopAll: () => post<StopAllActivityResult>('/api/activity/stop-all', {}),
   },
 
+  library: {
+    /** Artifacts and files made in chats, newest first. */
+    list: (opts: { kind: LibraryKind; artifactType?: ArtifactType; projectId?: string; search?: string; limit: number; offset: number }) => {
+      const params = new URLSearchParams({ kind: opts.kind, limit: String(opts.limit), offset: String(opts.offset) })
+      if (opts.artifactType) params.set('artifactType', opts.artifactType)
+      if (opts.projectId) params.set('projectId', opts.projectId)
+      if (opts.search?.trim()) params.set('search', opts.search.trim())
+      return get<{ items: LibraryEntry[]; total: number }>(`/api/library?${params}`)
+    },
+  },
+
   artifacts: {
     list: (opts?: { conversationId?: string; projectId?: string; type?: ArtifactType; search?: string; limit?: number; offset?: number }) => {
       const params = new URLSearchParams()
@@ -623,7 +635,7 @@ export const api = {
   cronJobs: {
     list: () =>
       get<CronJob[]>('/api/cron-jobs'),
-    create: (input: { name?: string; agentId: string; schedule: string; prompt: string; enabled?: boolean; oneOff?: boolean; outputChannelId?: string; notificationMode?: 'always' | 'conditional'; notificationCondition?: string; executionConfig?: ConversationExecutionConfig; projectId?: string | null }) =>
+    create: (input: { name?: string; agentId: string; schedule: string; prompt: string; enabled?: boolean; oneOff?: boolean; outputChannelId?: string; notificationMode?: 'always' | 'conditional'; notificationCondition?: string; projectId?: string | null }) =>
       post<CronJob>('/api/cron-jobs', input),
     update: (id: string, input: { name?: string; agentId?: string; schedule?: string; prompt?: string; enabled?: boolean; oneOff?: boolean; outputChannelId?: string; notificationMode?: 'always' | 'conditional'; notificationCondition?: string; projectId?: string | null }) =>
       put<CronJob>(`/api/cron-jobs/${encodeURIComponent(id)}`, input),
@@ -640,6 +652,8 @@ export const api = {
   backup: {
     getSummary: () =>
       get<{ modules: Record<string, { count: number; details?: Record<string, number> }> }>('/api/backup/summary'),
+    getStorageUsage: () =>
+      get<StorageUsage>('/api/backup/storage'),
     exportBackup: async (modules: string[]): Promise<{ blob: Blob; warningCount: number }> => {
       const params = new URLSearchParams({ modules: modules.join(',') })
       const res = await fetch(`${BASE_URL}/api/backup/export?${params}`)

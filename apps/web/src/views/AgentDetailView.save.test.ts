@@ -6,7 +6,9 @@ import type { AgentDefinition } from '../api/types'
 import { useAgentDefinitionsStore } from '../stores/agent-definitions.store'
 import { useCynoStore } from '../stores/cyno.store'
 import AgentDetailView from './AgentDetailView.vue'
+import { fieldByLabel } from '../test/fields'
 import cynosureLogoRed from '../assets/img/app-logo/cynosure-logo-red.png'
+import { mountConfirmDialog } from '../test/confirm'
 
 const mocks = vi.hoisted(() => ({ update: vi.fn(), updateCyno: vi.fn(), setActiveAgent: vi.fn() }))
 vi.mock('../api/client', () => ({ api: {
@@ -61,21 +63,15 @@ async function setup(path = '/agents/one') {
   } })
   wrappers.push(wrapper)
   await flushPromises()
-  const name = () => wrapper.get('#agent-name')
-  return { wrapper, router, definitions, name, cyno }
-}
-
-function dialogButton(label: string): HTMLButtonElement {
-  const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
-    .find(button => button.textContent?.trim() === label)
-  if (!button) throw new Error(`Missing dialog button: ${label}`)
-  return button
+  const question = mountConfirmDialog()
+  const name = () => fieldByLabel(wrapper, 'Name')
+  return { wrapper, router, definitions, name, cyno, question }
 }
 
 describe('agent settings explicit save', () => {
   test('buffers typing and tab changes, validates, and saves all changes in one request', async () => {
     const { wrapper, name, definitions } = await setup()
-    expect(wrapper.get('[data-testid="save-agent"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
     await name().setValue('Changed name')
     await wrapper.get('textarea').setValue('Changed description')
     expect(mocks.update).not.toHaveBeenCalled()
@@ -84,44 +80,43 @@ describe('agent settings explicit save', () => {
     await wrapper.findAll('[role="tab"]:not([data-source])')[0].trigger('click')
     expect(name().element).toHaveProperty('value', 'Changed name')
     await name().setValue('   ')
-    expect(wrapper.get('[data-testid="save-agent"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="save"]').attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('Name is required.')
     await name().setValue('Changed name')
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(mocks.update).toHaveBeenCalledExactlyOnceWith('one', { name: 'Changed name', description: 'Changed description' })
-    expect(wrapper.get('[data-testid="save-agent"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
   })
 
   test('cancel stays in the editor and discard leaves without saving', async () => {
-    const { router, name, definitions } = await setup()
+    const { router, name, definitions, question } = await setup()
     await name().setValue('Unsaved')
     const cancelled = router.push('/agents')
     await flushPromises()
-    dialogButton('Continue editing').click()
+    await question.click('Keep editing')
     await cancelled
     expect(router.currentRoute.value.path).toBe('/agents/one')
     expect(name().element).toHaveProperty('value', 'Unsaved')
     const discarded = router.push('/agents')
     await flushPromises()
-    dialogButton('Discard').click()
+    await question.click('Discard changes')
     await discarded
     expect(router.currentRoute.value.path).toBe('/agents')
     expect(definitions.get('one')?.name).toBe('First agent')
     expect(mocks.update).not.toHaveBeenCalled()
   })
 
-  test('continuing editing allows saving in the header before switching agents', async () => {
-    const { wrapper, router, name } = await setup()
+  test('continuing editing allows saving before switching agents', async () => {
+    const { wrapper, router, name, question } = await setup()
     await name().setValue('Saved first')
     const navigation = router.push('/agents/two')
     await flushPromises()
-    expect([...document.querySelectorAll('[role="dialog"] button')].map(button => button.textContent?.trim()))
-      .toEqual(['Discard', 'Continue editing'])
-    dialogButton('Continue editing').click()
+    expect(question.buttons()).toEqual(['Keep editing', 'Discard changes'])
+    await question.click('Keep editing')
     await navigation
     expect(router.currentRoute.value.path).toBe('/agents/one')
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(mocks.update).toHaveBeenCalledWith('one', { name: 'Saved first' })
     await router.push('/agents/two')
@@ -129,28 +124,27 @@ describe('agent settings explicit save', () => {
     expect(name().element).toHaveProperty('value', 'Second agent')
   })
 
-  test('a failed header save retains the draft and allows retrying', async () => {
+  test('a failed save retains the draft and allows retrying', async () => {
     const { wrapper, name } = await setup()
     mocks.update.mockRejectedValueOnce(new Error('Connection lost'))
     await name().setValue('Keep this draft')
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('Connection lost')
     expect(name().element).toHaveProperty('value', 'Keep this draft')
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(mocks.update).toHaveBeenCalledTimes(2)
-    expect(wrapper.get('[data-testid="save-agent"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
   })
 
   test('allows discarding invalid drafts without offering to save in the dialog', async () => {
-    const { router, name } = await setup()
+    const { router, name, question } = await setup()
     await name().setValue('')
     const navigation = router.push('/agents')
     await flushPromises()
-    expect([...document.querySelectorAll('[role="dialog"] button')].map(button => button.textContent?.trim()))
-      .toEqual(['Discard', 'Continue editing'])
-    dialogButton('Discard').click()
+    expect(question.buttons()).toEqual(['Keep editing', 'Discard changes'])
+    await question.click('Discard changes')
     await navigation
     expect(mocks.update).not.toHaveBeenCalled()
   })
@@ -162,18 +156,18 @@ describe('agent settings explicit save', () => {
     window.dispatchEvent(dirtyEvent)
     expect(dirtyEvent.defaultPrevented).toBe(true)
     await name().setValue(original.name)
-    expect(wrapper.get('[data-testid="save-agent"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
     const cleanEvent = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(cleanEvent)
     expect(cleanEvent.defaultPrevented).toBe(false)
   })
 
   test('Go to chat waits for the unsaved changes decision before changing the active agent', async () => {
-    const { wrapper, name, router } = await setup()
+    const { wrapper, name, router, question } = await setup()
     await name().setValue('Unsaved')
     await wrapper.findAll('button').find(button => button.text() === 'Go to chat')!.trigger('click')
     expect(mocks.setActiveAgent).not.toHaveBeenCalled()
-    dialogButton('Discard').click()
+    await question.click('Discard changes')
     await flushPromises()
     expect(mocks.setActiveAgent).toHaveBeenCalledWith('one')
     expect(router.currentRoute.value.path).toBe('/chat')
@@ -185,7 +179,7 @@ describe('agent settings explicit save', () => {
     await wrapper.get('#agent-reasoning-level').setValue('5')
     expect(cyno.profile?.name).toBe('Cyno')
     expect(mocks.updateCyno).not.toHaveBeenCalled()
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(mocks.updateCyno).toHaveBeenCalledWith({ name: 'Captain', reasoningEffort: 'xhigh' })
   })
@@ -198,7 +192,7 @@ describe('agent settings explicit save', () => {
 
     await wrapper.get('[data-source="image"]').trigger('click')
     expect(mocks.updateCyno).not.toHaveBeenCalled()
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await vi.dynamicImportSettled()
     await flushPromises()
 
@@ -208,7 +202,7 @@ describe('agent settings explicit save', () => {
     expect(cyno.iconUrl).toBe(savedImage)
 
     await wrapper.get('[data-source="generated"]').trigger('click')
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(cyno.iconUrl).toBeNull()
     expect(cyno.imageUrl).toBe(savedImage)
@@ -222,7 +216,7 @@ describe('agent settings explicit save', () => {
     expect(wrapper.get('[data-source="image"] img').attributes('src')).toBe(customImage)
 
     await wrapper.get('[data-source="image"]').trigger('click')
-    await wrapper.get('[data-testid="save-agent"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(mocks.updateCyno).toHaveBeenCalledExactlyOnceWith({ avatarSource: 'image' })
     expect(cyno.iconUrl).toBe(customImage)

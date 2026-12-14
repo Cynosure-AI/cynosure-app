@@ -1,6 +1,6 @@
 import Fastify from 'fastify'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { closeDb, getDb } from '../db/database.js'
@@ -29,6 +29,13 @@ describe('activity media discovery', () => {
         delete process.env.CYNOSURE_DATA_DIR
         await rm(directory, { recursive: true, force: true })
     })
+
+    /** A real file: the Library leaves out local files that no longer exist. */
+    async function makeFile(name: string): Promise<{ path: string; href: string }> {
+        const path = join(directory, name)
+        await writeFile(path, 'x')
+        return { path, href: `/api/files?path=${encodeURIComponent(path)}` }
+    }
 
     test('includes completed tool embedding jobs in activity history', async () => {
         const now = Date.now()
@@ -74,7 +81,7 @@ describe('activity media discovery', () => {
         insertMediaMessage(db, 'assistant-message-2', 'conversation-1', 'assistant', 'I inspected the supplied media.', now + 4,
             ['/api/files?path=%2Ftmp%2Fuploaded.png'], ['/api/files?path=%2Ftmp%2Fexisting.mp3'])
         insertMediaMessage(db, 'generated-tool-message', 'conversation-1', 'tool', 'Synthesized speech.', now + 5,
-            [], ['/api/files?path=%2Ftmp%2Fspeech.wav'], 1)
+            [], [(await makeFile('speech.wav')).href], 1)
         db.prepare(
             `INSERT INTO messages (id, conversation_id, role, content, tool_call_id, created_at)
              VALUES (?, ?, ?, ?, ?, ?)`,
@@ -82,7 +89,7 @@ describe('activity media discovery', () => {
             'created-document-tool-message',
             'conversation-1',
             'tool',
-            'Created DOCX document: /tmp/project-estimate.docx',
+            `Created DOCX document: ${(await makeFile('project-estimate.docx')).path}`,
             'create-docx-call',
             now + 6,
         )
@@ -93,7 +100,7 @@ describe('activity media discovery', () => {
             'parsed-document-tool-message',
             'conversation-1',
             'tool',
-            'Parsed DOCX document: /tmp/source-material.docx',
+            `Parsed DOCX document: ${(await makeFile('source-material.docx')).path}`,
             'parse-docx-call',
             now + 7,
         )
@@ -127,7 +134,7 @@ describe('activity media discovery', () => {
         const now = Date.now()
         const db = getDb()
         db.prepare("INSERT INTO conversations (id, title, origin, created_at, updated_at) VALUES ('conversation-1', 'Report', 'chat', ?, ?)").run(now, now)
-        const output = `${'Collected sources. '.repeat(60)}\nCreated DOCX document: /tmp/late-report.docx`
+        const output = `${'Collected sources. '.repeat(60)}\nCreated DOCX document: ${(await makeFile('late-report.docx')).path}`
         db.prepare(`INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, tool_call_id, created_at)
             VALUES ('tool-message', 'conversation-1', 'tool', ?, ?, 'create-docx-call', ?)`)
             .run(toolContentPreview(output), messageContentJson({ id: 'tool-message', content: output }), now)
@@ -140,6 +147,45 @@ describe('activity media discovery', () => {
         const body = response.json() as { items: { sourceId?: string; mediaItems?: { label: string }[] }[] }
         expect(body.items.map((item) => item.sourceId)).toEqual(['tool-message'])
         expect(body.items[0].mediaItems).toEqual([expect.objectContaining({ label: 'late-report.docx' })])
+    })
+
+    test('leaves out fetched, viewed and merely mentioned files, whatever words surround them', async () => {
+        const now = Date.now()
+        const db = getDb()
+        db.prepare("INSERT INTO conversations (id, title, origin, created_at, updated_at) VALUES ('c', 'Trip', 'chat', ?, ?)").run(now, now)
+        let clock = now
+        const toolResult = (name: string, text: string, images: string[] = []) => {
+            const callId = `call-${++clock}`
+            db.prepare(`INSERT INTO messages (id, conversation_id, role, content, tool_calls_json, created_at) VALUES (?, 'c', 'assistant', '', ?, ?)`)
+                .run(`ask-${callId}`, JSON.stringify([{ id: callId, type: 'function', function: { name, arguments: '{}' } }]), clock)
+            insertMediaMessage(db, name, 'c', 'tool', text, ++clock, images)
+            db.prepare('UPDATE messages SET tool_call_id = ? WHERE id = ?').run(callId, name)
+        }
+        const timetable = await makeFile('timetable.pdf')
+        const screenshot = await makeFile('screenshot.png')
+        const agents = await makeFile('AGENTS.md')
+        const made = await makeFile('made.png')
+        const report = await makeFile('report.pdf')
+
+        toolResult('web_fetch', `Downloaded it.\nSaved at: ${timetable.path}\nLink: ${timetable.href}`)
+        toolResult('browser_take_screenshot', "Saved with page.screenshot({ type: 'png' })", [screenshot.href])
+        toolResult('codex_start', `Saved the plan. The command was: cat ${agents.path}`)
+        toolResult('memory_search', `The full output is saved read-only at ${agents.path}`)
+        toolResult('build_report', `Saved to: ${join(directory, 'deleted.pdf')}`)
+        insertMediaMessage(db, 'reply', 'c', 'assistant', `I will write ${agents.path} next. Here is the [timetable](${timetable.href}).`, ++clock)
+        // Made by tools, even where the stored mark or a read-only hint says otherwise.
+        toolResult('generate_image', 'Image generated and saved.', [made.href])
+        toolResult('shell_execute', `Saved to ${report.path}`)
+
+        const app = Fastify()
+        await app.register(registerActivityRoutes, { prefix: '/api/activity' })
+        const body = (await app.inject({ method: 'GET', url: '/api/activity?types=media' })).json() as { items: { sourceId: string; mediaItems: { label: string }[] }[] }
+        await app.close()
+
+        expect(body.items.map((item) => [item.sourceId, item.mediaItems.map((media) => media.label)])).toEqual([
+            ['shell_execute', ['report.pdf']],
+            ['generate_image', ['made.png']],
+        ])
     })
 
     test('reuses the media scan until messages change, and builds only listed kinds without totals', async () => {

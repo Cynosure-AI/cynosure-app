@@ -4,6 +4,9 @@ import { isAnnotationAutoApprovedTool, isEditModeTool, isReadOnlyModeTool, isSys
 describe('tool approval policy', () => {
     test('auto-approves memory reads, but not writes', () => {
         expect(isSystemAutoApprovedTool('memory_search')).toBe(true)
+        expect(isSystemAutoApprovedTool('memory_list')).toBe(true)
+        expect(isSystemAutoApprovedTool('memory_move')).toBe(false)
+        expect(isSystemAutoApprovedTool('memory_folder')).toBe(false)
         expect(isSystemAutoApprovedTool('memory_create')).toBe(false)
         expect(isSystemAutoApprovedTool('memory_patch')).toBe(false)
     })

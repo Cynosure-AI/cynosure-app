@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
 import { usePreferencesStore } from '../../stores/preferences.store'
-import type { ThemeId } from '../../stores/preferences.store'
+import { THEMES } from '../../themes'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import SettingsSubheading from './SettingsSubheading.vue'
@@ -20,17 +20,6 @@ function showSection(id: string): boolean {
 function showAnySection(ids: string[]): boolean {
   return ids.some(showSection)
 }
-
-const themes: { id: ThemeId; label: string; icon: string; colors: { bg: string; surface: string; accent: string; text: string } }[] = [
-  { id: 'crimson', label: 'Crimson', icon: 'lucide:flame', colors: { bg: '#070708', surface: '#151517', accent: '#b80f1f', text: '#f4f2f4' } },
-  { id: 'dark', label: 'Midnight', icon: 'lucide:moon', colors: { bg: '#141417', surface: '#202024', accent: '#3b82f6', text: '#f4f4f5' } },
-  { id: 'light', label: 'Light', icon: 'lucide:sun', colors: { bg: '#eef2f7', surface: '#ffffff', accent: '#3b82f6', text: '#0f172a' } },
-  { id: 'blackwall', label: 'Blackwall', icon: 'lucide:scan-eye', colors: { bg: '#050507', surface: '#0f0f12', accent: '#ff2e3b', text: '#eaeaea' } },
-  { id: 'netrunner', label: 'Netrunner', icon: 'lucide:cpu', colors: { bg: '#060a0e', surface: '#111e28', accent: '#f9f002', text: '#edf8fa' } },
-  { id: 'emerald', label: 'Emerald', icon: 'lucide:sparkles', colors: { bg: '#070f0d', surface: '#182e25', accent: '#dbb86e', text: '#f6f3e7' } },
-  { id: 'industrial', label: 'Industrial', icon: 'lucide:factory', colors: { bg: '#100e0b', surface: '#211c16', accent: '#f59e0b', text: '#eee7d9' } },
-  { id: 'monochrome', label: 'Monochrome', icon: 'lucide:circle-half', colors: { bg: '#080808', surface: '#181818', accent: '#f5f5f5', text: '#ededed' } },
-]
 </script>
 
 <template>
@@ -64,7 +53,7 @@ const themes: { id: ThemeId; label: string; icon: string; colors: { bg: string; 
 
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
         <button
-          v-for="t in themes"
+          v-for="t in THEMES"
           :key="t.id"
           type="button"
           :aria-pressed="prefs.theme === t.id"
@@ -76,38 +65,25 @@ const themes: { id: ThemeId; label: string; icon: string; colors: { bg: string; 
           @click="prefs.setTheme(t.id)"
         >
           <div class="w-fit flex flex-col items-start">
+            <!-- data-theme gives the preview that theme's own palette, so it cannot drift from it. -->
             <div
-              class="rounded-md overflow-hidden mb-2.5 h-16 p-1.5 flex flex-col gap-1 w-28"
-              :style="{ backgroundColor: t.colors.bg }"
+              :data-theme="t.id"
+              aria-hidden="true"
+              class="mb-2.5 flex h-16 w-28 gap-1 overflow-hidden rounded-md bg-theme-950 p-1.5"
             >
-              <div class="flex gap-1 flex-1">
-                <div
-                  class="w-5 rounded-sm"
-                  :style="{ backgroundColor: t.colors.surface }"
-                />
-                <div class="flex-1 flex flex-col gap-0.5">
-                  <div
-                    class="h-2 rounded-sm w-3/4"
-                    :style="{ backgroundColor: t.colors.surface }"
-                  />
-                  <div
-                    class="h-1.5 rounded-sm w-1/2 opacity-50"
-                    :style="{ backgroundColor: t.colors.text }"
-                  />
-                  <div class="flex-1" />
-                  <div
-                    class="h-2 rounded-sm w-1/3"
-                    :style="{ backgroundColor: t.colors.accent }"
-                  />
-                </div>
+              <div class="w-5 rounded-sm bg-theme-800" />
+              <div class="flex flex-1 flex-col gap-0.5">
+                <div class="h-2 w-3/4 rounded-sm bg-theme-800" />
+                <div class="h-1.5 w-1/2 rounded-sm bg-theme-100 opacity-50" />
+                <div class="flex-1" />
+                <div class="h-2 w-1/3 rounded-sm bg-accent-500" />
               </div>
             </div>
 
             <div class="flex items-center gap-2">
               <Icon
                 :icon="t.icon"
-                class="w-3.5 h-3.5"
-                :style="{ color: t.colors.accent }"
+                class="w-3.5 h-3.5 text-ink-secondary"
               />
               <span class="text-xs font-medium text-theme-200">{{ t.label }}</span>
             </div>

@@ -3,20 +3,23 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import type { CronJob } from '../../api/types'
 import CronDetailView from './CronDetailView.vue'
+import { chooseOption, fieldByLabel } from '../../test/fields'
+import { mountConfirmDialog } from '../../test/confirm'
+import { confirmRequest } from '../../composables/useConfirm'
 
 const mocks = vi.hoisted(() => ({
   listJobs: vi.fn(),
   update: vi.fn(),
   push: vi.fn(),
-  updateGuard: undefined as undefined | (() => boolean),
-  leaveGuard: undefined as undefined | ((to: { fullPath: string }) => boolean),
+  updateGuard: undefined as undefined | ((to: object, from: object) => Promise<boolean>),
+  leaveGuard: undefined as undefined | (() => Promise<boolean>),
 }))
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: 'job-1' } }),
   useRouter: () => ({ push: mocks.push }),
-  onBeforeRouteUpdate: (guard: () => boolean) => { mocks.updateGuard = guard },
-  onBeforeRouteLeave: (guard: (to: { fullPath: string }) => boolean) => { mocks.leaveGuard = guard },
+  onBeforeRouteUpdate: (guard: (to: object, from: object) => Promise<boolean>) => { mocks.updateGuard = guard },
+  onBeforeRouteLeave: (guard: () => Promise<boolean>) => { mocks.leaveGuard = guard },
 }))
 vi.mock('../../api/client', () => ({
   api: {
@@ -34,7 +37,7 @@ const job: CronJob = {
   executionConfig: null,
 }
 
-const stubs = { Icon: true, AgentSelect: true, HoverMenu: true, ModalDialog: { props: ['show'], template: '<div v-if="show" data-test="discard"><slot /><slot name="actions" /></div>' } }
+const stubs = { Icon: true, AgentSelect: true }
 
 const mounted: ReturnType<typeof mount>[] = []
 function mountView() {
@@ -44,7 +47,10 @@ function mountView() {
 }
 afterEach(() => mounted.splice(0).forEach(wrapper => wrapper.unmount()))
 
-const saveButton = (wrapper: ReturnType<typeof mountView>) => wrapper.findAll('button').find((button) => /Save Changes|Saving/.test(button.text()))!
+const saveButton = (wrapper: ReturnType<typeof mountView>) => wrapper.get('[data-testid="save"]')
+/** The dropdown that lists the projects. */
+const projectSelect = (wrapper: ReturnType<typeof mountView>) => wrapper.findAllComponents({ name: 'SelectField' })
+  .find(select => (select.props('options') as { value: string }[]).some(option => option.value === 'project-1'))!
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -55,10 +61,10 @@ beforeEach(() => {
   mocks.leaveGuard = undefined
 })
 
-test('Save stays disabled until a field changes', async () => {
+test('the save bar appears once a field changes', async () => {
   const wrapper = mountView()
   await flushPromises()
-  expect(saveButton(wrapper).attributes('disabled')).toBeDefined()
+  expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
 
   await wrapper.get('textarea').setValue('Summarize my week')
 
@@ -87,43 +93,62 @@ test('a failed save is reported and the edits are kept', async () => {
   await flushPromises()
 
   expect(wrapper.get('[role="alert"]').text()).toBe('Changes were not saved: Invalid cron expression')
-  expect(wrapper.text()).toContain('Unsaved changes')
+  expect(saveButton(wrapper).attributes('disabled')).toBeUndefined()
   expect(wrapper.text()).not.toContain('Saved')
 })
 
 test('leaving with unsaved changes asks before discarding them', async () => {
+  const question = mountConfirmDialog()
   const wrapper = mountView()
   await flushPromises()
-  expect(mocks.leaveGuard?.({ fullPath: '/cron' })).toBe(true)
+  expect(await mocks.leaveGuard?.()).toBe(true)
 
   await wrapper.get('textarea').setValue('Summarize my week')
-  expect(mocks.leaveGuard?.({ fullPath: '/cron' })).toBe(false)
+  const stay = mocks.leaveGuard?.()
   await flushPromises()
-  expect(wrapper.find('[data-test="discard"]').exists()).toBe(true)
-  expect(wrapper.get('[data-test="discard"]').findAll('button').map(button => button.text()))
-    .toEqual(['Discard', 'Continue editing'])
-  await wrapper.get('[data-test="discard"]').findAll('button')[1].trigger('click')
-  expect(wrapper.find('[data-test="discard"]').exists()).toBe(false)
+  expect(question.buttons()).toEqual(['Keep editing', 'Discard changes'])
+  await question.click('Keep editing')
+  expect(await stay).toBe(false)
   expect(wrapper.get('textarea').element).toHaveProperty('value', 'Summarize my week')
-  expect(mocks.push).not.toHaveBeenCalled()
-  mocks.leaveGuard?.({ fullPath: '/cron' })
-  await flushPromises()
 
-  await wrapper.findAll('button').find((button) => button.text() === 'Discard')!.trigger('click')
-  expect(mocks.push).toHaveBeenCalledWith('/cron')
+  const leave = mocks.leaveGuard?.()
+  await flushPromises()
+  await question.click('Discard changes')
+  expect(await leave).toBe(true)
 })
 
 test('the project choice is saved with the job', async () => {
   const wrapper = mountView()
   await flushPromises()
 
-  await wrapper.getComponent({ name: 'CustomSelect' }).vm.$emit('update:modelValue', 'project-1')
+  await chooseOption(fieldByLabel(wrapper, 'Project'), 'project-1')
   await saveButton(wrapper).trigger('click')
   await flushPromises()
 
   expect(mocks.update).toHaveBeenCalledWith('job-1', expect.objectContaining({ projectId: 'project-1' }))
 })
 
+
+test('an older schedule keeps its frozen settings until they are replaced', async () => {
+  const frozen = { ...job, agentId: '', agentName: 'Cyno', executionConfig: { model: 'old-model' } as CronJob['executionConfig'] }
+  mocks.listJobs.mockResolvedValue([frozen])
+  mocks.update.mockImplementation(async (_id, changes) => ({ ...frozen, ...changes, ...('agentId' in changes ? { executionConfig: null } : {}) }))
+  const wrapper = mountView()
+  await flushPromises()
+  const useCurrent = () => wrapper.findAll('button').find(button => button.text() === 'Use current settings')
+
+  await wrapper.get('textarea').setValue('Summarize my week')
+  await saveButton(wrapper).trigger('click')
+  await flushPromises()
+  expect(mocks.update.mock.lastCall?.[1]).not.toHaveProperty('agentId')
+
+  await useCurrent()!.trigger('click')
+  expect(wrapper.findComponent({ name: 'AgentSelect' }).exists()).toBe(true)
+  await saveButton(wrapper).trigger('click')
+  await flushPromises()
+  expect(mocks.update.mock.lastCall?.[1]).toMatchObject({ agentId: '' })
+  expect(useCurrent()).toBeUndefined()
+})
 
 test('locks editing and navigation during a save and ignores duplicate submissions', async () => {
   let finish!: (value: CronJob) => void
@@ -137,14 +162,14 @@ test('locks editing and navigation during a save and ignores duplicate submissio
   await flushPromises()
   expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
   expect(wrapper.get('fieldset').attributes('inert')).toBeDefined()
-  expect(wrapper.get('[aria-label="Enable scheduled job"]').attributes('disabled')).toBeDefined()
+  expect(wrapper.get('[aria-label="Enable schedule"]').attributes('disabled')).toBeDefined()
   expect(saveButton(wrapper).attributes('disabled')).toBeDefined()
-  expect(mocks.leaveGuard?.({ fullPath: '/cron' })).toBe(false)
-  expect(mocks.updateGuard?.()).toBe(false)
-  expect(wrapper.find('[data-test="discard"]').exists()).toBe(false)
+  expect(await mocks.leaveGuard?.()).toBe(false)
+  expect(await mocks.updateGuard?.({ path: '/schedules/job-2' }, { path: '/schedules/job-1' })).toBe(false)
+  expect(confirmRequest.value).toBeNull()
   submit.dispatchEvent(new MouseEvent('click', { bubbles: true }))
   // A teleported dropdown already open when Save was clicked cannot alter the draft.
-  wrapper.getComponent({ name: 'CustomSelect' }).vm.$emit('update:modelValue', 'project-1')
+  projectSelect(wrapper).vm.$emit('update:modelValue', 'project-1')
   await flushPromises()
   expect(mocks.update).toHaveBeenCalledTimes(1)
   finish({ ...job, prompt: 'Summarize my week' })
@@ -152,8 +177,8 @@ test('locks editing and navigation during a save and ignores duplicate submissio
   expect(wrapper.get('fieldset').attributes('disabled')).toBeUndefined()
   expect(wrapper.text()).toContain('Saved')
   expect(wrapper.text()).not.toContain('Unsaved changes')
-  expect(wrapper.getComponent({ name: 'CustomSelect' }).props('modelValue')).toBe('')
-  expect(mocks.leaveGuard?.({ fullPath: '/cron' })).toBe(true)
+  expect(projectSelect(wrapper).props('modelValue')).toBe('')
+  expect(await mocks.leaveGuard?.()).toBe(true)
   expect(mocks.listJobs).toHaveBeenCalledTimes(1)
 })
 

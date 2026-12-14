@@ -251,3 +251,36 @@ test('leaving a loading conversation clears its queue and releases live events f
   expect(store.loadingMessages).toBe(false)
   expect(store.messages).toEqual([])
 })
+
+test('remembers the chat opened last, but not an incognito or a deleted one', async () => {
+  vi.spyOn(api.chat, 'discardStagedAttachments').mockResolvedValue({ success: true })
+  vi.spyOn(api.chat, 'discardConversation').mockResolvedValue({ success: true } as never)
+  vi.spyOn(api.chat, 'deleteConversation').mockResolvedValue({ success: true } as never)
+  const store = useChatStore()
+  await flushPromises()
+  const chat = { title: 'Chat', pinned: false, createdAt: 1, updatedAt: 1 }
+  store.conversations = [{ ...chat, id: 'kept' }, { ...chat, id: 'secret', temporary: true }]
+
+  store.activeConversationId = 'kept'
+  expect(store.lastConversationId).toBe('kept')
+  await store.startNewChat()
+  store.activeConversationId = 'secret'
+  expect(store.lastConversationId).toBe('kept')
+
+  await store.deleteConversation('kept')
+  expect(store.lastConversationId).toBeNull()
+})
+
+test('a chat deleted elsewhere is forgotten, while a failed request keeps it', async () => {
+  const getMessages = vi.spyOn(api.chat, 'getMessages').mockRejectedValue(new Error('Server unreachable'))
+  const store = useChatStore()
+  await flushPromises()
+  await expect(store.selectConversation('gone')).rejects.toThrow('Server unreachable')
+  expect(store.lastConversationId).toBe('gone')
+
+  getMessages.mockRejectedValue(Object.assign(new Error('Conversation not found'), { status: 404 }))
+  await expect(store.selectConversation('gone')).rejects.toThrow('Conversation not found')
+  expect(store.activeConversationId).toBeNull()
+  expect(store.lastConversationId).toBeNull()
+  expect(store.loadingMessages).toBe(false)
+})

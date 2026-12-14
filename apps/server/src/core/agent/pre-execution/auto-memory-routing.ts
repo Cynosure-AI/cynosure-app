@@ -73,6 +73,8 @@ interface MemoryPipelineStats {
 
 export interface RoutedMemoryContext {
     content: string
+    /** The excerpts in `content`, one by one. */
+    excerpts: string[]
     evidence: ContextEvidence[]
 }
 
@@ -263,7 +265,7 @@ export async function applyAutoMemoryRoutingWithEvidence(input: ApplyAutoMemoryR
                     verificationStatus,
                 })),
             ]
-            return { content: formatted, evidence }
+            return { content: formatted, excerpts: selectedMemory.permanent.map((chunk) => aggregator.formatExcerpt(chunk)), evidence }
         },
         fallback: (error) => {
             const message = error instanceof Error ? error.message : String(error)

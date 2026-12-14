@@ -8,7 +8,7 @@ import {
 } from './context-trimmer.js'
 import { getChatRunSettings } from '../chat/chat-run-settings.js'
 import type { LLMGateway } from '../gateway/gateway.js'
-import type { ChatMessage, ContentPart, ToolDefinition } from '../gateway/providers/base.provider.js'
+import { isCurrentTurnContext, isTurnLocalContextMessage, type ChatMessage, type ContentPart, type ToolDefinition } from '../gateway/providers/base.provider.js'
 import type { ContextStrategy, ReasoningEffort } from '@shared/types'
 import { repairInterruptedToolRounds } from '../chat/tool-round-repair.js'
 import { messageContentJson, publishChatEvent } from '../chat/transcript.js'
@@ -41,6 +41,8 @@ export interface CompactHistoryRow {
     created_at: number
     /** The row as the history builder prepared it for the model, with its attachments. */
     message?: ChatMessage
+    /** Context saved with a user message, replayed before it. */
+    context?: ChatMessage[]
 }
 
 export interface CompactStrategyInput {
@@ -241,20 +243,17 @@ export function replayCompactedHistory({ messages, historyRows, filteredRows }: 
     const rowsAfterCompact = boundaryIndex >= 0
         ? filteredRows.slice(boundaryIndex + 1)
         : filteredRows.filter(r => r.created_at > replayBoundary)
-    const msgsAfterCompact = repairInterruptedToolRounds(rowsAfterCompact.map((r): ChatMessage => r.message ?? ({
+    const msgsAfterCompact = repairInterruptedToolRounds(rowsAfterCompact.flatMap((r): ChatMessage[] => [...(r.context ?? []), r.message ?? ({
         role: r.role as ChatMessage['role'],
         content: r.content,
         toolCalls: r.tool_calls_json ? (() => { try { return JSON.parse(r.tool_calls_json!) } catch { return undefined } })() : undefined,
         toolCallId: r.tool_call_id || undefined,
-    })))
+    })]))
 
     const summaryNote = `\n\n---\n[Earlier conversation — ${lastCompactEvent.compactedMessageCount} messages summarized by ${lastCompactEvent.model}]\n${lastCompactEvent.summary}`
     // Raw rows cannot reproduce turn-local retrieval evidence or a hydrated
     // multimodal active request. Restore those values from the prepared input.
-    const turnLocalContext = messages.filter((message) => {
-        const contextKind = message.metadata?.contextKind
-        return Boolean(contextKind && contextKind !== 'conversation-summary')
-    })
+    const turnLocalContext = messages.filter(isCurrentTurnContext)
     const activeUser = [...messages].reverse().find((message) => message.role === 'user' && !message.metadata?.contextKind)
     if (activeUser) {
         const activeReplayIndex = findLastUserIndex(msgsAfterCompact)
@@ -324,11 +323,9 @@ export async function applyCompactStrategy({
     // together; preserving only the final message can orphan a tool result.
     const workingSystemMsgs = workingMessages.filter(m => m.role === 'system')
     const workingNonSystemMsgs = workingMessages.filter(m => m.role !== 'system')
-    const turnLocalMessages = workingNonSystemMsgs.filter((message) => {
-        const contextKind = message.metadata?.contextKind
-        return Boolean(contextKind && contextKind !== 'conversation-summary')
-    })
-    const conversationMessages = workingNonSystemMsgs.filter((message) => !turnLocalMessages.includes(message))
+    const turnLocalMessages = workingNonSystemMsgs.filter(isCurrentTurnContext)
+    // Context of earlier turns is not part of the conversation to summarise: it can be retrieved again.
+    const conversationMessages = workingNonSystemMsgs.filter((message) => !isTurnLocalContextMessage(message))
     let latestRequestIndex = -1
     for (let i = conversationMessages.length - 1; i >= 0; i--) {
         if (conversationMessages[i].role === 'user') {
@@ -396,7 +393,7 @@ export async function compactConversationNow(input: ReplayInput & {
     signal?: AbortSignal
 }): Promise<{ messageId: string; compactedMessageCount: number; model: string }> {
     const { messages, lastCompactEvent } = replayCompactedHistory(input)
-    const toSummarize = messages.filter(m => m.role !== 'system')
+    const toSummarize = messages.filter(m => m.role !== 'system' && !isTurnLocalContextMessage(m))
     const compactedThrough = input.filteredRows[input.filteredRows.length - 1]
     // Only the previous summary left: compacting again would just reword it.
     const hasNewMessages = toSummarize.some(m => m.metadata?.contextKind !== 'conversation-summary')

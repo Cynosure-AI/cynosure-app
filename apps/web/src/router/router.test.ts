@@ -26,28 +26,31 @@ describe('router onboarding guard', () => {
     const { default: router } = await import('./index')
     await router.push('/library')
     expect(router.currentRoute.value.name).toBe('library')
-    expect(router.currentRoute.value.path).toBe('/library/generated')
+    expect(router.currentRoute.value.path).toBe('/library')
 
-    await router.push('/artifacts/generated')
-    expect(router.currentRoute.value.name).toBe('library')
-    expect(router.currentRoute.value.path).toBe('/library/generated')
+    for (const old of ['/library/generated', '/artifacts/generated']) {
+      await router.push('/agents')
+      await router.push(old)
+      expect(router.currentRoute.value.name).toBe('library')
+      expect(router.currentRoute.value.path).toBe('/library')
+    }
 
     await router.push('/artifacts/uploads')
     expect(router.currentRoute.value.name).toBe('library')
     expect(router.currentRoute.value.path).toBe('/library/uploads')
   })
 
-  test('/artifacts is the Artifacts gallery, with a page per artifact', async () => {
+  test('/artifacts opens the Library on its artifacts, with a page per artifact', async () => {
     localStorage.setItem(SK_ONBOARDING_COMPLETE, 'true')
     const { default: router } = await import('./index')
-    await router.push('/artifacts')
-    expect(router.currentRoute.value.name).toBe('artifacts')
+    await router.push('/artifacts?project=p1')
+    expect(router.currentRoute.value.fullPath).toBe('/library/artifacts?project=p1')
     await router.push('/artifacts/abc123')
     expect(router.currentRoute.value.name).toBe('artifact-detail')
     expect(router.currentRoute.value.params.id).toBe('abc123')
   })
 
-  test('uses clean canonical URLs for chat and scheduled jobs', async () => {
+  test('uses clean canonical URLs for chat and schedules, with old schedule links redirected', async () => {
     localStorage.setItem(SK_ONBOARDING_COMPLETE, 'true')
     const { default: router } = await import('./index')
 
@@ -57,7 +60,9 @@ describe('router onboarding guard', () => {
 
     await router.push('/cron/job-1')
     expect(router.currentRoute.value.name).toBe('cron-detail')
-    expect(router.currentRoute.value.path).toBe('/cron/job-1')
+    expect(router.currentRoute.value.path).toBe('/schedules/job-1')
+    await router.push('/cron')
+    expect(router.currentRoute.value.path).toBe('/schedules')
   })
 
   test('keeps channel details inside the settings dialog', async () => {
@@ -71,5 +76,21 @@ describe('router onboarding guard', () => {
       category: 'channels',
       channel: 'channel-1',
     })
+  })
+
+  test.each([
+    ['/settings/mcp', { category: 'mcp' }],
+    ['/settings/mcp?panel=browse', { category: 'mcp', panel: 'browse' }],
+    ['/settings/mcp/github', { category: 'mcp', server: 'github' }],
+    ['/settings/tools', { category: 'tools' }],
+    ['/tools-policy', { category: 'tools' }],
+  ])('%s opens its section in Settings', async (path, query) => {
+    localStorage.setItem(SK_ONBOARDING_COMPLETE, 'true')
+    const { default: router } = await import('./index')
+
+    await router.push(path)
+
+    expect(router.currentRoute.value.name).toBe('settings')
+    expect(router.currentRoute.value.query).toEqual(query)
   })
 })

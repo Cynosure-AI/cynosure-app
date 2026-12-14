@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import McpBrowseTab from './McpBrowseTab.vue'
@@ -51,7 +51,7 @@ describe('McpBrowseTab registry pagination', () => {
 
     await wrapper.get('[data-source="official"]').trigger('click')
     await flushPromises()
-    await wrapper.get('input[placeholder="Search MCP servers..."]').setValue('weather')
+    await wrapper.get('input[placeholder="Search MCP servers…"]').setValue('weather')
     await new Promise(resolve => setTimeout(resolve, 450))
     await flushPromises()
 
@@ -120,7 +120,7 @@ describe('McpBrowseTab registry pagination', () => {
     expect(wrapper.get('article img').attributes('src')).toBe('https://github.com/getsentry.png')
 
     await wrapper.get('article [aria-label="Show server details"]').trigger('click')
-    const modal = wrapper.get('.fixed')
+    const modal = new DOMWrapper(document.body).get('[role="dialog"]')
     expect(modal.get('img').attributes('src')).toBe('https://github.com/getsentry.png')
     await modal.get('img').trigger('error')
 

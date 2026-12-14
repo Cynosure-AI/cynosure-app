@@ -36,6 +36,8 @@ describe('LLMGateway model metadata enrichment', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         metadataMocks.getModelMetadata.mockReturnValue({
+            name: 'GPT Test',
+            releasedAt: '2026-09-22',
             cost: { input: 2.5, output: 10, cacheRead: 0.25 },
             contextLength: 128_000,
             inputModalities: ['text', 'image'],
@@ -68,6 +70,23 @@ describe('LLMGateway model metadata enrichment', () => {
         })
         expect(result[1].pricing).toMatchObject({ prompt: 0.000001, completion: 0.000004 })
         expect(metadataMocks.getModelMetadata).toHaveBeenCalledWith('openai', 'gpt-test')
+    })
+
+    test('prefers the provider for names and models.dev for release dates', async () => {
+        const gateway = new LLMGateway()
+        const provider = {
+            config: { id: 'openrouter-1', type: 'openrouter' },
+            listModelItems: vi.fn().mockResolvedValue([
+                { id: 'openai/gpt-test', name: 'OpenAI: GPT Test', releasedAt: '2026-12-01' },
+                { id: 'openai/gpt-unnamed' },
+            ]),
+        } as unknown as BaseLLMProvider
+        gateway.getAllProviders().set('openrouter-1', provider)
+
+        const result = await gateway.listModelItems('openrouter-1', 'llm')
+
+        expect(result[0]).toMatchObject({ name: 'OpenAI: GPT Test', releasedAt: '2026-09-22' })
+        expect(result[1]).toMatchObject({ name: 'GPT Test', releasedAt: '2026-09-22' })
     })
 
     test('does not mix OpenRouter pricing with an upstream models.dev quote', async () => {

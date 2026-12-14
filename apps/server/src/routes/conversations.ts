@@ -234,6 +234,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
                 memory_sources_json: string | null
                 content_blocks_json: string | null
                 reasoning_json: string | null
+                turn_context_json: string | null
                 context_tokens: number | null
                 generated_media: number
                 stopped: number
@@ -247,8 +248,8 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
                     id, conversation_id, role, content, tool_calls_json, tool_call_id,
                     provider, model, prompt_tokens, completion_tokens, latency_ms,
                     content_blocks_json, reasoning_json, agent_id, memory_sources_json,
-                    context_tokens, generated_media, is_error, stopped, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    context_tokens, generated_media, is_error, stopped, turn_context_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `)
 
             for (const row of messageRows) {
@@ -277,6 +278,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
                     row.generated_media,
                     row.is_error,
                     row.stopped,
+                    row.turn_context_json,
                     row.created_at,
                 )
             }
@@ -373,7 +375,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
     )
 
     // GET /api/chat/uploads — list durable and currently staged document attachments.
-    app.get<{ Querystring: { limit?: string; offset?: string; search?: string } }>('/uploads', async (req) => {
+    app.get<{ Querystring: { limit?: string; offset?: string; search?: string; projectId?: string } }>('/uploads', async (req) => {
         // Reading the library also recovers processing jobs interrupted by an
         // application restart; progress remains authoritative in SQLite.
         listStagedChatAttachments()
@@ -389,12 +391,16 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
             const pattern = `%${escapeSqlLike(search)}%`
             params.push(pattern, pattern, pattern)
         }
+        if (req.query.projectId) {
+            conditions.push('project_id = ?')
+            params.push(req.query.projectId)
+        }
 
         const uploadsCte = `
             WITH uploads AS (
               SELECT a.id, a.name, a.original_path, a.size_bytes,
                      a.created_at, c.id AS conversation_id, c.title AS conversation_title,
-                     c.agent_id, ag.name AS agent_name, 'ready' AS status, NULL AS error, 0 AS staged
+                     c.project_id, c.agent_id, ag.name AS agent_name, 'ready' AS status, NULL AS error, 0 AS staged
               FROM message_attachments a
               JOIN conversations c ON c.id = a.conversation_id
               LEFT JOIN agents ag ON ag.id = c.agent_id
@@ -404,7 +410,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
               SELECT s.id, json_extract(s.attachment_json, '$.name'),
                      json_extract(s.attachment_json, '$.originalPath'),
                      COALESCE(json_extract(s.attachment_json, '$.sizeBytes'), 0),
-                     s.created_at, c.id, c.title, c.agent_id, ag.name, s.status, s.error, 1 AS staged
+                     s.created_at, c.id, c.title, c.project_id, c.agent_id, ag.name, s.status, s.error, 1 AS staged
               FROM staged_chat_attachments s
               JOIN conversations c ON c.id = s.conversation_id
               LEFT JOIN agents ag ON ag.id = c.agent_id
@@ -607,11 +613,12 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
     })
 
     // GET /api/chat/conversations/:id/messages — get messages
-    app.get<{ Params: { id: string } }>('/conversations/:id/messages', async (req) => {
+    app.get<{ Params: { id: string } }>('/conversations/:id/messages', async (req, reply) => {
         const db = getDb()
 
         // Fetch conversation-level metadata (context tokens + execution config)
         const convRow = db.prepare('SELECT agent_id, project_id, temporary, last_context_tokens, execution_config_json FROM conversations WHERE id = ?').get(req.params.id) as { agent_id: string | null; project_id: string | null; temporary: number; last_context_tokens: number | null; execution_config_json: string } | undefined
+        if (!convRow) return reply.status(404).send({ error: 'Conversation not found' })
 
         const rows = db
             .prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC')
@@ -635,6 +642,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
                 prompt_tokens: number | null
                 completion_tokens: number | null
                 context_tokens: number | null
+                cache_read_tokens: number | null
                 latency_ms: number | null
                 created_at: number
             }[]
@@ -668,15 +676,15 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
             attachmentsByMessage.set(row.message_id, existing)
         }
 
-        const executionConfig = parseExecutionConfig(convRow?.execution_config_json)
+        const executionConfig = parseExecutionConfig(convRow.execution_config_json)
 
         return {
-            conversationAgentId: convRow?.agent_id ?? null,
-            conversationProjectId: convRow?.project_id ?? null,
-            temporary: Boolean(convRow?.temporary),
+            conversationAgentId: convRow.agent_id ?? null,
+            conversationProjectId: convRow.project_id ?? null,
+            temporary: Boolean(convRow.temporary),
             latestEventSequence: latestMessageEventSequence(db, req.params.id),
             compactionInProgress: isConversationCompacting(req.params.id),
-            lastContextTokens: convRow?.last_context_tokens ?? null,
+            lastContextTokens: convRow.last_context_tokens ?? null,
             executionConfig,
             permissionMode: getPermissionMode(req.params.id),
             messages: rows.map((row) => {
@@ -732,6 +740,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
                     promptTokens: row.prompt_tokens,
                     completionTokens: row.completion_tokens,
                     contextTokens: row.context_tokens,
+                    cacheReadTokens: row.cache_read_tokens,
                     latencyMs: row.latency_ms,
                     createdAt: row.created_at
                 }

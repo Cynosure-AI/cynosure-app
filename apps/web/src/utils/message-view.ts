@@ -34,6 +34,7 @@ export function toDisplayMessage(item: MessageItem, sequence = item.sequence): D
     promptTokens: item.promptTokens ?? undefined,
     completionTokens: item.completionTokens ?? undefined,
     contextTokens: item.contextTokens ?? undefined,
+    cacheReadTokens: item.cacheReadTokens ?? undefined,
     latencyMs: item.latencyMs ?? undefined,
     createdAt: item.createdAt,
   }

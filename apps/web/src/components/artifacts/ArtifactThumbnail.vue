@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { ArtifactType } from '@shared/types'
 import { api } from '../../api/client'
-import { isDarkTheme } from '../../utils/theme-brightness'
+import { usePreferencesStore } from '../../stores/preferences.store'
 import { ARTIFACT_TYPE_META } from './artifact-meta'
 
 /**
@@ -26,10 +26,10 @@ const visible = ref(false)
 const loaded = ref(false)
 const scale = ref(0.25)
 const frameHeight = ref(750)
-const theme = ref<'light' | 'dark'>('dark')
+const prefs = usePreferencesStore()
 
 const meta = computed(() => ARTIFACT_TYPE_META[props.type])
-const src = computed(() => api.artifacts.renderUrl(props.artifactId, props.version, theme.value))
+const src = computed(() => api.artifacts.renderUrl(props.artifactId, props.version, prefs.activeTheme.scheme))
 
 let intersection: IntersectionObserver | null = null
 let resize: ResizeObserver | null = null
@@ -42,7 +42,6 @@ function measure(): void {
 }
 
 onMounted(() => {
-  theme.value = isDarkTheme() ? 'dark' : 'light'
   if (!root.value) return
   if (typeof IntersectionObserver === 'undefined') {
     visible.value = true
@@ -91,8 +90,8 @@ onBeforeUnmount(() => {
       referrerpolicy="no-referrer"
       tabindex="-1"
       title=""
-      class="pointer-events-none absolute left-0 top-0 origin-top-left border-0 transition-opacity duration-300"
-      :class="[loaded ? 'opacity-100' : 'opacity-0', theme === 'dark' ? 'bg-theme-950' : 'bg-white']"
+      class="pointer-events-none absolute left-0 top-0 origin-top-left border-0 bg-white transition-opacity duration-300 dark:bg-theme-950"
+      :class="loaded ? 'opacity-100' : 'opacity-0'"
       :style="{ width: `${LAYOUT_WIDTH}px`, height: `${frameHeight}px`, transform: `scale(${scale})` }"
       @load="loaded = true"
     />

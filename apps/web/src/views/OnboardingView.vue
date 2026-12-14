@@ -18,7 +18,7 @@
     />
 
     <!-- ── Header / progress ──────────────────────────────────────── -->
-    <div class="onboarding-bar relative z-20 shrink-0 px-6 py-4 border-b border-theme-800/60">
+    <div class="onboarding-bar relative z-sticky shrink-0 px-6 py-4 border-b border-theme-800/60">
       <div class="max-w-3xl mx-auto flex items-center gap-5">
         <div
           class="flex shrink-0 items-center gap-2"
@@ -42,7 +42,7 @@
             <button
               v-for="(step, index) in breadcrumbSteps"
               :key="step.id"
-              class="group min-w-0 flex-1 text-left disabled:cursor-not-allowed"
+              class="hit-area group min-w-0 flex-1 text-left disabled:cursor-not-allowed"
               :disabled="advancing || !canReachStep(step.globalIndex)"
               :aria-current="currentStep === step.globalIndex ? 'step' : undefined"
               :aria-label="`Step ${index + 1}: ${step.label}`"
@@ -56,7 +56,7 @@
                 />
               </span>
               <span
-                class="mt-2 hidden items-center gap-1 truncate text-[11px] font-medium transition-colors sm:flex"
+                class="mt-2 hidden items-center gap-1 truncate text-xs font-medium transition-colors sm:flex"
                 :class="breadcrumbStepIndex === index
                   ? 'text-theme-100'
                   : breadcrumbStepIndex > index
@@ -72,7 +72,7 @@
               </span>
             </button>
           </div>
-          <p class="mt-2 text-[11px] font-medium text-ink-secondary sm:hidden">
+          <p class="mt-2 text-xs font-medium text-ink-secondary sm:hidden">
             Step {{ breadcrumbStepIndex + 1 }} of {{ breadcrumbSteps.length }} · {{ breadcrumbSteps[breadcrumbStepIndex].label }}
           </p>
         </nav>
@@ -94,7 +94,7 @@
         <!-- Dismiss button -->
         <button
           v-if="currentStep !== STEP_DONE && serverReady"
-          class="shrink-0 text-xs text-ink-faint hover:text-ink-secondary transition-colors flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-60"
+          class="hit-area shrink-0 text-xs text-ink-faint hover:text-ink-secondary transition-colors flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-60"
           :disabled="advancing"
           @click="dismiss"
         >
@@ -108,7 +108,7 @@
     </div>
 
     <!-- ── Step content ────────────────────────────────────────────── -->
-    <div class="relative z-10 flex-1 overflow-hidden">
+    <div class="relative z-1 flex-1 overflow-hidden">
       <div
         v-if="!serverReady"
         class="absolute inset-0 flex items-center justify-center px-6"
@@ -233,22 +233,19 @@
     <!-- ── Footer / navigation ────────────────────────────────────── -->
     <div
       v-if="currentStep !== STEP_DONE"
-      class="onboarding-bar relative z-20 shrink-0 px-6 py-4 border-t border-theme-800/60"
+      class="onboarding-bar relative z-sticky shrink-0 px-6 py-4 border-t border-theme-800/60"
     >
       <div class="max-w-3xl mx-auto flex items-center justify-between gap-3">
         <!-- Back -->
-        <button
+        <BaseButton
           v-if="currentStep > STEP_WELCOME"
-          class="flex items-center gap-1.5 px-3 py-2 text-sm text-ink-secondary hover:text-theme-200 transition-colors rounded-lg hover:bg-theme-800/60 disabled:cursor-not-allowed disabled:opacity-60"
+          variant="ghost"
+          icon="lucide:arrow-left"
           :disabled="advancing"
           @click="goBack"
         >
-          <Icon
-            icon="lucide:arrow-left"
-            class="w-4 h-4"
-          />
           Back
-        </button>
+        </BaseButton>
         <span
           v-else
           class="hidden items-center gap-1.5 text-xs text-ink-faint sm:flex"
@@ -271,7 +268,7 @@
           <!-- Required step note -->
           <span
             v-if="serverReady && currentStep === STEP_PROVIDER && !canContinue"
-            class="text-xs text-status-warning/80 hidden sm:block"
+            class="text-xs text-status-warning hidden sm:block"
           >
             Add a provider first
           </span>
@@ -286,20 +283,20 @@
 
           <span
             v-if="serverReady && currentStep === STEP_AGENT && agentDraftState.hasDraft && !agentDraftState.valid"
-            class="text-xs text-status-warning/80 hidden sm:block"
+            class="text-xs text-status-warning hidden sm:block"
           >
             Add an agent name
           </span>
 
           <!-- Optional steps can be left without saving what they prefilled -->
-          <button
+          <BaseButton
             v-if="serverReady && canSkipStep"
-            class="px-3 py-2 text-sm text-ink-muted hover:text-theme-200 transition-colors rounded-lg hover:bg-theme-800/60 disabled:cursor-not-allowed disabled:opacity-60"
+            variant="ghost"
             :disabled="advancing"
             @click="skipStep"
           >
             Skip this step
-          </button>
+          </BaseButton>
 
           <button
             v-if="serverReady"
@@ -338,6 +335,7 @@ import { usePreferencesStore } from '../stores/preferences.store'
 import { api } from '../api/client'
 import { useAppBranding } from '../composables/useAppBranding'
 import { useMcpServers } from '../composables/useMcpServers'
+import BaseButton from '../components/shared/BaseButton.vue'
 import OnboardingWelcome from '../components/onboarding/OnboardingWelcome.vue'
 import OnboardingProfile from '../components/onboarding/OnboardingProfile.vue'
 import OnboardingProvider from '../components/onboarding/OnboardingProvider.vue'
@@ -394,7 +392,7 @@ const breadcrumbSteps = [
   { id: 'profile', label: 'Profile', globalIndex: STEP_PROFILE },
   { id: 'provider', label: 'AI Provider', globalIndex: STEP_PROVIDER },
   { id: 'memory', label: 'Memory', globalIndex: STEP_MEMORY },
-  { id: 'mcps', label: 'MCP Tools', globalIndex: STEP_MCPS },
+  { id: 'mcps', label: 'Tools', globalIndex: STEP_MCPS },
   { id: 'agent', label: 'First Agent', globalIndex: STEP_AGENT },
 ]
 

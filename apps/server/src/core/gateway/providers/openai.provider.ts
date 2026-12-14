@@ -27,12 +27,12 @@ interface ResponsesUsage {
 
 /** Responses API usage; input_tokens already includes cached tokens. */
 function toCompletionUsage(usage: ResponsesUsage | undefined): CompletionResponse['usage'] {
-  const cacheReadTokens = usage?.input_tokens_details?.cached_tokens ?? 0
+  const cacheReadTokens = usage?.input_tokens_details?.cached_tokens ?? undefined
   return {
     promptTokens: usage?.input_tokens || 0,
     completionTokens: usage?.output_tokens || 0,
     totalTokens: usage?.total_tokens || 0,
-    ...(cacheReadTokens ? { cacheReadTokens } : {}),
+    ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
   }
 }
 
@@ -392,6 +392,11 @@ export class OpenAIProvider extends BaseLLMProvider {
         case 'response.reasoning_text.delta':
         case 'response.reasoning_summary_text.delta': {
           if (event.delta) yield { thinking: event.delta, done: false }
+          break
+        }
+
+        case 'response.image_generation_call.in_progress': {
+          yield { imagePending: true, done: false }
           break
         }
 

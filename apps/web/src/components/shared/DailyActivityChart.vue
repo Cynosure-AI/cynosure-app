@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, useTemplateRef } from 'vue'
+import { useElementSize } from '@vueuse/core'
 
 interface ModelBreakdown {
   model: string
@@ -90,14 +91,14 @@ const filledData = computed<DayData[]>(() => {
 
 const maxMessages = computed(() => Math.max(...filledData.value.map(d => d.messages), 1))
 
-/** Decide how many date labels to show (avoid overlap). */
+/** The room one date label needs in the widest theme font, with the last one moved inside. */
+const LABEL_WIDTH = 72
+const { width: barsWidth } = useElementSize(useTemplateRef('bars'))
+
+/** The days with a date label: as many as fit, counted back from today. */
 const labelInterval = computed(() => {
-  const total = filledData.value.length
-  if (total <= 7) return 1
-  if (total <= 14) return 2
-  if (total <= 31) return 5
-  if (total <= 60) return 7
-  return 14
+  const dayWidth = (barsWidth.value || 800) / filledData.value.length
+  return [1, 2, 5, 7, 14].find(days => days * dayWidth >= LABEL_WIDTH) ?? 30
 })
 
 /** Y-axis grid lines: pick 4 nice round values. */
@@ -128,16 +129,19 @@ const gridLines = computed(() => {
       <div
         v-for="line in gridLines"
         :key="line"
-        class="absolute left-6 right-0 border-theme-800/60"
+        class="absolute left-8 right-0 border-theme-800/60"
         :style="{ bottom: (line / maxMessages * 100) + '%' }"
       >
-        <span class="absolute -left-6 -top-2 text-[9px] text-ink-faint w-5 text-right">
+        <span class="absolute -left-8 -top-2 text-[11px] text-ink-faint w-7 text-right">
           {{ line }}
         </span>
       </div>
 
       <!-- Bars container -->
-      <div class="absolute inset-0 left-6 flex items-end gap-px">
+      <div
+        ref="bars"
+        class="absolute inset-0 left-8 flex items-end gap-px"
+      >
         <div
           v-for="(day, i) in filledData"
           :key="day.date"
@@ -162,8 +166,9 @@ const gridLines = computed(() => {
 
           <!-- Date label -->
           <span
-            v-if="i % labelInterval === 0 || i === filledData.length - 1"
-            class="absolute -bottom-4 text-[9px] text-ink-faint whitespace-nowrap"
+            v-if="(filledData.length - 1 - i) % labelInterval === 0"
+            class="absolute -bottom-4 text-[11px] text-ink-faint whitespace-nowrap"
+            :class="{ 'right-0': i === filledData.length - 1 }"
           >
             {{ shortDate(day.date) }}
           </span>
@@ -179,7 +184,7 @@ const gridLines = computed(() => {
       <Transition name="fade">
         <div
           v-if="hoveredDay && hoveredDay.messages > 0"
-          class="w-72 rounded-lg border border-theme-700 bg-theme-900 shadow-xl shadow-black/40 p-2.5 text-xs pointer-events-none z-9999"
+          class="w-72 rounded-lg border border-theme-700 bg-theme-900 shadow-xl shadow-black/40 p-2.5 text-xs pointer-events-none z-tooltip"
           :style="popoverStyle"
         >
           <div class="font-medium text-theme-300 mb-1.5">
@@ -208,7 +213,7 @@ const gridLines = computed(() => {
             <div class="border-t border-theme-800 mt-2 pt-1.5 mb-1">
               <!-- header row -->
               <div
-                class="grid text-[10px] text-ink-muted uppercase tracking-wider mb-1"
+                class="grid text-xs text-ink-muted uppercase tracking-wider mb-1"
                 style="grid-template-columns: 1fr 2.5rem 3.5rem;"
               >
                 <span>Model</span>
@@ -236,7 +241,7 @@ const gridLines = computed(() => {
               </div>
               <div
                 v-if="hoveredDay.models.length > 6"
-                class="text-ink-faint text-[10px] mt-0.5"
+                class="text-ink-faint text-xs mt-0.5"
               >
                 +{{ hoveredDay.models.length - 6 }} more
               </div>

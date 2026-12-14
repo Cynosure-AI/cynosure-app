@@ -979,6 +979,14 @@ const MIGRATIONS: SchemaMigration[] = [
             db.exec("DELETE FROM run_plans WHERE items_json = '[]'")
         },
     },
+    {
+        version: 50,
+        description: 'Keep the context added to a turn with its user message, so later turns replay it',
+        up: (db) => {
+            const columns = db.pragma('table_info(messages)') as Array<{ name: string }>
+            if (!columns.some((column) => column.name === 'turn_context_json')) db.exec('ALTER TABLE messages ADD COLUMN turn_context_json TEXT')
+        },
+    },
 ]
 
 /**

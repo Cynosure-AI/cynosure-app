@@ -2,6 +2,9 @@
 import { ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../api/client'
+import TextField from './TextField.vue'
+import BaseButton from './BaseButton.vue'
+import IconButton from './IconButton.vue'
 import ModalDialog from './ModalDialog.vue'
 
 const props = defineProps<{
@@ -72,44 +75,31 @@ function choose(): void {
     :title="title || 'Choose folder'"
     icon="lucide:folder-open"
     max-width="max-w-lg"
-    layer="nested"
     @close="emit('close')"
   >
     <div class="space-y-3">
       <div class="flex gap-2">
-        <button
-          type="button"
-          class="shrink-0 rounded-lg border border-theme-700 p-2 text-theme-300 hover:bg-theme-800 disabled:opacity-40"
+        <IconButton
+          icon="lucide:arrow-up"
+          label="Parent folder"
+          variant="outline"
           :disabled="!parentPath || loading"
-          aria-label="Parent folder"
-          title="Parent folder"
           @click="parentPath && load(parentPath)"
-        >
-          <Icon
-            icon="lucide:arrow-up"
-            class="h-4 w-4"
-          />
-        </button>
-        <button
-          type="button"
-          class="shrink-0 rounded-lg border border-theme-700 p-2 text-theme-300 hover:bg-theme-800 disabled:opacity-40"
+        />
+        <IconButton
+          icon="lucide:house"
+          label="Home folder"
+          variant="outline"
           :disabled="!homePath || loading"
-          aria-label="Home folder"
-          title="Home folder"
           @click="load(homePath)"
-        >
-          <Icon
-            icon="lucide:house"
-            class="h-4 w-4"
-          />
-        </button>
-        <input
+        />
+        <TextField
           v-model="pathInput"
-          type="text"
           aria-label="Current folder"
-          class="min-w-0 flex-1 rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 font-mono text-xs text-theme-100 focus:border-accent-500 focus:outline-none"
+          mono
+          class="flex-1"
           @keydown.enter.prevent="goToInput"
-        >
+        />
       </div>
 
       <p
@@ -161,11 +151,10 @@ function choose(): void {
         </ul>
       </div>
 
-      <label class="flex items-center gap-2 text-xs text-ink-muted">
+      <label class="hit-area flex items-center gap-2 text-xs text-ink-muted">
         <input
           v-model="showHidden"
           type="checkbox"
-          class="accent-accent-500"
         >
         Show hidden folders
       </label>
@@ -173,21 +162,16 @@ function choose(): void {
 
     <template #actions>
       <div class="flex justify-end gap-2">
-        <button
-          type="button"
-          class="rounded-lg border border-theme-700 px-4 py-2 text-sm text-theme-300 hover:bg-theme-800"
-          @click="emit('close')"
-        >
+        <BaseButton @click="emit('close')">
           Cancel
-        </button>
-        <button
-          type="button"
+        </BaseButton>
+        <BaseButton
+          variant="primary"
           :disabled="!currentPath || loading"
-          class="rounded-lg accent-action bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on disabled:opacity-50"
           @click="choose"
         >
           Select this folder
-        </button>
+        </BaseButton>
       </div>
     </template>
   </ModalDialog>

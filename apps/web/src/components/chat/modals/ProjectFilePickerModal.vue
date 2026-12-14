@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { api } from '../../../api/client'
 import type { ProjectFileContent, ProjectFileEntry } from '../../../api/types'
+import BaseButton from '../../shared/BaseButton.vue'
 import ModalDialog from '../../shared/ModalDialog.vue'
 import ProjectFileBrowser from '../../project/ProjectFileBrowser.vue'
 
@@ -87,7 +88,7 @@ watch(() => props.show, (show) => {
       <div
         v-if="error"
         role="alert"
-        class="shrink-0 whitespace-pre-line rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300"
+        class="shrink-0 whitespace-pre-line rounded-lg border border-status-danger/30 bg-status-danger/10 px-3 py-2 text-sm text-status-danger"
       >
         {{ error }}
       </div>
@@ -109,21 +110,16 @@ watch(() => props.show, (show) => {
           v-if="selected.size"
           class="mr-auto text-xs text-ink-muted"
         >{{ selected.size }} selected</span>
-        <button
-          type="button"
-          class="rounded-lg border border-theme-700 px-4 py-2 text-sm text-theme-300 hover:bg-theme-800"
-          @click="emit('close')"
-        >
+        <BaseButton @click="emit('close')">
           Cancel
-        </button>
-        <button
-          type="button"
+        </BaseButton>
+        <BaseButton
+          variant="primary"
           :disabled="!selected.size || adding"
-          class="rounded-lg accent-action bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on disabled:opacity-50"
           @click="addSelected"
         >
           {{ adding ? 'Attaching…' : selected.size > 1 ? `Attach ${selected.size} files` : 'Attach' }}
-        </button>
+        </BaseButton>
       </div>
     </template>
   </ModalDialog>

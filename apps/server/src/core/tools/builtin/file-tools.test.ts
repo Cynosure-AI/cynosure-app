@@ -203,6 +203,32 @@ describe('native file tools', () => {
         expect(tree).toContain('"omittedChildren": 3');
     });
 
+    it('reports item counts instead of filesystem sizes for directories', async () => {
+        const full = path.join(root, 'full');
+        await fs.mkdir(path.join(full, 'nested'), { recursive: true });
+        await fs.mkdir(path.join(root, 'empty'));
+        await fs.writeFile(path.join(full, 'note.txt'), 'hello');
+
+        const list = JSON.parse((await call('directory_list', { path: root })).output);
+        expect(list.map((entry: { name: string; itemCount: number }) => [entry.name, entry.itemCount])).toEqual([['empty', 0], ['full', 2]]);
+        for (const entry of list) expect(entry).not.toHaveProperty('size');
+
+        const sized = JSON.parse((await call('directory_list', { path: root, includeSizes: true, sortBy: 'size' })).output);
+        expect(sized[0]).toMatchObject({ name: 'full', itemCount: 2, size: 5, sizeHuman: '5 B' });
+
+        // Directories at the depth limit are not expanded, so the count is the only sign of their contents.
+        const tree = JSON.parse((await call('directory_list', { path: root, tree: true, depth: 1 })).output);
+        expect(tree.itemCount).toBe(2);
+        expect(tree.children[1]).toMatchObject({ name: 'full', itemCount: 2 });
+        expect(tree.children[1]).not.toHaveProperty('size');
+        expect(tree.children[1]).not.toHaveProperty('children');
+
+        const info = JSON.parse((await call('file_info', { path: full })).output);
+        expect(info.itemCount).toBe(2);
+        expect(info).not.toHaveProperty('size');
+        expect(JSON.parse((await call('file_info', { path: path.join(full, 'note.txt') })).output).size).toBe(5);
+    });
+
     it('refuses ambiguous or missing edits without saving any of them', async () => {
         const file = path.join(root, 'code.ts');
         const original = 'function a() {\n  return 1\n}\n\nfunction b() {\n  return 1\n}\n';

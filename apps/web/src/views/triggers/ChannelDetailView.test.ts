@@ -2,8 +2,6 @@ import { flushPromises, shallowMount } from '@vue/test-utils'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import type { ChannelDefinition } from '../../api/types'
-import SettingsPersistenceStatus from '../../components/settings/SettingsPersistenceStatus.vue'
-import ModalDialog from '../../components/shared/ModalDialog.vue'
 import ChannelDetailView from './ChannelDetailView.vue'
 
 const mocks = vi.hoisted(() => ({
@@ -47,39 +45,23 @@ describe('ChannelDetailView persistence', () => {
     mocks.updateChannel.mockRejectedValue(new Error('offline'))
     const wrapper = shallowMount(ChannelDetailView, {
       props: { channelId: channel.id },
-      global: { stubs: { BaseCard: false } },
+      global: { stubs: { BaseCard: false, SaveBar: false, BaseButton: false, PageHeader: false, FormField: false, TextField: false } },
     })
     await flushPromises()
 
-    const saveButton = wrapper.findAll('button').find(button => button.text().includes('Save changes'))!
-    expect(saveButton.attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
 
     const nameInput = wrapper.get('input[type="text"]')
     await nameInput.setValue('Renamed bot')
 
     expect(wrapper.emitted('dirty-change')?.at(-1)).toEqual([true])
-    expect(saveButton.attributes('disabled')).toBeUndefined()
 
-    await saveButton.trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
 
     expect(mocks.updateChannel).toHaveBeenCalledOnce()
     expect((nameInput.element as HTMLInputElement).value).toBe('Renamed bot')
-    expect(wrapper.getComponent(SettingsPersistenceStatus).props('state')).toBe('error')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Changes were not saved: offline')
     expect(wrapper.emitted('dirty-change')?.at(-1)).toEqual([true])
-  })
-
-  test('asks before closing a dirty editor', async () => {
-    const wrapper = shallowMount(ChannelDetailView, {
-      props: { channelId: channel.id },
-      global: { stubs: { BaseCard: false } },
-    })
-    await flushPromises()
-
-    await wrapper.get('input[type="text"]').setValue('Renamed bot')
-    await wrapper.get('button[aria-label="Back to channels"]').trigger('click')
-
-    expect(wrapper.emitted('close')).toBeUndefined()
-    expect(wrapper.getComponent(ModalDialog).props('show')).toBe(true)
   })
 })

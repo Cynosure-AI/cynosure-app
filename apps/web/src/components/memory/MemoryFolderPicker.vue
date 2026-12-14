@@ -2,6 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { MemoryFolder } from '../../api/types'
+import { useMemoryFolderTree } from '../../composables/useMemoryFolderTree'
 import {
   OPT_IN_MEMORY_FOLDER_HINT,
   allMemoryDescription,
@@ -12,6 +13,7 @@ import {
   toggleMemoryFolderSelection,
   type MemoryFolderSelectionInfo,
 } from '../../utils/memory-folder-selection'
+import MemoryTreeGuides from './MemoryTreeGuides.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -36,89 +38,11 @@ const emit = defineEmits<{
 }>()
 
 const localSearch = ref('')
-const collapsed = ref<Set<string>>(new Set())
+const { query, collapsed, visibleFolders, guidesFor, hasChildren, toggleCollapsed, collapseExcept } =
+  useMemoryFolderTree(() => props.folders, () => props.search ?? localSearch.value)
 
-const query = computed(() => (props.search ?? localSearch.value).toLowerCase().trim())
-
-function pathParts(folder: MemoryFolder): string[] {
-  return folder.isUncategorized ? [] : folder.folderPath.split('/').filter(Boolean)
-}
-
-function comparePaths(a: MemoryFolder, b: MemoryFolder): number {
-  if (a.isUncategorized !== b.isUncategorized) return a.isUncategorized ? -1 : 1
-  const left = pathParts(a)
-  const right = pathParts(b)
-  for (let i = 0; i < Math.min(left.length, right.length); i++) {
-    const order = left[i].localeCompare(right[i])
-    if (order) return order
-  }
-  return left.length - right.length
-}
-
-const sortedFolders = computed(() => [...props.folders].sort(comparePaths))
-
-const parentPaths = computed(() => {
-  const paths = new Set<string>()
-  for (const folder of props.folders) {
-    const parts = pathParts(folder)
-    for (let i = 1; i < parts.length; i++) paths.add(parts.slice(0, i).join('/'))
-  }
-  return paths
-})
-
-function hasChildren(folder: MemoryFolder): boolean {
-  return !folder.isUncategorized && parentPaths.value.has(folder.folderPath)
-}
-
-/** Collapse every branch except those leading to a grant, so existing selections stay visible. */
-function resetCollapsed(): void {
-  const keepOpen = new Set<string>()
-  const ids = new Set(props.modelValue)
-  for (const folder of props.folders) {
-    if (!ids.has(folder.id)) continue
-    const parts = pathParts(folder)
-    for (let i = 1; i < parts.length; i++) keepOpen.add(parts.slice(0, i).join('/'))
-  }
-  collapsed.value = new Set([...parentPaths.value].filter((path) => !keepOpen.has(path)))
-}
-
-watch(() => props.folders, resetCollapsed, { immediate: true })
-
-const visibleFolders = computed(() => {
-  if (query.value) {
-    return sortedFolders.value.filter((folder) => {
-      const text = folder.isUncategorized
-        ? `all memory ${folder.name}`
-        : `${folder.name} ${folder.description} ${folder.folderPath}`
-      return text.toLowerCase().includes(query.value)
-    })
-  }
-  return sortedFolders.value.filter((folder) => {
-    const parts = pathParts(folder)
-    for (let i = 1; i < parts.length; i++) {
-      if (collapsed.value.has(parts.slice(0, i).join('/'))) return false
-    }
-    return true
-  })
-})
-
-/** Track the final visible child at each level, including implicit parent paths. */
-const treeGuides = computed(() => {
-  const lastChild = new Map<string, string>()
-  for (const folder of visibleFolders.value) {
-    const parts = pathParts(folder)
-    for (let level = 0; level < parts.length; level++) {
-      lastChild.set(parts.slice(0, level).join('/'), parts.slice(0, level + 1).join('/'))
-    }
-  }
-  return new Map(visibleFolders.value.map((folder) => {
-    const parts = pathParts(folder)
-    return [folder.id, parts.map((_, level) => ({
-      branch: level === parts.length - 1,
-      continues: lastChild.get(parts.slice(0, level).join('/')) !== parts.slice(0, level + 1).join('/'),
-    }))]
-  }))
-})
+/** Branches leading to a grant start open, so existing selections stay visible. */
+watch(() => props.folders, () => collapseExcept(props.modelValue), { immediate: true })
 
 const selectionInfo = computed(() => {
   const info = new Map<string, MemoryFolderSelectionInfo>()
@@ -154,19 +78,8 @@ function rowTitle(folder: MemoryFolder): string | undefined {
     : `Included via ${via}. A folder grant always includes its subfolders. Uncheck ${via} to choose them individually.`
 }
 
-function depth(folder: MemoryFolder): number {
-  return folder.isUncategorized ? 0 : Math.max(1, pathParts(folder).length)
-}
-
 function toggle(folder: MemoryFolder): void {
   emit('update:modelValue', toggleMemoryFolderSelection(folder, props.folders, props.modelValue))
-}
-
-function toggleCollapsed(folder: MemoryFolder): void {
-  const next = new Set(collapsed.value)
-  if (next.has(folder.folderPath)) next.delete(folder.folderPath)
-  else next.add(folder.folderPath)
-  collapsed.value = next
 }
 
 function selectAll(): void {
@@ -208,7 +121,7 @@ function clearAll(): void {
         <button
           v-if="effectiveCount < folders.length"
           type="button"
-          class="text-accent-fg hover:underline"
+          class="hit-area text-accent-fg hover:underline"
           @click="selectAll"
         >
           Select all
@@ -216,7 +129,7 @@ function clearAll(): void {
         <button
           v-if="modelValue.length > 0"
           type="button"
-          class="text-ink-secondary hover:text-theme-200"
+          class="hit-area text-ink-secondary hover:text-theme-200"
           @click="clearAll"
         >
           Clear
@@ -265,32 +178,13 @@ function clearAll(): void {
           :data-folder-id="folder.id"
           :data-state="infoFor(folder).state"
         >
-          <span
-            v-if="!query && depth(folder) > 0"
-            :style="{ width: `${depth(folder) * 20}px` }"
-            class="relative -my-1.5 flex shrink-0 self-stretch text-theme-500"
-            aria-hidden="true"
-          >
-            <span
-              v-for="(guide, level) in treeGuides.get(folder.id)"
-              :key="level"
-              class="relative w-5 shrink-0"
-              :data-tree-guide="guide.branch ? (guide.continues ? 'tee' : 'elbow') : (guide.continues ? 'continuation' : 'empty')"
-            >
-              <span
-                v-if="guide.branch || guide.continues"
-                class="absolute left-1/2 top-0 border-l border-current"
-                :class="guide.continues ? 'h-full' : 'h-1/2'"
-              />
-              <span
-                v-if="guide.branch"
-                class="absolute left-1/2 right-0 top-1/2 border-t border-current"
-              />
-            </span>
-          </span>
+          <MemoryTreeGuides
+            :guides="guidesFor(folder)"
+            class="-my-1.5"
+          />
           <button
             type="button"
-            class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-muted transition-colors hover:text-theme-200"
+            class="hit-area flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-muted transition-colors hover:text-theme-200"
             :class="{ 'invisible pointer-events-none': query || !hasChildren(folder) }"
             :aria-label="`${collapsed.has(folder.folderPath) ? 'Expand' : 'Collapse'} ${folder.name}`"
             :aria-expanded="hasChildren(folder) ? !collapsed.has(folder.folderPath) : undefined"
@@ -309,7 +203,6 @@ function clearAll(): void {
           >
             <input
               type="checkbox"
-              class="h-4 w-4 shrink-0 accent-accent-500 disabled:opacity-60"
               :checked="infoFor(folder).state === 'selected' || infoFor(folder).state === 'inherited'"
               :indeterminate="infoFor(folder).state === 'partial'"
               :disabled="infoFor(folder).state === 'inherited'"
@@ -325,11 +218,11 @@ function clearAll(): void {
                 <span class="truncate text-sm text-theme-200">{{ displayName(folder) }}</span>
                 <span
                   v-if="!folder.isUncategorized && isAutoExcludedMemoryFolder(folder)"
-                  class="shrink-0 rounded border border-theme-600 px-1 text-[10px] leading-4 text-ink-secondary"
+                  class="shrink-0 rounded border border-theme-600 px-1 text-[11px] leading-4 text-ink-secondary"
                   :title="OPT_IN_MEMORY_FOLDER_HINT"
                 >Opt-in</span>
               </span>
-              <span class="block truncate text-[11px] text-ink-muted">{{ detail(folder) }}</span>
+              <span class="block truncate text-xs text-ink-muted">{{ detail(folder) }}</span>
             </span>
           </label>
         </li>

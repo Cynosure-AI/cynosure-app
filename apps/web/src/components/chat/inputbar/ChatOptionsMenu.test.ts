@@ -62,10 +62,10 @@ describe('ChatOptionsMenu', () => {
   })
 
   test.each([
-    { agentId: 'agent-1', field: 'Tools', label: 'Tools (MCPs)' },
-    { agentId: null, field: 'Memory folders', label: 'Memories' },
-    { agentId: null, field: 'Automatic memory', label: 'Automatic Memories' },
-    { agentId: null, field: 'Automatic tool routing', label: 'Automatic Tools' },
+    { agentId: 'agent-1', field: 'Tools', label: 'Tools' },
+    { agentId: null, field: 'Memory', label: 'Memory' },
+    { agentId: null, field: 'Automatic memory', label: 'Automatic memory' },
+    { agentId: null, field: 'Automatic tools', label: 'Automatic tools' },
   ])('colors the $label icon and label when $field differs from the preset', async ({ agentId, field, label }) => {
     chatStore.activeAgentId = agentId
     if (agentId) chatStore.agentOverrideFields = [field]
@@ -78,12 +78,12 @@ describe('ChatOptionsMenu', () => {
     await flushPromises()
 
     const menu = document.querySelector('[aria-label="Chat options"]') as HTMLElement
-    const button = [...menu.querySelectorAll('button')].find(item => item.textContent?.trim().startsWith(label))!
+    const button = [...menu.querySelectorAll('[aria-label="Chat setup"] button')].find(item => item.textContent?.trim().startsWith(label))!
     expect(button.querySelectorAll('.text-accent-fg')).toHaveLength(2)
     wrapper.unmount()
   })
 
-  test('opens the file submenu without a main-menu filter', async () => {
+  test('lists attachments and chat setup in two groups, and attaching takes one click', async () => {
     const wrapper = mount(ChatOptionsMenu, {
       attachTo: document.body,
       global: { stubs: { SystemPromptModal: true } },
@@ -93,17 +93,12 @@ describe('ChatOptionsMenu', () => {
 
     const menu = document.querySelector('[aria-label="Chat options"]') as HTMLElement
     expect(menu.querySelector('input[type="search"]')).toBeNull()
-    expect(menu.textContent).toContain('Files')
-    expect(menu.textContent).toContain('Subagents')
-    expect(menu.textContent).not.toContain('Reasoning')
-    expect(menu.textContent).not.toContain('System Prompt')
-    const files = [...menu.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Files')!
-    files.click()
-    await flushPromises()
-    expect(menu.textContent).toContain('Upload files')
+    const labels = (group: string) => [...menu.querySelectorAll(`[role="group"][aria-label="${group}"] button`)]
+      .map(button => button.querySelector('.truncate')?.textContent)
+    expect(labels('Attach')).toEqual(['Upload', 'Library', 'Memory'])
+    expect(labels('Chat setup')).toEqual(['Project', 'Tools', 'Memory', 'Sub-agents', 'Automatic tools', 'Automatic memory'])
 
-    const upload = [...menu.querySelectorAll('button')].find(button => button.textContent?.includes('Choose files from your device'))!
-    upload.click()
+    menu.querySelector<HTMLButtonElement>('[aria-label="Upload files from your device"]')!.click()
     await flushPromises()
     expect(wrapper.emitted('attach')).toHaveLength(1)
     expect(document.querySelector('[aria-label="Chat options"]')).toBeNull()
@@ -111,11 +106,37 @@ describe('ChatOptionsMenu', () => {
     await wrapper.get('[aria-label="Add and configure chat options"]').trigger('click')
     await flushPromises()
     const reopened = document.querySelector('[aria-label="Chat options"]') as HTMLElement
-    ;[...reopened.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Files')!.click()
-    await flushPromises()
-    ;[...reopened.querySelectorAll('button')].find(button => button.textContent?.includes('From memories'))!.click()
+    reopened.querySelector<HTMLButtonElement>('[aria-label="Attach a document from Memory"]')!.click()
     await flushPromises()
     expect(wrapper.emitted('browseMemories')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  test('Escape goes up a level, but closes a page that was opened directly', async () => {
+    const wrapper = mount(ChatOptionsMenu, {
+      attachTo: document.body,
+      global: { stubs: { SystemPromptModal: true } },
+    })
+    const menu = () => document.querySelector('[aria-label="Chat options"]') as HTMLElement | null
+    const escape = async () => {
+      (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await flushPromises()
+    }
+    await wrapper.get('[aria-label="Add and configure chat options"]').trigger('click')
+    await flushPromises()
+    ;[...menu()!.querySelectorAll<HTMLElement>('[aria-label="Chat setup"] button')].find(button => button.textContent?.trim() === 'Memory')!.click()
+    await flushPromises()
+    expect(menu()!.querySelector('[aria-label="Search memory"]')).not.toBeNull()
+    await escape()
+    expect(menu()!.textContent).toContain('Chat setup')
+    await escape()
+    expect(menu()).toBeNull()
+
+    wrapper.vm.openPanel('agents')
+    await flushPromises()
+    expect(menu()!.querySelector('[aria-label="Search sub-agents"]')).not.toBeNull()
+    await escape()
+    expect(menu()).toBeNull()
     wrapper.unmount()
   })
 
@@ -132,13 +153,9 @@ describe('ChatOptionsMenu', () => {
     await wrapper.get('[aria-label="Add and configure chat options"]').trigger('click')
     await flushPromises()
     const menu = document.querySelector('[aria-label="Chat options"]') as HTMLElement
-    ;([...menu.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Files') as HTMLButtonElement).click()
-    await flushPromises()
-
-    const fromProject = [...menu.querySelectorAll('button')].find(button => button.textContent?.includes('From project folder'))
+    const fromProject = menu.querySelector<HTMLButtonElement>('[aria-label="Attach a file from Garden Planner"]')
     expect(Boolean(fromProject)).toBe(shown)
     if (fromProject) {
-      expect(fromProject.textContent).toContain('Attach a file from Garden Planner')
       fromProject.click()
       await flushPromises()
       expect(wrapper.emitted('browseProject')).toHaveLength(1)
@@ -179,7 +196,7 @@ describe('ChatOptionsMenu', () => {
     await wrapper.get('[aria-label="Add and configure chat options"]').trigger('click')
     await flushPromises()
     const menu = document.querySelector('[aria-label="Chat options"]') as HTMLElement
-    ;([...menu.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Tools (MCPs)') as HTMLButtonElement).click()
+    ;([...menu.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Tools') as HTMLButtonElement).click()
     await flushPromises()
     expect(menu.querySelector('img[src="/docs-icon.png"]')).not.toBeNull()
     expect(menu.textContent).not.toContain('memory_search')
@@ -199,7 +216,7 @@ describe('ChatOptionsMenu', () => {
     wrapper.unmount()
   })
 
-  test('shows each subagent icon and falls back to its generated avatar', async () => {
+  test('shows each sub-agent icon and falls back to its generated avatar', async () => {
     agentDefs.agents = [
       { id: 'pictured', name: 'Pictured', iconUrl: '/pictured.png' },
       { id: 'plain', name: 'Plain', iconUrl: null },
@@ -210,7 +227,7 @@ describe('ChatOptionsMenu', () => {
     })
     await wrapper.get('[aria-label="Add and configure chat options"]').trigger('click')
     const menu = document.querySelector('[aria-label="Chat options"]') as HTMLElement
-    ;([...menu.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Subagents') as HTMLButtonElement).click()
+    ;([...menu.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Sub-agents') as HTMLButtonElement).click()
     await flushPromises()
     expect(menu.querySelector('img[src="/pictured.png"]')).not.toBeNull()
     expect(menu.querySelectorAll('img[src^="data:image/svg+xml,"]')).toHaveLength(1)
@@ -224,7 +241,6 @@ describe('ChatOptionsMenu', () => {
       attachTo: document.body,
       global: { stubs: { SystemPromptModal: true, Icon: { template: '<i />' } } },
     })
-    expect(wrapper.find('[data-testid="project-chip"]').exists()).toBe(false)
     await wrapper.get('[aria-label="Add and configure chat options"]').trigger('click')
     await flushPromises()
     const mainMenu = document.querySelector('[aria-label="Chat options"]') as HTMLElement
@@ -240,7 +256,7 @@ describe('ChatOptionsMenu', () => {
     await wrapper.get('[aria-label="Add and configure chat options"]').trigger('click')
     await flushPromises()
     menu = document.querySelector('[aria-label="Chat options"]') as HTMLElement
-    const entry = [...menu.querySelectorAll('button')].find(button => button.textContent?.trim().startsWith('Project'))!
+    const entry = [...menu.querySelectorAll('[aria-label="Chat setup"] button')].find(button => button.textContent?.trim().startsWith('Project'))!
     expect(entry.textContent).toContain('Garden Planner')
     await wrapper.get('[aria-label="Add and configure chat options"]').trigger('click')
     wrapper.unmount()

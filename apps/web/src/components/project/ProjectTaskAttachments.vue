@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { ProjectTaskAttachmentDto } from '@shared/types'
+import BaseButton from '../shared/BaseButton.vue'
 import DocumentTypeArt from '../shared/DocumentTypeArt.vue'
 import { api } from '../../api/client'
 import { formatBytes } from '../../utils/format-bytes'
@@ -119,22 +120,17 @@ watch(() => [props.projectId, props.taskId], () => {
         Attachments
         <span
           v-if="attachments.length"
-          class="rounded bg-theme-800 px-1.5 py-0.5 text-[10px] text-ink-muted"
+          class="rounded bg-theme-800 px-1.5 py-0.5 text-[11px] text-ink-muted"
         >{{ attachments.length }}</span>
       </h3>
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 rounded-lg border border-theme-700 px-2.5 py-1 text-xs text-theme-300 hover:bg-theme-800 disabled:opacity-60"
-        :disabled="uploading > 0"
+      <BaseButton
+        size="sm"
+        icon="lucide:plus"
+        :loading="uploading > 0"
         @click="fileInput?.click()"
       >
-        <Icon
-          :icon="uploading ? 'lucide:loader-2' : 'lucide:plus'"
-          class="h-3.5 w-3.5"
-          :class="{ 'animate-spin': uploading }"
-        />
         {{ uploading ? 'Uploading…' : 'Add files' }}
-      </button>
+      </BaseButton>
       <input
         ref="fileInput"
         type="file"
@@ -183,12 +179,12 @@ watch(() => [props.projectId, props.taskId], () => {
             />
             <span
               v-if="extension(attachment.name)"
-              class="absolute left-1.5 top-1.5 rounded-md border border-white/10 bg-black/55 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white/85 backdrop-blur-sm"
+              class="absolute left-1.5 top-1.5 rounded-md border border-white/10 bg-black/55 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white/85 backdrop-blur-sm"
             >{{ extension(attachment.name) }}</span>
           </div>
           <div class="px-2 py-1.5">
             <p class="truncate text-xs text-theme-200">{{ attachment.name }}</p>
-            <p class="text-[10px] text-ink-muted">{{ formatBytes(attachment.sizeBytes) }}</p>
+            <p class="text-xs text-ink-muted">{{ formatBytes(attachment.sizeBytes) }}</p>
           </div>
         </a>
         <button

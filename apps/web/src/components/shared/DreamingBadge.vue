@@ -24,7 +24,7 @@ withDefaults(defineProps<{
   >
     <Icon
       icon="lucide:moon"
-      class="dreaming-moon text-indigo-300"
+      class="dreaming-moon text-hue-indigo"
       :class="variant === 'corner' ? 'h-2 w-2' : 'h-3 w-3'"
     />
   </span>
@@ -33,7 +33,7 @@ withDefaults(defineProps<{
 <style scoped>
 .dreaming-moon {
   animation: dreaming-drift 3.6s ease-in-out infinite;
-  filter: drop-shadow(0 0 2px rgb(165 180 252 / 0.55));
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--color-hue-indigo) 55%, transparent));
 }
 
 @keyframes dreaming-drift {

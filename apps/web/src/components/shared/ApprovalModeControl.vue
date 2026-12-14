@@ -22,19 +22,19 @@ const options: { mode: ApprovalMode; label: string; title: string; activeClass: 
     mode: 'allow',
     label: 'Allow',
     title: 'Run without asking',
-    activeClass: 'bg-green-500/20 text-status-green',
+    activeClass: 'bg-status-success/20 text-status-success',
   },
   {
     mode: 'default',
     label: 'Default',
     title: 'Follow behavior annotations: read-only tools are allowed; write, destructive, and unannotated tools ask',
-    activeClass: 'bg-sky-500/20 text-status-info',
+    activeClass: 'bg-status-info/20 text-status-info',
   },
   {
     mode: 'ask',
     label: 'Ask',
     title: 'Pause for your approval before each call',
-    activeClass: 'bg-amber-500/15 text-status-warning',
+    activeClass: 'bg-status-warning/15 text-status-warning',
   },
 ]
 
@@ -65,7 +65,7 @@ function defaultTitle(): string {
       :aria-checked="mode === option.mode"
       :disabled="disabled"
       :title="option.mode === 'default' ? defaultTitle() : option.title"
-      class="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition-colors disabled:cursor-not-allowed"
+      class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed"
       :class="mode === option.mode ? option.activeClass : 'text-ink-muted hover:bg-theme-800 hover:text-theme-200'"
       @click="select(option.mode)"
     >
@@ -73,7 +73,7 @@ function defaultTitle(): string {
         v-if="option.mode === 'default' && mode === 'default' && defaultAllows !== undefined"
         :icon="defaultAllows ? 'lucide:shield-check' : 'lucide:shield-alert'"
         class="h-3 w-3"
-        :class="defaultAllows ? 'text-status-green' : 'text-status-warning'"
+        :class="defaultAllows ? 'text-status-success' : 'text-status-warning'"
       />
       {{ option.label }}
     </button>

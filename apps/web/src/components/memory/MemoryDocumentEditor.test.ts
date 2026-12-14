@@ -58,6 +58,30 @@ describe('MemoryDocumentEditor', () => {
     mocks.listRevisions.mockReset().mockResolvedValue([])
   })
 
+  test('finds the history of a document that was indexed after it was opened', async () => {
+    mocks.getFileContent
+      .mockResolvedValueOnce({ content: 'New', revision: 'current' })
+      .mockResolvedValueOnce({ content: 'New', revision: 'current' })
+      .mockResolvedValue({ content: 'New', revision: 'current', documentRef: 'new#ref' })
+    const wrapper = mount(MemoryDocumentEditor, {
+      props: { folderId: 'category', sourceFile: 'new.md' },
+      global: { plugins: [createPinia()], stubs: { Icon: true } },
+    })
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.get('[title="Revision history"]').attributes('disabled')).toBeUndefined())
+
+    const history = wrapper.get('[title="Revision history"]')
+    await history.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('No revisions yet')
+    expect(mocks.listRevisions).not.toHaveBeenCalled()
+
+    await history.trigger('click')
+    await history.trigger('click')
+    await flushPromises()
+    expect(mocks.listRevisions).toHaveBeenCalledWith('new#ref')
+  })
+
   test('loads large content into the rich-text editor', async () => {
     const content = `# Large\n${'memory line\n'.repeat(25_000)}`
     mocks.getFileContent.mockResolvedValue({ content, revision: 'current', documentRef: 'large#ref' })

@@ -3,7 +3,7 @@ const props = withDefaults(
   defineProps<{
     modelValue: boolean
     /** Track color when on. Default: 'accent' */
-    color?: 'accent' | 'emerald' | 'green' | 'amber' | 'purple' | 'red' | 'indigo'
+    color?: 'accent' | 'success' | 'warning'
     /** Toggle size. 'sm' = compact list rows, 'md' = dialogs, 'lg' = settings cards */
     size?: 'sm' | 'md' | 'lg'
     disabled?: boolean
@@ -21,12 +21,8 @@ function toggle(): void {
 
 const onColors: Record<string, string> = {
   accent: 'bg-accent-600',
-  emerald: 'bg-emerald-500',
-  green: 'bg-green-500',
-  amber: 'bg-amber-500',
-  purple: 'bg-purple-500',
-  red: 'bg-red-500',
-  indigo: 'bg-indigo-500',
+  success: 'bg-status-success-solid',
+  warning: 'bg-status-warning-solid',
 }
 
 const offColors: Record<string, string> = {
@@ -52,7 +48,7 @@ const offColors: Record<string, string> = {
     :aria-checked="modelValue"
     :aria-label="label"
     :class="[
-      'toggle-switch relative w-9 h-5 rounded-full transition-colors shrink-0',
+      'toggle-switch hit-area w-9 h-5 rounded-full transition-colors shrink-0',
       modelValue ? onColors[color] : offColors[size],
       disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer',
     ]"
@@ -61,7 +57,8 @@ const offColors: Record<string, string> = {
   >
     <span
       :class="[
-        'absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform',
+        'absolute top-0.5 left-0.5 w-4 h-4 rounded-full transition-transform',
+        modelValue && color === 'accent' ? 'bg-accent-on' : 'bg-white',
         modelValue ? 'translate-x-4' : 'translate-x-0',
       ]"
     />
@@ -75,7 +72,7 @@ const offColors: Record<string, string> = {
     :aria-checked="modelValue"
     :aria-label="label"
     :class="[
-      'toggle-switch relative inline-flex items-center w-10 h-5 rounded-full transition-colors shrink-0',
+      'toggle-switch hit-area inline-flex items-center w-10 h-5 rounded-full transition-colors shrink-0',
       modelValue ? onColors[color] : offColors[size],
       disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer',
     ]"
@@ -84,7 +81,8 @@ const offColors: Record<string, string> = {
   >
     <span
       :class="[
-        'absolute left-0.5 w-4 h-4 rounded-full bg-white transition-transform',
+        'absolute left-0.5 w-4 h-4 rounded-full transition-transform',
+        modelValue && color === 'accent' ? 'bg-accent-on' : 'bg-white',
         modelValue ? 'translate-x-5' : 'translate-x-0',
       ]"
     />
@@ -107,7 +105,8 @@ const offColors: Record<string, string> = {
   >
     <span
       :class="[
-        'inline-block h-4 w-4 rounded-full bg-white transition-transform',
+        'inline-block h-4 w-4 rounded-full transition-transform',
+        modelValue && color === 'accent' ? 'bg-accent-on' : 'bg-white',
         modelValue ? 'translate-x-6' : 'translate-x-1',
       ]"
     />

@@ -21,7 +21,8 @@ export function formatMoney(value: number): string {
   const abs = Math.abs(value);
   if (abs < 0.000001) return `$${value.toExponential(2)}`;
   if (abs < 0.01) return `$${value.toFixed(8).replace(/0+$/, "").replace(/\.$/, "")}`;
-  if (abs < 1) return `$${value.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")}`;
+  // Cents keep both digits, so $0.10 and $0.48 line up.
+  if (abs < 1) return `$${value.toFixed(4).replace(/0{1,2}$/, "")}`;
   return `$${value.toFixed(2)}`;
 }
 

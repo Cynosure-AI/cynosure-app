@@ -11,7 +11,8 @@ import {
 describe('memory mutation tool contracts', () => {
     test('exposes focused memory mutations', () => {
         expect(MEMORY_TOOL_NAMES).toEqual([
-            'memory_search', 'memory_create', 'memory_patch', 'memory_delete',
+            'memory_search', 'memory_list',
+            'memory_create', 'memory_patch', 'memory_move', 'memory_delete', 'memory_folder',
         ])
     })
 

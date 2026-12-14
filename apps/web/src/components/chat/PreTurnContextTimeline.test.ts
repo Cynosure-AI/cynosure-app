@@ -172,7 +172,7 @@ describe('PreTurnContextTimeline', () => {
     expect(collapsedResults.text()).toContain('Documents')
     expect(collapsedResults.text()).not.toContain('search_repositories')
     expect(collapsedResults.text()).not.toContain('read_document')
-    expect(wrapper.get('.count-chip').text()).toBe('2 MCPs/toolsets')
+    expect(wrapper.get('.count-chip').text()).toBe('2 toolsets')
     await wrapper.get('.pre-turn-card > button').trigger('click')
     const toolsets = wrapper.findAll('.toolset-card')
     expect(toolsets).toHaveLength(2)
@@ -204,7 +204,7 @@ describe('PreTurnContextTimeline', () => {
       global,
     })
 
-    expect(wrapper.get('.count-chip').text()).toBe('3 MCPs/toolsets')
+    expect(wrapper.get('.count-chip').text()).toBe('3 toolsets')
     const chips = wrapper.findAll('[aria-label="Auto tools selected results"] .collapsed-result-chip')
     expect(chips.map((chip) => chip.text())).toEqual(toolsets)
     await wrapper.get('.pre-turn-card > button').trigger('click')
@@ -336,7 +336,7 @@ describe('PreTurnContextTimeline', () => {
     })
     const status = wrapper.get('[role="status"]')
     expect(status.text()).toBe('Memory reranking failed')
-    expect(status.classes()).toContain('text-red-300')
+    expect(status.classes()).toContain('text-status-danger')
     await wrapper.get('.pre-turn-card > button').trigger('click')
     const text = wrapper.text()
     expect(text).toContain('Reranking failed')

@@ -9,6 +9,7 @@ import {
     compactConversationNow,
     NothingToCompactError,
     isConversationCompacting,
+    replayCompactedHistory,
     type CompactHistoryRow,
 } from './context-compactor.js'
 
@@ -137,6 +138,33 @@ describe('compact context replay', () => {
         expect(marker).toMatchObject({
             model: 'compact-model', compactedThroughMessageId: 'old-answer', compactedThroughCreatedAt: 20,
         })
+    })
+
+    test('replays the context of turns after the summary, and never summarises it', async () => {
+        const db = database()
+        const context: ChatMessage = { role: 'user', content: 'earlier evidence', metadata: { contextKind: 'retrieved-memory', replayed: true } }
+        const filteredRows: CompactHistoryRow[] = [
+            row('old-user', 'user', `old ${'x'.repeat(8_000)}`, 10),
+            { ...row('next-user', 'user', 'next request', 20), context: [context] },
+            row('next-answer', 'assistant', 'next answer', 30),
+            row('active-user', 'user', 'active request', 40),
+        ]
+        const messages: ChatMessage[] = filteredRows.flatMap((item) => [...(item.context ?? []), { role: item.role as ChatMessage['role'], content: item.content }])
+
+        const marker = { summary: 'summary', compactedMessageCount: 1, model: 'model', compactedThroughMessageId: 'old-user' }
+        const compacted = { ...row('marker', 'system', `${COMPACT_EVENT_PREFIX}${JSON.stringify(marker)}`, 15) }
+        const replayed = replayCompactedHistory({ messages, historyRows: [...filteredRows, compacted], filteredRows })
+        expect(replayed.messages.slice(1).map(({ content }) => content)).toEqual(['earlier evidence', 'next request', 'next answer', 'active request'])
+
+        const complete = vi.fn(async (_request: { messages: ChatMessage[] }) => ({ content: 'summary', toolCalls: undefined }))
+        await applyCompactStrategy({
+            messages, historyRows: filteredRows, filteredRows, contextWindow: 2_000,
+            requestedOutputTokens: 100, thinkingEnabled: false, tools: [],
+            gateway: { complete } as unknown as LLMGateway, providerId: undefined, responseModel: 'main-model',
+            conversationId: 'conversation', db, broadcast: vi.fn(),
+        })
+        expect(JSON.stringify(complete.mock.calls[0][0].messages)).toContain('next answer')
+        expect(JSON.stringify(complete.mock.calls[0][0].messages)).not.toContain('earlier evidence')
     })
 })
 

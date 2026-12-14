@@ -1,7 +1,6 @@
 import OpenAI from 'openai'
 import {
     BaseLLMProvider,
-    isTurnLocalContextMessage,
     IncompleteModelResponseError,
     type LLMProviderConfig,
     type CompletionRequest,
@@ -62,6 +61,8 @@ interface OpenRouterModel {
     output_modalities?: unknown
     supported_parameters?: unknown
     name?: string
+    /** Unix seconds. When OpenRouter added the model, usually on release. */
+    created?: number
     pricing?: Record<string, unknown>
     architecture?: {
         input_modalities?: unknown
@@ -73,6 +74,7 @@ interface OpenRouterModel {
 interface OpenRouterImageModel extends ImageGenerationModelInfo {
     id: string
     name?: string
+    created?: number
     endpoints?: string
     architecture?: {
         input_modalities?: unknown
@@ -120,27 +122,15 @@ export interface DecisionsResponse {
 /** Chat Completions usage, including the cache details OpenAI-compatible gateways report. */
 function toCompletionUsage(usage: OpenAI.Completions.CompletionUsage | null | undefined): CompletionResponse['usage'] {
     const details = usage?.prompt_tokens_details as { cached_tokens?: number; cache_write_tokens?: number } | undefined
-    const cacheReadTokens = details?.cached_tokens ?? 0
+    const cacheReadTokens = details?.cached_tokens ?? undefined
     const cacheWriteTokens = details?.cache_write_tokens ?? 0
     return {
         promptTokens: usage?.prompt_tokens || 0,
         completionTokens: usage?.completion_tokens || 0,
         totalTokens: usage?.total_tokens || 0,
-        ...(cacheReadTokens ? { cacheReadTokens } : {}),
+        ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
         ...(cacheWriteTokens ? { cacheWriteTokens } : {}),
     }
-}
-
-function cachedTextPart(text: string): { type: 'text'; text: string; cache_control: { type: 'ephemeral' } } {
-    return { type: 'text', text, cache_control: { type: 'ephemeral' } }
-}
-
-/** Last index before `end` matching the predicate, or -1. */
-function lastIndexWhere(messages: ChatMessage[], predicate: (message: ChatMessage) => boolean, end: number): number {
-    for (let i = end - 1; i >= 0; i--) {
-        if (predicate(messages[i])) return i
-    }
-    return -1
 }
 
 /** Gathers a streamed reply's reasoning into the fields its assistant message must carry. */
@@ -181,6 +171,9 @@ class OpenRouterReasoningCollector implements ReasoningCollector {
         return this.text ? { reasoning: this.text } : undefined
     }
 }
+
+/** OpenRouter's limit for `session_id`. */
+const SESSION_ID_MAX_LENGTH = 256
 
 export class OpenRouterProvider extends BaseLLMProvider {
     readonly config: LLMProviderConfig
@@ -438,6 +431,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
                     return {
                         id: model.id,
                         name: model.name,
+                        releasedAt: this.createdDate(model.created),
                         inputModalities: inputModalities.length ? inputModalities : undefined,
                         outputModalities: outputModalities.length ? outputModalities : ['image'],
                         pricing: await this.fetchImageEndpointPricing(endpointPath)
@@ -473,6 +467,12 @@ export class OpenRouterProvider extends BaseLLMProvider {
         })
     }
 
+    private createdDate(created: unknown): string | undefined {
+        return typeof created === 'number' && created > 0
+            ? new Date(created * 1000).toISOString().slice(0, 10)
+            : undefined
+    }
+
     private toModelListItem(model: OpenRouterModel): ModelListItem {
         const inputModalities = this.getInputModalities(model)
         const outputModalities = this.getOutputModalities(model)
@@ -487,6 +487,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
         return {
             id: model.id,
             name: model.name,
+            releasedAt: this.createdDate(model.created),
             contextLength: model.context_length || undefined,
             inputModalities: inputModalities.length ? inputModalities : undefined,
             outputModalities: outputModalities.length ? outputModalities : undefined,
@@ -546,27 +547,16 @@ export class OpenRouterProvider extends BaseLLMProvider {
     }
 
     /**
-     * Anthropic models cache only when asked. Without turn-local context the
-     * top-level cache_control (a breakpoint on the last block) covers tool
-     * rounds and the next turn. Turn-local context is not replayed on the next
-     * turn, so then mark the system prompt, the last user message before that
-     * context, and the active request instead. OpenRouter documents both forms
-     * but not combining them, nor breakpoints on assistant or tool messages.
+     * What OpenRouter needs to reuse a provider's prompt cache. The session
+     * keeps a conversation on one provider from its first request: every
+     * provider has its own cache, and without it OpenRouter goes by the opening
+     * messages and only after a cache hit. Anthropic models also cache only
+     * when asked; the mark moves along with the last message.
      */
-    private planPromptCache(messages: ChatMessage[], model: string): { topLevel: boolean; breakpoints: Set<number> } {
-        const breakpoints = new Set<number>()
-        if (this.config.type !== 'openrouter' || !model.startsWith('anthropic/')) return { topLevel: false, breakpoints }
-        const firstTurnLocal = messages.findIndex(isTurnLocalContextMessage)
-        if (firstTurnLocal === -1) return { topLevel: true, breakpoints }
-
-        const isRequest = (message: ChatMessage) => message.role === 'user' && !isTurnLocalContextMessage(message)
-        const systemIndex = lastIndexWhere(messages, (message) => message.role === 'system', messages.length)
-        const stableRequest = lastIndexWhere(messages, isRequest, firstTurnLocal)
-        const activeRequest = lastIndexWhere(messages, isRequest, messages.length)
-        for (const index of [systemIndex, stableRequest, activeRequest]) {
-            if (index >= 0) breakpoints.add(index)
-        }
-        return { topLevel: false, breakpoints }
+    private addPromptCacheParams(params: Record<string, unknown>, request: CompletionRequest, model: string): void {
+        if (this.config.type !== 'openrouter') return
+        if (request.promptCacheKey) params.session_id = request.promptCacheKey.slice(0, SESSION_ID_MAX_LENGTH)
+        if (model.startsWith('anthropic/')) params.cache_control = { type: 'ephemeral' }
     }
 
     protected addReasoningParams(
@@ -685,16 +675,13 @@ export class OpenRouterProvider extends BaseLLMProvider {
     /** Convert internal messages to OpenAI Chat Completions format */
     private formatMessages(
         messages: ChatMessage[],
-        cacheBreakpoints: ReadonlySet<number>,
         replayTarget: { provider: string; model: string } | null
     ): OpenAI.Chat.ChatCompletionMessageParam[] {
-        return messages.flatMap((msg, index): OpenAI.Chat.ChatCompletionMessageParam[] => {
-            const cacheBreakpoint = cacheBreakpoints.has(index)
+        return messages.flatMap((msg): OpenAI.Chat.ChatCompletionMessageParam[] => {
             if (msg.role === 'system') {
-                const text = typeof msg.content === 'string' ? msg.content : this.getTextContent(msg.content)
                 return [{
                     role: 'system' as const,
-                    content: cacheBreakpoint ? [cachedTextPart(text)] as OpenAI.Chat.ChatCompletionContentPartText[] : text
+                    content: typeof msg.content === 'string' ? msg.content : this.getTextContent(msg.content)
                 }]
             }
 
@@ -758,9 +745,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
             if (typeof msg.content === 'string') {
                 return [{
                     role: 'user' as const,
-                    content: cacheBreakpoint && msg.content
-                        ? [cachedTextPart(msg.content)] as OpenAI.Chat.ChatCompletionContentPartText[]
-                        : msg.content
+                    content: msg.content
                 }]
             }
 
@@ -780,10 +765,6 @@ export class OpenRouterProvider extends BaseLLMProvider {
                 const url = (part as { type: 'audio_url'; audio_url: { url: string } }).audio_url.url
                 return this.audioInputPart(url) || { type: 'text' as const, text: `[Audio: ${url}]` }
             })
-            const lastTextIndex = parts.map((part) => part.type).lastIndexOf('text')
-            if (cacheBreakpoint && lastTextIndex >= 0) {
-                parts[lastTextIndex] = cachedTextPart((parts[lastTextIndex] as { text: string }).text)
-            }
             return [{
                 role: 'user' as const,
                 content: parts as unknown as OpenAI.Chat.ChatCompletionContentPart[]
@@ -794,8 +775,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
     async complete(request: CompletionRequest): Promise<CompletionResponse> {
         const start = Date.now()
         const model = request.model || this.config.defaultModel
-        const cachePlan = this.planPromptCache(request.messages, model)
-        const messages = this.formatMessages(request.messages, cachePlan.breakpoints, this.replayTarget(request, model))
+        const messages = this.formatMessages(request.messages, this.replayTarget(request, model))
 
         const params: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming & Record<string, unknown> = {
             model,
@@ -810,7 +790,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
             imageParams.modalities = imageModalities
         }
         this.addReasoningParams(params, request)
-        if (cachePlan.topLevel) params.cache_control = { type: 'ephemeral' }
+        this.addPromptCacheParams(params, request, model)
 
         if (request.tools?.length) {
             params.tools = this.formatToolsForProvider(request.tools) as unknown as OpenAI.Chat.ChatCompletionTool[]
@@ -900,8 +880,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
         request: CompletionRequest
     ): AsyncIterable<StreamChunk> {
         const model = request.model || this.config.defaultModel
-        const cachePlan = this.planPromptCache(request.messages, model)
-        const messages = this.formatMessages(request.messages, cachePlan.breakpoints, this.replayTarget(request, model))
+        const messages = this.formatMessages(request.messages, this.replayTarget(request, model))
 
         const params: OpenAI.Chat.ChatCompletionCreateParamsStreaming & Record<string, unknown> = {
             model,
@@ -918,7 +897,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
         }
 
         this.addReasoningParams(params, request)
-        if (cachePlan.topLevel) params.cache_control = { type: 'ephemeral' }
+        this.addPromptCacheParams(params, request, model)
 
         if (request.tools?.length) {
             params.tools = this.formatToolsForProvider(request.tools) as unknown as OpenAI.Chat.ChatCompletionTool[]
@@ -1118,6 +1097,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
             return models.map((model) => ({
                 id: model.id,
                 name: model.name,
+                releasedAt: this.createdDate(model.created),
                 outputModalities: ['video'],
                 pricing: (() => {
                     const skus = this.getSkuPricing(model.pricing_skus)

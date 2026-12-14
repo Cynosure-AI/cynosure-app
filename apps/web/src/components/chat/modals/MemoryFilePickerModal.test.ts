@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import MemoryFilePickerModal from './MemoryFilePickerModal.vue'
 import type { MemoryFileSearchResult, MemoryFolder } from '../../../api/types'
+import { chooseOption, selectOptions } from '../../../test/fields'
 
 const mocks = vi.hoisted(() => ({
   listRecentFiles: vi.fn(),
@@ -73,7 +74,9 @@ describe('MemoryFilePickerModal', () => {
     expect(wrapper.text()).toContain('Recently changed')
     expect(rowButton(wrapper, 'recent.md').attributes('disabled')).toBeUndefined()
     expect(rowButton(wrapper, 'attached.md').attributes('disabled')).toBeDefined()
-    expect(wrapper.findAll('option').map(option => option.text())).toEqual(['All memories', 'Notes'])
+    const folderSelect = wrapper.get('[role="combobox"]')
+    await folderSelect.trigger('click')
+    expect(selectOptions(folderSelect).map(option => option.text())).toEqual(['All folders', 'Notes'])
   })
 
   test('searches by name, then by contents, scoped to the chosen folder', async () => {
@@ -87,7 +90,7 @@ describe('MemoryFilePickerModal', () => {
     expect(mocks.searchFiles).toHaveBeenLastCalledWith('road', { folderId: undefined, semantic: false })
     expect(wrapper.text()).toContain('roadmap.md')
 
-    await wrapper.get('select').setValue('folder-a')
+    await chooseOption(wrapper.get('[role="combobox"]'), 'folder-a')
     await wrapper.get('[role="switch"]').trigger('click')
     await flushPromises()
     expect(mocks.searchFiles).toHaveBeenLastCalledWith('road', { folderId: 'folder-a', semantic: true })

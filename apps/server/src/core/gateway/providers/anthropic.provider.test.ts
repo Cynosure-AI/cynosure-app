@@ -49,20 +49,18 @@ describe('Anthropic prompt caching', () => {
         expect(params.tools[0]).not.toHaveProperty('cache_control')
     })
 
-    test('also marks the last message before turn-local context', async () => {
+    test('marks the last message the next request repeats, not a note only this one carries', async () => {
         const { params } = await complete([
             { role: 'system', content: 'sys' },
-            { role: 'user', content: 'earlier' },
-            { role: 'assistant', content: 'answer' },
             { role: 'user', content: 'memory', metadata: { contextKind: 'retrieved-memory' } },
             { role: 'user', content: 'now' },
+            { role: 'user', content: '2 rounds left', metadata: { contextKind: 'tool-round-budget', ephemeral: true } },
         ])
 
         expect(params.messages).toEqual([
-            { role: 'user', content: 'earlier' },
-            { role: 'assistant', content: [{ type: 'text', text: 'answer', cache_control: ephemeral }] },
             { role: 'user', content: 'memory' },
             { role: 'user', content: [{ type: 'text', text: 'now', cache_control: ephemeral }] },
+            { role: 'user', content: '2 rounds left' },
         ])
     })
 

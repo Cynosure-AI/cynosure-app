@@ -103,6 +103,15 @@ describe('conversation history tools', () => {
         expect(result.output).not.toContain('incognito')
     })
 
+    test('a long message cut short among others can be read whole on its own', async () => {
+        getDb().prepare("UPDATE messages SET content = ? WHERE id = 'd10'").run(`${'Long report. '.repeat(800)}The end.`)
+        const among = await tools().read.execute({ conversationId: 'deploy', messageId: 'd10', window: 1 })
+        expect(among.output).not.toContain('The end.')
+        expect(among.output).toContain('read this message alone with window 0')
+        const alone = await tools().read.execute({ conversationId: 'deploy', messageId: 'd10', window: 0 })
+        expect(alone.output).toContain('The end.')
+    })
+
     test('reads a window around a message with continuation hints', async () => {
         const result = await tools().read.execute({ conversationId: 'deploy', messageId: 'd10', window: 2 })
         expect(result.success).toBe(true)

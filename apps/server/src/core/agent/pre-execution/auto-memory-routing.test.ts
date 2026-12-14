@@ -15,6 +15,7 @@ function captureRoutingEvents(events: Array<Record<string, unknown>>): void {
 const memoryMocks = vi.hoisted(() => ({
     aggregate: vi.fn(),
     format: vi.fn(),
+    formatExcerpt: vi.fn((chunk: { text: string }) => `- ${chunk.text}`),
 }))
 const rerankerConfigMock = vi.hoisted(() => ({ enabled: false, curationProviderId: undefined as string | undefined, curationModel: '' }))
 

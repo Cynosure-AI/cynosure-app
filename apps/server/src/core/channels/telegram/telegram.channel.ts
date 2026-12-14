@@ -1,7 +1,7 @@
 import type { ChannelProvider, ChannelStatus } from '../base.channel.js'
 import { currentChannelProject, handleChannelCommand, projectSuggestions, runProjectSuggestion, type ChannelCommandStyle } from '../channel-commands.js'
 import { cancelExecutionsWhere } from '../../chat/active-executions.js'
-import { agentCommandName, getAvailableAgents, parseHITLActionId, resolveChannelHITL, findHomeConversation, resolveHomeConversation, sessionIdleMsFromConfig, subscribeChannelHITL, type ActiveChannelTurn, type BroadcastFn, type ChannelMedia, type ChannelSessionState, type ConversationSendFn } from '../channel-session.js'
+import { agentCommandName, getAvailableAgents, parseHITLActionId, resolveChannelHITL, findHomeConversation, isTargetBusy, resolveHomeConversation, sessionIdleMsFromConfig, subscribeChannelHITL, type ActiveChannelTurn, type BroadcastFn, type ChannelMedia, type ChannelSessionState, type ConversationSendFn } from '../channel-session.js'
 import { receiveChannelMessage, type ChannelTransport } from '../channel-turn.js'
 import { getCynoProfile } from '../../cyno/cyno-profile.js'
 import { findDeliveryConversation, recordChannelDeliveries } from '../channel-delivery.js'
@@ -463,6 +463,11 @@ export class TelegramChannel implements ChannelProvider {
         const chatId = parseInt(target, 10)
         if (isNaN(chatId) || !isTelegramUserAllowed(this.allowedUserIds, chatId)) return null
         return create ? resolveHomeConversation(this, chatId) : findHomeConversation(this, chatId)
+    }
+
+    isBusy(target: string): boolean {
+        const chatId = parseInt(target, 10)
+        return !isNaN(chatId) && isTargetBusy(this, chatId)
     }
 
     // ─── Polling ──────────────────────────────────────────────

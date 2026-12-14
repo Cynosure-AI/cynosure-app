@@ -25,6 +25,9 @@ export interface ModelCostTier {
 }
 
 export interface ModelMetadata {
+    name?: string
+    /** `2026-11-18`, or `2026-11` when the day is not known. */
+    releasedAt?: string
     cost?: ModelCost
     contextLength?: number
     inputModalities?: string[]
@@ -35,6 +38,8 @@ export interface ModelMetadata {
 interface ModelsDevProvider {
     id: string
     models: Record<string, {
+        name?: string
+        release_date?: string
         cost?: {
             input?: number
             output?: number
@@ -87,7 +92,8 @@ let fetchPromise: Promise<void> | null = null
 
 /** A failed refresh is retried after this long, while the stale index keeps serving. */
 const RETRY_AFTER_MS = 5 * 60 * 1000
-const CATALOG_KEY = 'models.dev'
+/** Raise the number when the saved index gains fields, so an update does not wait a day for them. */
+const CATALOG_KEY = 'models.dev:2'
 
 // ── Public API ──────────────────────────────────────────────────────────────
 
@@ -198,6 +204,9 @@ function buildLookups(data: ModelsDevData): void {
 
         for (const [modelId, modelInfo] of Object.entries(provider.models)) {
             const metadata: ModelMetadata = {}
+            // Some entries only repeat the id.
+            if (typeof modelInfo?.name === 'string' && modelInfo.name && modelInfo.name !== modelId) metadata.name = modelInfo.name
+            if (typeof modelInfo?.release_date === 'string' && /^\d{4}-\d{2}/.test(modelInfo.release_date)) metadata.releasedAt = modelInfo.release_date
             const cost = modelInfo?.cost
             if (cost && typeof cost.input === 'number' && typeof cost.output === 'number') {
                 const tiers = normalizeCostTiers(cost.tiers)

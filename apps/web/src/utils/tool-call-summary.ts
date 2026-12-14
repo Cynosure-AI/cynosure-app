@@ -86,9 +86,16 @@ const SUMMARIES: Record<string, (args: Args) => ToolCallSummary | null> = {
   directory_list: (a) => file(a.path),
   attachment_export: (a) => file(a.path),
   memory_search: (a) => plain(a.query),
+  memory_list: (a) => plain(a.folder),
   memory_create: (a) => plain(a.title),
   memory_patch: (a) => memoryRef(a.fileRef),
+  memory_move: (a) => {
+    const source = memoryRef(a.fileRef)
+    const destination = [text(a.folder), text(a.title)].filter(Boolean).join('/')
+    return source && destination ? { text: `${source.text} → ${destination}`, title: `${source.title} → ${destination}` } : source
+  },
   memory_delete: (a) => memoryRef(a.fileRef),
+  memory_folder: (a) => plain(a.newPath) ?? plain(a.folder),
   schedule_create: (a) => joined(text(a.name), scheduleTime(a)),
   schedule_update: (a) => joined(text(a.name), scheduleTime(a)),
   schedule_wait: (a) => joined(typeof a.minutes === 'number' ? `${a.minutes} min` : null, text(a.note)),

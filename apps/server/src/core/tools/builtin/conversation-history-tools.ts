@@ -230,11 +230,12 @@ export function makeConversationHistoryTools(options: ConversationHistoryToolOpt
             const contents = new Map((db.prepare(`SELECT id, content FROM messages WHERE id IN (${selected.map(() => '?').join(', ')})`)
                 .all(...selected.map((message) => message.id)) as Array<{ id: string; content: string }>)
                 .map((row) => [row.id, row.content]))
-            const perMessage = Math.min(MAX_MESSAGE_CHARS, Math.max(MIN_MESSAGE_CHARS, Math.floor(OUTPUT_BUDGET / selected.length) - 80))
+            // A message read on its own may be as long as the output allows.
+            const perMessage = Math.min(selected.length === 1 ? OUTPUT_BUDGET : MAX_MESSAGE_CHARS, Math.max(MIN_MESSAGE_CHARS, Math.floor(OUTPUT_BUDGET / selected.length) - 80))
             const rendered = selected.map((message) => {
                 const content = (contents.get(message.id) ?? '').trim()
                 const text = content.length > perMessage
-                    ? `${content.slice(0, perMessage)}… [${(content.length - perMessage).toLocaleString('en-US')} more characters]`
+                    ? `${content.slice(0, perMessage)}… [${(content.length - perMessage).toLocaleString('en-US')} more characters${selected.length > 1 ? '; read this message alone with window 0' : ''}]`
                     : content
                 const marker = messageId && message.id === messageId ? ' ← match' : ''
                 return `[${message.id}] ${message.role} · ${formatTimestamp(message.created_at)}${marker}\n${text}`

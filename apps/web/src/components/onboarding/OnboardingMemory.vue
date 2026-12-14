@@ -23,85 +23,40 @@
     </div>
 
     <div class="bg-theme-800/50 border border-theme-700/60 rounded-2xl p-5 space-y-4 mb-4">
-      <div>
-        <label
-          for="onboarding-embedding-provider"
-          class="block text-sm font-medium text-theme-300 mb-1.5"
-        >
-          Memory embedding provider
-        </label>
-        <p class="text-xs text-ink-muted mb-3">
-          OpenAI, Google, and OpenRouter have recommended defaults. Other providers work
-          when they offer embedding models.
-        </p>
-        <select
-          id="onboarding-embedding-provider"
+      <FormField
+        label="Memory embedding provider"
+        hint="OpenAI, Google, and OpenRouter have recommended defaults. Other providers work when they offer embedding models."
+      >
+        <SelectField
           v-model="embProviderId"
-          class="w-full bg-theme-900 border border-theme-600 text-theme-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500"
-        >
-          <option value="">
-            Set up memory later
-          </option>
-          <option
-            v-for="provider in providerStore.enabledProviders"
-            :key="provider.id"
-            :value="provider.id"
-          >
-            {{ provider.name }}
-          </option>
-        </select>
-      </div>
+          :options="providerOptions"
+        />
+      </FormField>
 
       <div v-if="embProviderId">
-        <div class="mb-1.5 flex items-center justify-between gap-3">
-          <label
-            for="onboarding-embedding-model"
-            class="block text-sm font-medium text-theme-300"
-          >Embedding model</label>
-          <span
+        <FormField label="Embedding model">
+          <template
             v-if="embDimensions"
-            class="whitespace-nowrap text-[11px] text-ink-muted"
-          >{{ embDimensions }} dimensions</span>
-        </div>
-
-        <div class="relative">
-          <select
-            id="onboarding-embedding-model"
-            v-model="embModel"
-            :disabled="resolvingModel || !availableModels.length"
-            class="w-full rounded-lg border border-theme-600 bg-theme-900 px-3 py-2.5 text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500 disabled:cursor-wait disabled:text-ink-muted"
-            @change="onEmbeddingModelChange"
+            #label-end
           >
-            <option
-              v-if="resolvingModel"
-              value=""
-            >
-              Finding embedding models…
-            </option>
-            <option
-              v-else-if="!availableModels.length"
-              value=""
-            >
-              No embedding model found
-            </option>
-            <option
-              v-for="availableModel in availableModels"
-              :key="availableModel"
-              :value="availableModel"
-            >
-              {{ availableModel }}{{ availableModel === recommendedModel ? ' (Recommended)' : '' }}
-            </option>
-          </select>
-          <Icon
-            v-if="resolvingModel"
-            icon="lucide:loader-2"
-            class="pointer-events-none absolute right-8 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-ink-muted"
+            <span class="whitespace-nowrap text-xs text-ink-muted">{{ embDimensions }} dimensions</span>
+          </template>
+          <ProviderModelSelect
+            :provider-id="embProviderId"
+            :model-value="embModel"
+            :providers="selectedProviders"
+            model-type="embedding"
+            :include-provider-default="false"
+            :recommended-model="recommendedModel"
+            :disabled="resolvingModel || !availableModels.length"
+            :placeholder="resolvingModel ? 'Finding embedding models…' : 'No embedding model found'"
+            @change="selectEmbeddingModel($event.model)"
           />
-        </div>
+        </FormField>
 
         <p
           v-if="recommendedModel"
-          class="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-ink-muted"
+          class="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-ink-muted"
         >
           <Icon
             icon="lucide:sparkles"
@@ -111,7 +66,7 @@
         </p>
         <p
           v-else-if="!resolvingModel && !availableModels.length"
-          class="mt-2 text-[11px] text-ink-muted"
+          class="mt-2 text-xs text-ink-muted"
         >
           This provider did not return an embedding model. You can configure one later in Settings → Memory.
         </p>
@@ -119,7 +74,7 @@
 
       <p
         v-if="saveError"
-        class="rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-xs text-status-danger"
+        class="rounded-lg border border-status-danger/25 bg-status-danger/10 px-3 py-2 text-xs text-status-danger"
         role="alert"
       >
         {{ saveError }}
@@ -159,6 +114,9 @@ import { computed, ref, watch, onMounted } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useProviderStore } from '../../stores/provider.store'
 import OnboardingStepHeader from './OnboardingStepHeader.vue'
+import FormField from '../shared/FormField.vue'
+import ProviderModelSelect from '../shared/ProviderModelSelect.vue'
+import SelectField from '../shared/SelectField.vue'
 import { api } from '../../api/client'
 import {
   defaultEmbeddingModelForProviderId,
@@ -184,6 +142,12 @@ const embConfigured = ref(false)
 const loadingInitialConfig = ref(true)
 const resolvingModel = ref(false)
 let modelRequest = 0
+
+const providerOptions = computed(() => [
+  { value: '', label: 'Set up memory later' },
+  ...providerStore.enabledProviders.map(provider => ({ value: provider.id, label: provider.name })),
+])
+const selectedProviders = computed(() => providerStore.providers.filter(provider => provider.id === embProviderId.value))
 
 const emit = defineEmits<{ 'state-change': [state: { pending: boolean; busy: boolean }] }>()
 
@@ -256,7 +220,8 @@ async function resolveEmbeddingModel(providerId: string, preferredModel = '') {
   }
 }
 
-function onEmbeddingModelChange() {
+function selectEmbeddingModel(model: string) {
+  embModel.value = model
   embDimensions.value = 0
   embConfigured.value = false
   saveError.value = ''

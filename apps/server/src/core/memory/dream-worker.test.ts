@@ -30,6 +30,11 @@ vi.mock('../tools/builtin/memory-tools.js', () => {
         makeMemoryPatchTool: make('memory_patch'), makeMemoryDeleteTool: make('memory_delete'),
     }
 })
+vi.mock('../tools/builtin/memory-organize-tools.js', () => {
+    const make = (name: string) => () => ({ name, description: name, parameters: {}, timeout: 1000,
+        execute: (params: unknown) => mocks.tool(name, params) })
+    return { makeMemoryListTool: make('memory_list'), makeMemoryMoveTool: make('memory_move') }
+})
 import { closeDb, getDb } from '../../db/database.js'
 import { saveUserSettings } from '../user-settings.js'
 import { getDreamConfig, saveDreamConfig, listDreamRuns, buildDreamBatch, type DreamInput } from './dream-store.js'
@@ -141,7 +146,8 @@ describe('Dream worker', () => {
         await vi.advanceTimersByTimeAsync(DREAM_IDLE_MS)
         await settleDreamWork()
         const [system, user] = mocks.run.mock.calls[0][1] as ChatMessage[]
-        expect(system.content).toContain('People/Andi')
+        expect(system.content).toContain('Who the user is belongs in User/')
+        expect(system.content).toContain('with the name Andi')
         expect(JSON.parse(user.content as string)).toMatchObject({ user: { name: 'Andi' } })
     })
     test('resolves a provider-only selection to its default model when creating a run', async () => {

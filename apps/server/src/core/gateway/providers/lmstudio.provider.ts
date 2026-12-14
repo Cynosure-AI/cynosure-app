@@ -1,5 +1,5 @@
 import { OpenAIProvider } from './openai.provider.js'
-import type { LLMProviderConfig, ModelInfo, ModelListType } from './base.provider.js'
+import type { LLMProviderConfig, ModelInfo, ModelListItem, ModelListType } from './base.provider.js'
 
 interface LMStudioModel {
   type: 'llm' | 'embedding'
@@ -33,6 +33,10 @@ export class LMStudioProvider extends OpenAIProvider {
    * Endpoint: GET {host}/api/v1/models
    */
   async listModels(type?: ModelListType): Promise<string[]> {
+    return (await this.listModelItems(type)).map((model) => model.id)
+  }
+
+  async listModelItems(type?: ModelListType): Promise<ModelListItem[]> {
     if (type === 'video' || type === 'image') return []
     // Derive the host from the configured baseUrl (strip /v1 suffix)
     const base = (this.config.baseUrl || 'http://localhost:1234/v1').replace(/\/v1\/?$/, '')
@@ -44,16 +48,20 @@ export class LMStudioProvider extends OpenAIProvider {
       })
       if (!res.ok) {
         // Fall back to OpenAI-compatible endpoint
-        return super.listModels(type)
+        return (await super.listModels(type)).map((id) => ({ id }))
       }
       const data = (await res.json()) as { models: LMStudioModel[] }
       return data.models
         .filter((m) => !type || m.type === type)
-        .map((m) => m.key)
-        .sort()
+        .map((m) => ({
+          id: m.key,
+          name: m.display_name || undefined,
+          contextLength: m.loaded_instances?.[0]?.config?.context_length || m.max_context_length || undefined
+        }))
+        .sort((a, b) => a.id.localeCompare(b.id))
     } catch {
       // Fall back to OpenAI-compatible endpoint
-      return super.listModels(type)
+      return (await super.listModels(type)).map((id) => ({ id }))
     }
   }
 

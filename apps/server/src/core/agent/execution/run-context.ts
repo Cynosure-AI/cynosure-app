@@ -105,6 +105,7 @@ export class RunContext {
             this.events.chat({ type: 'usage', scope: this.events.scope,
                 promptTokens: usage.promptTokens, completionTokens: usage.completionTokens,
                 totalTokens: usage.totalTokens,
+                cacheReadTokens: usage.cacheReadTokens,
                 model: answeredModel,
                 contextWindow: this.config.contextWindow,
                 contextTokens,

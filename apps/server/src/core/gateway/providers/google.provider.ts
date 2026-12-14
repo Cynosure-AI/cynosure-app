@@ -21,6 +21,7 @@ import {
   type ToolCall,
   type ToolDefinition,
   type ModelInfo,
+  type ModelListItem,
   type ModelListType
 } from './base.provider.js'
 import { toolArgumentsObject } from './reasoning-replay.js'
@@ -34,13 +35,13 @@ function toCompletionUsage(usage: {
   totalTokenCount?: number
   cachedContentTokenCount?: number
 } | undefined): CompletionResponse['usage'] {
-  const cacheReadTokens = usage?.cachedContentTokenCount ?? 0
+  const cacheReadTokens = usage?.cachedContentTokenCount ?? undefined
   return {
     promptTokens: usage?.promptTokenCount || 0,
     // Thinking is billed as output but counted beside the answer.
     completionTokens: (usage?.candidatesTokenCount || 0) + (usage?.thoughtsTokenCount || 0),
     totalTokens: usage?.totalTokenCount || 0,
-    ...(cacheReadTokens ? { cacheReadTokens } : {}),
+    ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
   }
 }
 
@@ -325,6 +326,8 @@ export class GoogleProvider extends BaseLLMProvider {
     const model = request.model || this.config.defaultModel
 
     const config = await this.buildConfig(request, model, systemInstruction)
+    // Gemini reports no progress on images, and its image models answer with one.
+    if (config.responseModalities?.includes('IMAGE')) yield { imagePending: true, done: false }
 
     const stream = await this.client.models.generateContentStream({
       model,
@@ -375,10 +378,14 @@ export class GoogleProvider extends BaseLLMProvider {
   }
 
   async listModels(type?: ModelListType): Promise<string[]> {
+    return (await this.listModelItems(type)).map((model) => model.id)
+  }
+
+  async listModelItems(type?: ModelListType): Promise<ModelListItem[]> {
     if (type === 'video' || type === 'image') return []
     try {
       const pager = await this.client.models.list()
-      const models: string[] = []
+      const models: ModelListItem[] = []
       for await (const model of pager) {
         const methods = getSupportedGenerationMethods(model)
         if (type === 'embedding' && !supportsGenerationMethod(methods, 'embedContent')) {
@@ -389,22 +396,22 @@ export class GoogleProvider extends BaseLLMProvider {
         }
         if (model.name) {
           // API returns "models/gemini-2.5-flash" — strip the prefix
-          models.push(model.name.replace(/^models\//, ''))
+          models.push({ id: model.name.replace(/^models\//, ''), name: model.displayName || undefined })
         }
       }
-      return models.sort()
+      return models.sort((a, b) => a.id.localeCompare(b.id))
     } catch {
       if (type === 'embedding') {
         return [
           'gemini-embedding-001',
           'text-embedding-004',
-        ]
+        ].map((id) => ({ id }))
       }
       return [
         'gemini-3.1-flash-lite-preview',
         'gemini-2.5-flash',
         'gemini-2.5-pro',
-      ]
+      ].map((id) => ({ id }))
     }
   }
 

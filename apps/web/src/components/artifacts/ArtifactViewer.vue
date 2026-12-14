@@ -6,8 +6,10 @@ import type { ArtifactDetail, ArtifactVersionContent } from '@shared/types'
 import { api } from '../../api/client'
 import { useArtifactsStore } from '../../stores/artifacts.store'
 import { handleMarkdownClick, renderMarkdown } from '../../utils/markdown'
-import CustomSelect from '../shared/CustomSelect.vue'
-import type { SelectOptionGroup } from '../shared/CustomSelect.vue'
+import SelectField from '../shared/SelectField.vue'
+import BaseButton from '../shared/BaseButton.vue'
+import IconButton from '../shared/IconButton.vue'
+import type { SelectOption } from '../shared/select'
 import ArtifactFrame from './ArtifactFrame.vue'
 import ArtifactNativeView from './ArtifactNativeView.vue'
 import { ARTIFACT_TYPE_META, codeFence, rendersInFrame } from './artifact-meta'
@@ -44,14 +46,14 @@ const meta = computed(() => detail.value ? ARTIFACT_TYPE_META[detail.value.type]
 const title = computed(() => content.value?.title ?? detail.value?.title ?? 'Artifact')
 const isLatest = computed(() => !detail.value || shownVersion.value === detail.value.currentVersion)
 
-const versionGroups = computed<SelectOptionGroup[]>(() => [{
-  options: [...(detail.value?.versions ?? [])].reverse().map((entry) => ({
-    value: String(entry.version),
+const versionOptions = computed<SelectOption<number>[]>(() =>
+  [...(detail.value?.versions ?? [])].reverse().map((entry) => ({
+    value: entry.version,
     label: `Version ${entry.version}`,
     tag: entry.version === detail.value?.currentVersion ? 'latest' : undefined,
     tooltip: new Date(entry.createdAt).toLocaleString(),
   })),
-}])
+)
 
 /** Markdown and Mermaid render without the frame. */
 const nativeType = computed(() => content.value?.type === 'mermaid' ? 'mermaid' : 'markdown')
@@ -101,8 +103,7 @@ watch(shownVersion, () => {
 // A tool changed an artifact: refresh the version list so a new version shows.
 watch(() => store.revision, () => { void loadDetail(true) })
 
-function selectVersion(value: string): void {
-  const version = Number(value)
+function selectVersion(version: number): void {
   emit('update:version', version === detail.value?.currentVersion ? null : version)
 }
 
@@ -157,14 +158,14 @@ async function copySource(): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && fullscreen.value) {
-    event.stopPropagation()
+  // A menu or dialog on top has already used this key press.
+  if (event.key === 'Escape' && fullscreen.value && !event.defaultPrevented) {
     fullscreen.value = false
   }
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown, true))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-theme-700/60 hover:text-theme-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/60'
 </script>
@@ -172,7 +173,7 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
 <template>
   <section
     class="flex min-h-0 min-w-0 flex-col bg-theme-900"
-    :class="fullscreen ? 'absolute inset-0 z-50' : 'h-full'"
+    :class="fullscreen ? 'absolute inset-0 z-cover' : 'h-full'"
     :aria-label="`Artifact: ${title}`"
   >
     <header class="flex min-w-0 items-center gap-2 border-b border-theme-700/60 px-3 py-2">
@@ -200,13 +201,13 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
         <button
           v-else
           type="button"
-          class="block max-w-full truncate rounded text-left text-sm font-medium text-theme-100 hover:text-accent-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/60"
+          class="-my-0.5 block max-w-full truncate rounded py-0.5 text-left text-sm font-medium text-theme-100 hover:text-accent-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/60"
           :title="`${title} (rename)`"
           @click="startRename"
         >
           {{ title }}
         </button>
-        <p class="truncate text-[11px] text-ink-muted">
+        <p class="truncate text-xs text-ink-muted">
           {{ meta?.label }}<template v-if="detail?.conversationTitle">
             · {{ detail.conversationTitle }}
           </template>
@@ -218,14 +219,14 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
         v-if="detail && detail.versions.length > 1"
         class="w-24 shrink-0"
       >
-        <CustomSelect
-          :model-value="String(shownVersion ?? '')"
-          :groups="versionGroups"
-          size="sm"
-          dropdown-width="min-w-40"
-          align="right"
-          :show-selected-tag="false"
+        <SelectField
+          :model-value="shownVersion ?? undefined"
+          :options="versionOptions"
           :selected-label="`v${shownVersion}`"
+          aria-label="Version"
+          size="sm"
+          panel-class="w-40"
+          align="end"
           @update:model-value="selectVersion"
         />
       </div>
@@ -256,7 +257,7 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
       </div>
       <span
         v-if="!isLatest"
-        class="ml-2 truncate text-[11px] text-amber-600 dark:text-amber-300"
+        class="ml-2 truncate text-xs text-status-warning"
       >Earlier version</span>
       <div class="ml-auto flex items-center">
         <button
@@ -341,7 +342,7 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
 
     <div
       v-if="runtimeError && store.tab === 'preview'"
-      class="flex items-start gap-3 border-b border-red-300/40 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-500/20 dark:bg-red-950/30 dark:text-red-200"
+      class="flex items-start gap-3 border-b border-status-danger/25 bg-status-danger/10 px-3 py-2 text-xs text-status-danger"
       role="alert"
     >
       <Icon
@@ -351,25 +352,21 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
       <p class="min-w-0 flex-1 break-words">
         <span class="font-medium">The artifact reported an error:</span> {{ runtimeError.message }}
       </p>
-      <button
+      <BaseButton
         v-if="canFix"
-        type="button"
-        class="shrink-0 rounded-md bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-500"
+        variant="danger"
+        class="shrink-0"
         @click="fixWithAi"
       >
         Fix with AI
-      </button>
-      <button
-        type="button"
-        class="shrink-0 rounded p-0.5 hover:bg-red-500/10"
-        aria-label="Dismiss error"
+      </BaseButton>
+      <IconButton
+        icon="lucide:x"
+        label="Dismiss error"
+        variant="danger"
+        size="sm"
         @click="runtimeError = null"
-      >
-        <Icon
-          icon="lucide:x"
-          class="h-3.5 w-3.5"
-        />
-      </button>
+      />
     </div>
 
     <div class="relative min-h-0 flex-1">

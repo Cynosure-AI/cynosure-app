@@ -19,8 +19,8 @@ const PDF: DocumentTypeStyle = {
   name: 'PDF',
   icon: 'mdi:file-pdf-box',
   shape: 'lines',
-  text: 'text-rose-600 dark:text-rose-300',
-  tint: 'bg-rose-500/10',
+  text: 'text-hue-red',
+  tint: 'bg-hue-red/10',
   fill: 'bg-rose-500',
 }
 
@@ -28,8 +28,8 @@ const WORD: DocumentTypeStyle = {
   name: 'Word',
   icon: 'mdi:file-word',
   shape: 'lines',
-  text: 'text-blue-600 dark:text-blue-300',
-  tint: 'bg-blue-500/10',
+  text: 'text-hue-blue',
+  tint: 'bg-hue-blue/10',
   fill: 'bg-blue-500',
 }
 
@@ -37,8 +37,8 @@ const SPREADSHEET: DocumentTypeStyle = {
   name: 'Spreadsheet',
   icon: 'mdi:file-excel',
   shape: 'table',
-  text: 'text-emerald-600 dark:text-emerald-300',
-  tint: 'bg-emerald-500/10',
+  text: 'text-hue-green',
+  tint: 'bg-hue-green/10',
   fill: 'bg-emerald-500',
 }
 
@@ -46,8 +46,8 @@ const DELIMITED: DocumentTypeStyle = {
   ...SPREADSHEET,
   name: 'Table',
   icon: 'mdi:file-delimited',
-  text: 'text-teal-600 dark:text-teal-300',
-  tint: 'bg-teal-500/10',
+  text: 'text-hue-teal',
+  tint: 'bg-hue-teal/10',
   fill: 'bg-teal-500',
 }
 
@@ -55,8 +55,8 @@ const PRESENTATION: DocumentTypeStyle = {
   name: 'Slides',
   icon: 'mdi:file-powerpoint',
   shape: 'slide',
-  text: 'text-orange-600 dark:text-orange-300',
-  tint: 'bg-orange-500/10',
+  text: 'text-hue-orange',
+  tint: 'bg-hue-orange/10',
   fill: 'bg-orange-500',
 }
 
@@ -64,8 +64,8 @@ const MARKDOWN: DocumentTypeStyle = {
   name: 'Markdown',
   icon: 'mdi:language-markdown',
   shape: 'lines',
-  text: 'text-violet-600 dark:text-violet-300',
-  tint: 'bg-violet-500/10',
+  text: 'text-hue-violet',
+  tint: 'bg-hue-violet/10',
   fill: 'bg-violet-500',
 }
 
@@ -73,8 +73,8 @@ const PLAIN_TEXT: DocumentTypeStyle = {
   name: 'Text',
   icon: 'mdi:file-document-outline',
   shape: 'lines',
-  text: 'text-slate-600 dark:text-slate-300',
-  tint: 'bg-slate-500/10',
+  text: 'text-hue-gray',
+  tint: 'bg-hue-gray/10',
   fill: 'bg-slate-500',
 }
 
@@ -82,8 +82,8 @@ const JSON_DATA: DocumentTypeStyle = {
   name: 'JSON',
   icon: 'mdi:code-json',
   shape: 'code',
-  text: 'text-amber-600 dark:text-amber-300',
-  tint: 'bg-amber-500/10',
+  text: 'text-hue-amber',
+  tint: 'bg-hue-amber/10',
   fill: 'bg-amber-500',
 }
 
@@ -91,8 +91,8 @@ const ARCHIVE: DocumentTypeStyle = {
   name: 'Archive',
   icon: 'mdi:folder-zip',
   shape: 'archive',
-  text: 'text-yellow-700 dark:text-yellow-300',
-  tint: 'bg-yellow-500/10',
+  text: 'text-hue-yellow',
+  tint: 'bg-hue-yellow/10',
   fill: 'bg-yellow-500',
 }
 
@@ -100,8 +100,8 @@ const VIDEO: DocumentTypeStyle = {
   name: 'Video',
   icon: 'lucide:film',
   shape: 'lines',
-  text: 'text-fuchsia-600 dark:text-fuchsia-300',
-  tint: 'bg-fuchsia-500/10',
+  text: 'text-hue-pink',
+  tint: 'bg-hue-pink/10',
   fill: 'bg-fuchsia-500',
 }
 
@@ -109,8 +109,8 @@ const AUDIO: DocumentTypeStyle = {
   name: 'Audio',
   icon: 'lucide:audio-lines',
   shape: 'lines',
-  text: 'text-cyan-600 dark:text-cyan-300',
-  tint: 'bg-cyan-500/10',
+  text: 'text-hue-cyan',
+  tint: 'bg-hue-cyan/10',
   fill: 'bg-cyan-500',
 }
 
@@ -118,8 +118,8 @@ const IMAGE: DocumentTypeStyle = {
   name: 'Image',
   icon: 'lucide:image',
   shape: 'lines',
-  text: 'text-sky-600 dark:text-sky-300',
-  tint: 'bg-sky-500/10',
+  text: 'text-hue-sky',
+  tint: 'bg-hue-sky/10',
   fill: 'bg-sky-500',
 }
 

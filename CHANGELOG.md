@@ -13,8 +13,8 @@ All notable changes to Cynosure are documented in this file.
   `artifact_rewrite` and `artifact_read` (namespace `builtin:artifacts`,
   auto-approved). Includes a version switcher, code view, standalone HTML and
   source download, full screen, and **Fix with AI** for runtime errors.
-- **Artifacts gallery** at `/artifacts` with type filter, search, rename and
-  delete; project pages link to their artifacts. **Edit in new chat** on an
+- Artifacts are listed in the **Library** with type filter, search, rename and
+  delete. **Edit in new chat** on an
   artifact's page changes it from a fresh chat, also when its own is deleted.
 - Artifacts run sandboxed at an opaque origin with a CSP that allows only a CDN
   allowlist. Schema migration `v47`; artifacts are part of the Conversations
@@ -32,9 +32,88 @@ All notable changes to Cynosure are documented in this file.
 - **Desktop shortcut switch:** the global new-chat shortcut can be turned off
   under **Settings → Desktop Application**. It stays on by default, and the
   chosen key combination is kept while it is off.
+- **Model picker with prices and abilities:** each model shows its name instead of
+  its ID, its price, context size and what it can do, such as understanding images
+  or using tools. Filter by type or **Free** (which includes local models), and
+  sort by name, price, context or release date. The same picker is used for chat, embedding, transcription and all
+  other models, on every screen size. Shift+Enter adds a favorite.
+- **Select several at once** in the chat list, Schedules and the Library, as in
+  Agents, Memory and project tasks. Shift-click selects a range, Escape clears,
+  and the actions appear in one bar. For chats, use **Select** in a chat's menu
+  or Ctrl/Cmd-click.
+- **Preview while an image or video is being made:** an animated placeholder in
+  the requested shape, with the elapsed time, instead of the text "Generating
+  image...". It works with OpenRouter's image and video models, OpenAI's image
+  generation and Gemini image models.
+- **The assistant can keep memory in order itself.** `memory_list` shows folders
+  and files, `memory_move` moves or renames a file with its history and index,
+  and `memory_folder` creates, describes, moves and removes folders. Nothing is
+  replaced, only empty folders can be removed, and the standard folders and
+  project folders are protected. Dream can also move misfiled entries.
+- **Storage used:** **Settings → Backup & Restore** shows roughly how much disk
+  space Cynosure takes up, split into uploads, media and artifacts, chats, the
+  embedding database and memories.
 
 ### Changed
 
+- **More of a chat is read from the provider's prompt cache**, which makes long
+  chats cheaper:
+  - OpenRouter gets the chat's ID as `session_id`, so a chat stays with one
+    provider and its cache.
+  - Memory, project and planning context stays in the chat history instead of
+    disappearing on the next turn, which made the whole previous turn count as
+    new. Unchanged context and excerpts given earlier are not sent again.
+  - Claude models on OpenRouter now cache tool rounds in every turn.
+  - Old images leave the context three at a time instead of one by one.
+  - The context ring's tooltip shows how much of the last reply's input came from
+    the cache, if the provider reports it.
+
+  Schema migration `v50`.
+- **Moving memory items** shows the folders as a searchable tree with your current
+  folder marked. The full path of the chosen folder stays visible, and nothing
+  moves until you confirm. A failed move is now reported in the dialog.
+- **Scheduled reports no longer interrupt a chat** on Telegram, Discord or Slack.
+  They wait for an answer in progress (ten minutes at most), are headed ⏰ with
+  the schedule's name, and appear in the active chat as a marked note instead of
+  as something the assistant said there.
+- **Schedules run with the current settings of Cyno or their agent.** A schedule
+  Cyno created in a chat used to keep a copy of that chat's model, prompt, tools
+  and memory. Existing ones keep theirs until you choose **Use current settings**
+  in the schedule. `POST /api/cron-jobs` no longer takes `executionConfig`.
+- Sub-agents can no longer use `schedule_wait`, which paused the main agent's
+  chat.
+- **One set of rules for where memory goes.** Chats, agents and Dream share the
+  same filing guide and see the actual folders with their paths and
+  descriptions. Before, the rules disagreed (health was in two places) and new
+  folders could appear next to ones that already fit. Who you are goes to
+  `User`, or stays in `People/<name>` where an older install has that.
+- **Project memory follows the project.** Renaming a project renames its folder,
+  archiving takes it out of All Memory until the project is restored, and the
+  form offers a new folder, an existing one or none. A missing folder can be
+  created in the project's **Memory** tab.
+- **Memory folders moved or renamed outside the app** keep their description,
+  project link and index when their files identify them.
+- **Project task notes show their Markdown formatting**, on the cards and in the
+  task editor, where **Edit notes** switches to the text.
+- **The tool list of an agent is reworked:** each tool shows its description, the
+  whole row opens a group, and approvals read **Allow** or **Ask**. It no longer
+  slides over the page header while scrolling.
+- Checkboxes look the same everywhere and their check is readable in every theme;
+  it was white on yellow in Netrunner.
+- Checkboxes in lists are always visible instead of only on hover.
+- **Image, video and transcription models start right away.** They skip automatic
+  memory and tool selection, which chat results from these models never used.
+- **Deleting a chat asks first.** The sidebar used to delete it right away.
+- **Saving works the same everywhere.** Agents, schedules, channels, MCP servers,
+  project settings and Memory documents show one bar with **Save** and **Discard**
+  once something changed, and Ctrl/Cmd+S saves. All Memory settings now save as
+  soon as they change.
+- **Composer "+" menu:** split into **Attach** and **Chat setup**. Tools, memory
+  and sub-agents that differ from the agent's defaults are shown as chips below
+  the composer; **×** returns one to its default.
+- **Status colors follow the theme.** Success, warning and error colors, file
+  types and activity use the same shades on every page and stay readable in the
+  Light theme, where many were too pale.
 - **The Cyberpunk theme is now Netrunner**, with blue-black surfaces and cyan
   signal accents. If you had Cyberpunk selected, you are switched automatically.
 - **The server listens on `127.0.0.1` by default** instead of all interfaces.
@@ -62,9 +141,100 @@ All notable changes to Cynosure are documented in this file.
   it with each reply and removes todo lists that never got a task.
 - At the tool-round limit the model answers with what it has instead of ending
   in an error, and a reply that reaches the output limit is kept and marked.
+- **Icons and fonts ship with the app** instead of loading from Iconify and Google
+  Fonts, so the interface works offline.
+- The reasoning level, the activity filter and the schedule frequency open on
+  click instead of on hover.
+- **Buttons share one look:** the same kind of button now has the same size,
+  color and disabled state on every page. Confirming a deletion is always solid
+  red, and a main button that cannot be used yet is grey.
+- **One name per thing:** Cron, Schedules and Scheduled Jobs are now all
+  **Schedules**, Memories is **Memory**, and Tools (MCPs) is **Tools**; MCP
+  servers are where extra tools come from. The page moved to `/schedules`; old
+  `/cron` links still work.
+- **Artifacts and the Library are one page.** The Library shows artifacts, images,
+  videos, audio and files together or by tab, plus your uploads, and can be
+  narrowed to a project. Generated media is listed under its chat's title instead
+  of a number. Old links still work.
+- Tabs can be changed with the arrow keys, and the selected one stays in view on
+  phones.
+- **New chat is its own entry in the sidebar**, and **Chat** returns to the chat
+  you had open last. Chat used to start a new one and switch the agent to Cyno.
+  A new chat keeps the selected agent, and stays in the project when started from
+  a project chat. On phones the button is also in the chat header.
+- **MCP Servers and Tools are now sections of Settings**, and the settings search
+  finds them. Old links and bookmarks still work. Searching lists the best match
+  first and leaves out loose matches when there are exact ones.
+- The browser's Back button closes an open MCP server or channel in Settings, and
+  closing Settings returns to the page you came from.
+- **Notifications appear above Settings and dialogs** instead of behind them.
+- **All pages share one header:** the title, search, buttons and tabs are always
+  in the same place, and the header stays visible while you scroll.
+- **Memory has tabs** for Folders, Recent and Trash, instead of two buttons.
+- The search on the Artifacts page is always visible.
+- **Every confirmation looks and works the same**, including unsaved changes and
+  risky tools, which used the browser's own box. Errors appear in the question, so
+  you can try again. Deleting project tasks now asks first.
+- **Text fields and dropdowns share one look and behavior.** Long lists have a
+  search, typing jumps to a match, every search field has a clear button, and
+  passwords and keys can be shown.
+- **Small text is larger and small buttons are easier to hit.** Text is at least
+  12px, badges and counters 11px (some were 8px), and everything you can click
+  reacts within at least 24px.
 
 ### Fixed
 
+- **Scheduled reports are no longer lost after `/new`.** A report finishing
+  before your next message had no recipient and was dropped.
+- A notification or report arriving while the assistant was using a tool could
+  make it lose that tool's result in later answers.
+- Editing your own message, and file names on it, were white on a light bubble in
+  Monochrome and Industrial. The switch knob was invisible in Monochrome, and the
+  Dream Mode text unreadable in Light.
+- **Unsaved edits are no longer lost.** Project settings were reset while typing
+  when the project changed elsewhere, for example by an agent, and leaving the
+  page or a Memory document dropped edits without asking.
+- **The Library lists only files that were generated.** It also counted
+  screenshots, downloaded files, search results and any document whose path was
+  mentioned in a chat. Images from generation tools that call themselves
+  read-only are now recognized, and files that no longer exist are left out.
+- The link of a deleted chat opens a new chat instead of an empty one that could
+  not be sent to.
+- **Menus behave the same everywhere:** Escape, arrow keys and clicking outside
+  work in all of them, and they stay inside the window. Escape did nothing in the
+  account menu, the chat "…" menu, the composer's "+" menu and a chat's
+  right-click menu.
+- Links in the memory editor have their own small form. The old one did not work
+  in the desktop app, and text typed after a link became part of it.
+- The history of a new memory document can be opened without reopening it, and
+  restoring a revision warns about unsaved changes.
+- Details of an MCP server under **Discover** open as a regular dialog: it closes
+  with Escape and no longer leaves the sidebar usable beside it.
+- On phones, the channel list shows each channel's name again, and its Delete
+  button is no longer an invisible spot in the middle of the row.
+- On phones, tapping the current section in the settings list opens it. Tapping
+  **General** right after opening Settings did nothing.
+- Closing Settings returns the focus to where it was, and Tab stays inside.
+  Settings no longer shows two close buttons in wide windows.
+- The choices next to **Allow** in an approval work with the keyboard.
+- Escape in a full-screen artifact closes an open menu or dialog first.
+- The buttons above the memory folders no longer cover the folder path in medium
+  windows, and the Activity search field is no longer squashed on phones.
+- A failed deletion of an agent or channel no longer goes unnoticed.
+- **Scheduled jobs keep their month:** opening and saving a job with a schedule
+  like `0 9 24 12 *` turned the yearly run into a monthly one.
+- Arrow keys skipped dropdown options such as "None" and got stuck on a model
+  that was also a favorite. Long lists were cut off in some dialogs.
+- Escape closes only the topmost dialog, and now also works in the dialogs for a
+  new scheduled job and a new channel.
+- Clicking a field's label focuses the field, and screen readers announce the
+  label, hint and error.
+- Renaming a chat from the global chat list selects the title right away, and
+  **Delete** is disabled there for pinned chats, which the server refuses to
+  delete.
+- Theme previews in **Settings → Appearance** show each theme's real colors, and
+  Monochrome has its icon again.
+- Errors when renaming or saving a chat are shown in red.
 - Trimming a long run could drop the original request after a follow-up or a
   denied tool call.
 - After a compaction, interrupted tool calls were replayed without a result, and

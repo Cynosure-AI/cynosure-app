@@ -1,13 +1,12 @@
 import type { RegistryAwareToolDefinition, ToolDefinition } from '../../gateway/providers/base.provider.js'
 import { CronExpressionParser } from 'cron-parser'
-import type { ConversationExecutionConfig } from '@shared/types'
 import { isCyno } from '../../agent/execution-preset.js'
 import { describeCurrentDate } from '../../agent/pre-execution/prompt-smart-tags.js'
 import { getDb } from '../../../db/database.js'
 
 export interface ScheduleToolOptions {
+    /** Owner of the jobs: an agent, or Cyno. Jobs run with the owner's current settings. */
     agentId: string
-    executionConfig?: ConversationExecutionConfig
     /** Jobs created from a project conversation run inside that project. */
     projectId?: string
     /** The conversation a wait resumes. */
@@ -40,27 +39,25 @@ function isTemporaryConversation(conversationId?: string): boolean {
     return Boolean(conversation?.temporary)
 }
 
-export function filterSchedulingTools(tools: RegistryAwareToolDefinition[], conversationId: string): RegistryAwareToolDefinition[] {
+export function filterSchedulingTools(
+    tools: RegistryAwareToolDefinition[],
+    conversationId: string,
+    { allowWait = true }: { allowWait?: boolean } = {},
+): RegistryAwareToolDefinition[] {
     const isSchedulingTool = (tool: RegistryAwareToolDefinition) => isScheduleToolName(tool.originalName ?? tool.name)
-    if (!tools.some(isSchedulingTool) || !isTemporaryConversation(conversationId)) return tools
-    return tools.filter(tool => !isSchedulingTool(tool))
+    if (!tools.some(isSchedulingTool)) return tools
+    if (isTemporaryConversation(conversationId)) return tools.filter(tool => !isSchedulingTool(tool))
+    return allowWait ? tools : tools.filter(tool => (tool.originalName ?? tool.name) !== 'schedule_wait')
 }
 
 function ownerAgentId(agentId: string): string {
     return isCyno({ id: agentId }) ? '' : agentId
 }
 
-function hasScheduleContext(opts: ScheduleToolOptions): boolean {
-    return Boolean(ownerAgentId(opts.agentId) || opts.executionConfig)
-}
-
-function requireScheduleContext(opts: ScheduleToolOptions): ReturnType<typeof failure> | undefined {
-    if (isTemporaryConversation(opts.conversationId)) {
-        return failure('Scheduling tools are not available in temporary chats. Save this chat before using scheduling tools.')
-    }
-    return hasScheduleContext(opts)
-        ? undefined
-        : failure('Scheduling tools require either an agent or Cyno\'s chat settings.')
+function rejectTemporaryChat(opts: ScheduleToolOptions): ReturnType<typeof failure> | undefined {
+    return isTemporaryConversation(opts.conversationId)
+        ? failure('Scheduling tools are not available in temporary chats. Save this chat before using scheduling tools.')
+        : undefined
 }
 
 function result(value: unknown) {
@@ -128,12 +125,12 @@ function createTool(opts: ScheduleToolOptions): ToolDefinition {
         execution: { readOnly: false },
         // Only the date goes in the description: it is rebuilt every turn, and a
         // changing description would invalidate the whole prompt cache.
-        description: `Create a scheduled job using the current agent or Cyno's chat settings. For a one-time run, use runInMinutes for a delay from now or runAt for a clock time; use schedule for a recurring cron expression. Today is ${describeCurrentDate()}; runAt and cron expressions are interpreted in that timezone unless runAt states an offset. The current configuration must already include any tools needed by the future task.`,
+        description: `Create a scheduled job that you run later, in a new conversation and with your saved settings at that time. For a one-time run, use runInMinutes for a delay from now or runAt for a clock time; use schedule for a recurring cron expression. Today is ${describeCurrentDate()}; runAt and cron expressions are interpreted in that timezone unless runAt states an offset. Choices made only for this chat, such as a different model or tools, do not carry over.`,
         parameters: {
             type: 'object',
             properties: {
                 name: { type: 'string', description: 'Short user-facing name for the job.' },
-                prompt: { type: 'string', description: 'Complete instructions the agent should execute at the scheduled time.' },
+                prompt: { type: 'string', description: 'Complete instructions to execute at the scheduled time. The run does not see this conversation, so include everything it needs.' },
                 runAt: { type: 'string', description: 'For a one-time job at a clock time: future ISO 8601 date-time including timezone, aligned to a whole minute.' },
                 runInMinutes: RUN_IN_MINUTES_PARAMETER,
                 schedule: { type: 'string', description: 'For a recurring job: cron expression, such as "0 15 * * *" for every day at 15:00.' },
@@ -144,8 +141,8 @@ function createTool(opts: ScheduleToolOptions): ToolDefinition {
         timeout: 5_000,
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         execute: async (params: unknown) => {
-            const contextFailure = requireScheduleContext(opts)
-            if (contextFailure) return contextFailure
+            const rejected = rejectTemporaryChat(opts)
+            if (rejected) return rejected
             const input = params as { name?: string; prompt?: string; runAt?: string; runInMinutes?: number; schedule?: string }
             if (!input.name?.trim() || !input.prompt?.trim()) return failure('name and prompt are required')
             if (countDefined(input.runAt, input.runInMinutes, input.schedule) !== 1) {
@@ -172,7 +169,6 @@ function createTool(opts: ScheduleToolOptions): ToolDefinition {
                     prompt: input.prompt.trim(),
                     enabled: true,
                     oneOff,
-                    executionConfig: ownerAgentId(opts.agentId) ? undefined : opts.executionConfig,
                     projectId: opts.projectId,
                 })
                 scheduler.scheduleCronJob(job.id)
@@ -197,8 +193,8 @@ function listTool(opts: ScheduleToolOptions): ToolDefinition {
         execution: { readOnly: true },
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         execute: async () => {
-            const contextFailure = requireScheduleContext(opts)
-            if (contextFailure) return contextFailure
+            const rejected = rejectTemporaryChat(opts)
+            if (rejected) return rejected
             const { getCronJobsForAgent } = await import('../../triggers/cron-scheduler.js')
             return result({ jobs: getCronJobsForAgent(ownerAgentId(opts.agentId)), serverTime: serverTime() })
         },
@@ -227,8 +223,8 @@ function updateTool(opts: ScheduleToolOptions): ToolDefinition {
         timeout: 5_000,
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         execute: async (params: unknown) => {
-            const contextFailure = requireScheduleContext(opts)
-            if (contextFailure) return contextFailure
+            const rejected = rejectTemporaryChat(opts)
+            if (rejected) return rejected
             const input = params as { jobId?: string; name?: string; prompt?: string; runAt?: string; runInMinutes?: number; schedule?: string; enabled?: boolean }
             if (!input.jobId) return failure('jobId is required')
             if (countDefined(input.runAt, input.runInMinutes, input.schedule) > 1) {
@@ -281,8 +277,8 @@ function deleteTool(opts: ScheduleToolOptions): ToolDefinition {
         timeout: 5_000,
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         execute: async (params: unknown) => {
-            const contextFailure = requireScheduleContext(opts)
-            if (contextFailure) return contextFailure
+            const rejected = rejectTemporaryChat(opts)
+            if (rejected) return rejected
             const { getCronJob, unscheduleCronJob, deleteCronJob } = await import('../../triggers/cron-scheduler.js')
             const jobId = (params as { jobId?: string }).jobId
             if (!jobId) return failure('jobId is required')
@@ -317,8 +313,8 @@ function waitTool(opts: ScheduleToolOptions): ToolDefinition {
         timeout: 5_000,
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         execute: async (params: unknown) => {
-            const contextFailure = requireScheduleContext(opts)
-            if (contextFailure) return contextFailure
+            const rejected = rejectTemporaryChat(opts)
+            if (rejected) return rejected
             const conversationId = opts.conversationId
             if (!conversationId) return failure('schedule_wait is only available inside a conversation.')
             const input = params as { minutes?: number; note?: string }

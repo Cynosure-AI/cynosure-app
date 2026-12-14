@@ -9,6 +9,7 @@
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { createRippleSurface, type RippleSurface } from './rippleSurface'
+import { resolveThemeColor } from './themeColor'
 
 const props = withDefaults(defineProps<{ intensity?: number; drift?: number }>(), { intensity: 1, drift: 0 })
 
@@ -89,14 +90,6 @@ interface Pulse {
 let pulses: Pulse[] = []
 
 const pointer = { x: 0, y: 0, inside: false }
-
-function resolveColor(el: HTMLElement, token: string): string {
-  const previous = el.style.color
-  el.style.color = `var(${token})`
-  const resolved = getComputedStyle(el).color
-  el.style.color = previous
-  return resolved
-}
 
 function noise(a: number, b = 0, c = 0): number {
   const h = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453
@@ -386,8 +379,8 @@ function resize() {
   activity = new Float32Array(cols * rows)
   restFrame = new Float32Array(cols * rows)
   seedLattice(cols, rows)
-  baseColor = resolveColor(el, '--color-accent-500')
-  highlightColor = resolveColor(el, '--color-accent-300')
+  baseColor = resolveThemeColor(el, '--color-accent-500')
+  highlightColor = resolveThemeColor(el, '--color-accent-300')
   pointer.inside = false
   draw()
 }

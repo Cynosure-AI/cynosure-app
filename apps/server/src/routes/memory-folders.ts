@@ -3,7 +3,7 @@ import { getDb } from '../db/database.js'
 import { getAgentMemory } from '../core/memory/agent-memory.js'
 import { getRAGStore } from '../core/memory/rag.js'
 import { getActivePermanentMemoryTableName } from '../core/memory/memory-index-manifest.js'
-import { andLanceDbFilters, lanceDbEqFilter } from '../core/memory/lancedb-filter.js'
+import { lanceDbEqFilter } from '../core/memory/lancedb-filter.js'
 import { getEmbeddingService } from '../core/memory/embedding.js'
 import { getMemoryRetrievalOptions } from '../core/memory/retrieval-options.js'
 import { buildMemoryFolderFilter } from '../core/memory/memory-folder-scope.js'
@@ -11,15 +11,13 @@ import {
     ensureFolder,
     listFilesInFolder,
     computeFileHash,
-    copyFileToFolder,
-    deleteFile as deletePhysicalFile,
     readTextFile,
     writeTextFile,
     PLAIN_TEXT_EXTENSIONS,
     resolveUniqueFileName,
 } from '../core/memory/memory-file-manager.js'
 import { basename, extname, join, sep } from 'path'
-import { existsSync, renameSync, writeFileSync } from 'fs'
+import { existsSync, writeFileSync } from 'fs'
 import { readFile, stat as fsStat } from 'fs/promises'
 import { MAX_PROJECT_FILE_BYTES, ProjectFileError, toAttachableContent } from '../core/projects/project-files.js'
 import { watchMemoryFolder, stopWatchingMemoryFolder } from '../core/memory/memory-folder-watcher.js'
@@ -31,12 +29,12 @@ import {
     memoryFolderDirectoryData,
     newMemoryFolderId,
     folderPathForDirectory,
-    renameMemoryFolderDirectory,
     syncMemoryFoldersFromFolders,
     validateRelativePath,
     type MemoryFolderDirectoryData,
     UNCATEGORIZED_MEMORY_FOLDER_ID,
 } from '../core/memory/memory-folder-directories.js'
+import { moveMemoryDocument, moveMemoryFolder } from '../core/memory/memory-organize.js'
 import {
     cancelMemoryIndexJob,
     discardMemoryIndexJob,
@@ -44,7 +42,6 @@ import {
     getMemoryIndexJob,
     listMemoryIndexJobs,
     startMemoryIndexJob,
-    cancelMemoryIndexJobsForFile,
     waitForMemoryIndexJob,
 } from '../core/memory/memory-index-jobs.js'
 import { estimateChunkCountFromFileSize, getMemoryParser } from '../core/memory/parser.js'
@@ -543,16 +540,9 @@ export async function registerMemoryFoldersRoutes(app: FastifyInstance): Promise
             }
             if (nextRelativePath !== currentRelativePath) {
                 try {
-                    const oldFolderPath = row.directory_path
-                    const descendants = db.prepare('SELECT * FROM memory_folders WHERE id != ? AND directory_path LIKE ?').all(row.id, `${oldFolderPath}${oldFolderPath.endsWith(sep) ? '' : sep}%`) as MemoryFolderRow[]
-                    const renamed = renameMemoryFolderDirectory(row, nextRelativePath)
-                    directoryPath = renamed.directory_path
-                    nextName = renamed.name
-                    for (const child of descendants) {
-                        const childFolderPath = `${directoryPath}${child.directory_path.slice(oldFolderPath.length)}`
-                        db.prepare('UPDATE memory_folders SET directory_path = ? WHERE id = ?').run(childFolderPath, child.id)
-                        watchMemoryFolder(child.id, childFolderPath)
-                    }
+                    const moved = moveMemoryFolder(db, row, nextRelativePath)
+                    directoryPath = moved.directory_path
+                    nextName = moved.name
                 } catch (err) {
                     return reply.status(409).send({ error: (err as Error).message })
                 }
@@ -802,21 +792,7 @@ export async function registerMemoryFoldersRoutes(app: FastifyInstance): Promise
         if (existsSync(targetPath)) return reply.status(409).send({ error: 'A memory file with that name already exists' })
 
         try {
-            renameSync(sourcePath, targetPath)
-            cancelMemoryIndexJobsForFile(row.id, currentFileName)
-
-            const rag = getRAGStore()
-            const filter = andLanceDbFilters(
-                lanceDbEqFilter('folderId', row.id),
-                lanceDbEqFilter('sourceFile', currentFileName),
-            )
-            if (filter) await rag.updateSourceFile(getActivePermanentMemoryTableName(), filter, nextFileName)
-
-            getDb().prepare('UPDATE memory_file_index SET file_name = ? WHERE category_id = ? AND file_name = ?')
-                .run(nextFileName, row.id, currentFileName)
-            const identity = getAgentMemory().getDocumentReference(row.id, nextFileName)
-            if (identity) updateMemoryDocumentLocation(identity.documentId, row.id, nextFileName)
-
+            await moveMemoryDocument({ source: row, fileName: currentFileName, target: row, targetFileName: nextFileName })
             return { success: true, fileName: nextFileName }
         } catch (err) {
             return reply.status(500).send({ error: (err as Error).message || 'Failed to rename file' })
@@ -922,60 +898,13 @@ export async function registerMemoryFoldersRoutes(app: FastifyInstance): Promise
         const target = db.prepare('SELECT * FROM memory_folders WHERE id = ?').get(targetFolderId) as MemoryFolderRow | undefined
         if (!target) return reply.status(404).send({ error: 'Target memory folder not found' })
 
-        const rag = getRAGStore()
         const mem = getAgentMemory()
         let renamedCount = 0
 
         for (const sf of sourceFiles) {
             const uniqueName = await mem.resolveUniqueSourceFile(sf, target.id)
             if (uniqueName !== sf) renamedCount++
-            const existingIndex = db.prepare('SELECT document_id, document_ref, content_hash, chunk_count, last_indexed_at, dreamed_at, created_at FROM memory_file_index WHERE category_id = ? AND file_name = ?')
-                .get(source.id, sf) as { document_id: string; document_ref: string; content_hash: string; chunk_count: number; last_indexed_at: number; dreamed_at: number; created_at: number } | undefined
-
-            // Move the physical file between folder directories
-            if (source.directory_path && target.directory_path) {
-                try {
-                    copyFileToFolder(join(source.directory_path, sf), target.directory_path, uniqueName)
-                    deletePhysicalFile(source.directory_path, sf)
-                } catch { /* file may not exist on disk */ }
-            }
-
-            // Update LanceDB sourceFile name if renamed
-            if (uniqueName !== sf) {
-                const srcFilter = andLanceDbFilters(
-                    lanceDbEqFilter('folderId', source.id),
-                    lanceDbEqFilter('sourceFile', sf),
-                )
-                if (srcFilter) await rag.updateSourceFile(getActivePermanentMemoryTableName(), srcFilter, uniqueName)
-            }
-
-            // Move vectors to the target folder
-            const filter = andLanceDbFilters(
-                lanceDbEqFilter('folderId', source.id),
-                lanceDbEqFilter('sourceFile', uniqueName),
-            )
-            if (!filter) continue
-            await rag.updateFolderId(getActivePermanentMemoryTableName(), filter, target.id)
-
-            // Move file index entry
-            if (existingIndex) {
-                db.prepare('DELETE FROM memory_file_index WHERE category_id = ? AND file_name = ?').run(source.id, sf)
-                db.prepare(`
-                    INSERT OR REPLACE INTO memory_file_index (document_id, document_ref, category_id, file_name, content_hash, chunk_count, last_indexed_at, dreamed_at, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                `).run(
-                    existingIndex.document_id,
-                    existingIndex.document_ref,
-                    target.id,
-                    uniqueName,
-                    existingIndex.content_hash,
-                    existingIndex.chunk_count,
-                    existingIndex.last_indexed_at,
-                    existingIndex.dreamed_at,
-                    existingIndex.created_at,
-                )
-                updateMemoryDocumentLocation(existingIndex.document_id, target.id, uniqueName)
-            }
+            await moveMemoryDocument({ source, fileName: sf, target, targetFileName: uniqueName })
         }
 
         return { success: true, moved: sourceFiles.length, renamed: renamedCount }

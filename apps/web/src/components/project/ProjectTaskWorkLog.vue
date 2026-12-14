@@ -71,7 +71,7 @@ onBeforeUnmount(() => {
       Work log
       <span
         v-if="plans.length"
-        class="rounded bg-theme-800 px-1.5 py-0.5 text-[10px] font-medium"
+        class="rounded bg-theme-800 px-1.5 py-0.5 text-[11px] font-medium"
       >{{ plans.length }}</span>
     </h3>
 
@@ -117,7 +117,7 @@ onBeforeUnmount(() => {
             >{{ formatRelativeTime(plan.updatedAt) }}</span>
             <RouterLink
               :to="{ name: 'conversation', params: { conversationId: plan.conversationId } }"
-              class="shrink-0 rounded p-0.5 text-ink-faint hover:text-theme-200"
+              class="hit-area shrink-0 rounded p-0.5 text-ink-faint hover:text-theme-200"
               title="Open the chat of this run"
               :aria-label="`Open the chat of ${plan.objective || 'this run'}`"
               @click.stop
@@ -149,7 +149,7 @@ onBeforeUnmount(() => {
                 </div>
                 <div
                   v-if="item.note"
-                  class="mt-0.5 whitespace-pre-line text-[11px] text-ink-muted [overflow-wrap:anywhere]"
+                  class="mt-0.5 whitespace-pre-line text-xs text-ink-muted [overflow-wrap:anywhere]"
                 >
                   {{ item.note }}
                 </div>
@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
             </li>
             <li
               v-if="plan.result?.error || plan.result?.summary"
-              class="mt-1 border-t border-theme-800 pt-2 text-[11px] whitespace-pre-line [overflow-wrap:anywhere]"
+              class="mt-1 border-t border-theme-800 pt-2 text-xs whitespace-pre-line [overflow-wrap:anywhere]"
               :class="plan.result?.error ? 'text-status-warning' : 'text-ink-muted'"
             >
               {{ plan.result?.error || plan.result?.summary }}

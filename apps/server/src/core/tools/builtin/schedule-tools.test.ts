@@ -33,39 +33,10 @@ describe('schedule built-in tools', () => {
         expect(isScheduleToolName('memory_create')).toBe(false)
     })
 
-    test('rejects scheduling without an agent when no Cyno chat settings are available', async () => {
-        const tools = makeScheduleTools({ agentId: '__agentless__' })
+    test('is available to Cyno, which runs without an agent', async () => {
+        const [create] = makeScheduleTools({ agentId: '__agentless__' })
 
-        for (const tool of tools) {
-            const response = await tool.execute({})
-            expect(response).toMatchObject({
-                success: false,
-                error: expect.stringMatching(/require either an agent or Cyno's chat settings/i),
-            })
-        }
-    })
-
-    test('accepts the settings of a Cyno chat as scheduling context', async () => {
-        const [create] = makeScheduleTools({
-            agentId: '__agentless__',
-            executionConfig: {
-                allowedTools: ['builtin::schedule_create'],
-                subAgents: [],
-                memoryFolderIds: [],
-                systemPrompt: 'Keep this configuration.',
-                model: 'model-at-scheduling-time',
-                providerId: 'provider-at-scheduling-time',
-                thinkingEnabled: true,
-                reasoningEffort: 'high',
-                autoToolRouting: false,
-                autoMemory: false,
-                autoRouterProviderId: 'router-provider-at-scheduling-time',
-                autoRouterModel: 'router-model-at-scheduling-time',
-            },
-        })
-
-        const response = await create.execute({})
-        expect(response).toMatchObject({
+        expect(await create.execute({})).toMatchObject({
             success: false,
             error: expect.stringMatching(/name and prompt are required/i),
         })

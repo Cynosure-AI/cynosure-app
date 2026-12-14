@@ -191,6 +191,9 @@ export class LLMGateway {
 
       return {
         ...model,
+        name: model.name ?? metadata.name,
+        // Providers such as OpenRouter only know when they added a model.
+        releasedAt: metadata.releasedAt ?? model.releasedAt,
         contextLength: model.contextLength ?? metadata.contextLength,
         inputModalities: model.inputModalities?.length ? model.inputModalities : metadata.inputModalities,
         outputModalities: model.outputModalities?.length ? model.outputModalities : metadata.outputModalities,

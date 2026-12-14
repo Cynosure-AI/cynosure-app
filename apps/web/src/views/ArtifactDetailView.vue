@@ -1,19 +1,26 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Icon } from '@iconify/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useArtifactsStore } from '../stores/artifacts.store'
 import { useProjectsStore } from '../stores/projects.store'
 import { useProjectChat } from '../composables/useProjectChat'
 import { artifactEditDraft } from '../components/artifacts/artifact-meta'
+import BaseButton from '../components/shared/BaseButton.vue'
 import ArtifactViewer from '../components/artifacts/ArtifactViewer.vue'
 
-/** One artifact, full page, opened from the gallery. */
+/** One artifact, full page, opened from the Library. */
 const route = useRoute()
 const router = useRouter()
 const store = useArtifactsStore()
 const projects = useProjectsStore()
 const { startProjectChat, startDraftChat } = useProjectChat()
+
+/** Return to the tab and filters the artifact was opened from. */
+function backToLibrary(): void {
+  const previous = router.options.history.state.back
+  if (typeof previous === 'string' && previous.startsWith('/library')) router.back()
+  else void router.push({ name: 'library', params: { section: 'artifacts' } })
+}
 
 const artifactId = computed(() => String(route.params.id))
 const version = ref<number | null>(null)
@@ -43,42 +50,32 @@ async function editInNewChat(): Promise<void> {
 <template>
   <div class="flex h-full min-h-0 flex-col">
     <nav class="page-header flex items-center gap-2 border-b border-theme-800/60 bg-theme-950/95 px-3 py-2 text-sm backdrop-blur-sm">
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ink-muted hover:bg-theme-800 hover:text-theme-100"
-        @click="router.push({ name: 'artifacts' })"
+      <BaseButton
+        variant="ghost"
+        icon="lucide:arrow-left"
+        @click="backToLibrary"
       >
-        <Icon
-          icon="lucide:arrow-left"
-          class="h-4 w-4"
-        />
-        Artifacts
-      </button>
-      <button
+        Library
+      </BaseButton>
+      <BaseButton
         v-if="detail"
-        type="button"
-        class="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ink-muted hover:bg-theme-800 hover:text-theme-100 disabled:opacity-50"
+        variant="ghost"
+        icon="lucide:message-circle-plus"
+        class="ml-auto"
         :disabled="startingChat"
         title="Change this artifact from a new chat"
         @click="editInNewChat"
       >
-        <Icon
-          icon="lucide:message-circle-plus"
-          class="h-4 w-4"
-        />
         Edit in new chat
-      </button>
-      <RouterLink
+      </BaseButton>
+      <BaseButton
         v-if="conversationId"
         :to="{ name: 'conversation', params: { conversationId } }"
-        class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ink-muted hover:bg-theme-800 hover:text-theme-100"
+        variant="ghost"
+        icon="lucide:message-circle"
       >
-        <Icon
-          icon="lucide:message-circle"
-          class="h-4 w-4"
-        />
         Open chat
-      </RouterLink>
+      </BaseButton>
     </nav>
     <ArtifactViewer
       v-model:version="version"

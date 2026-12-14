@@ -46,12 +46,7 @@ afterEach(async () => {
 })
 
 test('chat Stop stops the cron turn behind its conversation, and the run ends', async () => {
-  const job = createCronJob({ agentId: '', schedule: '0 0 1 1 *', prompt: 'Run task',
-    executionConfig: {
-      providerId: 'test-provider', model: 'test-model', allowedTools: [], subAgents: [],
-      memoryFolderIds: [], systemPrompt: '', thinkingEnabled: false, reasoningEffort: 'medium',
-      autoToolRouting: false, autoMemory: false,
-    } })
+  const job = createCronJob({ agentId: '', schedule: '0 0 1 1 *', prompt: 'Run task' })
   startCronScheduler(() => undefined)
   triggerCronJobNow(job.id)
   await vi.waitFor(() => expect(executorRun.signal).toBeDefined())

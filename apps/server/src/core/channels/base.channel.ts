@@ -55,4 +55,7 @@ export interface ChannelProvider {
      * when there is none.
      */
     homeConversation?(target: string, create: boolean): { conversationId: string; agentId: string } | null
+
+    /** Whether the assistant is working on something for this target, including in its active conversation. */
+    isBusy?(target: string): boolean
 }

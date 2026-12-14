@@ -15,14 +15,14 @@ import { buildToolsetCandidates } from './pre-execution/auto-tool-routing.js'
 import { resolveSystemPromptMessages } from './pre-execution/execution-prompts.js'
 import { resolveMemoryContext, isAutoMemoryEnabled, hasExplicitEmptyMemoryScope } from './pre-execution/execution-memory.js'
 import { buildTaskContext } from './pre-execution/task-context.js'
-import { getAssignedMemoryFolders, type MemoryFolderRef } from '../memory/memory-folder-scope.js'
-import { userMemoryFolder } from '../memory/memory-folder-directories.js'
+import { expandMemoryFolderScope, getAssignedMemoryFolders, getDefaultMemoryFolder, type MemoryFolderRef } from '../memory/memory-folder-scope.js'
+import { buildMemoryFilingPrompt, topmostMemoryFolders } from '../memory/memory-filing.js'
 import type { SubAgentAssignment } from '../agents/agent-store.js'
 import { isCyno, type ExecutionPreset } from './execution-preset.js'
 import type { ChatMessage, RegistryAwareToolDefinition } from '../gateway/providers/base.provider.js'
 import { getUserSettings } from '../user-settings.js'
-import { buildUserContextPrompt, userMemoryFilingHint } from './pre-execution/user-context.js'
-import type { ContextEvidence, ConversationExecutionConfig, ReasoningEffort } from '@shared/types'
+import { buildUserContextPrompt } from './pre-execution/user-context.js'
+import type { ContextEvidence, ReasoningEffort } from '@shared/types'
 import { MEMORY_WRITE_TOOL_NAMES } from '../tools/builtin/memory-tools.js'
 import { CONVERSATION_HISTORY_PROMPT } from '../tools/builtin/conversation-history-tools.js'
 import { ARTIFACTS_PROMPT, isArtifactToolName } from '../artifacts/artifact-tools.js'
@@ -30,9 +30,10 @@ import { isConversationHistoryToolName } from '../tools/builtin/conversation-his
 import { mergeProjectMemoryScope, resolveProjectExecutionContext } from '../projects/project-context.js'
 import { getPermissionMode } from '../chat/permission-mode.js'
 import { isReadOnlyModeTool } from '../tools/tool-policy.js'
+import { resolveMediaOutput } from '../media/media-output.js'
 import { buildMcpInstructionsPrompt } from '../tools/mcp/mcp-instructions.js'
 
-const MEMORY_STEWARDSHIP_PROMPT = `When maintaining memory, treat canonical files as the source of truth and retrieval chunks as search-only indexes. Search before creating, patch matching files instead of duplicating facts or appending change logs, and include enough unchanged context for every patch hunk to resolve uniquely. Use Title Case paths: People/<Person> for other people, Projects/<Project> for work with a goal and an end, Areas/<Area> for ongoing parts of life such as Health or Finances, Topics/<Topic> for general knowledge and reference, and Organizations/<Organization> for companies and groups. Keep related information together in coherent files; chunk boundaries are not editing boundaries. Use Uncategorized only when no clear category exists.`
+const MEMORY_STEWARDSHIP_PROMPT = `When maintaining memory, treat canonical files as the source of truth and retrieval chunks as search-only indexes. Search before creating, patch matching files instead of duplicating facts or appending change logs, and include enough unchanged context for every patch hunk to resolve uniquely. Keep related information together in coherent files; chunk boundaries are not editing boundaries.`
 
 type BroadcastFn = (event: string, data: unknown) => void
 
@@ -81,6 +82,8 @@ export interface PrepareExecutionInput {
     includeSubAgents?: boolean
     /** Override agent.subAgents (e.g. when sub-agents come from the request body) */
     subAgentAssignments?: SubAgentAssignment[]
+    /** Offer schedule_wait (default: true). Off for sub-agents: a wait pauses the conversation, which the main agent controls. */
+    allowWait?: boolean
     /** Parent abort signal passed to sub-agent executors */
     signal?: AbortSignal
 
@@ -92,8 +95,6 @@ export interface PrepareExecutionInput {
     hydrationAgentId?: string
     /** Extra metadata to merge into emitted EventBus events during pre-execution routing (e.g. maCodename for sub-agents). */
     eventMeta?: Record<string, unknown>
-    /** Explicitly selected tools to preserve when a Cyno chat schedules a job. */
-    scheduleSelectedToolKeys?: string[]
     thinkingEnabled?: boolean
     reasoningEffort?: ReasoningEffort
     /** Include the user's standing instructions in the system prompt (default: true). */
@@ -175,26 +176,14 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         providerOverride,
         modelOverride,
     })
-    const scheduleExecutionConfig: ConversationExecutionConfig | undefined = isCyno(preset)
-        ? {
-            allowedTools: [...(input.scheduleSelectedToolKeys ?? preset.tools)],
-            subAgents: (input.subAgentAssignments ?? preset.subAgents).map(({ agentId }) => ({ agentId })),
-            memoryFolderIds: memoryFolderOverrides?.map((space) => space.id) ?? [],
-            systemPrompt: systemPromptOverride ?? preset.systemPrompt ?? '',
-            model: providerModel.model,
-            providerId: providerModel.providerId,
-            thinkingEnabled: input.thinkingEnabled !== false,
-            reasoningEffort: input.reasoningEffort ?? 'medium',
-            autoToolRouting: input.autoToolRouting === true,
-            autoMemory: input.autoMemory === true,
-            autoRouterProviderId: input.autoRouterProviderId,
-            autoRouterModel: input.autoRouterModel,
-        }
-        : undefined
-    const autoModes = {
+    const requestedAutoModes = {
         tools: isToolRoutingEnabled(preset, input.autoToolRouting),
         memories: !hasExplicitEmptyMemoryScope(memoryFolderOverrides) && isAutoMemoryEnabled(preset, input.autoMemory),
     }
+    // A media model answers from the prompt alone, so routing tools or memory for it only adds delay and cost.
+    const skipRouting = (requestedAutoModes.tools || requestedAutoModes.memories)
+        && await resolveMediaOutput(gateway, providerModel.model, providerModel.providerId) !== null
+    const autoModes = skipRouting ? { tools: false, memories: false } : requestedAutoModes
     const taskContextRouter = resolveTaskContextRouter({
         gateway,
         preset,
@@ -245,9 +234,8 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         userQuery: toolRoutingQuery,
         // The planned capability query already resolves the conversation.
         standaloneRoutingQuery: Boolean(taskContext?.toolSearchQuery),
-        suppressAutoTools: taskContext?.requiresTools === false,
+        suppressAutoTools: skipRouting || taskContext?.requiresTools === false,
         plannedToolsetIds: taskContext?.toolsetIds,
-        scheduleExecutionConfig,
         readOnlyTools,
     }), resolveMemoryContext({
         ...input,
@@ -256,7 +244,7 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         model: taskContextRouter.model,
         standaloneQuery: taskContext?.memoryQuery,
         retrievalQueries: memoryRoutingQueries,
-        suppressAutoMemory: taskContext?.requiresMemory === false,
+        suppressAutoMemory: skipRouting || taskContext?.requiresMemory === false,
     })])
 
     const promptMessages = await resolveSystemPromptMessages({
@@ -265,7 +253,7 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         suffix: [
             systemPromptSuffix,
             ...(toolLayer.tools.some(tool => MEMORY_WRITE_TOOL_NAMES.includes((tool.originalName ?? tool.name) as never))
-                ? [MEMORY_STEWARDSHIP_PROMPT, userMemoryFilingHint(userSettings.name, userMemoryFolder())]
+                ? [MEMORY_STEWARDSHIP_PROMPT, buildMemoryFilingPrompt({ folders: resolveRunMemoryFolders(preset, memoryFolderOverrides), userName: userSettings.name })]
                 : []),
             toolLayer.tools.some(tool => isConversationHistoryToolName(tool.name)) ? CONVERSATION_HISTORY_PROMPT : '',
             toolLayer.tools.some(tool => isArtifactToolName(tool.originalName ?? tool.name)) ? ARTIFACTS_PROMPT : '',
@@ -311,15 +299,19 @@ function uniqueQueries(values: Array<string | undefined>): string[] {
         .filter((value, index, all) => all.indexOf(value) === index)
 }
 
+/** The folders the run's memory tools work in. */
+function resolveRunMemoryFolders(preset: ExecutionPreset, overrides: MemoryFolderRef[] | undefined): MemoryFolderRef[] {
+    if (overrides) return overrides
+    if (!isCyno(preset)) return getAssignedMemoryFolders(preset.id)
+    const root = getDefaultMemoryFolder()
+    return root ? expandMemoryFolderScope([root]) : []
+}
+
 function resolveSelectedMemoryFolderNames(
     agentId: string,
     memoryFolderOverrides: MemoryFolderRef[] | undefined,
 ): Array<{ name: string; description?: string }> {
-    if (Array.isArray(memoryFolderOverrides)) {
-        return memoryFolderOverrides.map(({ name, description }) => ({ name, ...(description ? { description } : {}) }))
-    }
-
-    if (isCyno({ id: agentId })) return []
-
-    return getAssignedMemoryFolders(agentId).map(({ name, description }) => ({ name, ...(description ? { description } : {}) }))
+    if (!memoryFolderOverrides && isCyno({ id: agentId })) return []
+    return topmostMemoryFolders(memoryFolderOverrides ?? getAssignedMemoryFolders(agentId))
+        .map(({ name, folderPath, description }) => ({ name: folderPath || name, ...(description ? { description } : {}) }))
 }

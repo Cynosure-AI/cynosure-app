@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import { beforeEach, expect, test, vi } from 'vitest'
 import SidebarProjects from './SidebarProjects.vue'
+import { mountConfirmDialog } from '../../test/confirm'
 
 const mocks = vi.hoisted(() => ({
   selectConversation: vi.fn(),
@@ -12,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   listProjectConversations: vi.fn(),
 }))
 const route = reactive({ name: 'projects' as string, params: {} as Record<string, string> })
-const chatStore = reactive({ activeConversationId: null as string | null, activeProjectId: null as string | null, selectConversation: mocks.selectConversation,
+const chatStore = reactive({ activeConversationId: null as string | null, activeProjectId: null as string | null, conversationListRevision: 0, selectConversation: mocks.selectConversation,
   deleteConversation: mocks.deleteConversation,
   pinConversation: mocks.pinConversation,
   renameConversation: mocks.renameConversation,
@@ -65,6 +66,7 @@ function leaveProject(): void {
 
 async function render(props: { activeConversationIds?: string[]; awaitingConversationIds?: string[] } = {}) {
   const wrapper = mount(SidebarProjects, { props, global: { stubs: {
+    teleport: true,
     RouterLink: { template: '<a><slot /></a>' }, ProjectIcon: true, Icon: true,
   } } })
   await flushPromises()
@@ -255,7 +257,7 @@ test('opens chat actions on right click without selecting the chat and dismisses
     expect(wrapper.text()).toContain('Pin')
     expect(mocks.selectConversation).not.toHaveBeenCalled()
 
-    document.body.click()
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     await flushPromises()
     expect(wrapper.text()).not.toContain('Delete')
     await wrapper.get('[aria-label="Chat options"]').trigger('click')
@@ -270,11 +272,15 @@ test('deletes a project chat and refreshes the list to show the next recent chat
     mocks.listConversationsPaginated.mockResolvedValue({
       items: [{ id: 'next-chat', title: 'Next recent chat', origin: 'chat' }], total: 1,
     })
+    const question = mountConfirmDialog()
     await wrapper.findAll('button').find((button) => button.text() === 'Delete')!.trigger('click')
     await flushPromises()
+    expect(mocks.deleteConversation).not.toHaveBeenCalled()
+    expect(question.text()).toContain('permanently deleted')
+    await question.click('Delete chat')
     expect(mocks.deleteConversation).toHaveBeenCalledWith('chat')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Next recent chat'))
     expect(wrapper.text()).not.toContain('Background chat')
-    expect(wrapper.text()).toContain('Next recent chat')
     expect(mocks.selectConversation).not.toHaveBeenCalled()
   } finally { wrapper.unmount() }
 })

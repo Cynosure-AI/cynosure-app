@@ -16,6 +16,7 @@ describe('MultiSelect', () => {
         showBulkActions: true,
         allSelectedLabel: 'All memory folders',
       },
+      global: { stubs: { teleport: true } },
     })
 
     expect(wrapper.get('button').text()).toContain('All memory folders')

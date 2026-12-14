@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { ReasoningEffort } from '@shared/types'
 import { useChatStore } from '../../../stores/chat.store'
-import HoverMenu from '../../shared/HoverMenu.vue'
+import PopoverPanel from '../../shared/PopoverPanel.vue'
 import ReasoningSlider from '../../shared/ReasoningSlider.vue'
 
 const chatStore = useChatStore()
+const buttonRef = ref<HTMLElement | null>(null)
+const open = ref(false)
 
 type ReasoningLevel = ReasoningEffort | 'off'
 
@@ -98,91 +100,85 @@ const needleColor = computed(
 </script>
 
 <template>
-  <HoverMenu
-    placement="above"
-    :max-width="292"
-    :close-delay="240"
+  <button
+    ref="buttonRef"
+    type="button"
+    class="relative shrink-0 rounded-xl p-2.5 transition-colors focus:outline-none focus:ring-1 focus:ring-accent-500 text-theme-500 hover:text-theme-300"
+    aria-haspopup="dialog"
+    :aria-expanded="open"
+    :aria-label="`Reasoning level: ${selectedOption.label}`"
+    :title="`Reasoning: ${selectedOption.label}`"
+    @click="open = !open"
   >
-    <template #trigger="{ open, toggle }">
-      <button
-        type="button"
-        class="relative shrink-0 rounded-xl p-2.5 transition-colors focus:outline-none focus:ring-1 focus:ring-accent-500 text-theme-500 hover:text-theme-300"
-        aria-haspopup="dialog"
-        :aria-expanded="open"
-        :aria-label="`Reasoning level: ${selectedOption.label}`"
-        :title="`Reasoning: ${selectedOption.label}`"
-        @click.stop="toggle"
-      >
-        <svg
-          class="reasoning-gauge"
-          viewBox="0 0 24 19"
-          aria-hidden="true"
-        >
-          <path
-            class="reasoning-gauge__background"
-            d="M 3 15 A 9 9 0 0 1 21 15"
-            pathLength="100"
-          />
+    <svg
+      class="reasoning-gauge"
+      viewBox="0 0 24 19"
+      aria-hidden="true"
+    >
+      <path
+        class="reasoning-gauge__background"
+        d="M 3 15 A 9 9 0 0 1 21 15"
+        pathLength="100"
+      />
 
-          <line
-            v-for="tick in gaugeTicks"
-            :key="tick.value"
-            class="reasoning-gauge__tick"
-            :class="{ 'reasoning-gauge__tick--active': tick.active }"
-            x1="12"
-            y1="2.5"
-            x2="12"
-            y2="6"
-            :stroke="tick.color"
-            :style="{
-              transform: `rotate(${tick.angle}deg)`,
-            }"
-          />
+      <line
+        v-for="tick in gaugeTicks"
+        :key="tick.value"
+        class="reasoning-gauge__tick"
+        :class="{ 'reasoning-gauge__tick--active': tick.active }"
+        x1="12"
+        y1="2.5"
+        x2="12"
+        y2="6"
+        :stroke="tick.color"
+        :style="{
+          transform: `rotate(${tick.angle}deg)`,
+        }"
+      />
 
-          <line
-            class="reasoning-gauge__needle"
-            x1="12"
-            y1="14"
-            x2="12"
-            y2="6.25"
-            :stroke="needleColor"
-            :style="{
-              transform: `rotate(${needleAngle}deg)`,
-            }"
-          />
+      <line
+        class="reasoning-gauge__needle"
+        x1="12"
+        y1="14"
+        x2="12"
+        y2="6.25"
+        :stroke="needleColor"
+        :style="{
+          transform: `rotate(${needleAngle}deg)`,
+        }"
+      />
 
-          <circle
-            cx="12"
-            cy="14"
-            r="2"
-            class="reasoning-gauge__hub"
-          />
+      <circle
+        cx="12"
+        cy="14"
+        r="2"
+        class="reasoning-gauge__hub"
+      />
 
-          <circle
-            cx="12"
-            cy="14"
-            r="0.8"
-            :fill="needleColor"
-          />
-        </svg>
-      </button>
-    </template>
+      <circle
+        cx="12"
+        cy="14"
+        r="0.8"
+        :fill="needleColor"
+      />
+    </svg>
+  </button>
 
-    <template #content>
-      <div
-        class="w-[17rem] px-2 py-1.5"
-        role="dialog"
-        aria-label="Reasoning level"
-        @click.stop
-      >
-        <ReasoningSlider
-          :model-value="selectedLevel"
-          :levels="levels"
-          @update:model-value="chatStore.setSessionReasoningEffort"
-        />
-      </div>
-    </template>
-  </HoverMenu>
+  <PopoverPanel
+    :open="open"
+    :anchor="buttonRef"
+    label="Reasoning level"
+    placement="above"
+    align="center"
+    class="w-76 max-w-[calc(100vw-1rem)] px-3 py-2.5"
+    @close="open = false"
+  >
+    <ReasoningSlider
+      :model-value="selectedLevel"
+      :levels="levels"
+      @update:model-value="chatStore.setSessionReasoningEffort"
+    />
+  </PopoverPanel>
 </template>
 
 <style scoped>

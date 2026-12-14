@@ -2,6 +2,8 @@
 import { computed, reactive, ref } from 'vue'
 import { api } from '../../api/client'
 import { Icon } from '@iconify/vue'
+import TextField from '../shared/TextField.vue'
+import BaseButton from '../shared/BaseButton.vue'
 import ModalDialog from '../shared/ModalDialog.vue'
 
 const resetModules = [
@@ -12,7 +14,7 @@ const resetModules = [
   { key: 'agents', label: 'Agents', icon: 'lucide:bot', description: 'Agent definitions plus agent-owned schedules and channels.' },
   { key: 'providers', label: 'LLM Providers', icon: 'lucide:cpu', description: 'Provider configs and saved API keys.' },
   { key: 'mcp', label: 'MCP Servers', icon: 'lucide:plug', description: 'MCP server configurations and connection settings.' },
-  { key: 'settings', label: 'Settings', icon: 'lucide:sliders-horizontal', description: 'App settings, tool approvals, cron jobs, and router caches.' },
+  { key: 'settings', label: 'Settings', icon: 'lucide:sliders-horizontal', description: 'App settings, tool approvals, schedules, and router caches.' },
   { key: 'channels', label: 'Channels', icon: 'lucide:radio', description: 'Messaging channel configurations.' },
 ]
 
@@ -77,18 +79,18 @@ async function doReset(): Promise<void> {
     </p>
 
     <div class="flex flex-wrap items-center gap-2">
-      <button
-        class="px-3 py-1.5 bg-theme-800 hover:bg-theme-700 text-theme-300 text-xs rounded-lg transition-colors"
+      <BaseButton
+        size="sm"
         @click="selectAll"
       >
         Select all
-      </button>
-      <button
-        class="px-3 py-1.5 bg-theme-800 hover:bg-theme-700 text-theme-300 text-xs rounded-lg transition-colors"
+      </BaseButton>
+      <BaseButton
+        size="sm"
         @click="clearSelection"
       >
         Clear selection
-      </button>
+      </BaseButton>
       <span class="text-xs text-ink-muted">
         {{ selectedCount }} selected
       </span>
@@ -99,12 +101,12 @@ async function doReset(): Promise<void> {
         v-for="module in resetModules"
         :key="module.key"
         class="flex items-start gap-3 p-3 rounded-lg border transition-colors cursor-pointer"
-        :class="selectedModules[module.key] ? 'border-red-500/40 bg-red-500/5' : 'border-theme-700 bg-theme-900 hover:border-theme-600'"
+        :class="selectedModules[module.key] ? 'border-status-danger/40 bg-status-danger/5' : 'border-theme-700 bg-theme-900 hover:border-theme-600'"
       >
         <input
           v-model="selectedModules[module.key]"
           type="checkbox"
-          class="mt-0.5 h-4 w-4 accent-red-600 shrink-0"
+          class="mt-0.5 [--checkbox-fill:var(--color-status-danger-solid)] [--checkbox-mark:white]"
         >
         <Icon
           :icon="module.icon"
@@ -117,12 +119,12 @@ async function doReset(): Promise<void> {
       </label>
     </div>
 
-    <div class="flex items-center gap-2 p-2.5 rounded-lg bg-red-500/10 border border-red-500/20">
+    <div class="flex items-center gap-2 p-2.5 rounded-lg bg-status-danger/10 border border-status-danger/20">
       <Icon
         icon="lucide:alert-triangle"
         class="w-4 h-4 text-status-danger shrink-0"
       />
-      <p class="text-xs text-status-danger/90">
+      <p class="text-xs text-status-danger">
         Selected reset actions are irreversible. Export a backup first if you may need this data later.
       </p>
     </div>
@@ -146,31 +148,29 @@ async function doReset(): Promise<void> {
         <Icon
           :icon="resetResults[module.key].errors.length === 0 ? 'lucide:check' : 'lucide:alert-circle'"
           class="w-3.5 h-3.5"
-          :class="resetResults[module.key].errors.length === 0 ? 'text-status-green' : 'text-status-warning'"
+          :class="resetResults[module.key].errors.length === 0 ? 'text-status-success' : 'text-status-warning'"
         />
         <span>{{ module.label }} {{ resetResults[module.key].errors.length === 0 ? 'cleared' : 'completed with errors' }}</span>
       </div>
     </div>
 
-    <button
+    <BaseButton
+      variant="danger"
+      size="lg"
+      icon="lucide:trash-2"
+      class="w-full"
       :disabled="selectedCount === 0"
-      class="w-full px-4 py-2.5 bg-red-600 hover:bg-red-500 disabled:bg-theme-700 disabled:text-ink-muted text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
       @click="showResetConfirm = true"
     >
-      <Icon
-        icon="lucide:trash-2"
-        class="w-4 h-4"
-      />
       Reset Selected Data
-    </button>
+    </BaseButton>
   </div>
 
   <ModalDialog
     :show="showResetConfirm"
     title="Reset Selected Data"
     icon="lucide:alert-triangle"
-    icon-color="red"
-    layer="nested"
+    icon-color="danger"
     @close="closeConfirm"
   >
     <p class="text-sm text-ink-secondary mb-4">
@@ -180,7 +180,7 @@ async function doReset(): Promise<void> {
       <span
         v-for="module in resetModules.filter((item) => selectedModules[item.key])"
         :key="module.key"
-        class="px-2 py-1 rounded bg-red-500/10 text-red-300 text-xs"
+        class="px-2 py-1 rounded bg-status-danger/10 text-status-danger text-xs"
       >
         {{ module.label }}
       </span>
@@ -188,36 +188,31 @@ async function doReset(): Promise<void> {
     <p class="text-sm text-ink-secondary mb-2">
       Type <strong class="text-status-danger">{{ confirmationWord }}</strong> to confirm:
     </p>
-    <input
+    <TextField
       v-model="resetConfirmText"
-      type="text"
       :placeholder="`Type ${confirmationWord}`"
-      class="w-full px-3 py-2 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:border-red-500/50"
-    >
+      :aria-label="`Type ${confirmationWord} to confirm`"
+      autocomplete="off"
+    />
     <template #actions>
-      <button
+      <BaseButton
+        variant="danger"
+        size="lg"
+        icon="lucide:trash-2"
+        :loading="resetting"
+        class="w-full"
         :disabled="resetConfirmText !== confirmationWord || resetting"
-        class="w-full px-4 py-2.5 bg-red-600 hover:bg-red-500 disabled:bg-theme-700 disabled:text-ink-muted text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
         @click="doReset"
       >
-        <Icon
-          v-if="resetting"
-          icon="lucide:loader-2"
-          class="w-4 h-4 animate-spin"
-        />
-        <Icon
-          v-else
-          icon="lucide:trash-2"
-          class="w-4 h-4"
-        />
         {{ resetting ? 'Resetting...' : 'Confirm Reset' }}
-      </button>
-      <button
-        class="w-full px-4 py-2 text-ink-secondary hover:text-theme-200 text-sm transition-colors"
+      </BaseButton>
+      <BaseButton
+        variant="ghost"
+        class="w-full"
         @click="closeConfirm"
       >
         Cancel
-      </button>
+      </BaseButton>
     </template>
   </ModalDialog>
 </template>

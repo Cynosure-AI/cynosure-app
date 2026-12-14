@@ -6,7 +6,7 @@ import { getAgent } from '../agents/agent-store.js'
 import { runTriggerExecution } from './trigger-runner.js'
 import { getChannelManager } from '../channels/channel-manager.js'
 import { cancelPendingCoalescedTriggers, enqueueCoalescedTrigger } from './trigger-queue.js'
-import { resolveChannelTarget } from './channel-target-resolver.js'
+import { resolveNotificationTarget } from '../tools/builtin/channel-notification.js'
 import { getGateway } from '../gateway/gateway.js'
 import { generateTitle } from '../agent/post-execution.js'
 import type { AgentExecutorResult } from '../agent/agent-executor.js'
@@ -71,6 +71,7 @@ export interface CronJobData {
     createdAt: number
     updatedAt: number
     lastRunAt: number | null
+    /** Chat settings frozen into older Cyno jobs. New jobs run with the current settings of their agent or Cyno. */
     executionConfig: ConversationExecutionConfig | null
     projectId: string | null
     /** Set for a wait: the run continues this conversation instead of starting a new one. */
@@ -130,15 +131,15 @@ export function getCronJob(id: string): CronJobData | undefined {
     return row ? rowToData(row) : undefined
 }
 
-export function createCronJob(input: { name?: string; agentId: string; schedule: string; prompt: string; enabled?: boolean; oneOff?: boolean; outputChannelId?: string; notificationMode?: string; notificationCondition?: string; executionConfig?: ConversationExecutionConfig; projectId?: string | null; conversationId?: string | null }): CronJobData {
+export function createCronJob(input: { name?: string; agentId: string; schedule: string; prompt: string; enabled?: boolean; oneOff?: boolean; outputChannelId?: string; notificationMode?: string; notificationCondition?: string; projectId?: string | null; conversationId?: string | null }): CronJobData {
     const db = getDb()
     const id = nanoid()
     const now = Date.now()
     const notificationMode = input.notificationMode === 'conditional' ? 'conditional' : 'always'
     // Set lastRunAt to now so missed first runs are caught up after downtime
     db.prepare(
-        'INSERT INTO cron_jobs (id, name, agent_id, schedule, prompt, enabled, one_off, output_channel_id, notification_mode, notification_condition, execution_config_json, project_id, conversation_id, created_at, updated_at, last_run_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(id, input.name || '', input.agentId, input.schedule, input.prompt, input.enabled !== false ? 1 : 0, input.oneOff ? 1 : 0, input.outputChannelId || '', notificationMode, input.notificationCondition || '', JSON.stringify(input.executionConfig ?? {}), input.projectId || null, input.conversationId || null, now, now, now)
+        'INSERT INTO cron_jobs (id, name, agent_id, schedule, prompt, enabled, one_off, output_channel_id, notification_mode, notification_condition, project_id, conversation_id, created_at, updated_at, last_run_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(id, input.name || '', input.agentId, input.schedule, input.prompt, input.enabled !== false ? 1 : 0, input.oneOff ? 1 : 0, input.outputChannelId || '', notificationMode, input.notificationCondition || '', input.projectId || null, input.conversationId || null, now, now, now)
     if (input.conversationId) notifyWaitsChanged()
     return getCronJob(id)!
 }
@@ -155,7 +156,7 @@ export function updateCronJob(id: string, input: { name?: string; agentId?: stri
         : (existing.notification_mode === 'conditional' ? 'conditional' : 'always')
     const shouldResetLastRun = (existing.enabled !== 1 && enabled === 1) || schedule !== existing.schedule
     db.prepare(
-        'UPDATE cron_jobs SET name = ?, agent_id = ?, schedule = ?, prompt = ?, enabled = ?, one_off = ?, output_channel_id = ?, notification_mode = ?, notification_condition = ?, project_id = ?, updated_at = ?, last_run_at = ? WHERE id = ?'
+        'UPDATE cron_jobs SET name = ?, agent_id = ?, schedule = ?, prompt = ?, enabled = ?, one_off = ?, output_channel_id = ?, notification_mode = ?, notification_condition = ?, execution_config_json = ?, project_id = ?, updated_at = ?, last_run_at = ? WHERE id = ?'
     ).run(
         input.name !== undefined ? input.name : existing.name,
         input.agentId !== undefined ? input.agentId : existing.agent_id,
@@ -166,6 +167,8 @@ export function updateCronJob(id: string, input: { name?: string; agentId?: stri
         input.outputChannelId !== undefined ? input.outputChannelId : (existing.output_channel_id || ''),
         notificationMode,
         input.notificationCondition !== undefined ? input.notificationCondition : (existing.notification_condition || ''),
+        // Choosing who runs the job replaces chat settings frozen into it.
+        input.agentId !== undefined ? '{}' : existing.execution_config_json,
         input.projectId !== undefined ? (input.projectId || null) : (existing.project_id ?? null),
         now,
         shouldResetLastRun ? now : existing.last_run_at,
@@ -418,7 +421,7 @@ async function runCronJob(jobId: string, opts?: { force?: boolean; scheduledAt?:
         console.warn(`[cron] Skipping job "${job.name || job.id}" (${job.id}) because its agent no longer exists`)
         return
     }
-    // A job without an agent uses its saved chat setup, or else runs as Cyno with its current settings.
+    // A job without an agent runs as Cyno with its current settings; older ones keep the chat settings frozen into them.
     const executionConfig = agent ? undefined : (job.executionConfig ?? cynoExecutionConfig())
 
     activeCronRuns.set(jobId, { jobId, agentId: job.agentId, conversationId: '', startedAt: Date.now() })
@@ -476,11 +479,11 @@ async function runCronJob(jobId: string, opts?: { force?: boolean; scheduledAt?:
                 console.warn(`[cron] Job "${job.name || job.id}" (${job.id}) did not send output notification because the agent returned empty content`)
             } else {
                 if (notificationAllowed) {
-                    const target = resolveChannelTarget(job.outputChannelId)
+                    const channel = getChannelManager().getFromDb(job.outputChannelId)
+                    const target = channel && resolveNotificationTarget(channel)
                     if (target) {
-                        const label = job.name?.trim() || 'Cron job'
                         const body = composeCronNotificationBody(getIntermediateAssistantSegments(conversationId), completeReply(result))
-                        await getChannelManager().deliver(job.outputChannelId, target, `**${label}:**\n${body}`, { sourceConversationId: conversationId })
+                        getChannelManager().deliverReport(job.outputChannelId, target, { name: job.name, body, sourceConversationId: conversationId })
                     } else {
                         console.warn(`[cron] Job "${job.name || job.id}" (${job.id}) did not send output notification because channel "${job.outputChannelId}" has no known target`)
                     }

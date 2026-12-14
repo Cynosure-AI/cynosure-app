@@ -13,6 +13,7 @@ import { getChannelManager } from '../core/channels/channel-manager.js'
 import { writeFileSync } from 'fs'
 import { extractFilePathFromFileUrl, getConversationMediaDir, toFileUrl } from '../core/media/media-files.js'
 import { getLegacyMediaRoot, getMediaRoot, isInsideDirectory } from '../core/media/media-root.js'
+import { getStorageUsage } from '../core/storage-usage.js'
 import { getRAGStore } from '../core/memory/rag.js'
 import { loadEmbeddingServiceFromDb } from '../core/memory/embedding.js'
 import { basename, dirname, join } from 'path'
@@ -871,6 +872,8 @@ export async function registerBackupRoutes(app: FastifyInstance, broadcast?: Bro
         return { modules }
     })
 
+    // ── GET /api/backup/storage ─────────────────────────────────────────────
+    app.get('/storage', async () => getStorageUsage())
 
     // ── GET /api/backup/export?modules=agents,providers,mcp,settings ────────
     app.get<{ Querystring: { modules?: string } }>(

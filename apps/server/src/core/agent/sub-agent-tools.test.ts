@@ -109,6 +109,14 @@ describe('sub-agent execution', () => {
         expect(subAgentSignal.aborted).toBe(true)
     })
 
+    test('does not let a sub-agent pause the conversation of the main agent', async () => {
+        const [spawn] = buildSubAgentTools({ subAgents: [{ agentId: 'worker' }], conversationId: 'conversation', broadcast: vi.fn() })
+
+        await spawn.execute({ internalName: 'worker', instructions: 'Do it' })
+
+        expect(mocks.prepareAgentExecution).toHaveBeenCalledWith(expect.objectContaining({ allowWait: false }))
+    })
+
     test('allows five minutes for delegated work plus a shutdown grace period', () => {
         const [tool, continueTool] = buildSubAgentTools({
             subAgents: [{ agentId: 'worker' }],

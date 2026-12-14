@@ -8,9 +8,12 @@ const INTERNAL_TOOL_PREFIXES = [
 
 export const AUTO_MEMORY_TOOL_NAMES = [
   'memory_search',
+  'memory_list',
   'memory_create',
   'memory_patch',
+  'memory_move',
   'memory_delete',
+  'memory_folder',
 ] as const
 
 export type AutoMemoryToolName = (typeof AUTO_MEMORY_TOOL_NAMES)[number]

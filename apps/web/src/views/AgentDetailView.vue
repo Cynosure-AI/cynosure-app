@@ -1,22 +1,25 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import type { Component } from 'vue'
-import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAgentDefinitionsStore } from '../stores/agent-definitions.store'
 import { useAgentHealthStore } from '../stores/agent-health.store'
 import { useChatStore } from '../stores/chat.store'
 import { useCynoStore } from '../stores/cyno.store'
 import { Icon } from '@iconify/vue'
 import type { AgentDefinition } from '../api/types'
+import BaseButton from '../components/shared/BaseButton.vue'
+import PageHeader from '../components/shared/PageHeader.vue'
 import AgentGeneralTab from '../components/agent/AgentGeneralTab.vue'
 import AgentToolsTab from '../components/agent/AgentToolsTab.vue'
 import AgentMemoryTab from '../components/agent/AgentMemoryTab.vue'
 import AgentSubAgentsTab from '../components/agent/AgentSubAgentsTab.vue'
 import AgentAdvancedTab from '../components/agent/AgentAdvancedTab.vue'
-import ModalDialog from '../components/shared/ModalDialog.vue'
 import AgentAvatar from '../components/shared/AgentAvatar.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
 import { displayedIconUrl } from '../utils/avatar'
+import SaveBar from '../components/shared/SaveBar.vue'
+import { useUnsavedChanges } from '../composables/useUnsavedChanges'
 
 type AgentSectionId = 'general' | 'tools' | 'sub-agents' | 'memory' | 'advanced'
 
@@ -72,8 +75,6 @@ const validationError = computed(() => {
   return ''
 })
 const canSave = computed(() => isDirty.value && !validationError.value && !saving.value)
-const showUnsavedDialog = ref(false)
-let resolveLeave: ((leave: boolean) => void) | null = null
 
 watch(() => [isCyno.value, agentId.value], () => {
   draft.value = {}
@@ -92,10 +93,6 @@ const returnToChat = computed(() => {
     ? target
     : null
 })
-
-function goBack(): void {
-  void router.push(returnToChat.value ?? '/agents')
-}
 
 onMounted(async () => {
   void agentHealth.loadMemoryFolders()
@@ -139,44 +136,16 @@ async function save(): Promise<boolean> {
   }
 }
 
-function confirmLeave(): boolean | Promise<boolean> {
-  if (saving.value) return false
-  if (!isDirty.value) return true
-  resolveLeave?.(false)
-  showUnsavedDialog.value = true
-  return new Promise((resolve) => { resolveLeave = resolve })
-}
-
-function finishLeave(leave: boolean): void {
-  if (saving.value) return
-  showUnsavedDialog.value = false
-  const resolve = resolveLeave
-  resolveLeave = null
-  resolve?.(leave)
-}
-
-function discardAndLeave(): void {
-  if (saving.value) return
+function discard(): void {
   draft.value = {}
   saveError.value = ''
-  finishLeave(true)
 }
 
-onBeforeRouteLeave(() => confirmLeave())
-onBeforeRouteUpdate((to, from) => {
-  if (to.name !== from.name || to.params.id !== from.params.id) return confirmLeave()
-  return true
-})
-
-function beforeUnload(event: BeforeUnloadEvent): void {
-  if (!isDirty.value && !saving.value) return
-  event.preventDefault()
-  event.returnValue = ''
-}
-onMounted(() => window.addEventListener('beforeunload', beforeUnload))
-onBeforeUnmount(() => {
-  window.removeEventListener('beforeunload', beforeUnload)
-  resolveLeave?.(false)
+const { confirmLeave } = useUnsavedChanges({
+  dirty: () => isDirty.value,
+  saving: () => saving.value,
+  message: 'This agent has changes that have not been saved.',
+  discard,
 })
 
 async function goToChat() {
@@ -250,92 +219,41 @@ const tabs = computed<TabDef<AgentSectionId>[]>(() => {
     v-if="agent"
     class="h-full overflow-y-auto"
   >
-    <header class="page-header relative z-20 border-b border-theme-800/60 bg-theme-950/95 pt-4 backdrop-blur-sm sm:sticky sm:top-0 sm:pt-5">
-      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="flex items-start justify-between gap-3">
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-300"
-            :aria-label="returnToChat ? 'Back to chat' : 'Back to agents'"
-            @click="goBack"
-          >
-            <Icon
-              icon="lucide:arrow-left"
-              class="h-4 w-4"
-            />
-            <span>{{ returnToChat ? 'Chat' : 'Agents' }}</span>
-          </button>
-
-          <div class="flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="save-agent"
-              :disabled="!canSave"
-              class="inline-flex items-center gap-2 rounded-lg accent-action header-save-action bg-accent-500 px-3 py-2 text-sm font-semibold text-accent-on transition-colors enabled:hover:bg-accent-400 disabled:cursor-not-allowed"
-              @click="save"
-            >
-              <Icon
-                :icon="saving ? 'lucide:loader-2' : 'lucide:save'"
-                class="h-4 w-4"
-                :class="{ 'animate-spin': saving }"
-              />
-              {{ saving ? 'Saving…' : 'Save' }}
-            </button>
-            <button
-              type="button"
-              :disabled="saving"
-              class="inline-flex shrink-0 items-center gap-2 rounded-lg bg-theme-800 px-3 py-2 text-sm font-semibold text-theme-200 transition-colors hover:bg-theme-700 disabled:opacity-40"
-              @click="goToChat"
-            >
-              <Icon
-                icon="lucide:message-circle"
-                class="h-4 w-4"
-              />
-              <span>Go to chat</span>
-            </button>
-          </div>
+    <PageHeader
+      :title="agent.name"
+      :description="isCyno ? 'Your default assistant. New chats start with these settings.' : agent.description"
+      :back-to="returnToChat ?? '/agents'"
+      :back-label="returnToChat ? 'Chat' : 'Agents'"
+    >
+      <template #actions>
+        <BaseButton
+          icon="lucide:message-circle"
+          :disabled="saving"
+          @click="goToChat"
+        >
+          Go to chat
+        </BaseButton>
+      </template>
+      <template #icon>
+        <div
+          class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg"
+          :class="{ 'bg-linear-to-br from-accent-500/20 to-hue-violet/20': headerIconUrl }"
+        >
+          <AgentAvatar
+            :name="agent.name"
+            :icon-url="headerIconUrl"
+            :avatar="agent.avatar"
+            animate="hover"
+          />
         </div>
-
-        <div class="mt-2 flex min-w-0 items-center gap-3">
-          <div
-            class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg"
-            :class="{ 'bg-linear-to-br from-accent-500/20 to-purple-500/20': headerIconUrl }"
-          >
-            <AgentAvatar
-              :name="agent.name"
-              :icon-url="headerIconUrl"
-              :avatar="agent.avatar"
-              animate="hover"
-            />
-          </div>
-          <div class="min-w-0">
-            <h1 class="break-words text-2xl font-bold leading-tight text-theme-100">
-              {{ agent.name }}
-            </h1>
-            <p
-              v-if="isCyno"
-              class="mt-1 line-clamp-2 text-sm leading-relaxed text-ink-muted"
-            >
-              Your default assistant. New chats start with these settings.
-            </p>
-            <p
-              v-else-if="agent.description"
-              class="mt-1 line-clamp-2 text-sm leading-relaxed text-ink-muted"
-            >
-              {{ agent.description }}
-            </p>
-          </div>
-        </div>
-
-  
-
+      </template>
+      <template #tabs>
         <TabBar
           v-model="activeSectionId"
           :tabs="tabs"
-          class="mt-4"
         />
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <main class="min-w-0">
       <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -357,20 +275,6 @@ const tabs = computed<TabDef<AgentSectionId>[]>(() => {
             </div>
           </div>
 
-          <p
-            v-if="saveError"
-            role="alert"
-            class="mb-4 text-sm text-status-danger"
-          >
-            {{ saveError }}
-          </p>
-          <p
-            v-else-if="isDirty && validationError"
-            role="alert"
-            class="mb-4 text-sm text-status-warning"
-          >
-            {{ validationError }}
-          </p>
           <fieldset
             :disabled="saving"
             class="min-w-0"
@@ -384,34 +288,15 @@ const tabs = computed<TabDef<AgentSectionId>[]>(() => {
             />
           </fieldset>
         </section>
+        <SaveBar
+          :dirty="isDirty"
+          :saving="saving"
+          :error="saveError"
+          :problem="validationError"
+          @save="save"
+          @discard="discard"
+        />
       </div>
     </main>
-    <ModalDialog
-      :show="showUnsavedDialog"
-      title="Discard unsaved changes?"
-      icon="lucide:triangle-alert"
-      icon-color="amber"
-      @close="finishLeave(false)"
-    >
-      <p class="text-sm leading-relaxed text-ink-secondary">
-        This agent has changes that have not been saved.
-      </p>
-      <template #actions>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500"
-          @click="discardAndLeave"
-        >
-          Discard
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
-          @click="finishLeave(false)"
-        >
-          Continue editing
-        </button>
-      </template>
-    </ModalDialog>
   </div>
 </template>

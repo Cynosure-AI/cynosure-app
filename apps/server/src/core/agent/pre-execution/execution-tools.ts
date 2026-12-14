@@ -8,7 +8,6 @@ import type { SubAgentAssignment } from '../../agents/agent-store.js'
 import type { LLMGateway } from '../../gateway/gateway.js'
 import type { RegistryAwareToolDefinition } from '../../gateway/providers/base.provider.js'
 import type { ToolRegistry } from '../../tools/tool-registry.js'
-import type { ConversationExecutionConfig } from '@shared/types'
 import { MANAGE_MCP_TOOL_NAME } from '../../tools/builtin/manage-mcp.js'
 import { TOOL_SEARCH_TOOL_NAME } from '../../tools/builtin/expand-available-toolset.js'
 import { isReadOnlyModeTool } from '../../tools/tool-policy.js'
@@ -18,7 +17,7 @@ import { isConversationHistoryAvailable, makeConversationHistoryTools } from '..
 export type ResolveExecutionToolsInput = Pick<PrepareExecutionInput,
     | 'preset' | 'conversationId' | 'broadcast' | 'userQuery' | 'recentMessages' | 'usedToolNames'
     | 'preferredToolKeys' | 'routingToolKeys' | 'autoToolRouting' | 'autoMemory' | 'includeSubAgents'
-    | 'subAgentAssignments' | 'signal' | 'memoryFolderOverrides' | 'hydrationAgentId' | 'eventMeta'> & {
+    | 'subAgentAssignments' | 'signal' | 'memoryFolderOverrides' | 'hydrationAgentId' | 'allowWait' | 'eventMeta'> & {
     toolRegistry: ToolRegistry
     gateway: LLMGateway
     /** Router provider and model used for toolset selection. */
@@ -26,8 +25,6 @@ export type ResolveExecutionToolsInput = Pick<PrepareExecutionInput,
     resolvedModel: string
     /** Skip routing when task-context planning says no tool is needed; pinned tools and tool search remain. */
     suppressAutoTools?: boolean
-    /** Settings saved with a job that a Cyno chat schedules. */
-    scheduleExecutionConfig?: ConversationExecutionConfig
     /** Toolsets already chosen by task-context planning. */
     plannedToolsetIds?: string[]
     /** userQuery already resolves the conversation, so routing should not fold in recent turns. */
@@ -65,14 +62,14 @@ export async function resolveExecutionTools(input: ResolveExecutionToolsInput): 
         hydrationAgentId,
         eventMeta,
         suppressAutoTools = false,
-        scheduleExecutionConfig,
+        allowWait,
         plannedToolsetIds,
         standaloneRoutingQuery,
         readOnlyTools = false,
     } = input
 
     const permitted = (candidates: RegistryAwareToolDefinition[]) => {
-        const available = filterSchedulingTools(candidates, conversationId)
+        const available = filterSchedulingTools(candidates, conversationId, { allowWait })
         return readOnlyTools ? available.filter(isReadOnlyModeTool) : available
     }
     const autoRoutingEnabled = isToolRoutingEnabled(preset, autoToolRouting)
@@ -156,7 +153,6 @@ export async function resolveExecutionTools(input: ResolveExecutionToolsInput): 
         conversationId,
         broadcast,
         memoryFolderOverrides,
-        scheduleExecutionConfig,
     })
     return {
         tools,

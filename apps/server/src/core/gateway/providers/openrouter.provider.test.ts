@@ -89,6 +89,8 @@ describe('OpenRouter model metadata', () => {
                 },
                 {
                     id: 'test/tiered',
+                    name: 'Test: Tiered',
+                    created: 1796749366,
                     architecture: { input_modalities: ['text'], output_modalities: ['text'] },
                     supported_parameters: ['tools'],
                     pricing: {
@@ -102,6 +104,8 @@ describe('OpenRouter model metadata', () => {
 
         const models = await new OpenRouterProvider(config).listModelItems('llm')
         expect(models.find((model) => model.id === 'test/tiered')).toMatchObject({
+            name: 'Test: Tiered',
+            releasedAt: '2026-12-08',
             supportsToolCalls: true,
             pricing: {
                 tiers: [{ minPromptTokens: 200000, prompt: 0.000002, completion: 0.000004 }]
@@ -299,8 +303,8 @@ describe('OpenRouter completion termination', () => {
     })
 })
 
-describe('OpenRouter prompt caching for Anthropic models', () => {
-    async function requestParams(model: string, messages: ChatMessage[]): Promise<Record<string, unknown>> {
+describe('OpenRouter prompt caching', () => {
+    async function requestParams(model: string, messages: ChatMessage[], promptCacheKey?: string): Promise<Record<string, unknown>> {
         vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify({ data: [] }), { status: 200 })))
         const provider = new OpenRouterProvider(config)
         const create = vi.fn().mockResolvedValue((async function* () {
@@ -309,37 +313,26 @@ describe('OpenRouter prompt caching for Anthropic models', () => {
         ;(provider as unknown as { client: { chat: { completions: { create: typeof create } } } }).client = {
             chat: { completions: { create } }
         }
-        for await (const _chunk of provider.streamComplete({ model, messages })) { /* consume stream */ }
+        for await (const _chunk of provider.streamComplete({ model, messages, promptCacheKey })) { /* consume stream */ }
         return create.mock.calls[0][0]
     }
 
-    const cached = (text: string) => [{ type: 'text', text, cache_control: { type: 'ephemeral' } }]
-
-    test('uses top-level caching when there is no turn-local context', async () => {
+    test('asks for caching on Anthropic models, with the context of the turn included', async () => {
         const params = await requestParams('anthropic/claude-sonnet-4.5', [
             { role: 'system', content: 'sys' },
+            { role: 'user', content: 'memory', metadata: { contextKind: 'retrieved-memory' } },
             { role: 'user', content: 'hello' },
         ])
         expect(params.cache_control).toEqual({ type: 'ephemeral' })
-        expect(params.messages).toEqual([{ role: 'system', content: 'sys' }, { role: 'user', content: 'hello' }])
+        expect(params.messages).toEqual([
+            { role: 'system', content: 'sys' }, { role: 'user', content: 'memory' }, { role: 'user', content: 'hello' },
+        ])
     })
 
-    test('marks the system prompt and the requests around turn-local context explicitly', async () => {
-        const params = await requestParams('anthropic/claude-sonnet-4.5', [
-            { role: 'system', content: 'sys' },
-            { role: 'user', content: 'earlier' },
-            { role: 'assistant', content: 'answer' },
-            { role: 'user', content: 'memory', metadata: { contextKind: 'retrieved-memory' } },
-            { role: 'user', content: 'now' },
-        ])
+    test('keeps a conversation on one provider', async () => {
+        const params = await requestParams('deepseek/deepseek-v4', [{ role: 'user', content: 'hello' }], 'conversation-1')
+        expect(params.session_id).toBe('conversation-1')
         expect(params).not.toHaveProperty('cache_control')
-        expect(params.messages).toEqual([
-            { role: 'system', content: cached('sys') },
-            { role: 'user', content: cached('earlier') },
-            { role: 'assistant', content: 'answer' },
-            { role: 'user', content: 'memory' },
-            { role: 'user', content: cached('now') },
-        ])
     })
 
     test('leaves other models untouched', async () => {

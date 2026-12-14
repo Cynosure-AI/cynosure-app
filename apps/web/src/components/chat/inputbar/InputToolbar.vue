@@ -6,19 +6,21 @@ import { useAgentDefinitionsStore } from "../../../stores/agent-definitions.stor
 import { useProviderStore } from "../../../stores/provider.store";
 import { useWhisper } from "../../../composables/useWhisper";
 import { Icon } from "@iconify/vue";
+import BaseButton from "../../shared/BaseButton.vue";
+import IconButton from "../../shared/IconButton.vue";
 import HoverTooltip from "../../shared/HoverTooltip.vue";
 import ProviderModelSelect from "../../shared/ProviderModelSelect.vue";
+import MenuItem from "../../shared/MenuItem.vue";
 import SplitButton from "../../shared/SplitButton.vue";
 import ChatOptionsMenu from "./ChatOptionsMenu.vue";
 import ThinkingModeButton from "./ThinkingModeButton.vue";
 import PermissionModeSelect from "./PermissionModeSelect.vue";
-import ModelSelectorModal from "../modals/ModelSelectorModal.vue";
 import MediaSettingsButton from "./MediaSettingsButton.vue";
 import type { MediaGenerationSettings } from '@shared/types';
+import type { ChatOptionsPanel } from '../../../composables/useComposerChips';
 import {
   modelPricingSummary,
 } from "../../../utils/model-pricing";
-import { shortModelLabel } from "../../../utils/model-label";
 
 const props = defineProps<{
   canSend: boolean;
@@ -49,7 +51,19 @@ const prefs = usePreferencesStore();
 const agentDefs = useAgentDefinitionsStore();
 const providerStore = useProviderStore();
 
-const showModelModal = ref(false);
+const optionsMenuRef = ref<InstanceType<typeof ChatOptionsMenu> | null>(null);
+function openOptions(panel: ChatOptionsPanel, toolNamespace?: string): void {
+  optionsMenuRef.value?.openPanel(panel, toolNamespace);
+}
+
+const modelSelectRef = ref<InstanceType<typeof ProviderModelSelect> | null>(null);
+function openModelPicker(): void {
+  modelSelectRef.value?.show();
+}
+defineExpose({ openOptions, openModelPicker });
+
+// A tap also counts as hovering, which would leave the details open after choosing a model.
+const touchOnly = window.matchMedia?.("(hover: none)").matches ?? false;
 const modelDropdownOpen = ref(false);
 
 const selectedAgent = computed(() =>
@@ -126,11 +140,6 @@ const formattedMediaCosts = computed(() => pricingSummary.value.mediaRows);
 const formattedExtraCosts = computed(() => pricingSummary.value.extraRows);
 const formattedSkuCosts = computed(() => pricingSummary.value.skuRows);
 
-const mobileModelLabel = computed(() => {
-  const model = chatStore.resolvedModelProvider?.model;
-  return model ? shortModelLabel(model) : "Default";
-});
-
 // While a run is active, one button slot shows Stop until the user starts a message, then Queue.
 const showCancelButton = computed(() => chatStore.activeConversationHasRunningInstance && !props.hasInput);
 const showQueueButton = computed(() => props.isRunning && props.hasInput && !props.editingQueue);
@@ -200,6 +209,7 @@ async function toggleMic(): Promise<void> {
   <div class="flex items-center gap-1 px-2 pb-2 pt-0.5">
     <!-- Left: action buttons -->
     <ChatOptionsMenu
+      ref="optionsMenuRef"
       @attach="emit('attach')"
       @browse-library="emit('browseLibrary')"
       @browse-memories="emit('browseMemories')"
@@ -224,34 +234,20 @@ async function toggleMic(): Promise<void> {
 
     <ThinkingModeButton v-if="currentProviderId" />
 
-    <!-- Mobile: provider/model selector as a button that opens a modal -->
-    <button
-      v-if="currentProviderId"
-      class="chat-model-select-trigger lg:hidden max-w-44 flex items-center gap-1 px-2 py-1.5 text-theme-300 hover:text-theme-100 transition-colors shrink min-w-0"
-      aria-label="Select provider and model"
-      @click="showModelModal = true"
-    >
-      <span class="truncate text-xs">{{ mobileModelLabel }}</span>
-
-      <Icon
-        icon="lucide:chevron-down"
-        class="h-3.5 w-3.5 text-ink-muted shrink-0"
-      />
-    </button>
-
-    <!-- Provider / Model selector (desktop only, right-aligned) -->
+    <!-- Provider / Model selector, with the details of the current model on hover -->
     <div
       v-if="currentProviderId"
-      class="hidden lg:flex items-center gap-1 shrink-0"
+      class="min-w-0 max-lg:max-w-44 max-lg:[&_button]:gap-1 max-lg:[&_button]:px-2 max-lg:[&_button]:text-xs max-lg:[&_button>img]:hidden"
     >
-      <!-- Model cost indicator -->
       <HoverTooltip
         placement="above"
         :max-width="280"
-        :disabled="modelDropdownOpen"
+        :disabled="modelDropdownOpen || touchOnly"
+        block
       >
-        <div class="w-56">
+        <div class="min-w-0 grow lg:w-56">
           <ProviderModelSelect
+            ref="modelSelectRef"
             :model-types="['llm', 'image', 'video', 'transcription']"
             :provider-id="selectedProviderIdForSelector"
             :model-value="selectedModelForSelector"
@@ -260,17 +256,14 @@ async function toggleMic(): Promise<void> {
             :default-label="agentDefaultLabel"
             default-tag="Default"
             placeholder="Select provider/model"
-            max-height="max-h-96"
-            dropdown-width="min-w-full"
-            :drop-up="true"
+            aria-label="Model"
+            placement="above"
             align="center"
-            size="sm"
-            :bare-trigger="true"
+            bare
             @change="onModelProviderOverride"
             @open-change="modelDropdownOpen = $event"
           />
         </div>
-
 
         <template #content>
           <div class="space-y-2">
@@ -359,17 +352,12 @@ async function toggleMic(): Promise<void> {
       v-if="prefs.whisperEnabled && voiceInputUnavailable"
       placement="above"
     >
-      <button
-        class="p-1.5 text-ink-faint rounded-lg shrink-0 cursor-not-allowed"
+      <IconButton
+        icon="mdi:microphone-off"
+        label="Voice input (requires model download)"
         title="Voice input"
         disabled
-        aria-label="Voice input (requires model download)"
-      >
-        <Icon
-          icon="mdi:microphone-off"
-          class="h-4 w-4"
-        />
-      </button>
+      />
       <template #content>
         <div class="flex items-start gap-2">
           <Icon
@@ -389,9 +377,9 @@ async function toggleMic(): Promise<void> {
         class="relative p-1.5 rounded-lg transition-all duration-300 shrink-0"
         :class="
           whisperStatus === 'recording'
-            ? 'bg-red-600 text-white hover:bg-red-500 animate-pulse shadow-[0_0_12px_rgba(239,68,68,0.5)]'
+            ? 'bg-status-danger-solid text-white hover:brightness-110 animate-pulse shadow-[0_0_12px] shadow-status-danger/50'
             : whisperStatus === 'transcribing'
-              ? 'bg-amber-500/20 text-status-warning shadow-[0_0_16px_rgba(245,158,11,0.4)] animate-whisper-glow cursor-wait'
+              ? 'bg-status-warning/20 text-status-warning animate-whisper-glow cursor-wait'
               : whisperStatus === 'loading'
                 ? 'text-status-warning cursor-wait'
                 : 'text-ink-muted hover:text-theme-300'
@@ -441,7 +429,7 @@ async function toggleMic(): Promise<void> {
         <!-- Transcribing badge with animated dots -->
         <span
           v-if="whisperStatus === 'transcribing'"
-          class="absolute -top-1.5 -right-1.5 flex h-4 min-w-14 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[9px] font-bold text-black tracking-wide"
+          class="absolute -top-1.5 -right-1.5 flex h-4 min-w-14 items-center justify-center rounded-full bg-status-warning px-1.5 text-[11px] font-bold text-theme-950 tracking-wide"
         >
           <span class="inline-flex">
             <span class="animate-dot1">.</span>
@@ -452,24 +440,19 @@ async function toggleMic(): Promise<void> {
       </button>
     </div>
 
-    <button
+    <IconButton
       v-if="editingQueue"
-      class="p-1.5 text-ink-secondary hover:text-theme-100 rounded-lg transition-colors"
+      icon="lucide:x"
+      label="Cancel queued message edit"
       title="Cancel edit"
-      aria-label="Cancel queued message edit"
       @click="emit('cancelEdit')"
-    >
-      <Icon
-        icon="lucide:x"
-        class="h-4 w-4"
-      />
-    </button>
+    />
 
     <!-- Stop and Queue share a slot: typing turns Stop into Queue, clearing the input brings Stop back. -->
     <button
       v-if="showCancelButton"
       type="button"
-      class="group/stop inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-red-500/45 bg-red-500/10 px-2.5 text-red-700 transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400/70 dark:border-red-500/70 dark:bg-red-500/25 dark:text-red-100"
+      class="group/stop inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-status-danger/50 bg-status-danger/15 px-2.5 text-status-danger transition-colors hover:border-status-danger-solid hover:bg-status-danger-solid hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-status-danger/70"
       title="Stop the current response"
       aria-label="Stop current response"
       @click="onCancelClick"
@@ -479,7 +462,7 @@ async function toggleMic(): Promise<void> {
       <span class="flex h-4 w-4 items-center justify-center">
         <Icon
           icon="mdi:square-rounded"
-          class="h-3.5 w-3.5 text-red-600 transition-colors group-hover/stop:text-white dark:text-red-400"
+          class="h-3.5 w-3.5"
         />
       </span>
       <span class="hidden sm:inline text-xs font-medium">Stop</span>
@@ -501,67 +484,41 @@ async function toggleMic(): Promise<void> {
         class="h-4 w-4"
       />
       <span class="hidden sm:inline text-xs font-medium">Queue</span>
-      <template #menu="{ close }">
-        <button
-          type="button"
-          class="flex w-64 items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-theme-800 focus:outline-none focus-visible:bg-theme-800"
-          role="menuitem"
-          @click="close(); steerCurrentRun()"
+      <template #menu>
+        <MenuItem
+          icon="lucide:corner-up-left"
+          description="Interrupt the current response and redirect it with this message."
+          @select="steerCurrentRun"
         >
-          <Icon
-            icon="lucide:corner-up-left"
-            class="mt-0.5 h-4 w-4 shrink-0 text-accent-fg"
-          />
-          <span>
-            <span class="block text-xs font-medium text-theme-100">Steer current run</span>
-            <span class="mt-0.5 block text-[11px] leading-4 text-ink-secondary">Interrupt the current response and redirect it with this message.</span>
-          </span>
-        </button>
+          Steer current run
+        </MenuItem>
       </template>
     </SplitButton>
 
-    <button
+    <BaseButton
       v-if="!isRunning || editingQueue"
-      type="button"
+      variant="primary"
+      size="sm"
+      :icon="editingQueue ? 'lucide:check' : 'lucide:send-horizontal'"
+      class="shrink-0"
       :disabled="!canSend"
-      class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg accent-action bg-accent-600 px-2.5 text-accent-on transition-colors hover:bg-accent-500 disabled:cursor-not-allowed disabled:bg-theme-700 disabled:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-300"
       :title="editingQueue ? 'Save queued message' : 'Send message'"
       :aria-label="editingQueue ? 'Save queued message' : 'Send message'"
       @click="queueMessage"
     >
-      <Icon
-        :icon="editingQueue ? 'lucide:check' : 'lucide:send-horizontal'"
-        class="h-4 w-4"
-      />
-      <span class="hidden sm:inline text-xs font-medium">{{ editingQueue ? 'Save' : 'Send' }}</span>
-    </button>
+      <span class="hidden sm:inline">{{ editingQueue ? 'Save' : 'Send' }}</span>
+    </BaseButton>
   </div>
-
-  <ModelSelectorModal v-model="showModelModal" />
 </template>
 
 <style scoped>
-.chat-model-select-trigger,
-.chat-model-select-trigger:hover,
-.chat-model-select-trigger:focus,
-.chat-model-select-trigger:focus-visible {
-  background: transparent !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-}
-
-.chat-model-select-trigger:focus-visible {
-  text-decoration: underline;
-}
-
 @keyframes whisper-glow {
   0%,
   100% {
-    box-shadow: 0 0 8px rgba(245, 158, 11, 0.3);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--color-status-warning) 30%, transparent);
   }
   50% {
-    box-shadow: 0 0 20px rgba(245, 158, 11, 0.6);
+    box-shadow: 0 0 20px color-mix(in srgb, var(--color-status-warning) 60%, transparent);
   }
 }
 .animate-whisper-glow {

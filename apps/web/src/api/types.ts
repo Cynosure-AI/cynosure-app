@@ -1,4 +1,4 @@
-import type { AvatarConfig, AvatarSource, ChatEvent, ConversationExecutionConfig } from '@shared/types'
+import type { AvatarConfig, AvatarSource, ChatEvent, ConversationExecutionConfig, MediaItem } from '@shared/types'
 
 // ── Provider / Chat ─────────────────────────────────────────────────────────
 
@@ -53,6 +53,8 @@ export interface ModelPricingTier {
 export interface ModelListItem {
     id: string
     name?: string
+    /** `2026-11-18`, or `2026-11` when the day is not known. */
+    releasedAt?: string
     contextLength?: number
     inputModalities?: string[]
     outputModalities?: string[]
@@ -299,12 +301,7 @@ export interface SubAgentAssignment {
 
 export type ActivityKind = 'instance' | 'media' | 'cron' | 'memory' | 'chat' | 'channels' | 'dream'
 
-export interface ActivityMediaItem {
-    href: string
-    label: string
-    kind: 'file' | 'image' | 'video' | 'audio'
-    ext: string
-}
+export type ActivityMediaItem = MediaItem
 
 export interface ConversationUpload {
     id: string

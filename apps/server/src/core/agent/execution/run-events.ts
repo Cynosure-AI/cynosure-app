@@ -57,7 +57,7 @@ export class RunEvents {
             contextWindow: this.config.contextWindow,
             cancelled: extra.cancelled === true,
             model: typeof extra.model === 'string' ? extra.model : undefined,
-            usage: extra.usage as { promptTokens: number; completionTokens: number; totalTokens: number } | undefined,
+            usage: extra.usage as { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadTokens?: number } | undefined,
             contextTokens: typeof extra.contextTokens === 'number' ? extra.contextTokens : undefined,
             images: Array.isArray(extra.images) ? extra.images as string[] : undefined,
         })

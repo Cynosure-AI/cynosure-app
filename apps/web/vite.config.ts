@@ -2,13 +2,15 @@ import { resolve } from 'path'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
+import { bundledIcons } from './vite/bundled-icons'
+import { themeBoot } from './vite/theme-boot'
 
 const apiProxyTarget = process.env.CYNOSURE_API_PROXY_TARGET || 'http://localhost:3099'
 const wsProxyTarget = process.env.CYNOSURE_WS_PROXY_TARGET || apiProxyTarget.replace(/^http/, 'ws')
 const hasNodeWebStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage') !== undefined
 
 export default defineConfig({
-  plugins: [tailwindcss(), vue()],
+  plugins: [tailwindcss(), vue(), bundledIcons(), themeBoot()],
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),

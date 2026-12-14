@@ -3,7 +3,11 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../../api/client'
 import type { MemoryFileSearchResult, MemoryFolder, ProjectFileContent } from '../../../api/types'
+import SelectField from '../../shared/SelectField.vue'
+import TextField from '../../shared/TextField.vue'
+import BaseButton from '../../shared/BaseButton.vue'
 import ModalDialog from '../../shared/ModalDialog.vue'
+import type { SelectOption } from '../../shared/select'
 import { documentTypeStyle } from '../../../utils/document-types'
 import { formatBytes } from '../../../utils/format-bytes'
 import { formatRelativeTime } from '../../../utils/project-format'
@@ -32,12 +36,18 @@ const selected = ref(new Map<string, MemoryFileSearchResult>())
 const loading = ref(false)
 const adding = ref(false)
 const error = ref('')
-const searchInput = ref<HTMLInputElement | null>(null)
+const searchInput = ref<InstanceType<typeof TextField> | null>(null)
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 let requestSequence = 0
 
 const unavailableIds = computed(() => new Set(props.alreadySelectedIds || []))
-const folderOptions = computed(() => props.folders.filter(folder => !folder.isUncategorized))
+const folderOptions = computed<SelectOption[]>(() => [
+  { value: '', label: 'All folders' },
+  ...props.folders.filter(folder => !folder.isUncategorized).map(folder => ({
+    value: folder.id,
+    label: `${'\u00a0\u00a0'.repeat(folder.depth ?? 0)}${folder.name}`,
+  })),
+])
 const isSearching = computed(() => Boolean(query.value.trim()))
 
 /** The composer source id; lets the draft skip files it already holds. */
@@ -71,7 +81,7 @@ async function load(): Promise<void> {
   } catch (err) {
     if (sequence !== requestSequence) return
     results.value = []
-    error.value = err instanceof Error ? err.message : 'Could not load memories'
+    error.value = err instanceof Error ? err.message : 'Could not load memory documents'
   } finally {
     if (sequence === requestSequence) loading.value = false
   }
@@ -137,7 +147,7 @@ watch([folderId, searchContents], () => { if (props.show) void load() })
 <template>
   <ModalDialog
     :show="show"
-    title="Attach From Memories"
+    title="Attach From Memory"
     icon="lucide:brain"
     max-width="max-w-2xl"
     max-height="max-h-[82vh]"
@@ -145,45 +155,27 @@ watch([folderId, searchContents], () => { if (props.show) void load() })
   >
     <div class="flex h-[min(62vh,600px)] min-h-80 flex-col gap-3">
       <div class="flex shrink-0 flex-wrap items-center gap-2">
-        <label class="relative min-w-48 flex-1">
-          <span class="sr-only">Search memory files</span>
-          <Icon
-            icon="lucide:search"
-            class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-          />
-          <input
-            ref="searchInput"
-            v-model="query"
-            type="search"
-            :placeholder="searchContents ? 'Describe what the document is about…' : 'Search by file or folder name…'"
-            class="w-full rounded-lg border border-theme-700 bg-theme-800 py-2.5 pl-9 pr-3 text-sm text-theme-100 outline-none placeholder:text-ink-muted focus:border-accent-500"
-            @keydown.ctrl.enter.prevent="addSelected"
-            @keydown.meta.enter.prevent="addSelected"
-          >
-        </label>
-        <label class="shrink-0">
-          <span class="sr-only">Memory folder</span>
-          <select
-            v-model="folderId"
-            class="max-w-48 rounded-lg border border-theme-700 bg-theme-800 px-2.5 py-2.5 text-sm text-theme-100 outline-none focus:border-accent-500"
-          >
-            <option value="">
-              All memories
-            </option>
-            <option
-              v-for="folder in folderOptions"
-              :key="folder.id"
-              :value="folder.id"
-            >
-              {{ '  '.repeat(folder.depth ?? 0) }}{{ folder.name }}
-            </option>
-          </select>
-        </label>
+        <TextField
+          ref="searchInput"
+          v-model="query"
+          type="search"
+          aria-label="Search memory files"
+          :placeholder="searchContents ? 'Describe what the document is about…' : 'Search by file or folder name…'"
+          class="min-w-48 flex-1"
+          @keydown.ctrl.enter.prevent="addSelected"
+          @keydown.meta.enter.prevent="addSelected"
+        />
+        <SelectField
+          v-model="folderId"
+          :options="folderOptions"
+          aria-label="Memory folder"
+          class="w-44"
+        />
         <button
           type="button"
           role="switch"
           :aria-checked="searchContents"
-          class="flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-2.5 text-sm transition-colors"
+          class="flex shrink-0 items-center gap-1.5 h-9 rounded-lg border px-3 text-sm transition-colors"
           :class="searchContents ? 'border-accent-500 bg-accent-500/10 text-accent-fg' : 'border-theme-700 bg-theme-800 text-theme-300 hover:border-theme-600'"
           title="Search inside indexed documents by meaning instead of by name"
           @click="searchContents = !searchContents"
@@ -199,12 +191,12 @@ watch([folderId, searchContents], () => { if (props.show) void load() })
       <div
         v-if="error"
         role="alert"
-        class="shrink-0 whitespace-pre-line rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300"
+        class="shrink-0 whitespace-pre-line rounded-lg border border-status-danger/30 bg-status-danger/10 px-3 py-2 text-sm text-status-danger"
       >
         {{ error }}
       </div>
 
-      <p class="shrink-0 px-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+      <p class="shrink-0 px-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">
         {{ isSearching ? (searchContents ? 'Best matches' : 'Results') : 'Recently changed' }}
       </p>
 
@@ -216,7 +208,7 @@ watch([folderId, searchContents], () => { if (props.show) void load() })
           <Icon
             icon="lucide:loader-circle"
             class="mr-2 h-4 w-4 animate-spin"
-          /> {{ isSearching ? 'Searching…' : 'Loading memories…' }}
+          /> {{ isSearching ? 'Searching…' : 'Loading documents…' }}
         </div>
         <div
           v-else-if="!results.length"
@@ -274,7 +266,7 @@ watch([folderId, searchContents], () => { if (props.show) void load() })
               />
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-sm text-theme-100">{{ file.fileName }}</span>
-                <span class="flex min-w-0 items-center gap-1 text-[11px] text-ink-muted">
+                <span class="flex min-w-0 items-center gap-1 text-xs text-ink-muted">
                   <Icon
                     icon="lucide:folder"
                     class="h-3 w-3 shrink-0"
@@ -285,15 +277,15 @@ watch([folderId, searchContents], () => { if (props.show) void load() })
               </span>
               <span
                 v-if="file.similarity !== undefined"
-                class="shrink-0 text-[11px] tabular-nums text-ink-muted"
+                class="shrink-0 text-xs tabular-nums text-ink-muted"
               >{{ Math.round(file.similarity * 100) }}%</span>
               <span
                 v-if="unavailableReason(file)"
-                class="shrink-0 text-[11px] text-ink-muted"
+                class="shrink-0 text-xs text-ink-muted"
               >{{ unavailableReason(file) }}</span>
               <span
                 v-else-if="statusLabel(file)"
-                class="shrink-0 rounded-full bg-theme-800 px-2 py-0.5 text-[10px] text-ink-muted"
+                class="shrink-0 rounded-full bg-theme-800 px-2 py-0.5 text-[11px] text-ink-muted"
               >{{ statusLabel(file) }}</span>
             </button>
           </li>
@@ -307,21 +299,16 @@ watch([folderId, searchContents], () => { if (props.show) void load() })
           v-if="selected.size"
           class="mr-auto text-xs text-ink-muted"
         >{{ selected.size }} selected</span>
-        <button
-          type="button"
-          class="rounded-lg border border-theme-700 px-4 py-2 text-sm text-theme-300 hover:bg-theme-800"
-          @click="emit('close')"
-        >
+        <BaseButton @click="emit('close')">
           Cancel
-        </button>
-        <button
-          type="button"
+        </BaseButton>
+        <BaseButton
+          variant="primary"
           :disabled="!selected.size || adding"
-          class="rounded-lg accent-action bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on disabled:opacity-50"
           @click="addSelected"
         >
           {{ adding ? 'Attaching…' : selected.size > 1 ? `Attach ${selected.size} files` : 'Attach' }}
-        </button>
+        </BaseButton>
       </div>
     </template>
   </ModalDialog>

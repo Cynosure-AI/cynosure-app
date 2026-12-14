@@ -16,7 +16,10 @@ interface FileEntry {
     name: string;
     path: string;
     type: 'file' | 'directory' | 'symlink' | 'other';
-    size: number;
+    /** Content size in bytes. Directories only have one when it was computed recursively. */
+    size?: number;
+    /** Direct children of a directory, including ones that listings exclude. */
+    itemCount?: number;
     modified: string;
 }
 
@@ -25,6 +28,7 @@ interface TreeEntry {
     path: string;
     type: FileEntry['type'];
     size?: number;
+    itemCount?: number;
     children?: TreeEntry[];
     /** Children left out once the listing reached its entry limit. */
     omittedChildren?: number;
@@ -144,15 +148,23 @@ async function toFileEntry(fullPath: string, name = path.basename(fullPath)): Pr
         name,
         path: fullPath,
         type: entryType(stats),
-        size: stats.size,
+        // A directory's stat size is filesystem bookkeeping (0 for small NTFS folders), not its content size.
+        ...(stats.isDirectory() ? {} : { size: stats.size }),
         modified: stats.mtime.toISOString(),
     };
+}
+
+/** Add the child count to a directory, so an empty one can be told apart. Unreadable directories get none. */
+async function withItemCount<T extends Pick<FileEntry, 'path' | 'type' | 'itemCount'>>(entry: T): Promise<T> {
+    if (entry.type !== 'directory') return entry;
+    try { return { ...entry, itemCount: (await fs.readdir(entry.path)).length }; }
+    catch { return entry; }
 }
 
 function sortEntries(entries: FileEntry[], sortBy: SortBy = 'name'): FileEntry[] {
     return entries.sort((a, b) => {
         if (a.type !== b.type) return a.type === 'directory' ? -1 : b.type === 'directory' ? 1 : 0;
-        if (sortBy === 'size') return b.size - a.size || a.name.localeCompare(b.name);
+        if (sortBy === 'size') return (b.size ?? 0) - (a.size ?? 0) || a.name.localeCompare(b.name);
         if (sortBy === 'modified') return b.modified.localeCompare(a.modified) || a.name.localeCompare(b.name);
         return a.name.localeCompare(b.name);
     });
@@ -209,8 +221,13 @@ async function buildTree(dir: string, depth: number, excludePatterns: string[], 
     const queue: Array<{ node: TreeEntry; depth: number }> = info.type === 'directory' ? [{ node: tree, depth }] : [];
     while (queue.length) {
         const { node, depth: remaining } = queue.shift()!;
-        if (remaining <= 0) continue;
-        const children = (await fs.readdir(node.path, { withFileTypes: true }))
+        if (remaining <= 0) {
+            Object.assign(node, await withItemCount(node));
+            continue;
+        }
+        const dirents = await fs.readdir(node.path, { withFileTypes: true });
+        node.itemCount = dirents.length;
+        const children = dirents
             .sort((a, b) => a.name.localeCompare(b.name))
             .filter(child => !shouldExclude(child.name, path.join(node.path, child.name), excludePatterns));
         node.children = [];
@@ -685,9 +702,9 @@ export function makeFileTools(): ToolDefinition[] {
             z.object({ path: pathField.optional() }), true, false,
             async ({ path: inputPath }) => {
                 if (inputPath === undefined) return jsonResult({ allowedDirectories: listEffectiveFileAccessRoots() });
-                return jsonResult(await toFileEntry(await resolveAllowedPath(inputPath)));
+                return jsonResult(await withItemCount(await toFileEntry(await resolveAllowedPath(inputPath))));
             }),
-        define('directory_list', `List a directory or return a tree. Common dependency, build, and cache folders are excluded. Returns at most ${DEFAULT_LIST_LIMIT} entries by default (maxEntries up to ${MAX_LIST_LIMIT}); a tree keeps upper levels complete and marks cut directories with omittedChildren. To find something specific, prefer file_search or file_grep.`,
+        define('directory_list', `List a directory or return a tree. Common dependency, build, and cache folders are excluded. Returns at most ${DEFAULT_LIST_LIMIT} entries by default (maxEntries up to ${MAX_LIST_LIMIT}); a tree keeps upper levels complete and marks cut directories with omittedChildren. Directories report itemCount, their number of direct children (including excluded ones); set includeSizes for their total size. To find something specific, prefer file_search or file_grep.`,
             z.object({
                 path: pathField,
                 tree: z.boolean().optional(),
@@ -706,8 +723,8 @@ export function makeFileTools(): ToolDefinition[] {
                     return textResult(JSON.stringify(result.tree, null, 2) + note);
                 }
                 const entries = await readDirectoryEntries(absPath, includeSizes ?? false, sortBy);
-                const shown = entries.slice(0, limit);
-                const listed = JSON.stringify(includeSizes ? shown.map(entry => ({ ...entry, sizeHuman: formatBytes(entry.size) })) : shown, null, 2);
+                const shown = await Promise.all(entries.slice(0, limit).map(withItemCount));
+                const listed = JSON.stringify(includeSizes ? shown.map(entry => ({ ...entry, sizeHuman: formatBytes(entry.size ?? 0) })) : shown, null, 2);
                 return textResult(entries.length > limit ? `${listed}\n\n[Showing ${limit} of ${entries.length} entries. Use file_search to find specific names.]` : listed);
             }),
         define('file_search', `Find files and directories by name or path with a case-insensitive pattern. Supports * and ?. Returns one path per line, at most ${DEFAULT_SEARCH_LIMIT} by default (maxResults up to ${MAX_SEARCH_LIMIT}). To search inside files, use file_grep.`,

@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import {
   AGENT_MEMORY_FOLDER_NAME,
@@ -46,7 +46,8 @@ describe('memory folder directories', () => {
         is_uncategorized INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
         auto_memory_excluded INTEGER NOT NULL DEFAULT 0
       );
-      CREATE TABLE memory_file_index (category_id TEXT);
+      CREATE TABLE memory_file_index (category_id TEXT, file_name TEXT);
+      CREATE TABLE projects (memory_folder_id TEXT, archived INTEGER);
       CREATE TABLE agent_memory_folders (category_id TEXT);
     `)
     const memoryRoot = join(dataDir, 'data', 'memories')
@@ -128,7 +129,8 @@ describe('memory folder directories', () => {
         is_uncategorized INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
         auto_memory_excluded INTEGER NOT NULL DEFAULT 0
       );
-      CREATE TABLE memory_file_index (category_id TEXT);
+      CREATE TABLE memory_file_index (category_id TEXT, file_name TEXT);
+      CREATE TABLE projects (memory_folder_id TEXT, archived INTEGER);
       CREATE TABLE agent_memory_folders (category_id TEXT);
     `)
     const memoryRoot = join(dataDir, 'data', 'memories')
@@ -164,8 +166,85 @@ describe('memory folder directories', () => {
     ensureDefaultMemoryFolders(db)
     expect(db.prepare("SELECT COUNT(*) FROM memory_folders WHERE name = 'Existing'").pluck().get()).toBe(0)
     expect(db.prepare("SELECT COUNT(*) FROM memory_folders WHERE name = 'Projects'").pluck().get()).toBe(0)
-    expect(userMemoryFolder()).toBeNull()
+    // Without a User folder, facts stay in an existing People/<name>.
+    expect(userMemoryFolder('Andi')).toBe('User')
+    mkdirSync(join(memoryRoot, 'People', 'Andi'), { recursive: true })
+    expect(userMemoryFolder('Andi')).toBe('People/Andi')
 
     db.close()
+  })
+
+  describe('folders moved outside the app', () => {
+    let db: Database.Database
+    let memoryRoot: string
+
+    beforeEach(() => {
+      db = new Database(':memory:')
+      db.exec(`
+        CREATE TABLE memory_folders (
+          id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+          directory_path TEXT NOT NULL UNIQUE, sort_order INTEGER NOT NULL DEFAULT 0,
+          is_uncategorized INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
+          auto_memory_excluded INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE memory_file_index (category_id TEXT, file_name TEXT);
+        CREATE TABLE agent_memory_folders (category_id TEXT);
+      `)
+      memoryRoot = join(dataDir, 'data', 'memories')
+      mkdirSync(memoryRoot, { recursive: true })
+      db.prepare("INSERT INTO memory_folders (id, name, directory_path, is_uncategorized, created_at) VALUES ('uncategorized', 'Uncategorized', ?, 1, 0)").run(memoryRoot)
+    })
+    afterEach(() => { db.close() })
+
+    function addFolder(folderPath: string, files: string[] = []): string {
+      const row = ensureMemoryFolderPath(db, folderPath)
+      for (const file of files) {
+        writeFileSync(join(row.directory_path, file), file)
+        db.prepare('INSERT INTO memory_file_index VALUES (?, ?)').run(row.id, file)
+      }
+      return row.id
+    }
+    const pathOf = (id: string) => {
+      const row = db.prepare('SELECT directory_path FROM memory_folders WHERE id = ?').get(id) as { directory_path: string } | undefined
+      return row && relative(memoryRoot, row.directory_path).split(sep).join('/')
+    }
+
+    test('keep their identity, index and subfolders when moved and renamed', () => {
+      const projects = addFolder('Projects')
+      const acme = addFolder('Projects/Acme', ['Architecture.md', 'Decisions.md'])
+      const notes = addFolder('Projects/Acme/Notes')
+      mkdirSync(join(memoryRoot, 'Work'))
+      renameSync(join(memoryRoot, 'Projects', 'Acme'), join(memoryRoot, 'Work', 'Acme Relaunch'))
+
+      syncMemoryFoldersFromFolders(db)
+
+      expect(pathOf(acme)).toBe('Work/Acme Relaunch')
+      expect(pathOf(notes)).toBe('Work/Acme Relaunch/Notes')
+      expect(pathOf(projects)).toBe('Projects')
+      expect(db.prepare('SELECT COUNT(*) FROM memory_file_index WHERE category_id = ?').pluck().get(acme)).toBe(2)
+      expect(db.prepare('SELECT COUNT(*) FROM memory_folders').pluck().get()).toBe(5)
+    })
+
+    test('are not confused with a new folder of the same name but other files', () => {
+      const old = addFolder('Topics/Cooking', ['Pasta.md'])
+      rmSync(join(memoryRoot, 'Topics', 'Cooking'), { recursive: true })
+      mkdirSync(join(memoryRoot, 'Areas', 'Cooking'), { recursive: true })
+
+      syncMemoryFoldersFromFolders(db)
+
+      expect(pathOf(old)).toBeUndefined()
+      expect(db.prepare("SELECT COUNT(*) FROM memory_folders WHERE name = 'Cooking'").pluck().get()).toBe(1)
+    })
+
+    test('are not guessed when several new folders could be the moved one', () => {
+      const old = addFolder('Topics/Notes')
+      rmSync(join(memoryRoot, 'Topics', 'Notes'), { recursive: true })
+      mkdirSync(join(memoryRoot, 'Areas', 'Notes'), { recursive: true })
+      mkdirSync(join(memoryRoot, 'People', 'Notes'), { recursive: true })
+
+      syncMemoryFoldersFromFolders(db)
+
+      expect(pathOf(old)).toBeUndefined()
+    })
   })
 })

@@ -1,20 +1,32 @@
 <script setup lang="ts">
+/**
+ * Chooses a provider and model, for every kind of model: chat, media,
+ * transcription, embedding and reranking. Rows show what a model costs and can
+ * do; the list can be filtered by type and price, and sorted.
+ */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { LLMProviderConfig, ModelListItem, ModelListType } from "../../api/types";
-import CustomSelect, {
-  type SelectOption,
-  type SelectOptionGroup,
-  type SelectSize,
-} from "./CustomSelect.vue";
+import SelectField from "./SelectField.vue";
+import ModelListFilters from "./model-picker/ModelListFilters.vue";
+import ModelOptionDetails from "./model-picker/ModelOptionDetails.vue";
+import ModelOptionRow from "./model-picker/ModelOptionRow.vue";
+import type { SelectOption, SelectOptionGroup } from "./select";
 import { useProviderStore } from "../../stores/provider.store";
 import { api } from "../../api/client";
 import { wsConnected } from "../../api/http";
 import { useProviderLogos } from "../../composables/useProviderLogos";
-import { SK_PROVIDER_MODEL_FAVORITES } from "../../utils/storage-keys";
+import { SK_MODEL_SORT, SK_PROVIDER_MODEL_FAVORITES } from "../../utils/storage-keys";
+import { pricingTooltipLines } from "../../utils/model-pricing";
 import {
-  compactPricingTag,
-  pricingTooltipLines,
-} from "../../utils/model-pricing";
+  compareModels,
+  formatReleaseDate,
+  isFreeToUse,
+  modelPrice,
+  modelTitle,
+  runsLocally,
+  type ModelRowData,
+  type ModelSort,
+} from "../../utils/model-summary";
 import { shortModelLabel } from "../../utils/model-label";
 
 interface ProviderModelSelection {
@@ -43,16 +55,15 @@ const props = withDefaults(
     defaultTag?: string;
     defaultIcon?: string;
     leadingSelections?: ProviderModelSelection[];
-    providerDefaultLabel?: string;
+    /** Marked as recommended and listed first in its provider. */
+    recommendedModel?: string;
     includeProviderDefault?: boolean;
     placeholder?: string;
-    maxHeight?: string;
-    filterable?: boolean;
-    dropUp?: boolean;
-    align?: "left" | "center" | "right";
-    dropdownWidth?: string;
-    size?: SelectSize;
-    bareTrigger?: boolean;
+    /** Looks like text instead of a field, for toolbars. */
+    bare?: boolean;
+    placement?: "below" | "above";
+    align?: "start" | "center" | "end";
+    disabled?: boolean;
     onlyShowAvailableModels?: boolean;
     /** Omit providers that finished loading without any models of the requested type. */
     hideEmptyProviders?: boolean;
@@ -66,16 +77,12 @@ const props = withDefaults(
     defaultTag: undefined,
     defaultIcon: "lucide:settings",
     leadingSelections: () => [],
-    providerDefaultLabel: "Use provider default",
+    recommendedModel: undefined,
     includeProviderDefault: true,
     placeholder: "Select provider/model…",
-    maxHeight: "max-h-80",
-    filterable: true,
-    dropUp: false,
-    align: "left",
-    dropdownWidth: "w-full",
-    size: "sm",
-    bareTrigger: false,
+    bare: false,
+    placement: "below",
+    align: "start",
     onlyShowAvailableModels: false,
     hideEmptyProviders: false,
     refreshKey: 0,
@@ -90,6 +97,8 @@ const emit = defineEmits<{
 }>();
 
 const providerStore = useProviderStore();
+const field = ref<{ show: () => void } | null>(null);
+defineExpose({ show: () => field.value?.show() });
 const { logoUrl } = useProviderLogos();
 
 const sharedModelCache = new Map<string, {
@@ -144,33 +153,12 @@ function favoriteKey(
   return `${modelType}:${providerId}:${model}`;
 }
 
-function modelId(model: string | ModelListItem): string {
-  return typeof model === "string" ? model : model.id;
-}
-
-function pricingTag(model: ModelListItem): string | undefined {
-  return compactPricingTag(model);
-}
-
-function pricingTooltip(model: ModelListItem): string | undefined {
-  const lines = pricingTooltipLines(model);
-  return lines.length ? lines.join("\n") : undefined;
-}
-
-function pricingTagVariant(model: ModelListItem): SelectOption['tagVariant'] {
-  const output = (model.outputModalities || []).map((item) => item.toLowerCase());
-  if (output.includes('decisions')) return 'rose';
-  if (output.includes('transcription')) return 'blue';
-  if (output.includes('video')) return 'amber';
-  if (output.includes('image')) return 'green';
-  return 'default';
-}
-
 function mergeModelItems(existing: ModelListItem, incoming: ModelListItem): ModelListItem {
   return {
     ...existing,
     ...incoming,
     name: incoming.name || existing.name,
+    releasedAt: incoming.releasedAt ?? existing.releasedAt,
     contextLength: incoming.contextLength ?? existing.contextLength,
     inputModalities: incoming.inputModalities?.length ? incoming.inputModalities : existing.inputModalities,
     outputModalities: incoming.outputModalities?.length ? incoming.outputModalities : existing.outputModalities,
@@ -277,15 +265,13 @@ function favoriteAction(
   modelType = props.modelType,
 ): Pick<
   SelectOption,
-  "actionIconName" | "actionActiveIconName" | "actionActive" | "actionLabel" | "actionData"
+  "actionIconName" | "actionActive" | "actionLabel"
 > {
   const active = isFavorite(providerId, model, modelType);
   return {
     actionIconName: "lucide:star",
-    actionActiveIconName: "lucide:star",
     actionActive: active,
     actionLabel: active ? "Remove from favorites" : "Add to favorites",
-    actionData: { modelType },
   };
 }
 
@@ -302,8 +288,7 @@ function toggleFavorite(option: SelectOption): void {
   // latest persisted list so a stale selector cannot discard another one's
   // recently added (or removed) favorite.
   favoriteModels.value = loadFavoriteModels();
-  const actionData = option.actionData as { modelType?: ModelListType } | undefined;
-  const modelType = actionData?.modelType || optionModelType(selection.providerId, selection.model);
+  const modelType = rowData(option)?.modelType || optionModelType(selection.providerId, selection.model);
   const key = favoriteKey(selection.providerId, selection.model, modelType);
   if (isFavorite(selection.providerId, selection.model, modelType)) {
     favoriteModels.value = favoriteModels.value.filter(
@@ -386,6 +371,7 @@ async function ensureProviderModels(providerId: string, refresh = false): Promis
 function modelHasMetadata(model: ModelListItem): boolean {
   return Boolean(
     model.name ||
+    model.releasedAt ||
     model.contextLength ||
     model.inputModalities?.length ||
     model.outputModalities?.length ||
@@ -435,6 +421,16 @@ const selectedEncoded = computed(() =>
   encode(props.providerId || "", props.modelValue || ""),
 );
 
+/** Name and vendor of a model, also when only the id was saved and not where it is from. */
+function titleOf(id: string, providerId?: string): { name: string; vendor: string } {
+  const lists = providerId ? [providerModels.value[providerId] || []] : Object.values(providerModels.value);
+  for (const models of lists) {
+    const model = models.find((item) => item.id === id);
+    if (model) return modelTitle(id, model.name);
+  }
+  return modelTitle(id);
+}
+
 const selectedTriggerLabel = computed(() => {
   // Leading selections (e.g. "Use agent model") may
   // carry sentinel values like "__agent_model__". Always show their friendly
@@ -445,34 +441,107 @@ const selectedTriggerLabel = computed(() => {
   );
   if (leadingMatch) return leadingMatch.label;
 
-  if (props.modelValue) return shortModelLabel(props.modelValue);
+  if (props.modelValue) return titleOf(props.modelValue, props.providerId).name;
 
   if (!props.providerId && props.includeDefault) {
-    return shortModelLabel(props.defaultLabel);
+    return titleOf(props.defaultLabel).name;
   }
 
   if (props.providerId && props.includeProviderDefault) {
     const provider = props.providers.find((item) => item.id === props.providerId);
     if (provider) {
-      return provider.defaultModel ? shortModelLabel(provider.defaultModel) : provider.name;
+      return provider.defaultModel ? titleOf(provider.defaultModel, provider.id).name : provider.name;
     }
   }
 
   return undefined;
 });
 
+const typeFilter = ref<ModelListType | "all">("all");
+const freeOnly = ref(false);
+const sort = ref<ModelSort>(loadSort());
+const filtered = computed(() => typeFilter.value !== "all" || freeOnly.value);
+
+function loadSort(): ModelSort {
+  const saved = localStorage.getItem(SK_MODEL_SORT);
+  return saved === "price" || saved === "context" || saved === "released" ? saved : "name";
+}
+
+watch(sort, (value) => localStorage.setItem(SK_MODEL_SORT, value));
+
+function clearFilters(): void {
+  typeFilter.value = "all";
+  freeOnly.value = false;
+}
+
+function rowData(option: SelectOption | undefined): ModelRowData | undefined {
+  return option?.data as ModelRowData | undefined;
+}
+
+/** Filters ask about models, so rows that are none, such as "Use chat provider", step aside. */
+function matchesFilters(option: SelectOption): boolean {
+  const data = rowData(option);
+  if (!data?.id) return false;
+  return (typeFilter.value === "all" || data.types.includes(typeFilter.value))
+    && (!freeOnly.value || isFreeToUse(data.price));
+}
+
+/** Token prices share one unit, named in the group headings. Other lists name it in each row. */
+const tokenPriceHint = computed(() => {
+  if (typeFilter.value === "all" ? activeModelTypes.value.includes("llm") : typeFilter.value === "llm") return "In / out per 1M tokens";
+  return props.modelType === "embedding" ? "Per 1M tokens" : undefined;
+});
+
+const byName = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+type PickerProvider = (typeof props.providers)[number];
+
+/** What the rows of a model share, wherever they are listed. */
+function modelRow(
+  provider: PickerProvider,
+  id: string,
+  extra: Pick<ModelRowData, "note" | "badge"> & { modelType?: ModelListType } = {},
+): Pick<SelectOption, "imgSrc" | "keywords" | "data"> {
+  const model = (providerModels.value[provider.id] || []).find((item) => item.id === id);
+  const price = modelPrice(model ?? { id }, {
+    local: runsLocally(provider.type, id),
+    sharedUnit: Boolean(tokenPriceHint.value),
+    inputOnly: props.modelType === "embedding",
+  });
+  const types = providerModelTypes.value[provider.id]?.[id] || (extra.modelType ? [extra.modelType] : []);
+  const released = sort.value === "released" ? formatReleaseDate(model?.releasedAt?.slice(0, 7)) : undefined;
+  const data: ModelRowData = { id, types, model, price, released, ...extra };
+  return {
+    imgSrc: logoUrl(provider.type),
+    keywords: [
+      id,
+      provider.name,
+      isFreeToUse(price) ? "free" : "",
+      model?.inputModalities?.includes("image") ? "vision" : "",
+      ...(model ? pricingTooltipLines(model) : []),
+    ].join(" "),
+    data,
+  };
+}
+
 const groups = computed((): SelectOptionGroup[] => {
   const topOptions: SelectOption[] = [];
   const providerById = new Map(
     selectableProviders.value.map((provider) => [provider.id, provider]),
   );
+  const compare = compareModels(sort.value);
+  const sorted = (options: SelectOption[]): SelectOption[] =>
+    sort.value === "name" ? options : [...options].sort((a, b) => compare(rowData(a)!, rowData(b)!));
 
   if (props.includeDefault) {
+    // The default can be a model id or a sentence such as "Use chat provider".
+    const title = /^\S+$/.test(props.defaultLabel) ? titleOf(props.defaultLabel) : { name: props.defaultLabel, vendor: "" };
     topOptions.push({
       value: encode("", ""),
-      label: props.defaultLabel,
+      label: title.name,
       iconName: props.defaultIcon,
-      tag: props.defaultTag,
+      keywords: props.defaultLabel,
+      data: { types: [], badge: props.defaultTag, note: title.vendor || undefined } satisfies ModelRowData,
     });
   }
 
@@ -496,19 +565,18 @@ const groups = computed((): SelectOptionGroup[] => {
           (providerModels.value[favorite.providerId] || []).some((model) => model.id === favorite.model)),
     )
     .map((favorite) => {
-      const provider = providerById.get(favorite.providerId);
-      const model = (providerModels.value[favorite.providerId] || []).find(
-        (item) => item.id === favorite.model,
-      );
-      const costTag = model ? pricingTag(model) : undefined;
+      const provider = providerById.get(favorite.providerId)!;
+      const modelType = favorite.modelType || "llm";
+      const { name, vendor } = titleOf(favorite.model, favorite.providerId);
       return {
         value: encode(favorite.providerId, favorite.model),
-        label: favorite.model,
-        imgSrc: provider ? logoUrl(provider.type) : favorite.imgSrc,
-        tag: costTag,
-        tagVariant: model ? pricingTagVariant(model) : "default" as const,
-        tooltip: model ? pricingTooltip(model) : favorite.tooltip,
-        ...favoriteAction(favorite.providerId, favorite.model, favorite.modelType || "llm"),
+        label: name,
+        ...modelRow(provider, favorite.model, {
+          modelType,
+          // Favorites mix providers, so each row says which one it uses.
+          note: vendor ? `${vendor} · ${provider.name}` : provider.name,
+        }),
+        ...favoriteAction(favorite.providerId, favorite.model, modelType),
       };
     });
 
@@ -522,31 +590,34 @@ const groups = computed((): SelectOptionGroup[] => {
   const providerGroups: SelectOptionGroup[] = visibleProviders.map(
     (provider) => {
       const models = providerModels.value[provider.id] || [];
-      const modelIds = models.map(modelId);
       const isLoading = !!loadingByProvider.value[provider.id];
       const options: SelectOption[] = [];
 
       if (props.includeProviderDefault) {
         options.push({
           value: encode(provider.id, ""),
-          label: `${provider.name}${provider.defaultModel ? ` (${provider.defaultModel})` : ""}`,
-          iconName: "lucide:settings",
-          imgSrc: logoUrl(provider.type),
+          label: provider.defaultModel ? titleOf(provider.defaultModel, provider.id).name : `${provider.name} default`,
+          ...(provider.defaultModel
+            ? modelRow(provider, provider.defaultModel, { badge: "Default", note: `Set in ${provider.name}` })
+            : { imgSrc: logoUrl(provider.type) }),
         });
       }
 
-      if (
-        props.providerId === provider.id &&
-        props.modelValue &&
-        !props.onlyShowAvailableModels &&
-        !modelIds.includes(props.modelValue)
-      ) {
+      // Saved and recommended models stay available when the provider does not list them.
+      const unlisted = props.providerId === provider.id && !props.onlyShowAvailableModels
+        ? [...new Set([props.recommendedModel, props.modelValue])]
+          .filter((id): id is string => Boolean(id) && !models.some((model) => model.id === id))
+        : [];
+      for (const id of unlisted) {
         options.push({
-          value: encode(provider.id, props.modelValue),
-          label: props.modelValue,
-          imgSrc: logoUrl(provider.type),
-          tag: "Current",
-          ...favoriteAction(provider.id, props.modelValue),
+          value: encode(provider.id, id),
+          label: shortModelLabel(id),
+          ...modelRow(provider, id, {
+            modelType: props.modelType,
+            badge: id === props.recommendedModel ? "Recommended" : "Current",
+            note: isLoading ? undefined : "Not in the provider's list",
+          }),
+          ...favoriteAction(provider.id, id),
         });
       }
 
@@ -554,9 +625,9 @@ const groups = computed((): SelectOptionGroup[] => {
         options.push({
           value: encode(provider.id, "__loading__"),
           label: "Loading models…",
-          iconName: "lucide:loader-2",
+          iconName: "lucide:loader-circle",
+          iconClass: "animate-spin text-ink-muted",
           disabled: true,
-          imgSrc: logoUrl(provider.type),
         });
       } else if (!isLoading && models.length === 0) {
         options.push({
@@ -564,37 +635,63 @@ const groups = computed((): SelectOptionGroup[] => {
           label: "No models available",
           iconName: "lucide:circle-off",
           disabled: true,
-          imgSrc: logoUrl(provider.type),
         });
       } else {
-        for (const model of models) {
+        const titles = models.map((model) => modelTitle(model.id, model.name));
+        const sameTitle = new Map<string, number>();
+        for (const { name, vendor } of titles) sameTitle.set(`${vendor}:${name}`, (sameTitle.get(`${vendor}:${name}`) ?? 0) + 1);
+        const rows = models.map((model, index) => {
+          const { name, vendor } = titles[index];
+          const ambiguous = sameTitle.get(`${vendor}:${name}`)! > 1;
           const modelType = optionModelType(provider.id, model.id);
-          const costTag = pricingTag(model);
-          options.push({
+          return {
             value: encode(provider.id, model.id),
-            label: model.id,
-            imgSrc: logoUrl(provider.type),
-            tag: costTag,
-            tagVariant: pricingTagVariant(model),
-            tooltip: pricingTooltip(model),
+            label: name,
+            ...modelRow(provider, model.id, {
+              modelType,
+              badge: model.id === props.recommendedModel ? "Recommended" : undefined,
+              // Models straight from their maker, and different ones with the same name, are told apart by id.
+              note: (!ambiguous && vendor) || (name !== model.id ? model.id : undefined),
+            }),
             ...favoriteAction(provider.id, model.id, modelType),
-          });
-        }
+          };
+        }).sort((a, b) => byName.compare(a.label, b.label));
+        const recommended = rows.filter((row) => rowData(row)?.id === props.recommendedModel);
+        options.push(...recommended, ...sorted(rows.filter((row) => !recommended.includes(row))));
       }
 
       return {
         label: provider.name,
+        hint: models.length && !runsLocally(provider.type, "") ? tokenPriceHint.value : undefined,
         options,
       };
     },
   );
 
   return [
-    ...(favorites.length ? [{ label: "Favorites", options: favorites }] : []),
+    ...(favorites.length ? [{ label: "Favorites", hint: tokenPriceHint.value, options: sorted(favorites) }] : []),
     ...(topOptions.length ? [{ options: topOptions }] : []),
     ...providerGroups,
   ];
 });
+
+const listedModels = computed(() =>
+  groups.value.flatMap((group) => group.options.map(rowData)).filter((data) => data?.model));
+/** In the order the picker was asked for. */
+const listedTypes = computed(() =>
+  activeModelTypes.value.filter((type) => listedModels.value.some((data) => data!.types.includes(type))));
+const hasFree = computed(() => listedModels.value.some((data) =>
+  isFreeToUse(data!.price) && (typeFilter.value === "all" || data!.types.includes(typeFilter.value))));
+const hasDates = computed(() => listedModels.value.some((data) => data!.model!.releasedAt));
+/** A long list keeps its height, so the filters stay under the pointer while they shorten it. */
+const isLong = computed(() => listedModels.value.length > 6);
+
+function onOpenChange(open: boolean): void {
+  if (open) refreshIncompleteModels();
+  // A forgotten filter would look like missing models the next time.
+  else clearFilters();
+  emit("open-change", open);
+}
 
 function onSelectionChange(value: string): void {
   const selection = decode(value);
@@ -605,24 +702,65 @@ function onSelectionChange(value: string): void {
 </script>
 
 <template>
-  <CustomSelect
+  <SelectField
+    ref="field"
     :model-value="selectedEncoded"
     :groups="groups"
     :placeholder="placeholder"
-    :max-height="maxHeight"
-    :filterable="filterable"
-    :drop-up="dropUp"
-    :align="align"
-    :dropdown-width="dropdownWidth === 'min-w-full' ? 'min-w-full w-96 max-w-[calc(100vw-2rem)]' : dropdownWidth"
-    :size="size"
-    :bare-trigger="bareTrigger"
-    :virtualized="true"
     :selected-label="selectedTriggerLabel"
-    :sticky-group-headers="true"
-    :show-selected-tag="false"
+    :bare="bare"
+    :placement="placement"
+    :align="align"
+    :disabled="disabled"
+    :max-height="520"
+    :row-height="46"
+    :filter="filtered ? matchesFilters : undefined"
+    :view-key="`${typeFilter} ${freeOnly} ${sort}`"
+    :panel-class="['w-[32rem] max-w-[calc(100vw-1rem)]', isLong && 'h-[32.5rem]']"
+    filterable
+    virtualized
     @update:model-value="onSelectionChange"
     @option-action="toggleFavorite"
-    @open="refreshIncompleteModels"
-    @open-change="emit('open-change', $event)"
-  />
+    @open-change="onOpenChange"
+  >
+    <template
+      v-if="listedModels.length > 1"
+      #toolbar
+    >
+      <ModelListFilters
+        v-model:type="typeFilter"
+        v-model:free-only="freeOnly"
+        v-model:sort="sort"
+        :types="listedTypes"
+        :has-free="hasFree"
+        :has-dates="hasDates"
+      />
+    </template>
+    <template #option="{ option }">
+      <ModelOptionRow
+        :label="option.label"
+        :data="rowData(option)"
+      />
+    </template>
+    <template #empty>
+      <div class="px-2.5 py-2 text-ink-muted">
+        No models found.
+        <button
+          v-if="filtered"
+          type="button"
+          class="hit-area text-accent-fg hover:underline"
+          @click="clearFilters"
+        >
+          Clear filters
+        </button>
+      </div>
+    </template>
+    <template #details="{ option }">
+      <ModelOptionDetails
+        :label="option?.label"
+        :data="rowData(option)"
+        :favorite="Boolean(option?.actionIconName)"
+      />
+    </template>
+  </SelectField>
 </template>

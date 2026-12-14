@@ -12,12 +12,15 @@ describe('models.dev metadata normalization', () => {
                 id: 'openai',
                 models: {
                     'gpt-test': {
+                        name: 'GPT Test',
+                        release_date: '2026-09-22',
                         cost: { input: 2.5, output: 10, cache_read: 0.25 },
                         limit: { context: 128_000 },
                         modalities: { input: ['text', 'image'], output: ['text'] },
                         tool_call: true,
                     },
                     'gpt-free': {
+                        name: 'gpt-free',
                         cost: { input: 0, output: 0 },
                     },
                 },
@@ -28,6 +31,8 @@ describe('models.dev metadata normalization', () => {
         await metadata.ensurePricingLoaded()
 
         expect(metadata.getModelMetadata('openai', 'gpt-test')).toEqual({
+            name: 'GPT Test',
+            releasedAt: '2026-09-22',
             cost: { input: 2.5, output: 10, cacheRead: 0.25 },
             contextLength: 128_000,
             inputModalities: ['text', 'image'],
@@ -35,6 +40,7 @@ describe('models.dev metadata normalization', () => {
             supportsToolCalls: true,
         })
         expect(metadata.getModelCost('openrouter', 'openai/gpt-test')).toEqual({ input: 2.5, output: 10, cacheRead: 0.25 })
+        expect(metadata.getModelMetadata('openai', 'gpt-free')?.name).toBeUndefined()
         expect(metadata.getModelCost('openai', 'gpt-free')).toEqual({ input: 0, output: 0 })
         expect(metadata.getModelCost('ollama', 'gpt-test')).toBeNull()
     })

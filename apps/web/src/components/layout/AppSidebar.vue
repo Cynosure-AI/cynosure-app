@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { storeToRefs } from "pinia";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import { useProviderStore } from "../../stores/provider.store";
 import { useChatStore } from "../../stores/chat.store";
 import { useProjectsStore } from "../../stores/projects.store";
@@ -14,16 +14,21 @@ import type { ActivityItem, AgentInstance } from "../../api/types";
 import { Icon } from "@iconify/vue";
 import { useMediaQuery } from "@vueuse/core";
 import { useSidebar } from "../../composables/useSidebar";
-import { useAppBranding } from "../../composables/useAppBranding";
+import { useNewChat } from "../../composables/useNewChat";
 import { commandPaletteShortcutLabel, useCommandPalette } from "../../composables/useCommandPalette";
+import IconButton from "../shared/IconButton.vue";
 import WorkspacePopover from "../status/WorkspacePopover.vue";
 import HoverTooltip from "../shared/HoverTooltip.vue";
+import Menu from "../shared/Menu.vue";
+import MenuItem from "../shared/MenuItem.vue";
+import MenuLabel from "../shared/MenuLabel.vue";
+import MenuSeparator from "../shared/MenuSeparator.vue";
 import SidebarAgents from "./SidebarAgents.vue";
 import GlobalRecentChats from "./GlobalRecentChats.vue";
 import SidebarProjects from "./SidebarProjects.vue";
+import ChatSelectionBar from "./ChatSelectionBar.vue";
 
 const route = useRoute();
-const router = useRouter();
 const providerStore = useProviderStore();
 const chatStore = useChatStore();
 const memoryJobsStore = useMemoryJobsStore();
@@ -33,7 +38,6 @@ const { close: closeSidebar, sidebarCollapsed: collapsePreference, toggleCollaps
 // The collapsed rail only exists on md+; the mobile drawer always renders full width.
 const isDesktop = useMediaQuery("(min-width: 768px)");
 const sidebarCollapsed = computed(() => collapsePreference.value && isDesktop.value);
-const { logoIconUrl, logoTextUrl } = useAppBranding();
 const { open: openCommandPalette } = useCommandPalette();
 
 const showStatusPopover = ref(false);
@@ -43,6 +47,7 @@ const recentChatsOpen = ref(true);
 const projectsOpen = ref(true);
 const projectsStore = useProjectsStore();
 const recentFilterMenuOpen = ref(false);
+const recentFilterButtonRef = ref<HTMLElement | null>(null);
 const instances = ref<AgentInstance[]>([]);
 const activeDreamRuns = ref<ActivityItem[]>([]);
 let instancePollTimer: ReturnType<typeof setInterval> | undefined;
@@ -141,7 +146,6 @@ onMounted(() => {
     }
   });
   unsubDreamUpdate = api.memory.onDreamUpdated(() => void loadDreamRuns());
-  document.addEventListener("click", closeRecentFilterMenu);
 });
 
 onUnmounted(() => {
@@ -151,12 +155,7 @@ onUnmounted(() => {
   unsubHITLRequest?.();
   unsubChatEvent?.();
   unsubDreamUpdate?.();
-  document.removeEventListener("click", closeRecentFilterMenu);
 });
-
-function closeRecentFilterMenu(): void {
-  recentFilterMenuOpen.value = false;
-}
 
 const sidebarChatViewOptions: Array<{ value: SidebarChatView; label: string; icon: string }> = [
   { value: "global", label: "Global chats", icon: "lucide:messages-square" },
@@ -166,14 +165,13 @@ const sidebarChatViewOptions: Array<{ value: SidebarChatView; label: string; ico
 function selectSidebarChatView(view: SidebarChatView): void {
   sidebarChatView.value = view;
   recentChatsOpen.value = true;
-  closeRecentFilterMenu();
 }
 
 const recentChatFilterOptions: Array<{ value: RecentChatFilter; label: string; icon: string }> = [
   { value: "all", label: "All", icon: "lucide:messages-square" },
   { value: "free", label: "Cyno", icon: "lucide:message-square" },
   { value: "agents", label: "Agents", icon: "lucide:bot" },
-  { value: "cron", label: "Cron", icon: "lucide:calendar-clock" },
+  { value: "cron", label: "Schedules", icon: "lucide:calendar-clock" },
   { value: "channel", label: "Channel", icon: "lucide:radio" },
 ];
 
@@ -196,13 +194,17 @@ function isActive(path: string, exact = false): boolean {
   return route.path === path || route.path.startsWith(path + "/");
 }
 
-/** The Chat entry always starts a fresh chat with Cyno. */
-async function openCynoChat(): Promise<void> {
+const { openNewChat } = useNewChat();
+
+async function startNewChat(): Promise<void> {
   closeSidebar();
-  await chatStore.setActiveAgent(null);
-  await chatStore.startNewChat();
-  await router.push({ name: "triggers-chat" });
+  await openNewChat();
 }
+
+/** Chat returns to the chat opened last; only New chat starts another one. */
+const lastChatPath = computed(() =>
+  chatStore.lastConversationId ? `/chat/${chatStore.lastConversationId}` : "/chat",
+);
 </script>
 
 <template>
@@ -213,11 +215,6 @@ async function openCynoChat(): Promise<void> {
     <!-- Brand -->
     <div class="brand-area pl-3 pr-2 py-3 mt-2 mb-2 flex justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 ">
-        <img
-          :src="logoIconUrl"
-          alt=""  
-          class="w-8 h-8 object-contain hidden"
-        >
         <span
           class="logo-text uppercase ml-3 text-accent-500"
           :class="sidebarCollapsed ? 'hidden' : 'block'"
@@ -227,36 +224,51 @@ async function openCynoChat(): Promise<void> {
       <!-- Header actions -->
       <div class="brand-actions flex items-center gap-1 shrink-0">
         <!-- Collapse toggle (desktop only) -->
-        <button
-          type="button"
-          class="collapse-toggle-btn hidden md:flex p-1.5 rounded-lg text-ink-muted hover:text-theme-300 hover:bg-theme-800 transition-colors"
-          :title="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-          :aria-label="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+        <IconButton
+          :icon="sidebarCollapsed ? 'lucide:menu' : 'lucide:panel-left-close'"
+          :label="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+          class="max-md:hidden"
           :aria-expanded="!sidebarCollapsed"
           @click="toggleCollapse"
-        >
-          <Icon
-            :icon="sidebarCollapsed ? 'lucide:menu' : 'lucide:panel-left-close'"
-            class="w-4 h-4"
-          />
-        </button>
+        />
       </div>
     </div>
 
     <!-- V2 Navigation -->
     <!-- Scrolls as a whole on short screens so either chat view keeps its minimum height. -->
     <nav class="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-3 pb-1">
-      <!-- Chat -->
+      <HoverTooltip
+        placement="right"
+        block
+        :disabled="!sidebarCollapsed"
+      >
+        <button
+          type="button"
+          class="nav-item"
+          :class="{ active: route.path === '/chat' }"
+          @click="startNewChat"
+        >
+          <Icon
+            icon="lucide:square-pen"
+            class="w-4.5 h-4.5"
+          />
+          <span>New chat</span>
+        </button>
+        <template #content>
+          New chat
+        </template>
+      </HoverTooltip>
+
       <HoverTooltip
         placement="right"
         block
         :disabled="!sidebarCollapsed"
       >
         <RouterLink
-          to="/chat"
+          :to="lastChatPath"
           class="nav-item"
-          :class="{ active: isActive('/chat') }"
-          @click.prevent="openCynoChat"
+          :class="{ active: route.path.startsWith('/chat/') }"
+          @click="closeSidebar()"
         >
           <Icon
             icon="lucide:message-square"
@@ -286,7 +298,7 @@ async function openCynoChat(): Promise<void> {
             class="w-4.5 h-4.5"
           />
           <span>Search</span>
-          <kbd class="ml-auto hidden rounded md:inline-flex border border-theme-700 bg-theme-800/70 px-1.5 py-0.5 font-mono text-[10px] text-ink-faint">{{ commandPaletteShortcutLabel }}</kbd>
+          <kbd class="ml-auto hidden rounded md:inline-flex border border-theme-700 bg-theme-800/70 px-1.5 py-0.5 font-mono text-[11px] text-ink-faint">{{ commandPaletteShortcutLabel }}</kbd>
         </button>
         <template #content>
           Search ({{ commandPaletteShortcutLabel }})
@@ -316,10 +328,9 @@ async function openCynoChat(): Promise<void> {
           <HoverTooltip
             v-for="item in [
               { to: '/projects', icon: 'lucide:folder-kanban', label: 'Projects' },
-              { to: '/cron', icon: 'lucide:calendar-clock', label: 'Scheduled Jobs' },
+              { to: '/schedules', icon: 'lucide:calendar-clock', label: 'Schedules' },
               { to: '/agents', icon: 'lucide:bot', label: 'Agents' },
               { to: '/memory-folders', icon: 'lucide:database', label: 'Memory' },
-              { to: '/artifacts', icon: 'lucide:app-window', label: 'Artifacts' },
               { to: '/library', icon: 'lucide:library', label: 'Library' },
             ]"
             :key="item.to"
@@ -330,7 +341,7 @@ async function openCynoChat(): Promise<void> {
             <RouterLink
               :to="item.to"
               class="nav-item"
-              :class="{ active: isActive(item.to, item.to === '/projects') }"
+              :class="{ active: isActive(item.to, item.to === '/projects') || item.to === '/library' && isActive('/artifacts') }"
             >
               <Icon
                 :icon="item.icon"
@@ -369,7 +380,7 @@ async function openCynoChat(): Promise<void> {
           </button>
           <RouterLink
             :to="{ name: 'projects', query: { new: '1' } }"
-            class="absolute right-8 z-10 flex h-6 w-6 items-center justify-center rounded-md text-ink-muted opacity-0 transition hover:bg-theme-800 hover:text-theme-200 group-hover/projects-header:opacity-100 focus-visible:opacity-100"
+            class="absolute right-8 z-1 flex h-6 w-6 items-center justify-center rounded-md text-ink-muted opacity-0 transition hover:bg-theme-800 hover:text-theme-200 group-hover/projects-header:opacity-100 focus-visible:opacity-100"
             aria-label="New project"
           >
             <Icon
@@ -396,7 +407,6 @@ async function openCynoChat(): Promise<void> {
         <div
           v-if="!sidebarCollapsed"
           class="group/recent-header relative flex items-center"
-          @keydown.escape="closeRecentFilterMenu"
         >
           <button
             type="button"
@@ -412,74 +422,52 @@ async function openCynoChat(): Promise<void> {
             />
           </button>
           <button
+            ref="recentFilterButtonRef"
             type="button"
-            class="absolute right-8 z-10 flex h-6 w-6 items-center justify-center rounded-md text-ink-muted opacity-0 transition hover:bg-theme-800 hover:text-theme-200 group-hover/recent-header:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
+            class="absolute right-8 z-1 flex h-6 w-6 items-center justify-center rounded-md text-ink-muted opacity-0 transition hover:bg-theme-800 hover:text-theme-200 group-hover/recent-header:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
             :class="{ 'bg-theme-800 text-theme-200 opacity-100': recentFilterMenuOpen }"
             :aria-label="sidebarChatView === 'agents' ? 'Agents options' : 'Chats options'"
             aria-haspopup="menu"
             :aria-expanded="recentFilterMenuOpen"
-            @click.stop="recentFilterMenuOpen = !recentFilterMenuOpen"
+            @click="recentFilterMenuOpen = !recentFilterMenuOpen"
           >
             <Icon
               icon="lucide:ellipsis"
               class="h-4 w-4"
             />
           </button>
-          <div
-            v-if="recentFilterMenuOpen"
-            role="menu"
-            class="absolute right-2 top-7 z-30 w-44 overflow-hidden rounded-lg border border-theme-700 bg-theme-900 py-1 shadow-xl"
-            @click.stop
+          <Menu
+            :open="recentFilterMenuOpen"
+            :anchor="recentFilterButtonRef"
+            :label="sidebarChatView === 'agents' ? 'Agents options' : 'Chats options'"
+            align="end"
+            class="w-48"
+            @close="recentFilterMenuOpen = false"
           >
-            <div class="px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-              View
-            </div>
-            <button
+            <MenuLabel>View</MenuLabel>
+            <MenuItem
               v-for="option in sidebarChatViewOptions"
               :key="option.value"
-              type="button"
-              role="menuitemradio"
-              :aria-checked="sidebarChatView === option.value"
-              class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-theme-300 hover:bg-theme-800"
-              @click="selectSidebarChatView(option.value)"
+              :icon="option.icon"
+              :checked="sidebarChatView === option.value"
+              radio
+              @select="selectSidebarChatView(option.value)"
             >
-              <Icon
-                :icon="option.icon"
-                class="h-3.5 w-3.5 text-ink-muted"
-              />
-              <span class="flex-1">{{ option.label }}</span>
-              <Icon
-                v-if="sidebarChatView === option.value"
-                icon="lucide:check"
-                class="h-3.5 w-3.5 text-accent-fg"
-              />
-            </button>
-            <div class="my-1 border-t border-theme-800" />
-            <div class="px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-              Filter by
-            </div>
-
-            <button
+              {{ option.label }}
+            </MenuItem>
+            <MenuSeparator />
+            <MenuLabel>Filter by</MenuLabel>
+            <MenuItem
               v-for="option in recentChatFilterOptions"
               :key="option.value"
-              type="button"
-              role="menuitemcheckbox"
-              :aria-checked="recentChatFilter.includes(option.value)"
-              class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-theme-300 hover:bg-theme-800"
-              @click="toggleRecentChatFilter(option.value)"
+              :icon="option.icon"
+              :checked="recentChatFilter.includes(option.value)"
+              keep-open
+              @select="toggleRecentChatFilter(option.value)"
             >
-              <Icon
-                :icon="option.icon"
-                class="h-3.5 w-3.5 text-ink-muted"
-              />
-              <span class="flex-1">{{ option.label }}</span>
-              <Icon
-                v-if="recentChatFilter.includes(option.value)"
-                icon="lucide:check"
-                class="h-3.5 w-3.5 text-accent-fg"
-              />
-            </button>
-          </div>
+              {{ option.label }}
+            </MenuItem>
+          </Menu>
         </div>
         <SidebarAgents
           v-if="sidebarChatView === 'agents'"
@@ -501,6 +489,8 @@ async function openCynoChat(): Promise<void> {
         />
       </section>
     </nav>
+
+    <ChatSelectionBar v-if="!sidebarCollapsed" />
 
     <!-- Status Footer -->
     <div class="status-section px-3 py-3 shrink-0 relative">
@@ -527,13 +517,13 @@ async function openCynoChat(): Promise<void> {
           <span
             class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-theme-950"
             :class="{
-              'bg-red-500 animate-pulse': !wsConnected,
-              'bg-amber-500 animate-pulse': wsConnected && hasAwaitingApproval,
+              'bg-status-danger animate-pulse': !wsConnected,
+              'bg-status-warning animate-pulse': wsConnected && hasAwaitingApproval,
               'bg-accent-500 animate-pulse':
                 wsConnected &&
                 !hasAwaitingApproval &&
                 (instances.length > 0 || memoryJobsStore.hasRunningJobs || isDreaming),
-              'bg-emerald-500':
+              'bg-status-success':
                 wsConnected &&
                 instances.length === 0 &&
                 !memoryJobsStore.hasRunningJobs &&
@@ -550,7 +540,7 @@ async function openCynoChat(): Promise<void> {
           >
             {{ preferencesStore.userName.trim() }}
           </span>
-          <span class="flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-ink-secondary">
+          <span class="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-ink-secondary">
             <Icon
               :icon="statusPresentation.icon"
               class="h-3 w-3 shrink-0"
@@ -575,15 +565,6 @@ async function openCynoChat(): Promise<void> {
         @close="showStatusPopover = false"
       />
     </div>
-
-    <!-- Click-away overlay -->
-    <Teleport to="body">
-      <div
-        v-if="showStatusPopover"
-        class="fixed inset-0 z-40"
-        @click="showStatusPopover = false"
-      />
-    </Teleport>
   </aside>
 </template>
 
@@ -623,15 +604,6 @@ async function openCynoChat(): Promise<void> {
   clip-path: var(--theme-nav-active-clip, none);
 }
 
-.section-label {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--color-ink-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 1.25rem 0.75rem 0.5rem;
-}
-
 .section-separator {
   height: 1px;
   margin: 0.5rem 0.75rem 0;
@@ -646,7 +618,7 @@ async function openCynoChat(): Promise<void> {
   justify-content: space-between;
   padding: 0.65rem 0.75rem 0.4rem;
   color: var(--theme-region-label-color, var(--color-theme-500, #71717a));
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -657,10 +629,6 @@ async function openCynoChat(): Promise<void> {
   color: var(--color-theme-300, #d4d4d8);
 }
 
-
-.collapsed-hitl-indicator {
-  display: none;
-}
 
 /* ── Collapsed sidebar (desktop only) ── */
 @media (min-width: 768px) {
@@ -694,14 +662,6 @@ async function openCynoChat(): Promise<void> {
     display: none;
   }
 
-  .sidebar-collapsed .collapsed-hitl-indicator {
-    display: flex;
-  }
-
-  .sidebar-collapsed .section-label {
-    display: none;
-  }
-
   .sidebar-collapsed .section-separator {
     margin: 0.375rem auto 0.375rem;
     width: 60%;
@@ -732,10 +692,6 @@ async function openCynoChat(): Promise<void> {
     display: none;
   }
 
-  .sidebar-collapsed .brand-logo-glitch-wrap {
-    display: none;
-  }
-
   .sidebar-collapsed .brand-actions {
     flex: none;
     width: 100%;
@@ -750,136 +706,6 @@ async function openCynoChat(): Promise<void> {
 
   .sidebar-collapsed .status-section>.status-trigger>*:not(:first-child) {
     display: none;
-  }
-}
-
-/* ── Logo glitch effect ── */
-.brand-logo-glitch-wrap {
-  flex: 1;
-  min-width: 0;
-  padding-left: 0.25rem;
-}
-
-.brand-logo-glitch {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: fit-content;
-  max-width: 100%;
-  height: 2rem;
-}
-
-.brand-logo-layer {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
-
-
-.brand-logo-copy {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.brand-logo-glitch:hover .brand-logo-base {
-  animation: logo-glitch-base 700ms steps(2, jump-none) 1;
-}
-
-.brand-logo-glitch:hover .brand-logo-copy-a {
-  animation: logo-glitch-a 700ms steps(2, jump-none) 1;
-}
-
-.brand-logo-glitch:hover .brand-logo-copy-b {
-  animation: logo-glitch-b 700ms steps(2, jump-none) 1;
-}
-
-@keyframes logo-glitch-base {
-  0% {
-    transform: translate(0, 0);
-  }
-
-  16% {
-    transform: translate(-1px, 0);
-  }
-
-  32% {
-    transform: translate(1px, 0);
-  }
-
-  48%,
-  100% {
-    transform: translate(0, 0);
-  }
-}
-
-@keyframes logo-glitch-a {
-  0% {
-    opacity: 0;
-    clip-path: polygon(0 0, 0 0, 0 0, 0 0);
-    transform: translate(0, 0);
-  }
-
-  8% {
-    opacity: 0.8;
-    clip-path: polygon(0 6%, 100% 6%, 100% 18%, 0 18%);
-    transform: translate(3px, 0);
-  }
-
-  18% {
-    opacity: 0.75;
-    clip-path: polygon(0 58%, 100% 58%, 100% 72%, 0 72%);
-    transform: translate(-3px, 0);
-  }
-
-  28% {
-    opacity: 0.65;
-    clip-path: polygon(0 34%, 100% 34%, 100% 46%, 0 46%);
-    transform: translate(2px, 0);
-  }
-
-  40%,
-  100% {
-    opacity: 0;
-    clip-path: polygon(0 0, 0 0, 0 0, 0 0);
-    transform: translate(0, 0);
-  }
-}
-
-@keyframes logo-glitch-b {
-  0% {
-    opacity: 0;
-    clip-path: polygon(0 0, 0 0, 0 0, 0 0);
-    transform: translate(0, 0);
-  }
-
-  10% {
-    opacity: 0.55;
-    clip-path: polygon(0 72%, 100% 72%, 100% 86%, 0 86%);
-    transform: translate(-2px, 0);
-  }
-
-  20% {
-    opacity: 0.5;
-    clip-path: polygon(0 18%, 100% 18%, 100% 28%, 0 28%);
-    transform: translate(2px, 0);
-  }
-
-  30% {
-    opacity: 0.45;
-    clip-path: polygon(0 48%, 100% 48%, 100% 60%, 0 60%);
-    transform: translate(-3px, 0);
-  }
-
-  42%,
-  100% {
-    opacity: 0;
-    clip-path: polygon(0 0, 0 0, 0 0, 0 0);
-    transform: translate(0, 0);
   }
 }
 </style>

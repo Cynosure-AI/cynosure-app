@@ -3,7 +3,7 @@ import type { Interaction, Message } from 'discord.js'
 import type { ChannelProvider, ChannelStatus } from '../base.channel.js'
 import { handleChannelCommand, projectSuggestions, runProjectCommand, runProjectSuggestion, type ChannelCommandStyle } from '../channel-commands.js'
 import { cancelExecutionsWhere } from '../../chat/active-executions.js'
-import { parseHITLActionId, resolveChannelHITL, findHomeConversation, resolveHomeConversation, sessionIdleMsFromConfig, subscribeChannelHITL, type ActiveChannelTurn, type BroadcastFn, type ChannelMedia, type ChannelSessionState, type ConversationSendFn } from '../channel-session.js'
+import { parseHITLActionId, resolveChannelHITL, findHomeConversation, isTargetBusy, resolveHomeConversation, sessionIdleMsFromConfig, subscribeChannelHITL, type ActiveChannelTurn, type BroadcastFn, type ChannelMedia, type ChannelSessionState, type ConversationSendFn } from '../channel-session.js'
 import { receiveChannelMessage, type ChannelTransport } from '../channel-turn.js'
 import { sendLongMessage, dataUrlToBuffer, extractAttachments, type DiscordSendChannel } from './discord.api.js'
 
@@ -323,5 +323,9 @@ export class DiscordChannel implements ChannelProvider {
     homeConversation(target: string, create: boolean): { conversationId: string; agentId: string } | null {
         if (!target) return null
         return create ? resolveHomeConversation(this, target) : findHomeConversation(this, target)
+    }
+
+    isBusy(target: string): boolean {
+        return isTargetBusy(this, target)
     }
 }

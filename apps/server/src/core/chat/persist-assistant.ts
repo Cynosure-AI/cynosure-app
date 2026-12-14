@@ -34,7 +34,7 @@ export function persistAssistantTurn(
   db: Database.Database,
   broadcast: (event: string, data: unknown) => void,
   input: AssistantTurnInput,
-): MessageFields & { conversationId: string; contextEvidence?: ContextEvidence[]; provider?: string; model?: string; promptTokens?: number; completionTokens?: number; contextTokens?: number; latencyMs?: number } {
+): MessageFields & { conversationId: string; contextEvidence?: ContextEvidence[]; provider?: string; model?: string; promptTokens?: number; completionTokens?: number; contextTokens?: number; cacheReadTokens?: number; latencyMs?: number } {
   const id = nanoid()
   const createdAt = Date.now()
   const message = {
@@ -51,6 +51,7 @@ export function persistAssistantTurn(
     promptTokens: input.promptTokens ?? undefined,
     completionTokens: input.completionTokens ?? undefined,
     contextTokens: input.contextTokens ?? undefined,
+    cacheReadTokens: input.cacheReadTokens ?? undefined,
     latencyMs: input.startedAt === undefined ? undefined : createdAt - input.startedAt,
     createdAt,
   }

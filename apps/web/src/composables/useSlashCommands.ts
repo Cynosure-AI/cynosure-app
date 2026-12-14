@@ -50,6 +50,8 @@ const SETTINGS_SECTIONS: Array<{ category: string; label: string; icon: string }
   { category: 'memory', label: 'Memory', icon: 'lucide:brain' },
   { category: 'speech-to-text', label: 'Voice', icon: 'lucide:mic' },
   { category: 'providers', label: 'Providers', icon: 'lucide:server' },
+  { category: 'mcp', label: 'MCP Servers', icon: 'lucide:plug' },
+  { category: 'tools', label: 'Tools', icon: 'lucide:shield-check' },
   { category: 'channels', label: 'Channels', icon: 'lucide:radio-tower' },
   { category: 'file-access', label: 'File Access', icon: 'lucide:folder-lock' },
   { category: 'backup', label: 'Backup & Restore', icon: 'lucide:archive-restore' },
@@ -96,7 +98,7 @@ export function useSlashCommands(actions: SlashCommandActions) {
   function setAutoMemory(on: boolean): SlashResult {
     chatStore.sessionAutoMemory = on
     chatStore.markOverridesModified()
-    return `Automatic memories ${on ? 'on' : 'off'}`
+    return `Automatic memory ${on ? 'on' : 'off'}`
   }
 
   function setAutoTools(on: boolean): SlashResult {
@@ -115,7 +117,7 @@ export function useSlashCommands(actions: SlashCommandActions) {
     if (index < 0) chatStore.sessionSubAgentIds.push(id)
     else chatStore.sessionSubAgentIds.splice(index, 1)
     chatStore.markOverridesModified()
-    return `Subagent ${name} ${index < 0 ? 'on' : 'off'}`
+    return `Sub-agent ${name} ${index < 0 ? 'on' : 'off'}`
   }
 
   function toggleMemoryFolder(id: string, name: string): SlashResult {
@@ -259,7 +261,7 @@ export function useSlashCommands(actions: SlashCommandActions) {
     list.push({
       name: 'memory-file',
       aliases: ['recall'],
-      description: 'Attach a document from your memories',
+      description: 'Attach a document from Memory',
       icon: 'lucide:brain',
       group: 'Chat',
       run: () => actions.browseMemories(),
@@ -349,7 +351,7 @@ export function useSlashCommands(actions: SlashCommandActions) {
     list.push({
       name: 'agent',
       aliases: ['subagent'],
-      description: 'Turn a subagent on or off',
+      description: 'Turn a sub-agent on or off',
       icon: 'lucide:users',
       group: 'Settings',
       hint: 'name',
@@ -418,13 +420,6 @@ export function useSlashCommands(actions: SlashCommandActions) {
           icon: section.icon,
           run: async () => { await router.push({ name: 'settings', query: { category: section.category } }) },
         })),
-        {
-          key: 'mcp',
-          label: 'MCP servers',
-          value: 'mcp',
-          icon: 'lucide:plug',
-          run: async () => { await router.push({ name: 'settings-mcp' }) },
-        },
       ], query),
     })
 

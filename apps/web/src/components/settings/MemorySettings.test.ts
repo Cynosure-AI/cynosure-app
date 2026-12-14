@@ -1,4 +1,4 @@
-import { flushPromises, mount, shallowMount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import MemorySettings from './MemorySettings.vue'
@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   getDreamConfig: vi.fn(),
   configureDream: vi.fn(),
   probeEmbedding: vi.fn(),
+  getRerankerConfig: vi.fn().mockResolvedValue({ enabled: false, providerId: '', model: '' }),
+  configureReranker: vi.fn(),
   configureEmbeddings: vi.fn(),
   getConversationSearchConfig: vi.fn(),
   configureConversationSearch: vi.fn(),
@@ -58,11 +60,8 @@ vi.mock('../../api/client', () => ({
       probeEmbedding: mocks.probeEmbedding,
       configureEmbeddings: mocks.configureEmbeddings,
       getDeepResearchConfig: vi.fn().mockResolvedValue({ providerId: '', model: '' }),
-      getRerankerConfig: vi.fn().mockResolvedValue({
-        enabled: false,
-        providerId: '',
-        model: '',
-      }),
+      getRerankerConfig: mocks.getRerankerConfig,
+      configureReranker: mocks.configureReranker,
     },
   },
 }))
@@ -70,29 +69,6 @@ vi.mock('../../api/client', () => ({
 vi.mock('../../utils/electron-prefs', () => ({
   syncPrefsToElectron: vi.fn(),
 }))
-
-describe('MemorySettings dirty state', () => {
-  beforeEach(() => {
-    mocks.getEmbeddingConfig.mockReset().mockResolvedValue({
-      providerId: 'provider-1',
-      model: 'text-embedding-3-small',
-      dimensions: 1536,
-    })
-    mocks.getDreamConfig.mockReset().mockResolvedValue({ providerId: '', model: '' })
-    mocks.configureDream.mockReset().mockImplementation(async (config) => config)
-  })
-
-  test('does not report loaded configuration as unsaved', async () => {
-    const wrapper = shallowMount(MemorySettings, {
-      global: { plugins: [createPinia()] },
-    })
-
-    await flushPromises()
-
-    expect(wrapper.emitted('dirty-change')?.at(-1)).toEqual([false])
-    expect(wrapper.emitted('dirty-change')?.some(([dirty]) => dirty === true)).toBe(false)
-  })
-})
 
 const createDreamSettings = () => mount(MemorySettings, {
   props: { visibleSections: ['dream-mode'] },
@@ -103,7 +79,13 @@ const createDreamSettings = () => mount(MemorySettings, {
 })
 
 describe('Dream settings', () => {
-  test('has no separate on/off switch and saves the selected model', async () => {
+  beforeEach(() => {
+    mocks.getEmbeddingConfig.mockReset().mockResolvedValue({ providerId: 'provider-1', model: 'embed-small', dimensions: 768 })
+    mocks.getDreamConfig.mockReset().mockResolvedValue({ providerId: '', model: '' })
+    mocks.configureDream.mockReset().mockImplementation(async (config) => config)
+  })
+
+  test('has no separate on/off switch and saves a model as soon as it is selected', async () => {
     const wrapper = createDreamSettings()
     await flushPromises()
     expect(wrapper.text()).toContain('Building Knowledge')
@@ -113,14 +95,10 @@ describe('Dream settings', () => {
     expect(wrapper.find('[role="switch"]').exists()).toBe(false)
     wrapper.getComponent(ProviderModelSelect).vm.$emit('change', { providerId: 'provider', model: 'model' })
     await flushPromises()
-    expect(wrapper.text()).toContain('Unsaved changes')
-    await wrapper.findAll('button').find(button => button.text() === 'Save Dream Config')!.trigger('click')
-    await flushPromises()
     expect(mocks.configureDream).toHaveBeenCalledWith({ providerId: 'provider', model: 'model' })
-    expect(wrapper.text()).not.toContain('Unsaved changes')
     wrapper.unmount()
   })
-  test('loads persisted configuration and displays a failed save', async () => {
+  test('goes back to the saved model when saving fails', async () => {
     mocks.getDreamConfig.mockResolvedValue({ providerId: 'provider', model: 'model' })
     mocks.configureDream.mockRejectedValue(new Error('Provider unavailable'))
     const wrapper = createDreamSettings()
@@ -128,17 +106,14 @@ describe('Dream settings', () => {
     expect(wrapper.getComponent(ProviderModelSelect).props('modelValue')).toBe('model')
     wrapper.getComponent(ProviderModelSelect).vm.$emit('change', { providerId: 'provider', model: 'other-model' })
     await flushPromises()
-    await wrapper.findAll('button').find(button => button.text() === 'Save Dream Config')!.trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toBe('Provider unavailable')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Could not save: Provider unavailable')
+    expect(wrapper.getComponent(ProviderModelSelect).props('modelValue')).toBe('model')
     wrapper.unmount()
   })
   test('allows a provider default with no explicit model', async () => {
     const wrapper = createDreamSettings()
     await flushPromises()
     wrapper.getComponent(ProviderModelSelect).vm.$emit('change', { providerId: 'provider-1', model: '' })
-    await flushPromises()
-    await wrapper.findAll('button').find(button => button.text() === 'Save Dream Config')!.trigger('click')
     await flushPromises()
     expect(mocks.configureDream).toHaveBeenCalledWith({ providerId: 'provider-1', model: '' })
     wrapper.unmount()
@@ -150,8 +125,6 @@ describe('Dream settings', () => {
     expect(wrapper.getComponent(ProviderModelSelect).props('includeDefault')).toBe(true)
     wrapper.getComponent(ProviderModelSelect).vm.$emit('change', { providerId: '', model: '' })
     await flushPromises()
-    await wrapper.findAll('button').find(button => button.text() === 'Save Dream Config')!.trigger('click')
-    await flushPromises()
     expect(mocks.configureDream).toHaveBeenCalledWith({ providerId: '', model: '' })
     wrapper.unmount()
   })
@@ -159,8 +132,8 @@ describe('Dream settings', () => {
     mocks.getDreamConfig.mockRejectedValue(new Error('Settings unavailable'))
     const wrapper = createDreamSettings()
     await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toBe('Settings unavailable')
-    expect(wrapper.findAll('button').find(button => button.text() === 'Save Dream Config')!.attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[role="alert"]').text()).toBe('Could not load this setting: Settings unavailable')
+    expect(wrapper.getComponent(ProviderModelSelect).props('disabled')).toBe(true)
     expect(mocks.configureDream).not.toHaveBeenCalled()
     wrapper.unmount()
   })
@@ -224,10 +197,9 @@ describe('Embedding model settings', () => {
 
     wrapper.getComponent(ProviderModelSelect).vm.$emit('change', { providerId: 'provider-1', model: 'embed-missing' })
     await flushPromises()
-    await wrapper.findAll('button').find(button => button.text() === 'Save changes')!.trigger('click')
-    await flushPromises()
 
-    expect(wrapper.get('[role="alert"]').text()).toBe('The embedding model did not respond: 404 model not found')
+    expect(wrapper.get('[role="alert"]').text()).toBe('The embedding model did not respond: 404 model not found The previous model is still used.')
+    expect(wrapper.getComponent(ProviderModelSelect).props('modelValue')).toBe('embed-small')
     expect(mocks.configureEmbeddings).not.toHaveBeenCalled()
     wrapper.unmount()
   })
@@ -243,15 +215,76 @@ describe('Embedding model settings', () => {
     expect(modelSelect().props('providers').map((provider: { id: string }) => provider.id)).toEqual(['provider-1', 'provider-2'])
     expect(modelSelect().props('hideEmptyProviders')).toBe(true)
 
+    wrapper.unmount()
+  })
+
+  test('asks what to do with the existing vectors before another model is used', async () => {
+    mocks.probeEmbedding.mockResolvedValue({ dimensions: 1024 })
+    mocks.configureEmbeddings.mockResolvedValue({ dimensions: 1024 })
+    const wrapper = mount(MemorySettings, {
+      attachTo: document.body,
+      props: { visibleSections: ['embedding-model'] },
+      global: { plugins: [createPinia()], stubs: { ProviderModelSelect: true, Icon: true } },
+    })
+    await flushPromises()
+    const modelSelect = () => wrapper.getComponent(ProviderModelSelect)
+    const press = async (label: string) => {
+      [...document.querySelectorAll('button')].find(button => button.textContent?.trim() === label)!.click()
+      await flushPromises()
+    }
+
     modelSelect().vm.$emit('change', { providerId: 'provider-2', model: 'embed-local' })
     await flushPromises()
-    expect(modelSelect().props('providerId')).toBe('provider-2')
-    expect(modelSelect().props('modelValue')).toBe('embed-local')
-    expect(wrapper.text()).not.toContain('dimensions')
-
-    modelSelect().vm.$emit('change', { providerId: 'provider-1', model: 'embed-small' })
-    await flushPromises()
+    expect(mocks.configureEmbeddings).not.toHaveBeenCalled()
+    await press('Cancel')
+    expect(modelSelect().props('modelValue')).toBe('embed-small')
     expect(wrapper.text()).toContain('768 dimensions')
+
+    modelSelect().vm.$emit('change', { providerId: 'provider-2', model: 'embed-local' })
+    await flushPromises()
+    await press('Re-Embed All Memories')
+    expect(mocks.configureEmbeddings).toHaveBeenCalledExactlyOnceWith({ providerId: 'provider-2', model: 'embed-local', reembed: true })
+    expect(modelSelect().props('modelValue')).toBe('embed-local')
+    expect(wrapper.text()).toContain('1024 dimensions')
+    wrapper.unmount()
+  })
+
+  test('a suggested model is only used once confirmed', async () => {
+    mocks.getEmbeddingConfig.mockResolvedValue({ providerId: '', model: '', dimensions: 0 })
+    const wrapper = mount(MemorySettings, {
+      props: { visibleSections: ['embedding-model'] },
+      global: { plugins: [createPinia()], stubs: { ProviderModelSelect: true, Icon: true } },
+    })
+    await flushPromises()
+    expect(wrapper.getComponent(ProviderModelSelect).props('modelValue')).not.toBe('')
+    expect(wrapper.findAll('button').some(button => button.text() === 'Use this model')).toBe(true)
+    expect(mocks.probeEmbedding).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
+
+describe('Reranker settings', () => {
+  test('turns on once a model is chosen, and saves every change', async () => {
+    mocks.getRerankerConfig.mockResolvedValue({ enabled: false, providerId: '', model: '' })
+    mocks.configureReranker.mockReset().mockImplementation(async (config) => config)
+    const wrapper = mount(MemorySettings, {
+      props: { visibleSections: ['reranker'] },
+      global: { plugins: [createPinia()], stubs: { ProviderModelSelect: true, Icon: true } },
+    })
+    await flushPromises()
+    await wrapper.get('[role="switch"]').trigger('click')
+    await flushPromises()
+    expect(mocks.configureReranker).not.toHaveBeenCalled()
+
+    wrapper.getComponent(ProviderModelSelect).vm.$emit('change', { providerId: 'router', model: 'rerank-1' })
+    await flushPromises()
+    expect(mocks.configureReranker).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ enabled: true, providerId: 'router', model: 'rerank-1' }))
+
+    mocks.configureReranker.mockRejectedValueOnce(new Error('offline'))
+    await wrapper.get('[role="switch"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('Could not save: offline')
+    expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('true')
     wrapper.unmount()
   })
 })

@@ -70,7 +70,7 @@ const STATUS: Record<string, { channel: Channel; label: string; summary: string;
   'filtering-memory': { channel: 'memory', label: 'Fusing memory matches', summary: 'Deduplicates matches found by multiple queries, then drops the weakest', icon: 'lucide:list-filter' },
   'selecting-memory': { channel: 'memory', label: 'Selecting reranked memories', summary: 'Using the highest-ranked evidence', icon: 'lucide:badge-check' },
   'curating-memory': { channel: 'memory', label: 'AI curating memory evidence', summary: 'Final relevance verification', icon: 'lucide:list-checks' },
-  'routing-tools': { channel: 'tools', label: 'Selecting MCPs and toolsets', summary: 'Choosing capability groups', icon: 'lucide:boxes' },
+  'routing-tools': { channel: 'tools', label: 'Selecting toolsets', summary: 'Choosing capability groups', icon: 'lucide:boxes' },
   'indexing-tools': { channel: 'tools', label: 'Indexing tool definitions', summary: 'Preparing semantic tool search', icon: 'lucide:database-zap' },
   'finding-tools': { channel: 'tools', label: 'Ranking tools', summary: 'Selecting tools within each toolset', icon: 'lucide:search-check' },
   'curating-tools': { channel: 'tools', label: 'Selecting final tools', summary: 'Final tool selection', icon: 'lucide:list-checks' },
@@ -205,8 +205,8 @@ function selectionLabel(channel: Channel, calls: ToolCall[], final: boolean): st
   }
   const toolsets = calls.every((call) => args(call).type === 'toolset-router')
   if (toolsets) return visible.length
-    ? `Selected ${plural(visible.length, 'MCP/toolset', 'MCPs/toolsets')}`
-    : 'No MCPs or toolsets selected'
+    ? `Selected ${plural(visible.length, 'toolset')}`
+    : 'No toolsets selected'
   return visible.length ? 'Tool selection complete' : 'No tools selected'
 }
 
@@ -215,7 +215,7 @@ function plural(count: number, singular: string, pluralValue = `${singular}s`): 
 }
 
 function selectedCountLabel(card: ContextCard): string {
-  if (card.channel !== 'memory') return plural(card.selected.length, 'MCP/toolset', 'MCPs/toolsets')
+  if (card.channel !== 'memory') return plural(card.selected.length, 'toolset')
   return plural(card.selected.length, 'memory', 'memories')
 }
 
@@ -401,8 +401,8 @@ function formatTimestamp(timestamp: number): string {
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[12px] font-semibold text-theme-200">{{ card.title }}</span>
             <span
-              class="block truncate text-[11px]"
-              :class="[card.latest.error ? 'text-red-300' : 'text-ink-secondary', { 'text-shimmer': card.latest.pending }]"
+              class="block truncate text-xs"
+              :class="[card.latest.error ? 'text-status-danger' : 'text-ink-secondary', { 'text-shimmer': card.latest.pending }]"
               role="status"
               aria-live="polite"
             >{{
@@ -457,18 +457,18 @@ function formatTimestamp(timestamp: number): string {
                 <Icon
                   :icon="item.pending ? 'svg-spinners:ring-resize' : item.icon"
                   class="mt-0.5 h-3.5 w-3.5 shrink-0"
-                  :class="{ 'text-red-300': item.error }"
+                  :class="{ 'text-status-danger': item.error }"
                 />
                 <span class="min-w-0 flex-1"><span
-                  class="block text-[11px] font-medium"
-                  :class="item.error ? 'text-red-300' : 'text-theme-300'"
+                  class="block text-xs font-medium"
+                  :class="item.error ? 'text-status-danger' : 'text-theme-300'"
                 >{{ item.label
                 }}</span><span
                   v-if="item.summary"
-                  class="block text-[10px] text-ink-muted"
+                  class="block text-xs text-ink-muted"
                 >{{ item.summary
                 }}</span></span>
-                <time class="text-[9px] tabular-nums text-ink-faint">{{ formatTimestamp(item.timestamp) }}</time>
+                <time class="text-xs tabular-nums text-ink-faint">{{ formatTimestamp(item.timestamp) }}</time>
                 <Icon
                   v-if="item.details.length"
                   icon="lucide:chevron-right"
@@ -484,7 +484,7 @@ function formatTimestamp(timestamp: number): string {
                 <div
                   v-for="(detail, index) in item.details"
                   :key="`${detail.name}-${index}`"
-                  class="text-[10px] text-ink-secondary"
+                  class="text-xs text-ink-secondary"
                 >
                   <span class="font-medium">{{ detail.name }}</span><span
                     v-if="detail.score"
@@ -517,7 +517,7 @@ function formatTimestamp(timestamp: number): string {
               <article class="memory-card w-full">
                 <div class="flex items-start gap-2">
                   <h4
-                    class="memory-title min-w-0 flex-1 truncate text-[11px] font-semibold"
+                    class="memory-title min-w-0 flex-1 truncate text-xs font-semibold"
                     :title="memory.name"
                   >
                     {{ memory.name }}
@@ -528,14 +528,14 @@ function formatTimestamp(timestamp: number): string {
                 </div>
                 <p
                   v-if="memory.content"
-                  class="mt-1.5 line-clamp-3 text-[10px] leading-relaxed text-ink-secondary"
+                  class="mt-1.5 line-clamp-3 text-xs leading-relaxed text-ink-secondary"
                 >
                   {{ memory.content }}
                 </p>
               </article>
               <template #content>
                 <div
-                  class="whitespace-pre-wrap break-words text-[11px] leading-relaxed text-theme-200"
+                  class="whitespace-pre-wrap break-words text-xs leading-relaxed text-theme-200"
                   :aria-label="`Full memory content for ${memory.name}`"
                 >
                   <div class="memory-title mb-1.5 font-semibold">
@@ -550,14 +550,14 @@ function formatTimestamp(timestamp: number): string {
           <div
             v-if="card.channel === 'tools' && groupedAutoSelectedTools(card).length"
             class="mt-3 space-y-2"
-            aria-label="Auto-selected MCPs, toolsets, and tools"
+            aria-label="Auto-selected toolsets and tools"
           >
             <section
               v-for="group in groupedAutoSelectedTools(card)"
               :key="group.id"
               class="toolset-card"
             >
-              <div class="tool-title flex items-center gap-2 text-[11px] font-semibold">
+              <div class="tool-title flex items-center gap-2 text-xs font-semibold">
                 <Icon
                   icon="lucide:boxes"
                   class="h-3.5 w-3.5"
@@ -578,7 +578,7 @@ function formatTimestamp(timestamp: number): string {
               </div>
               <p
                 v-else
-                class="mt-1 text-[10px] text-ink-muted"
+                class="mt-1 text-xs text-ink-muted"
               >
                 No individual tools selected.
               </p>
@@ -628,7 +628,7 @@ function formatTimestamp(timestamp: number): string {
   padding: .125rem .375rem;
   background: color-mix(in srgb, var(--color-theme-700) 42%, transparent);
   color: var(--color-theme-300);
-  font-size: 10px;
+  font-size: .6875rem;
   white-space: nowrap;
 }
 
@@ -651,7 +651,7 @@ function formatTimestamp(timestamp: number): string {
   background: color-mix(in srgb, var(--color-theme-700) 32%, transparent);
   padding: .2rem .4rem;
   color: var(--color-theme-300);
-  font-size: 10px;
+  font-size: .75rem;
 }
 
 .collapsed-result-chip small {
@@ -686,7 +686,7 @@ function formatTimestamp(timestamp: number): string {
   background: color-mix(in srgb, var(--color-theme-700) 32%, transparent);
   padding: .25rem .45rem;
   color: var(--color-theme-300);
-  font-size: 10px;
+  font-size: .75rem;
 }
 
 .tool-chip small {

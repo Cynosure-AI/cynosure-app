@@ -33,6 +33,13 @@ const contextUsage = computed(() => {
   const percent = (used / effectiveMax) * 100
   return { used, max: effectiveMax, rawMax, percent, hardLimit: hasHardLimit }
 })
+
+/** How much of the last reply's input came from the prompt cache. Null when the provider did not say. */
+const cachedPercent = computed(() => {
+  const usage = chatStore.activeConversationId ? chatStore.lastUsage : null
+  if (!usage?.promptTokens || usage.cacheReadTokens == null) return null
+  return Math.round((usage.cacheReadTokens / usage.promptTokens) * 100)
+})
 </script>
 
 <template>
@@ -54,7 +61,7 @@ const contextUsage = computed(() => {
           fill="none"
           stroke="currentColor"
           stroke-width="2.5"
-          :class="contextUsage.hardLimit ? 'text-amber-900/50' : 'text-theme-700/50'"
+          :class="contextUsage.hardLimit ? 'text-status-warning opacity-25' : 'text-theme-700/50'"
         />
         <!-- Progress arc -->
         <circle
@@ -73,9 +80,9 @@ const contextUsage = computed(() => {
       </svg>
       <span
         v-if="contextUsage"
-        class="absolute text-[8px] font-bold leading-none"
+        class="absolute text-[11px] font-bold leading-none"
         :class="contextUsage.percent > 90 ? 'text-status-danger' : contextUsage.percent > 70 ? 'text-status-warning' : 'text-ink-secondary'"
-      >{{ Math.round(contextUsage.percent) }}%</span>
+      >{{ Math.round(contextUsage.percent) }}</span>
     </div>
     <template #content>
       <div
@@ -102,7 +109,7 @@ const contextUsage = computed(() => {
               v-if="contextUsage.hardLimit"
               class="text-ink-muted line-through"
             >{{ contextUsage.rawMax.toLocaleString() }}</span>
-            <span :class="contextUsage.hardLimit ? 'text-amber-300' : 'text-theme-300'">{{ contextUsage.max.toLocaleString() }}</span>
+            <span :class="contextUsage.hardLimit ? 'text-status-warning' : 'text-theme-300'">{{ contextUsage.max.toLocaleString() }}</span>
           </span>
         </div>
         <div class="flex justify-between text-ink-secondary">
@@ -111,7 +118,13 @@ const contextUsage = computed(() => {
             :class="contextUsage.percent > 90 ? 'text-status-danger' : contextUsage.percent > 70 ? 'text-status-warning' : 'text-theme-300'"
           >{{ Math.round(contextUsage.percent) }}%</span>
         </div>
-        <div class="text-ink-faint text-[10px] mt-1.5 border-t border-theme-800 pt-1.5">
+        <div
+          v-if="cachedPercent !== null"
+          class="flex justify-between gap-4 text-ink-secondary mt-0.5"
+        >
+          <span>Last reply from cache</span><span class="text-theme-300">{{ cachedPercent }}%</span>
+        </div>
+        <div class="text-ink-faint text-xs mt-1.5 border-t border-theme-800 pt-1.5">
           {{ contextUsage.hardLimit ? 'Capped by agent max context token limit' : 'Tokens used in current conversation' }}
         </div>
       </div>

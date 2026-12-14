@@ -23,7 +23,7 @@ defineProps<{
         </h2>
         <span
           v-if="optional"
-          class="rounded-full border border-theme-600/60 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-ink-muted"
+          class="rounded-full border border-theme-600/60 px-2 py-0.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted"
         >Optional</span>
       </div>
       <p class="mt-1.5 text-sm leading-relaxed text-ink-muted">

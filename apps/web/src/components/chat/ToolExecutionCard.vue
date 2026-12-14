@@ -77,8 +77,8 @@ const lightboxSrc = ref<string | null>(null)
 
 const FALLBACK_META: StatusMeta = { label: 'Executing', icon: 'lucide:play', color: 'text-status-success' }
 const STATUS_META: Record<string, StatusMeta> = {
-  'building-task-context': { label: 'Preparing Context', icon: 'lucide:compass', color: 'text-cyan-600 dark:text-cyan-300' },
-  'indexing-attachments': { label: 'Indexing Attachments', icon: 'lucide:paperclip', color: 'text-sky-600 dark:text-sky-300' },
+  'building-task-context': { label: 'Preparing Context', icon: 'lucide:compass', color: 'text-hue-cyan' },
+  'indexing-attachments': { label: 'Indexing Attachments', icon: 'lucide:paperclip', color: 'text-hue-sky' },
   'indexing-tools': { label: 'Indexing Tools', icon: 'lucide:database-zap', color: 'text-accent-fg' },
   'routing-tools': { label: 'Gathering Tools Context', icon: 'lucide:route', color: 'text-accent-fg' },
   'finding-tools': { label: 'Finding Required Tools', icon: 'lucide:search-check', color: 'text-accent-fg' },
@@ -331,12 +331,12 @@ function contextSectionIcon(section: ContextSection): string {
 
 function contextSectionClass(section: ContextSection): string {
   return isCuratedContext(section)
-    ? 'border-teal-400/30 bg-teal-500/5 dark:border-teal-500/25 dark:bg-teal-500/5'
-    : 'border-sky-400/25 bg-sky-500/5 dark:border-sky-500/20 dark:bg-sky-500/5'
+    ? 'border-hue-teal/25 bg-hue-teal/5'
+    : 'border-hue-sky/20 bg-hue-sky/5'
 }
 
 function contextSectionIconClass(section: ContextSection): string {
-  return isCuratedContext(section) ? 'text-cyan-600 dark:text-cyan-300' : 'text-cyan-500 dark:text-cyan-400'
+  return isCuratedContext(section) ? 'text-hue-cyan' : 'text-hue-sky'
 }
 
 function contextSectionOrder(section: Pick<ContextSection, 'kind'>): number {
@@ -362,8 +362,8 @@ function toolCallIcon(call?: ToolCall | null): string {
 
 function toolCallIconClass(call?: ToolCall | null): string {
   if (!call) return 'text-ink-muted'
-  if (isAttachmentIndexCall(call)) return 'text-sky-600 dark:text-sky-300'
-  if (isTaskContextCall(call)) return 'text-cyan-600 dark:text-cyan-300'
+  if (isAttachmentIndexCall(call)) return 'text-hue-sky'
+  if (isTaskContextCall(call)) return 'text-hue-cyan'
   if (isBuiltInTool(call.name)) return 'text-theme-300'
   return 'text-accent-fg'
 }
@@ -399,14 +399,14 @@ function scoreBadgeClass(execution: ToolExecution | ContextRow): string {
 function headerButtonClass(isExpanded: boolean): string {
   if (isTaskContext.value) {
     return isExpanded
-      ? 'bg-cyan-100/60 border border-cyan-400/40 shadow-md shadow-cyan-500/5 dark:bg-cyan-950/20 dark:border-cyan-500/30 dark:shadow-cyan-950/10'
-      : 'bg-cyan-50/80 hover:bg-cyan-100/60 hover:border-cyan-400/35 border border-cyan-300/30 dark:bg-cyan-950/10 dark:hover:bg-cyan-950/20 dark:hover:border-cyan-500/25 dark:border-cyan-500/15'
+      ? 'bg-hue-cyan/10 border border-hue-cyan/35 shadow-md'
+      : 'bg-hue-cyan/5 border border-hue-cyan/20 hover:bg-hue-cyan/10 hover:border-hue-cyan/30'
   }
 
   if (isToolRouting.value || isMemoryRouting.value) {
     return isExpanded
-      ?'bg-green-100/60 border border-green-400/40 shadow-md shadow-green-500/5 dark:bg-green-950/20 dark:border-green-500/30 dark:shadow-green-950/10'
-      : 'bg-green-50/80 hover:bg-green-100/60 hover:border-green-400/35 border border-green-300/30 dark:bg-green-950/10 dark:hover:bg-green-950/20 dark:hover:border-green-500/25 dark:border-green-500/15'
+      ? 'bg-hue-green/10 border border-hue-green/35 shadow-md'
+      : 'bg-hue-green/5 border border-hue-green/20 hover:bg-hue-green/10 hover:border-hue-green/30'
   }
 
   return isExpanded
@@ -526,20 +526,20 @@ const resultOutcome = computed<ResultOutcomeMeta | null>(() => {
     return {
       label: 'Success',
       icon: 'lucide:check-circle',
-      color: 'text-status-success/70 dark:text-status-success/70',
+      color: 'text-status-success',
     }
   }
   if (successfulResultCount.value > 0) {
     return {
       label: 'Partial success',
       icon: 'lucide:triangle-alert',
-      color: 'text-amber-600/80 dark:text-status-warning/80',
+      color: 'text-status-warning',
     }
   }
   return {
     label: 'Failed',
     icon: 'lucide:alert-circle',
-    color: 'text-status-danger/70 dark:text-status-danger/70',
+    color: 'text-status-danger',
   }
 })
 
@@ -700,7 +700,7 @@ const headerIconClass = computed(() => {
   if (props.delegationHandoff) return 'text-accent-fg'
   if (currentPhase.value.label === 'Denied') return 'text-status-danger'
   if (isRoutingWorkPending.value) return 'text-accent-fg'
-  if (isTaskContext.value) return 'text-cyan-600 dark:text-cyan-300'
+  if (isTaskContext.value) return 'text-hue-cyan'
   if (isRoutingStatus.value) return 'text-accent-fg'
   if (headerToolNames.value.length && !results.value.length) return props.isActive ? 'text-accent-fg' : 'text-ink-muted'
   if (resultOutcome.value) return resultOutcome.value.color
@@ -763,25 +763,25 @@ const hasDisplayableActivity = computed(() =>
 
             <span
               v-if="maContext?.codename"
-              class="text-[10px] text-ink-muted truncate max-w-16"
+              class="text-xs text-ink-muted truncate max-w-16"
               :title="maContext.agentName || maContext.codename"
             >{{ maContext.codename }}</span>
             <span
               v-else-if="maContext?.phase"
-              class="text-[10px] text-ink-muted"
+              class="text-xs text-ink-muted"
             >{{ maContext.phase }}</span>
 
             <div class="flex items-center gap-1 flex-1 min-w-0 overflow-hidden">
               <template v-if="isTaskContext">
-                <span class="text-cyan-600 dark:text-cyan-300 shrink-0">{{ headerLabel }}</span>
+                <span class="text-hue-cyan shrink-0">{{ headerLabel }}</span>
                 <span
                   v-for="label in taskContextQueryLabels.slice(0, 3)"
                   :key="label"
-                  class="inline-flex items-center gap-1 rounded-md bg-cyan-100/60 px-1.5 py-0.5 text-[10px] font-medium text-cyan-700 truncate max-w-35 dark:bg-cyan-500/10 dark:text-cyan-200"
+                  class="inline-flex items-center gap-1 rounded-md bg-hue-cyan/10 px-1.5 py-0.5 text-[11px] font-medium text-hue-cyan truncate max-w-35"
                 >{{ label }}</span>
                 <span
                   v-if="taskContextQueryLabels.length > 3"
-                  class="text-[10px] text-ink-muted"
+                  class="text-xs text-ink-muted"
                 >+{{ taskContextQueryLabels.length - 3 }}</span>
               </template>
 
@@ -798,7 +798,7 @@ const hasDisplayableActivity = computed(() =>
                 <span
                   v-for="name in headerToolNames.slice(0, 3)"
                   :key="name"
-                  class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium truncate max-w-35"
+                  class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium truncate max-w-35"
                   :class="toolChipClass(name)"
                 >
                   <ToolNamespaceIcon
@@ -810,7 +810,7 @@ const hasDisplayableActivity = computed(() =>
                 </span>
                 <span
                   v-if="headerToolNames.length > 3"
-                  class="text-[10px] text-ink-muted"
+                  class="text-xs text-ink-muted"
                 >+{{ headerToolNames.length - 3 }}</span>
               </template>
 
@@ -833,7 +833,7 @@ const hasDisplayableActivity = computed(() =>
               >
               <span
                 v-if="resultImages.length > 1"
-                class="absolute bottom-0 right-0 rounded-tl bg-theme-950/85 px-1 text-[9px] leading-4 text-theme-200"
+                class="absolute bottom-0 right-0 rounded-tl bg-theme-950/85 px-1 text-[11px] leading-4 text-theme-200"
               >+{{ resultImages.length - 1 }}</span>
             </span>
 
@@ -846,7 +846,7 @@ const hasDisplayableActivity = computed(() =>
 
             <span
               v-if="resultOutcome"
-              class="text-[10px] shrink-0"
+              class="text-xs shrink-0"
               :class="resultOutcome.color"
             >
               <template v-if="results.every(result => result.success !== undefined)">{{ successfulResultCount }}/{{ results.length }} ok · </template>{{ resultOutcome.label }}
@@ -854,7 +854,7 @@ const hasDisplayableActivity = computed(() =>
 
             <span
               v-if="elapsedMs > 0"
-              class="text-[10px] text-ink-faint tabular-nums shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+              class="text-xs text-ink-faint tabular-nums shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
             >{{ formatElapsed(elapsedMs) }}</span>
 
             <Icon
@@ -871,16 +871,16 @@ const hasDisplayableActivity = computed(() =>
         >
           <div
             v-if="routingStatusSteps.length && (isToolRouting || isMemoryRouting || mergedContextSections.length)"
-            class="context-timeline-item context-timeline-item--cyan rounded-lg border border-sky-400/25 bg-sky-500/5 px-2.5 py-2 dark:border-sky-500/20 dark:bg-sky-500/5"
+            class="context-timeline-item context-timeline-item--cyan rounded-lg border border-hue-sky/20 bg-hue-sky/5 px-2.5 py-2"
           >
             <div class="mb-1 flex items-center justify-between gap-3">
-              <span class="text-[11px] font-semibold text-cyan-700 dark:text-cyan-200">Gathering context</span>
-              <time class="text-[10px] tabular-nums text-ink-faint">{{ formatTimestamp(routingStatusSteps[0]?.timestamp) }}</time>
+              <span class="text-xs font-semibold text-hue-cyan">Gathering context</span>
+              <time class="text-xs tabular-nums text-ink-faint">{{ formatTimestamp(routingStatusSteps[0]?.timestamp) }}</time>
             </div>
             <div
               v-for="step in routingStatusSteps"
               :key="`${step.status}-${step.timestamp}`"
-              class="flex items-center gap-2 py-1 text-[11px]"
+              class="flex items-center gap-2 py-1 text-xs"
             >
               <Icon
                 :icon="isRoutingStepLoading(step) ? 'svg-spinners:ring-resize' : meta(step.status).icon"
@@ -897,15 +897,15 @@ const hasDisplayableActivity = computed(() =>
 
           <div
             v-if="isTaskContext && taskContext"
-            class="context-timeline-item context-timeline-item--cyan rounded-lg border border-cyan-300/30 bg-cyan-50/80 px-3 py-2 dark:border-cyan-500/15 dark:bg-cyan-500/5"
+            class="context-timeline-item context-timeline-item--cyan rounded-lg border border-hue-cyan/20 bg-hue-cyan/5 px-3 py-2"
           >
             <div class="flex items-center gap-1.5 mb-1.5">
               <Icon
                 icon="lucide:compass"
-                class="w-3 h-3 text-cyan-600 dark:text-cyan-300"
+                class="w-3 h-3 text-hue-cyan"
               />
-              <span class="text-[11px] font-medium text-cyan-700 dark:text-cyan-200">Preparing context</span>
-              <time class="ml-auto text-[10px] tabular-nums text-ink-faint">{{ formatTimestamp(taskContextTimestamp) }}</time>
+              <span class="text-xs font-medium text-hue-cyan">Preparing context</span>
+              <time class="ml-auto text-xs tabular-nums text-ink-faint">{{ formatTimestamp(taskContextTimestamp) }}</time>
             </div>
 
             <div
@@ -915,12 +915,12 @@ const hasDisplayableActivity = computed(() =>
               <div
                 v-for="query in taskContextQueries"
                 :key="query.label"
-                class="rounded-md bg-cyan-50/50 px-2 py-1.5 dark:bg-theme-950/35"
+                class="rounded-md bg-theme-950/35 px-2 py-1.5"
               >
-                <div class="text-[10px] font-medium uppercase tracking-wide text-cyan-600/70 dark:text-cyan-300/70">
+                <div class="text-xs font-medium uppercase tracking-wide text-hue-cyan">
                   {{ query.label }}
                 </div>
-                <p class="mt-0.5 text-[11px] leading-relaxed text-ink-secondary whitespace-pre-wrap wrap-break-word">
+                <p class="mt-0.5 text-xs leading-relaxed text-ink-secondary whitespace-pre-wrap wrap-break-word">
                   {{ query.value }}
                 </p>
               </div>
@@ -928,7 +928,7 @@ const hasDisplayableActivity = computed(() =>
 
             <p
               v-else-if="taskContext.content"
-              class="rounded-md bg-cyan-50/50 px-2 py-1.5 text-[11px] leading-relaxed text-ink-secondary whitespace-pre-wrap dark:bg-theme-950/35"
+              class="rounded-md bg-theme-950/35 px-2 py-1.5 text-xs leading-relaxed text-ink-secondary whitespace-pre-wrap"
             >
               {{ taskContext.content }}
             </p>
@@ -955,8 +955,8 @@ const hasDisplayableActivity = computed(() =>
                 class="h-3 w-3"
                 :class="section.iconClass"
               />
-              <span class="text-[11px] font-semibold text-theme-300">{{ section.title }}</span>
-              <time class="ml-auto text-[10px] tabular-nums text-ink-faint">{{ formatTimestamp(section.timestamp) }}</time>
+              <span class="text-xs font-semibold text-theme-300">{{ section.title }}</span>
+              <time class="ml-auto text-xs tabular-nums text-ink-faint">{{ formatTimestamp(section.timestamp) }}</time>
             </div>
 
             <div class="space-y-1.5">
@@ -979,13 +979,13 @@ const hasDisplayableActivity = computed(() =>
                     :class="executionNameClass(execution)"
                   />
                   <span
-                    class="text-[11px] font-medium"
+                    class="text-xs font-medium"
                     :class="executionNameClass(execution)"
                   >{{ toolDisplayName(execution.call?.name || execution.result?.name) }}</span>
 
                   <span
                     v-if="execution.call && scoreForCall(execution.call)"
-                    class="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1"
+                    class="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1"
                     :class="scoreBadgeClass(execution)"
                     :title="scoreTitleForCall(execution.call)"
                   >
@@ -998,7 +998,7 @@ const hasDisplayableActivity = computed(() =>
 
                   <span
                     v-if="execution.call && subAgentCodenameFromArgs(execution.call.arguments)"
-                    class="ml-1 inline-flex rounded bg-theme-700/45 px-1.5 py-0.5 text-[10px] text-theme-300"
+                    class="ml-1 inline-flex rounded bg-theme-700/45 px-1.5 py-0.5 text-[11px] text-theme-300"
                   >{{ subAgentCodenameFromArgs(execution.call.arguments) }}</span>
                 </div>
 

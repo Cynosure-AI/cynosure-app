@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { Icon } from '@iconify/vue'
+import BaseButton from './BaseButton.vue'
 
 defineProps<{
   iconUrl: string | null
@@ -169,22 +170,20 @@ function removeImage() {
       </div>
 
       <div class="flex gap-2">
-        <button
-          type="button"
+        <BaseButton
+          size="sm"
           :disabled="isProcessing"
-          class="px-3 py-1.5 bg-theme-700 hover:bg-theme-600 text-theme-300 text-xs rounded-lg transition-colors"
           @click="fileInput?.click()"
         >
           Upload
-        </button>
-        <button
+        </BaseButton>
+        <BaseButton
           v-if="iconUrl"
-          type="button"
-          class="px-3 py-1.5 bg-theme-800 hover:bg-theme-700 text-ink-secondary text-xs rounded-lg transition-colors"
+          size="sm"
           @click="removeImage"
         >
           Remove
-        </button>
+        </BaseButton>
       </div>
 
       <input

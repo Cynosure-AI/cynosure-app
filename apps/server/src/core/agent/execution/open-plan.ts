@@ -35,7 +35,7 @@ export class OpenPlan {
         return {
             role: 'user',
             content: `[Orchestrator tool-round budget]\n${continuation}${current}${allowance}`,
-            metadata: { contextKind: 'tool-round-budget' },
+            metadata: { contextKind: 'tool-round-budget', ephemeral: true },
         }
     }
 

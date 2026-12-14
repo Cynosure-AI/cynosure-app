@@ -15,7 +15,6 @@ import {
 } from '../core/triggers/cron-scheduler.js'
 import { getAgent } from '../core/agents/agent-store.js'
 import { getProject } from '../core/projects/project-store.js'
-import type { ConversationExecutionConfig } from '@shared/types'
 
 function getNextRunAt(schedule: string): number | null {
     try {
@@ -46,21 +45,17 @@ export async function registerCronJobRoutes(app: FastifyInstance): Promise<void>
     })
 
     // POST /api/cron-jobs — create a new cron job
-    app.post<{ Body: { name?: string; agentId: string; schedule: string; prompt: string; enabled?: boolean; oneOff?: boolean; outputChannelId?: string; notificationMode?: string; notificationCondition?: string; executionConfig?: ConversationExecutionConfig; projectId?: string | null } }>('/', async (req, reply) => {
-        const { name, agentId, schedule, prompt, enabled, oneOff, outputChannelId, notificationMode, notificationCondition, executionConfig, projectId } = req.body
+    app.post<{ Body: { name?: string; agentId: string; schedule: string; prompt: string; enabled?: boolean; oneOff?: boolean; outputChannelId?: string; notificationMode?: string; notificationCondition?: string; projectId?: string | null } }>('/', async (req, reply) => {
+        const { name, agentId, schedule, prompt, enabled, oneOff, outputChannelId, notificationMode, notificationCondition, projectId } = req.body
         if (!schedule) {
             reply.code(400)
             return { error: 'schedule is required' }
-        }
-        // Without an agent or a chat snapshot, the job runs as Cyno with its current settings.
-        if (!agentId && executionConfig && (!executionConfig.providerId || !executionConfig.model)) {
-            reply.code(400)
-            return { error: 'Agentless cron jobs require a resolved provider and model snapshot' }
         }
         if (!isValidCronSchedule(schedule)) {
             reply.code(400)
             return { error: 'Invalid cron schedule' }
         }
+        // Without an agent, the job runs as Cyno.
         const agent = agentId ? getAgent(agentId) : null
         if (agentId && !agent) {
             reply.code(404)
@@ -70,7 +65,7 @@ export async function registerCronJobRoutes(app: FastifyInstance): Promise<void>
             reply.code(404)
             return { error: 'Project not found' }
         }
-        const job = createCronJob({ name, agentId: agentId || '', schedule, prompt: prompt || '', enabled, oneOff, outputChannelId, notificationMode, notificationCondition, executionConfig, projectId })
+        const job = createCronJob({ name, agentId: agentId || '', schedule, prompt: prompt || '', enabled, oneOff, outputChannelId, notificationMode, notificationCondition, projectId })
         if (job.enabled) scheduleCronJob(job.id)
         return job
     })
@@ -85,7 +80,7 @@ export async function registerCronJobRoutes(app: FastifyInstance): Promise<void>
             reply.code(400)
             return { error: 'Invalid cron schedule' }
         }
-        // An empty agentId moves the job to Cyno.
+        // An empty agentId moves the job to Cyno. Either way, chat settings frozen into an older job are dropped.
         if (req.body.agentId && !getAgent(req.body.agentId)) {
             reply.code(404)
             return { error: 'Agent not found' }
@@ -93,7 +88,7 @@ export async function registerCronJobRoutes(app: FastifyInstance): Promise<void>
         const job = updateCronJob(req.params.id, req.body)
         if (!job) {
             reply.code(404)
-            return { error: 'Cron job not found' }
+            return { error: 'Schedule not found' }
         }
         // Reschedule (will unschedule if now disabled)
         if (job.enabled) {
@@ -110,7 +105,7 @@ export async function registerCronJobRoutes(app: FastifyInstance): Promise<void>
         const deleted = deleteCronJob(req.params.id)
         if (!deleted) {
             reply.code(404)
-            return { error: 'Cron job not found' }
+            return { error: 'Schedule not found' }
         }
         return { success: true }
     })
@@ -120,7 +115,7 @@ export async function registerCronJobRoutes(app: FastifyInstance): Promise<void>
         const job = getCronJob(req.params.id)
         if (!job) {
             reply.code(404)
-            return { error: 'Cron job not found' }
+            return { error: 'Schedule not found' }
         }
         triggerCronJobNow(job.id)
         return { queued: true }

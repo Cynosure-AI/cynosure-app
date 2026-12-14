@@ -198,7 +198,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="layerRef"
-    class="pointer-events-none absolute inset-0 z-2"
+    class="pointer-events-none absolute inset-0 z-1"
     aria-hidden="false"
   >
     <div
@@ -219,7 +219,7 @@ onBeforeUnmount(() => {
         :aria-label="marker.first ? 'Chunk 1 start' : `Chunk ${marker.chunk.chunkIndex + 1} boundary`"
       >
         <div class="h-px w-5 bg-linear-to-r from-transparent to-accent-500/60 transition-colors group-hover:to-accent-300" />
-        <span class="rounded-l-full border border-r-0 border-accent-400/50 bg-accent-500/15 py-1 pl-2.5 pr-3 text-[10px] font-bold uppercase tracking-wide text-accent-fg shadow-md shadow-black/30 backdrop-blur-sm transition-colors group-hover:bg-accent-500/25">
+        <span class="rounded-l-full border border-r-0 border-accent-400/50 bg-accent-500/15 py-1 pl-2.5 pr-3 text-xs font-bold uppercase tracking-wide text-accent-fg shadow-md shadow-black/30 backdrop-blur-sm transition-colors group-hover:bg-accent-500/25">
           Chunk {{ marker.chunk.chunkIndex + 1 }}
         </span>
       </div>

@@ -149,35 +149,38 @@ export class MemoryAggregator {
     if (memory.permanent.length > 0) {
       sections.push(
         '## Relevant Knowledge\n' +
-        memory.permanent.map((c) => {
-          const parts: string[] = []
-          if (c.sourceFile) {
-            const idx = c.chunkIndex != null ? c.chunkIndex + 1 : null
-            const total = c.totalChunks ?? null
-            const label = c.folderName ? `${c.folderName} · ${c.sourceFile}` : c.sourceFile
-            if (idx != null && total != null) {
-              parts.push(`[${label} · Part ${idx}/${total}]`)
-            } else if (idx != null) {
-              parts.push(`[${label} · Part ${idx}]`)
-            } else {
-              parts.push(`[${label}]`)
-            }
-            if (c.sectionPath && c.sectionPath !== c.documentTitle) {
-              parts.push(`[Section: ${c.sectionPath}]`)
-            }
-            if (c.documentRef) {
-              parts.push(`[documentRef=${c.documentRef}]`)
-            }
-          } else if (c.folderName) {
-            parts.push(`[${c.folderName}]`)
-          }
-          parts.push(c.text)
-          return `- ${parts.join(' ')}`
-        }).join('\n')
+        memory.permanent.map((chunk) => this.formatExcerpt(chunk)).join('\n')
       )
     }
 
     return sections.join('\n\n')
+  }
+
+  /** One excerpt with its source, as `format` lists it. */
+  formatExcerpt(c: RetrievedChunk): string {
+    const parts: string[] = []
+    if (c.sourceFile) {
+      const idx = c.chunkIndex != null ? c.chunkIndex + 1 : null
+      const total = c.totalChunks ?? null
+      const label = c.folderName ? `${c.folderName} · ${c.sourceFile}` : c.sourceFile
+      if (idx != null && total != null) {
+        parts.push(`[${label} · Part ${idx}/${total}]`)
+      } else if (idx != null) {
+        parts.push(`[${label} · Part ${idx}]`)
+      } else {
+        parts.push(`[${label}]`)
+      }
+      if (c.sectionPath && c.sectionPath !== c.documentTitle) {
+        parts.push(`[Section: ${c.sectionPath}]`)
+      }
+      if (c.documentRef) {
+        parts.push(`[documentRef=${c.documentRef}]`)
+      }
+    } else if (c.folderName) {
+      parts.push(`[${c.folderName}]`)
+    }
+    parts.push(c.text)
+    return `- ${parts.join(' ')}`
   }
 }
 

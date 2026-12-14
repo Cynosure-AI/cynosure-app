@@ -9,9 +9,9 @@ import {
   type ChatMessage,
   type ContentPart,
   type ModelInfo,
+  type ModelListItem,
   type ModelListType,
-  type ReasoningReplayPart,
-  isTurnLocalContextMessage
+  type ReasoningReplayPart
 } from './base.provider.js'
 import { CLAUDE_THINKING_BUDGETS, claudeEffort, claudeModelTraits } from './claude-models.js'
 import { assistantTurnParts, reasoningReplay, toolArgumentsObject } from './reasoning-replay.js'
@@ -24,14 +24,14 @@ interface AnthropicInputUsage {
 
 /** Anthropic reports cached input separately; promptTokens counts the full input like other providers. */
 function toCompletionUsage(usage: AnthropicInputUsage, outputTokens: number): CompletionResponse['usage'] {
-  const cacheReadTokens = usage.cache_read_input_tokens ?? 0
+  const cacheReadTokens = usage.cache_read_input_tokens ?? undefined
   const cacheWriteTokens = usage.cache_creation_input_tokens ?? 0
-  const promptTokens = usage.input_tokens + cacheReadTokens + cacheWriteTokens
+  const promptTokens = usage.input_tokens + (cacheReadTokens ?? 0) + cacheWriteTokens
   return {
     promptTokens,
     completionTokens: outputTokens,
     totalTokens: promptTokens + outputTokens,
-    ...(cacheReadTokens ? { cacheReadTokens } : {}),
+    ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
     ...(cacheWriteTokens ? { cacheWriteTokens } : {}),
   }
 }
@@ -54,9 +54,8 @@ const EPHEMERAL_CACHE: Anthropic.CacheControlEphemeral = { type: 'ephemeral' }
 
 /**
  * Anthropic caches only at explicit breakpoints. Mark the end of the system
- * prompt (which covers the tools too), the last message before turn-local
- * context, and the final message, so tool rounds and the next turn reuse the
- * earlier prefix.
+ * prompt (which covers the tools too) and the last message the next request
+ * repeats, so tool rounds and the next turn reuse the earlier prefix.
  */
 function applyPromptCacheBreakpoints(params: Anthropic.MessageCreateParams, stableEnd: number): void {
   if (typeof params.system === 'string' && params.system) {
@@ -65,9 +64,7 @@ function applyPromptCacheBreakpoints(params: Anthropic.MessageCreateParams, stab
     const last = params.tools.length - 1
     params.tools[last] = { ...params.tools[last], cache_control: EPHEMERAL_CACHE }
   }
-  for (const index of new Set([stableEnd, params.messages.length - 1])) {
-    if (index >= 0) params.messages[index] = withCacheBreakpoint(params.messages[index])
-  }
+  if (stableEnd >= 0) params.messages[stableEnd] = withCacheBreakpoint(params.messages[stableEnd])
 }
 
 function withCacheBreakpoint(message: Anthropic.MessageParam): Anthropic.MessageParam {
@@ -105,15 +102,11 @@ export class AnthropicProvider extends BaseLLMProvider {
   ): { system?: string; messages: Anthropic.MessageParam[]; stableEnd: number } {
     let system: string | undefined
     const formatted: Anthropic.MessageParam[] = []
-    // Index of the last message before per-turn context; -1 when there is none.
-    let stableEnd = -1
-    let seenTurnLocal = false
+    // Index of the last message before notes that only this request carries.
+    let stableEnd: number | undefined
 
     for (const msg of messages) {
-      if (!seenTurnLocal && isTurnLocalContextMessage(msg)) {
-        seenTurnLocal = true
-        stableEnd = formatted.length - 1
-      }
+      if (msg.metadata?.ephemeral) stableEnd ??= formatted.length - 1
       if (msg.role === 'system') {
         system = typeof msg.content === 'string' ? msg.content : this.getTextContent(msg.content)
         continue
@@ -223,7 +216,7 @@ export class AnthropicProvider extends BaseLLMProvider {
       }
     }
 
-    return { system, messages: formatted, stableEnd }
+    return { system, messages: formatted, stableEnd: stableEnd ?? formatted.length - 1 }
   }
 
   private assertCompleteStopReason(reason: Anthropic.Messages.StopReason | null, details?: unknown): void {
@@ -434,12 +427,16 @@ export class AnthropicProvider extends BaseLLMProvider {
     }
   }
 
-  async listModels(_type?: ModelListType): Promise<string[]> {
-    if (_type === 'video' || _type === 'image' || _type === 'embedding') return []
+  async listModels(type?: ModelListType): Promise<string[]> {
+    return (await this.listModelItems(type)).map((model) => model.id)
+  }
+
+  async listModelItems(type?: ModelListType): Promise<ModelListItem[]> {
+    if (type === 'video' || type === 'image' || type === 'embedding') return []
     try {
-      const models: string[] = []
-      for await (const model of this.client.models.list()) models.push(model.id)
-      return models.sort()
+      const models: ModelListItem[] = []
+      for await (const model of this.client.models.list()) models.push({ id: model.id, name: model.display_name })
+      return models.sort((a, b) => a.id.localeCompare(b.id))
     } catch {
       // Fallback to known models if API doesn't support listing
       return [
@@ -447,7 +444,7 @@ export class AnthropicProvider extends BaseLLMProvider {
         'claude-haiku-5-5',
         'claude-opus-5-5',
         'claude-sonnet-5-5'
-      ]
+      ].map((id) => ({ id }))
     }
   }
 

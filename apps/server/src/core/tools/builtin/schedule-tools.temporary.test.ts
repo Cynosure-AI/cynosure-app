@@ -79,4 +79,12 @@ test.each([
     getDb().prepare('UPDATE conversations SET temporary = 0 WHERE id = ?').run('temporary-chat')
     const saved = await resolveExecutionTools(input)
     expect(saved.tools.map(tool => tool.originalName ?? tool.name)).toEqual(expect.arrayContaining([...SCHEDULE_TOOL_NAMES]))
+
+    // Sub-agents keep the other scheduling tools, but only the main agent waits.
+    routeTools.mockClear()
+    resetStickyToolsets()
+    const subAgent = await resolveExecutionTools({ ...input, allowWait: false })
+    expect(subAgent.tools.map(tool => tool.originalName ?? tool.name).filter(name => SCHEDULE_TOOL_NAMES.includes(name as never)))
+        .toEqual(SCHEDULE_TOOL_NAMES.filter(name => name !== 'schedule_wait'))
+    for (const [call] of routeTools.mock.calls) expect(call.tools.map(tool => tool.name)).not.toContain('schedule_wait')
 })

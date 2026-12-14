@@ -4,9 +4,11 @@ import { useChatStore } from "../../stores/chat.store";
 import { useProviderStore } from "../../stores/provider.store";
 import { useAgentDefinitionsStore } from "../../stores/agent-definitions.store";
 import { Icon } from "@iconify/vue";
+import IconButton from "../shared/IconButton.vue";
 import AgentSelect from "../shared/AgentSelect.vue";
 import ChatSettingsMenu from "./ChatSettingsMenu.vue";
 import { useCynoStore } from '../../stores/cyno.store'
+import { useNewChat } from '../../composables/useNewChat'
 import { agentAvatarSrc } from '../../utils/avatar'
 
 const cyno = useCynoStore()
@@ -97,11 +99,11 @@ const originConfig: Record<
   string,
   { icon: string; color: string; label: string }
 > = {
-  cron: { icon: "lucide:clock", color: "text-status-info", label: "Cron" },
-  channel: { icon: "lucide:send", color: "text-teal-400", label: "Channel" },
+  cron: { icon: "lucide:calendar-clock", color: "text-status-info", label: "Schedule" },
+  channel: { icon: "lucide:send", color: "text-hue-teal", label: "Channel" },
   "multi-agent": {
     icon: "lucide:network",
-    color: "text-purple-400",
+    color: "text-hue-violet",
     label: "Multi-Agent",
   },
 };
@@ -138,10 +140,7 @@ async function saveChat(): Promise<void> {
   }
 }
 
-async function newChat(): Promise<void> {
-  // A new chat started from a project chat stays in that project.
-  await chatStore.startNewChat({ projectId: chatStore.activeProjectId });
-}
+const { openNewChat } = useNewChat();
 
 </script>
 
@@ -159,9 +158,8 @@ async function newChat(): Promise<void> {
         :default-img-src="cyno.profile ? agentAvatarSrc(cyno.name, cyno.iconUrl, cyno.avatar) : cyno.brandIconUrl"
         agents-group-label="Agents"
         :placeholder="cyno.name"
-        max-height="max-h-96"
-        size="sm"
-        @change="onAgentChange"
+        aria-label="Agent"
+        @update:model-value="onAgentChange"
       />
     </div>
 
@@ -200,12 +198,12 @@ async function newChat(): Promise<void> {
         <span
           v-if="renameError"
           role="alert"
-          class="text-xs text-status-error"
+          class="text-xs text-status-danger"
         >{{ renameError }}</span>
       </div>
       <span
         v-if="activeOrigin"
-        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-theme-800 shrink-0"
+        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium bg-theme-800 shrink-0"
         :class="activeOrigin.color"
       >
         <Icon
@@ -216,7 +214,7 @@ async function newChat(): Promise<void> {
       </span>
       <span
         v-if="showSaveChat"
-        class="incognito-badge inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-theme-800 text-theme-300 shrink-0"
+        class="incognito-badge inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium bg-theme-800 text-theme-300 shrink-0"
       >
         <Icon
           icon="lucide:hat-glasses"
@@ -227,7 +225,7 @@ async function newChat(): Promise<void> {
       <span
         v-if="saveError"
         role="alert"
-        class="text-xs text-status-error"
+        class="text-xs text-status-danger"
       >{{ saveError }}</span>
     </div>
 
@@ -251,7 +249,7 @@ async function newChat(): Promise<void> {
         class="h-4 w-4"
       />
       <span
-        class="planning-task-count absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-600 px-1 text-[9px] font-semibold leading-none text-accent-on"
+        class="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-600 px-1 text-[11px] font-semibold leading-none text-accent-on"
       >
         {{ planningTaskCount > 9 ? '9+' : planningTaskCount }}
       </span>
@@ -277,32 +275,21 @@ async function newChat(): Promise<void> {
     </button>
 
     <!-- Save an incognito chat to the history -->
-    <button
+    <IconButton
       v-if="showSaveChat"
-      type="button"
-      class="save-chat shrink-0 rounded-lg p-1.5 text-theme-300 transition-colors hover:bg-theme-800 hover:text-theme-100 disabled:opacity-60"
-      title="Save chat to history"
-      aria-label="Save chat to history"
+      icon="lucide:bookmark-plus"
+      label="Save chat to history"
       :disabled="savingChat"
       @click="saveChat"
-    >
-      <Icon
-        icon="lucide:bookmark-plus"
-        class="h-4 w-4"
-      />
-    </button>
+    />
 
-    <!-- New Chat button -->
-    <button
-      class="flex items-center gap-1.5 px-3 py-1.5 accent-action bg-accent-600 hover:bg-accent-500 text-accent-on rounded-lg text-xs font-medium transition-colors shrink-0"
-      @click="newChat"
-    >
-      <Icon
-        icon="lucide:plus"
-        class="w-3.5 h-3.5"
-      />
-      <span class="hidden sm:inline">New Chat</span>
-    </button>
+    <!-- On phones the sidebar, with its New chat entry, is out of sight. -->
+    <IconButton
+      icon="lucide:square-pen"
+      label="New chat"
+      class="md:hidden"
+      @click="openNewChat"
+    />
 
     <ChatSettingsMenu @search="$emit('searchChat')" />
   </div>

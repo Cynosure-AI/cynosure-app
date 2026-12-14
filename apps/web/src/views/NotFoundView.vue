@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from '@/components/shared/BaseButton.vue'
 import { Icon } from '@iconify/vue'
 </script>
 
@@ -20,16 +21,14 @@ import { Icon } from '@iconify/vue'
       <p class="mt-3 text-sm leading-6 text-ink-secondary">
         The address may be outdated or mistyped. Return to chat to continue working.
       </p>
-      <RouterLink
+      <BaseButton
         to="/chat"
-        class="mt-6 inline-flex items-center gap-2 rounded-lg accent-action bg-accent-600 px-4 py-2.5 text-sm font-medium text-accent-on transition-colors hover:bg-accent-500"
+        variant="primary"
+        icon="lucide:message-square"
+        class="mt-6"
       >
-        <Icon
-          icon="lucide:message-square"
-          class="h-4 w-4"
-        />
         Return to chat
-      </RouterLink>
+      </BaseButton>
     </div>
   </section>
 </template>

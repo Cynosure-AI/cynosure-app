@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { McpServerInfo } from '../../../api/types'
 import { useMcpServers } from '../../../composables/useMcpServers'
+import BaseButton from '../../shared/BaseButton.vue'
 import ToggleSwitch from '../../shared/ToggleSwitch.vue'
 import McpServerIcon from './McpServerIcon.vue'
 import {
@@ -54,7 +55,7 @@ function quickAction(server: McpServerInfo): { label: string; run: () => void; p
     >
       <span>{{ servers.length }} {{ servers.length === 1 ? 'server' : 'servers' }}</span>
       <span class="inline-flex items-center gap-1.5">
-        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+        <span class="h-1.5 w-1.5 rounded-full bg-status-success" />
         {{ connectedCount }} connected
       </span>
       <span
@@ -77,7 +78,7 @@ function quickAction(server: McpServerInfo): { label: string; run: () => void; p
         v-for="server in visibleServers"
         :key="server.id"
         class="mcp-server-card group relative isolate flex min-w-0 items-center gap-3.5 rounded-xl border border-theme-800 bg-theme-950/45 px-4 py-3.5 transition hover:border-theme-600 hover:bg-theme-900/80"
-        :class="{ 'border-red-500/30': actionError[server.id] }"
+        :class="{ 'border-status-danger/30': actionError[server.id] }"
       >
         <McpServerIcon :server="server" />
 
@@ -94,7 +95,7 @@ function quickAction(server: McpServerInfo): { label: string; run: () => void; p
           >
             {{ serverDescription(server) }}
           </p>
-          <p class="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[11px] text-ink-muted">
+          <p class="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-ink-muted">
             <span
               class="mcp-server-status"
               :class="STATUS_TEXT_CLASS[serverStatus(server).tone]"
@@ -116,7 +117,7 @@ function quickAction(server: McpServerInfo): { label: string; run: () => void; p
           </p>
         </div>
 
-        <div class="relative z-10 flex shrink-0 items-center gap-2">
+        <div class="relative z-1 flex shrink-0 items-center gap-2">
           <button
             v-if="quickAction(server)"
             type="button"
@@ -134,7 +135,7 @@ function quickAction(server: McpServerInfo): { label: string; run: () => void; p
             :disabled="isLoading(server.id)"
             :label="server.enabled ? `Disable ${server.name}` : `Enable ${server.name}`"
             size="sm"
-            color="green"
+            color="success"
             :title="server.enabled ? 'Disable' : 'Enable'"
             @update:model-value="toggleServer(server.id)"
           />
@@ -170,20 +171,15 @@ function quickAction(server: McpServerInfo): { label: string; run: () => void; p
         Servers give your agents tools for other apps and services. Pick one from the directory, or add your own.
       </p>
       <div class="mt-4 flex gap-2">
-        <button
-          type="button"
-          class="accent-action rounded-lg bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on hover:bg-accent-500"
+        <BaseButton
+          variant="primary"
           @click="emit('goToBrowse')"
         >
           Browse directory
-        </button>
-        <button
-          type="button"
-          class="rounded-lg border border-theme-700 px-4 py-2 text-sm text-theme-200 hover:border-theme-600"
-          @click="emit('addServer')"
-        >
+        </BaseButton>
+        <BaseButton @click="emit('addServer')">
           Add manually
-        </button>
+        </BaseButton>
       </div>
     </div>
   </div>
