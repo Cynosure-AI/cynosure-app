@@ -1,6 +1,7 @@
 import { nanoid } from 'nanoid'
 import { executionScope, publishExecutionStep } from '../../chat/execution-events.js'
 import { getMemoryAggregator, type AggregatedMemory } from '../../memory/memory-aggregator.js'
+import { configuredModel } from '../../chat/configured-model.js'
 import type { LLMGateway } from '../../gateway/gateway.js'
 import type { ChatMessage, ToolDefinition } from '../../gateway/providers/base.provider.js'
 import type { MemoryRetrievalStatusDetails, RetrievedChunk } from '../../memory/parser.js'
@@ -336,18 +337,17 @@ interface MemoryCurator {
     decisionProvider?: OpenRouterProvider
 }
 
-/** The configured curation model, or the conversation model when none is set or its provider is gone. */
+/** The configured curation model, or the model that plans this turn's context when none is set or its provider is gone. */
 async function resolveMemoryCurator(
     gateway: LLMGateway,
     config: Pick<MemoryRerankerConfig, 'curationProviderId' | 'curationModel'>,
-    conversation: { providerId?: string; model?: string },
+    router: { providerId?: string; model?: string },
 ): Promise<MemoryCurator> {
-    if (!config.curationModel) return conversation
-    const provider = config.curationProviderId ? gateway.getProvider(config.curationProviderId) : undefined
-    if (config.curationProviderId && !provider) return conversation
-    const curator = { providerId: config.curationProviderId, model: config.curationModel }
+    const curator = configuredModel(gateway, config.curationProviderId, config.curationModel, router.providerId)
+    if (!curator) return router
+    const provider = gateway.getProvider(curator.providerId)
     try {
-        if (provider instanceof OpenRouterProvider && await provider.isDecisionModel(config.curationModel)) {
+        if (provider instanceof OpenRouterProvider && await provider.isDecisionModel(curator.model)) {
             return { ...curator, decisionProvider: provider }
         }
     } catch (err) {

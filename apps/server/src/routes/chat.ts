@@ -35,6 +35,7 @@ import { withConversationLock } from '../core/chat/conversation-locks.js'
 import { shouldGenerateConversationTitle } from '../core/chat/conversation-title.js'
 import { resolveInlineAttachmentTextLimit } from '../core/chat/attachment-context.js'
 import { getChatRunSettings, readChatRunSettings, saveChatRunSettings } from '../core/chat/chat-run-settings.js'
+import { configuredModel } from '../core/chat/configured-model.js'
 import { attachPreviousGeneratedImageToActiveUser, buildConversationHistory, buildRecentImageFilesHint, insertTurnLocalContext } from '../core/chat/message-history.js'
 import { resolveRunSettings } from '../core/agent/run-settings.js'
 import { listChatEvents, publishChatEvent } from '../core/chat/transcript.js'
@@ -573,8 +574,9 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
       const agent = conversation.agent_id ? getAgent(conversation.agent_id) : null
       const runSettings = getChatRunSettings(db)
       const sessionProviderId = req.body?.providerId || agent?.providerId || undefined
-      const providerId = runSettings.compactModel ? runSettings.compactProviderId || sessionProviderId : sessionProviderId
-      const model = runSettings.compactModel || req.body?.model || agent?.model
+      const summarizer = configuredModel(gateway, runSettings.compactProviderId, runSettings.compactModel, sessionProviderId)
+      const providerId = summarizer?.providerId ?? sessionProviderId
+      const model = summarizer?.model || req.body?.model || agent?.model
         || (providerId ? gateway.getProvider(providerId)?.config.defaultModel : gateway.getLastUsedProvider().config.defaultModel)
       if (!model) return reply.status(400).send({ error: 'Choose a model before compacting.' })
 

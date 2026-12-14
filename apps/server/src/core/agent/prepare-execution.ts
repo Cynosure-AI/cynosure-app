@@ -72,10 +72,6 @@ export interface PrepareExecutionInput {
     autoToolRouting?: boolean
     /** Enable automatic memory retrieval for this execution. */
     autoMemory?: boolean
-    /** Optional provider override for the auto router pass. */
-    autoRouterProviderId?: string
-    /** Optional model override for the auto router pass. */
-    autoRouterModel?: string
     // ── Sub-agents ──
 
     /** Whether to include sub-agent delegation tools (default: true) */
@@ -189,8 +185,6 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         preset,
         fallbackProviderId: providerModel.providerId,
         fallbackModel: providerModel.model,
-        requestRouterProviderId: input.autoRouterProviderId,
-        requestRouterModel: input.autoRouterModel,
     })
     // The planning call also picks toolsets, which saves a separate selector call before tool routing.
     const routingCandidateTools = autoModes.tools

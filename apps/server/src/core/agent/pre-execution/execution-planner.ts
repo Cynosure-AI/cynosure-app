@@ -110,8 +110,6 @@ export async function planExecution(request: ExecutionRequest): Promise<PlannedE
         signal: abortSignal,
         autoToolRouting: toolPolicy.autoToolRouting,
         autoMemory,
-        autoRouterProviderId,
-        autoRouterModel,
         preferredToolKeys: toolPolicy.fixedToolKeys,
         routingToolKeys: toolPolicy.routingToolKeys,
         usedToolNames,

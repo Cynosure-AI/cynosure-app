@@ -2,24 +2,23 @@
 import { computed, onMounted, ref } from "vue";
 import { Icon } from "@iconify/vue";
 import type { ContextStrategy } from "../../stores/preferences.store";
-import { useProviderStore } from "../../stores/provider.store";
 import { api } from "../../api/client";
 import type { ChatRunSettings } from "@shared/types";
 import type { SelectOption } from "../shared/select";
-import FormField from "../shared/FormField.vue";
 import SelectField from "../shared/SelectField.vue";
-import ProviderModelSelect from "../shared/ProviderModelSelect.vue";
 import ToggleSwitch from "../shared/ToggleSwitch.vue";
 import BaseCard from "../shared/BaseCard.vue";
+import ModelSettingsLink from "./ModelSettingsLink.vue";
 import SettingsSubheading from "./SettingsSubheading.vue";
 import SettingsPersistenceStatus from "./SettingsPersistenceStatus.vue";
 
-const providerStore = useProviderStore();
 /** Server-wide settings, so channels and scheduled runs follow the same choices. */
 const runSettings = ref<ChatRunSettings>({
   contextStrategy: "compact",
   generateTitle: true,
   generateQuickResponses: false,
+  helperProviderId: "",
+  helperModel: "",
   titleProviderId: "",
   titleModel: "",
   compactProviderId: "",
@@ -46,7 +45,7 @@ const contextStrategyOptions: SelectOption<ContextStrategy>[] = [
   {
     value: "compact",
     label: "Compact (Summarize)",
-    tooltip: "Summarizes older messages using the active model, then continues from the summary",
+    tooltip: "Summarizes older messages, then continues from the summary",
   },
   {
     value: "sliding-window",
@@ -67,20 +66,6 @@ const contextStrategyOptions: SelectOption<ContextStrategy>[] = [
 const contextStrategyHint = computed(() =>
   contextStrategyOptions.find((option) => option.value === runSettings.value.contextStrategy)?.tooltip,
 );
-
-function onTitleSelection(selection: {
-  providerId: string;
-  model: string;
-}): void {
-  void updateRunSettings({ titleProviderId: selection.providerId, titleModel: selection.model });
-}
-
-function onCompactSelection(selection: {
-  providerId: string;
-  model: string;
-}): void {
-  void updateRunSettings({ compactProviderId: selection.providerId, compactModel: selection.model });
-}
 
 async function updateRunSettings(changes: Partial<ChatRunSettings>): Promise<void> {
   const previous = runSettings.value;
@@ -147,17 +132,7 @@ onMounted(async () => {
         v-if="runSettings.generateTitle"
         class="pt-3 border-t border-theme-700"
       >
-        <FormField label="Provider / model">
-          <ProviderModelSelect
-            :provider-id="runSettings.titleProviderId"
-            :model-value="runSettings.titleModel"
-            :providers="providerStore.providers"
-            include-default
-            default-label="Use chat provider"
-            placeholder="Use chat provider"
-            @change="onTitleSelection"
-          />
-        </FormField>
+        <ModelSettingsLink text="Uses the helper model unless titles have their own." />
       </div>
       <div
         v-if="runSettingsStatus === 'saving' || runSettingsStatus === 'error'"
@@ -197,9 +172,9 @@ onMounted(async () => {
           @update:model-value="updateRunSettings({ generateQuickResponses: $event })"
         />
       </div>
-      <p class="pt-3 border-t border-theme-700 text-xs leading-relaxed text-ink-muted">
-        Selecting a suggestion fills the chat input so you can review or edit it before sending. Uses the same provider and model as the chat.
-      </p>
+      <div class="pt-3 border-t border-theme-700">
+        <ModelSettingsLink text="Selecting a suggestion fills the chat input so you can review or edit it before sending. Uses the helper model." />
+      </div>
     </BaseCard>
 
     <SettingsSubheading
@@ -245,17 +220,7 @@ onMounted(async () => {
         v-if="runSettings.contextStrategy === 'compact'"
         class="pt-3 border-t border-theme-700"
       >
-        <FormField label="Summarization provider / model">
-          <ProviderModelSelect
-            :provider-id="runSettings.compactProviderId"
-            :model-value="runSettings.compactModel"
-            :providers="providerStore.providers"
-            include-default
-            default-label="Use chat provider"
-            placeholder="Use chat provider"
-            @change="onCompactSelection"
-          />
-        </FormField>
+        <ModelSettingsLink text="The chat's model writes the summary unless summaries have their own." />
       </div>
       <div
         v-if="runSettingsStatus === 'saving' || runSettingsStatus === 'error'"

@@ -12,6 +12,7 @@ import { generateTitle } from '../agent/post-execution.js'
 import type { AgentExecutorResult } from '../agent/agent-executor.js'
 import { completeReply, EMPTY_REPLY } from '../agent/agent-reply.js'
 import type { ChatRunConfig, ConversationExecutionConfig } from '@shared/types'
+import { helperModel } from '../chat/configured-model.js'
 import { parseExecutionConfig, runConfigFromExecutionConfig } from '../chat/run-config.js'
 import { enqueueChatMessage, runNextQueuedMessage, whenChatQueueReady } from '../chat/message-queue.js'
 import { cancelExecutionsByConversation, getExecutionIdsByConversation } from '../chat/active-executions.js'
@@ -309,11 +310,12 @@ async function shouldNotifyForCronJob(job: CronJobData, result: AgentExecutorRes
     if (!condition) return true
 
     const gateway = getGateway()
+    const evaluator = helperModel(gateway) ?? { providerId: result.provider, model: result.model }
     const context = getCronEvaluationContext(conversationId, result)
 
     try {
         const evaluation = await gateway.complete({
-            model: result.model || undefined,
+            model: evaluator.model || undefined,
             temperature: 0,
             maxTokens: 80,
             thinkingEnabled: false,
@@ -336,7 +338,7 @@ async function shouldNotifyForCronJob(job: CronJobData, result: AgentExecutorRes
                     ].join('\n'),
                 },
             ],
-        }, result.provider || undefined)
+        }, evaluator.providerId || undefined)
 
         const jsonText = evaluation.content.match(/\{[\s\S]*\}/)?.[0] || evaluation.content
         const parsed = JSON.parse(jsonText) as { notify?: unknown }

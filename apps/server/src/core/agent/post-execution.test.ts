@@ -107,6 +107,37 @@ describe('title generation', () => {
   })
 })
 
+describe('the model of small jobs', () => {
+  const chat = { conversationId: 'c', userMessage: 'Hello', assistantResponse: 'Hi', providerId: 'chat', model: 'chat-model', broadcast: vi.fn() }
+
+  function useSettings(settings: object) {
+    prepare.mockImplementation((sql?: string) => ({
+      run,
+      get: vi.fn(() => sql?.includes('FROM settings') ? { value_json: JSON.stringify(settings) } : undefined),
+    }))
+  }
+
+  beforeEach(() => {
+    complete.mockReset()
+    complete.mockResolvedValue({ content: '[]' })
+    gateway.getProvider.mockImplementation((id: string) => id === 'removed' ? undefined : { config: { id, defaultModel: `${id}-default` } })
+  })
+
+  test.each([
+    ['the chat model by default', {}, ['chat', 'chat-model'], ['chat', 'chat-model']],
+    ['the helper model once chosen', { helperProviderId: 'helper', helperModel: 'small' }, ['helper', 'small'], ['helper', 'small']],
+    ['an own title model over the helper', { helperProviderId: 'helper', helperModel: 'small', titleProviderId: 'titles', titleModel: 'tiny' }, ['titles', 'tiny'], ['helper', 'small']],
+    ['the helper when the title provider was removed', { helperProviderId: 'helper', titleProviderId: 'removed', titleModel: 'tiny' }, ['helper', 'helper-default'], ['helper', 'helper-default']],
+    ['the chat model when the helper provider was removed', { helperProviderId: 'removed', helperModel: 'small' }, ['chat', 'chat-model'], ['chat', 'chat-model']],
+    ['a title model saved without a provider', { titleModel: 'tiny' }, ['chat', 'tiny'], ['chat', 'chat-model']],
+  ])('is %s', async (_name, settings, title, suggestions) => {
+    useSettings(settings)
+    await generateTitle(chat)
+    await generateQuickResponses({ ...chat, messageId: 'm' })
+    expect(complete.mock.calls.map(([request, providerId]) => [providerId, request.model])).toEqual([title, suggestions])
+  })
+})
+
 describe('quick response parsing', () => {
   beforeEach(() => {
     complete.mockReset()

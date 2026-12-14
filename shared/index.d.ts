@@ -151,12 +151,16 @@ export interface ChatRunSettings {
   generateTitle: boolean
   /** Suggest up to three user follow-ups after each chat turn. */
   generateQuickResponses: boolean
-  /** Empty provider and model use the conversation's model. */
+  /** Does small jobs beside the replies. Empty uses the conversation's model. */
+  helperProviderId: string
+  helperModel: string
+  /** Empty uses the helper model. */
   titleProviderId: string
   titleModel: string
+  /** Summarizes long chats. Empty uses the conversation's model. */
   compactProviderId: string
   compactModel: string
-  /** Reviews tool calls of chats in Auto mode. */
+  /** Reviews tool calls of chats in Auto mode. Empty uses the conversation's model. */
   reviewProviderId: string
   reviewModel: string
 }

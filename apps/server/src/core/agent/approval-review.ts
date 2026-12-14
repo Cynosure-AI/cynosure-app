@@ -1,5 +1,6 @@
 import { getDb } from '../../db/database.js'
 import { getChatRunSettings } from '../chat/chat-run-settings.js'
+import { configuredModel } from '../chat/configured-model.js'
 import type { LLMGateway } from '../gateway/gateway.js'
 import type { ToolBehaviorAnnotations, ToolDefinition } from '../gateway/providers/base.provider.js'
 import { listEffectiveFileAccessRoots, listScopedFileAccessRoots, runInFileAccessScope } from '../tools/builtin/file-access-policy.js'
@@ -47,11 +48,10 @@ interface ModelChoice {
     model?: string
 }
 
-/** The reviewer model from Settings → Tools. Without one, or when its provider was removed, the run's own model reviews. */
+/** The reviewer model from Settings → Models. Without one, or when its provider was removed, the run's own model reviews. */
 function resolveReviewer(gateway: LLMGateway, chatModel: ModelChoice): ModelChoice {
     const { reviewProviderId, reviewModel } = getChatRunSettings()
-    const provider = reviewProviderId ? gateway.getProvider(reviewProviderId) : undefined
-    return provider ? { providerId: reviewProviderId, model: reviewModel || provider.config.defaultModel } : chatModel
+    return configuredModel(gateway, reviewProviderId, reviewModel) ?? chatModel
 }
 
 const SYSTEM_PROMPT = [

@@ -648,7 +648,7 @@ export interface MemoryRerankerConfig {
     enabled: boolean
     providerId?: string
     model: string
-    /** Curates memory when reranking is off; empty uses the conversation model. */
+    /** Picks memories when reranking is off; empty uses the helper model. */
     curationProviderId?: string
     curationModel: string
 }

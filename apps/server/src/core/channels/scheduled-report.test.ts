@@ -14,6 +14,8 @@ vi.mock('../agent/post-execution.js', async (importOriginal) => ({
 import { createAgent } from '../agents/agent-store.js'
 import { CYNO_AGENT_ID } from '../agent/execution-preset.js'
 import { registerActiveExecution, unregisterActiveExecution } from '../chat/active-executions.js'
+import { getGateway } from '../gateway/gateway.js'
+import { saveChatRunSettings } from '../chat/chat-run-settings.js'
 import { saveConversationSearchConfig } from '../chat/conversation-search-settings.js'
 import { buildConversationHistory } from '../chat/message-history.js'
 import { saveCynoProfile } from '../cyno/cyno-profile.js'
@@ -232,5 +234,31 @@ describe('recipient of scheduled reports', () => {
             await stopCronScheduler()
         }
         expect(saved(old)).toEqual([])
+    })
+})
+
+describe('conditional reports', () => {
+    test.each([
+        ['the model of the run by default', {}, ['run-provider', 'run-model']],
+        ['the helper model once chosen', { helperProviderId: 'helper', helperModel: 'small' }, ['helper', 'small']],
+    ])('the condition is checked by %s', async (_name, settings, expected) => {
+        saveChatRunSettings(settings)
+        resolveHomeConversation(session, 'room')
+        const gateway = getGateway()
+        vi.spyOn(gateway, 'getProvider').mockImplementation((id) => ({ config: { id } }) as ReturnType<typeof gateway.getProvider>)
+        const complete = vi.spyOn(gateway, 'complete').mockResolvedValue({ content: '{"notify":false}' } as Awaited<ReturnType<typeof gateway.complete>>)
+        runTriggerExecution.mockResolvedValue({ conversationId: 'run', result: { content: 'News', images: [], provider: 'run-provider', model: 'run-model' } })
+        startCronScheduler(() => undefined)
+        try {
+            triggerCronJobNow(createCronJob({
+                agentId: '', schedule: '0 0 1 1 *', prompt: 'Run', outputChannelId: 'ch',
+                notificationMode: 'conditional', notificationCondition: 'Only for emergencies',
+            }).id)
+            await vi.waitFor(() => expect(complete.mock.calls.map(([request, providerId]) => [providerId, request.model])).toEqual([expected]))
+        } finally {
+            await stopCronScheduler()
+            vi.restoreAllMocks()
+        }
+        expect(sent).toEqual([])
     })
 })

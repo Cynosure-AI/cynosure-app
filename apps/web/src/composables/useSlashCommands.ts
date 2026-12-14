@@ -50,6 +50,7 @@ const SETTINGS_SECTIONS: Array<{ category: string; label: string; icon: string }
   { category: 'memory', label: 'Memory', icon: 'lucide:brain' },
   { category: 'speech-to-text', label: 'Voice', icon: 'lucide:mic' },
   { category: 'providers', label: 'Providers', icon: 'lucide:server' },
+  { category: 'models', label: 'Models', icon: 'lucide:sparkles' },
   { category: 'mcp', label: 'MCP Servers', icon: 'lucide:plug' },
   { category: 'tools', label: 'Tools', icon: 'lucide:shield-check' },
   { category: 'channels', label: 'Channels', icon: 'lucide:radio-tower' },

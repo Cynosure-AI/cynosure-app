@@ -130,9 +130,10 @@ The router provides these main destinations. Navigation presentation can vary wi
 | Schedules, `/schedules` | Recurring and one-off schedules, and waits |
 | Activity, `/activity` | Active work and histories including chat, cron, memory, and Dream |
 | Usage, `/usage` | Usage reporting |
-| Settings, `/settings` | Profile, appearance, providers, MCP servers, tools, memory, chat, voice, channels, file access, backup, reset, and About |
+| Settings, `/settings` | Profile, appearance, providers, models, MCP servers, tools, memory, chat, voice, channels, file access, backup, reset, and About |
 | Settings → MCP Servers, `/settings/mcp` | MCP server configuration and discovery |
-| Settings → Tools, `/settings/tools` | Per-tool approval behavior and the reviewer model of Auto mode |
+| Settings → Models | Which model does each job beside the replies, see [15.6](#156-which-model-does-what) |
+| Settings → Tools, `/settings/tools` | Per-tool approval behavior |
 
 **Selecting several items.** Schedules, Agents, Memory, the Library and project tasks have a checkbox on every item. Shift-click another checkbox to select everything in between. A bar shows what you can do with the selection; Escape or **×** clears it. For chats in the sidebar, choose **Select** in a chat's menu, or Ctrl-click (Cmd on a Mac) a chat; then pin, move or delete them together. Pinned chats are skipped when deleting. In the Library, generated files can be downloaded together and artifacts deleted together.
 
@@ -226,7 +227,7 @@ Create an agent in Agents, then open its detail editor. Its sections are **Gener
 | Memory folders and automatic memory | Available knowledge and automatic retrieval behavior |
 | Sub-agents | Other agents this one may delegate to |
 | Auto-Approve All Tools | Bypass the normal per-tool HITL gate for this agent's execution |
-| Context Routing Model | Override the auxiliary automatic-context model |
+| Context Routing Model | Model that plans tools and memory for this agent; the [helper model](#156-which-model-does-what) by default |
 | Max Context Tokens | Cap effective context in the app chat path |
 | Dream eligibility | Permit background review when Dream is globally configured |
 
@@ -329,7 +330,7 @@ flowchart LR
 
 A parent selection includes registered descendants. The root selection is **All Memory**, while uncategorized files live at the memory root. A folder can be made **opt-in**, excluding it from All Memory; explicit selection of it or an applicable non-root parent grants it normally.
 
-Memory settings separately configure embeddings, reranking/curation, and Dream. When reranking is off, automatic retrieval uses a configured curation model or the conversation model. Choosing another embedding model probes its dimensions and can offer **Re-Embed All Memories** or **Drop & Save**. Re-embedding stages and verifies a replacement index before activation; dropping removes derived vectors, not the canonical source files, which can be reindexed.
+Memory settings separately configure embeddings, reranking, and Dream. When reranking is off, the **Memory selection** model from **Settings → Models** picks the memories. Without one, the model that planned the turn's context does: the agent's Context Routing Model, the helper model, or the chat's model. Choosing another embedding model probes its dimensions and can offer **Re-Embed All Memories** or **Drop & Save**. Re-embedding stages and verifies a replacement index before activation; dropping removes derived vectors, not the canonical source files, which can be reindexed.
 
 An explicit empty folder selection suppresses turn-time automatic retrieval and runtime memory tools, including automatic addition of project memory. Turning off automatic memory alone is different: selected folders can still make runtime memory tools available.
 
@@ -477,7 +478,7 @@ Auto adds to these rules:
 2. Every other call that would need approval goes to the **automatic review**, including shell commands and tools that reach other services. The reviewer sees the call, the working folders, and your last messages, not tool output or the assistant's replies. It can allow a call or ask you; the approval then shows its reason.
 3. You are always asked for tools set to **Ask**, for installing or changing MCP servers, and when the review fails, times out (30 seconds), or the call is too large for it.
 
-The review uses the **Reviewer model** from **Settings → Tools**, which applies to all chats, agents and sub-agents. By default, and when the chosen provider was removed, the run's own model reviews. A change applies from the next review, also in a running chat. Choose a model that is reliable at tool calls. It costs one extra request per round of tool calls that needs it, listed as **Approval review** under auto routing in the usage metrics. A model's judgement is not a sandbox: choose Ask where a wrong decision would be costly.
+The review uses the **Automatic review** model from **Settings → Models**, which applies to all chats, agents and sub-agents. By default, and when the chosen provider was removed, the run's own model reviews, never the helper model. A change applies from the next review, also in a running chat. Choose a model that is reliable at tool calls. It costs one extra request per round of tool calls that needs it, listed as **Approval review** under auto routing in the usage metrics. A model's judgement is not a sandbox: choose Ask where a wrong decision would be costly.
 
 Each shell command comes with a one-sentence purpose written by the assistant. It labels the command in the activity list and the approval. It is a claim, which the automatic review checks against the command.
 
@@ -786,6 +787,24 @@ Web chat starts title work after saving the first user message, before planning/
 
 Dream is an independent idle background reviewer, not an unconditional last step. See [Dream Mode](#75-dream-mode-background-memory-review).
 
+### 15.6 Which model does what
+
+The chat, its agent or the schedule decides which model replies. Other jobs are set in **Settings → Models**, for the whole server. The **helper model** does the small ones; a fast, inexpensive model that supports tool calls is enough. Until you choose one, the chat's model does them.
+
+| Job | Model by default | Own model |
+| --- | --- | --- |
+| Chat titles | Helper | Settings → Models |
+| Quick responses | Helper | — |
+| Planning which tools and memories a message needs | Helper | Per agent, as Context Routing Model |
+| Picking memories, when reranking is off | Same as the planning | Settings → Models |
+| Checking a schedule's notification condition | Helper | — |
+| Summarizing long chats | The chat's | Settings → Models |
+| Automatic review in Auto mode | The chat's | Settings → Models |
+| Dream | None: off until chosen | Settings → Memory |
+| Embedding, reranking, transcription | None | Settings → Memory and Voice |
+
+The helper model receives parts of every chat, including chats that use a local model. Choose a local helper model if those must not leave your computer. If the provider of a chosen model is removed, the job returns to its default.
+
 Sources: [preset](../apps/server/src/core/agent/execution-preset.ts), [planner](../apps/server/src/core/agent/pre-execution/execution-planner.ts), [preparation](../apps/server/src/core/agent/prepare-execution.ts), [task context](../apps/server/src/core/agent/pre-execution/task-context.ts), [memory routing](../apps/server/src/core/agent/pre-execution/auto-memory-routing.ts), [tool routing](../apps/server/src/core/agent/pre-execution/auto-tool-routing.ts), [executor](../apps/server/src/core/agent/agent-executor.ts) and [its parts](../apps/server/src/core/agent/execution/), [post-actions](../apps/server/src/core/agent/post-execution.ts).
 
 ## 16. Context limits and compaction
@@ -830,7 +849,7 @@ Automatic compaction summarizes earlier content and preserves the active request
 
 A stored marker contains the summary and covered-history boundary. Future calls replay the summary plus later rows. Original messages remain stored; the bookkeeping marker is not forwarded verbatim. The generated summary enters as **untrusted conversation data**, not system instructions.
 
-Recorded summaries remain effective after changing strategy. A separate compaction model can be configured; otherwise it uses the response provider/model. Summary failure notifies the UI and leaves fitting to the remaining execution path.
+Recorded summaries remain effective after changing strategy. A separate model can be chosen under **Settings → Models**; otherwise it uses the response provider/model, not the helper model. Summary failure notifies the UI and leaves fitting to the remaining execution path.
 
 App chat resolves model window and optional smaller agent cap. Channels have their own fitting helper. Cron's trigger executor and the current sub-agent executor receive no context-window options, so behavior differs across entry points. Unknown model metadata can also prevent automatic window-based fitting.
 

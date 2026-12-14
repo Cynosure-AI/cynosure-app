@@ -354,7 +354,7 @@ export const api = {
       post<{ dimensions: number }>('/api/memory/embeddings/probe', opts),
     getRerankerConfig: () =>
       get<MemoryRerankerConfig>('/api/memory/reranker/config'),
-    configureReranker: (opts: MemoryRerankerConfig) =>
+    configureReranker: (opts: Partial<MemoryRerankerConfig>) =>
       post<{ success: boolean } & MemoryRerankerConfig>('/api/memory/reranker/configure', opts),
     onReembedProgress: (cb: (data: { current: number; total: number; status: string }) => void) =>
       onWsEvent('memory:reembed-progress', cb as WsHandler),
