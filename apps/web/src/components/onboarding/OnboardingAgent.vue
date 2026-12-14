@@ -4,6 +4,9 @@ import { Icon } from '@iconify/vue'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useProviderStore } from '../../stores/provider.store'
 import { agentInternalName } from '../../utils/agent-memory'
+import FormField from '../shared/FormField.vue'
+import TextAreaField from '../shared/TextAreaField.vue'
+import TextField from '../shared/TextField.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import IconUpload from '../shared/IconUpload.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
@@ -65,7 +68,7 @@ const description = ref('')
 const providerId = ref('')
 const model = ref('')
 const systemPrompt = ref('')
-const systemPromptRef = ref<HTMLTextAreaElement | null>(null)
+const systemPromptRef = ref<InstanceType<typeof TextAreaField> | null>(null)
 const creating = ref(false)
 const error = ref('')
 
@@ -92,7 +95,7 @@ function applyTemplate(template: AgentTemplate): void {
 }
 
 function insertSystemPromptTag(tag: string): void {
-  const input = systemPromptRef.value
+  const input = systemPromptRef.value?.textarea
   if (!input) {
     systemPrompt.value += tag
     return
@@ -192,39 +195,31 @@ defineExpose({ createAgent })
     </div>
 
     <BaseCard class="p-5">
-      <div class="border-b border-theme-700/70 pb-5">
-        <label
-          for="onboarding-agent-name"
-          class="mb-1.5 block text-sm font-medium text-theme-300"
-        >
-          Name <span class="text-status-danger">*</span>
-        </label>
-        <input
-          id="onboarding-agent-name"
+      <FormField
+        label="Name"
+        required
+        class="border-b border-theme-700/70 pb-5"
+      >
+        <TextField
           v-model="name"
-          type="text"
           autocomplete="off"
           placeholder="e.g. Research Assistant"
-          class="w-full rounded-lg border border-theme-700 bg-theme-900 px-3 py-2.5 text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
-        >
-        <p class="mt-1.5 text-[11px] text-ink-faint">
-          Internal name: <span class="font-mono text-ink-muted">{{ internalName }}</span>
-        </p>
-      </div>
+        />
+        <template #hint>
+          Internal name: <span class="font-mono">{{ internalName }}</span>
+        </template>
+      </FormField>
 
-      <div class="border-b border-theme-700/70 py-5">
-        <label
-          for="onboarding-agent-description"
-          class="mb-1.5 block text-sm font-medium text-theme-300"
-        >Description</label>
-        <textarea
-          id="onboarding-agent-description"
+      <FormField
+        class="border-b border-theme-700/70 py-5"
+        label="Description"
+      >
+        <TextAreaField
           v-model="description"
           rows="2"
           placeholder="What is this agent best at?"
-          class="w-full resize-none rounded-lg border border-theme-700 bg-theme-900 px-3 py-2.5 text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
         />
-      </div>
+      </FormField>
 
       <div class="border-b border-theme-700/70 py-5">
         <div class="mb-1.5 flex items-center justify-between gap-3">
@@ -234,13 +229,12 @@ defineExpose({ createAgent })
           >Instructions</label>
           <PromptSmartTagPicker @insert="insertSystemPromptTag" />
         </div>
-        <textarea
+        <TextAreaField
           id="onboarding-agent-system-prompt"
           ref="systemPromptRef"
           v-model="systemPrompt"
           rows="5"
           placeholder="Describe the role, tone, and boundaries for this agent…"
-          class="w-full resize-y rounded-lg border border-theme-700 bg-theme-900 px-3 py-2.5 text-sm leading-relaxed text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
         />
         <p class="mt-1.5 text-[11px] text-ink-faint">
           These instructions are added to Cynosure’s built-in agent behavior.
@@ -274,8 +268,10 @@ defineExpose({ createAgent })
           </IconUpload>
         </div>
 
-        <div class="pt-5">
-          <label class="mb-1.5 block text-sm font-medium text-theme-300">Provider / Model</label>
+        <FormField
+          class="pt-5"
+          label="Provider / Model"
+        >
           <ProviderModelSelect
             :provider-id="providerId"
             :model-value="model"
@@ -283,14 +279,14 @@ defineExpose({ createAgent })
             placeholder="Use provider default"
             @change="selection => { providerId = selection.providerId; model = selection.model }"
           />
-        </div>
+        </FormField>
       </details>
     </BaseCard>
 
     <div
       v-if="error"
       role="alert"
-      class="mt-4 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+      class="mt-4 flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/10 px-4 py-3 text-sm text-status-danger"
     >
       <Icon
         icon="lucide:circle-alert"

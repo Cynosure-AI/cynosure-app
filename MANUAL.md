@@ -16,7 +16,7 @@ This manual describes the checked-out implementation, whose root, server, web, a
 8. [Tools and MCP](#8-tools-and-mcp)
 9. [Permissions and approvals](#9-permissions-and-approvals)
 10. [Sub-agents](#10-sub-agents)
-11. [Scheduled jobs and waiting](#11-scheduled-jobs-and-waiting)
+11. [Schedules and waiting](#11-schedules-and-waiting)
 12. [Messaging channels](#12-messaging-channels)
 13. [Images, video, audio, and documents](#13-images-video-audio-and-documents)
 14. [Model providers](#14-model-providers)
@@ -49,7 +49,7 @@ A local installation stores its workspace data on the server host. Model request
 | Preserve information beyond any one conversation | Memory files and folders |
 | Read files, run commands, or interact with services | Tools |
 | Delegate a bounded piece of work | A sub-agent |
-| Run work later or repeatedly | A scheduled job |
+| Run work later or repeatedly | A schedule |
 | Talk from Telegram, Discord, or Slack | A messaging channel |
 
 ## 2. Getting started
@@ -84,7 +84,7 @@ These are defaults. Vite proxies `/api` and `/ws` to the server. A custom server
 
 ### 2.3 Connect a provider
 
-On first use, the web router opens the setup guide. Its steps include **Profile**, **AI Provider**, **Memory**, **MCP Tools**, and **First Agent**. Memory, additional tools, and specialist agents can be configured later.
+On first use, the web router opens the setup guide. Its steps include **Profile**, **AI Provider**, **Memory**, **Tools**, and **First Agent**. Memory, additional tools, and specialist agents can be configured later.
 
 To add or change providers after setup, open **Settings → Providers**:
 
@@ -126,18 +126,19 @@ The router provides these main destinations. Navigation presentation can vary wi
 | Agents, `/agents` | Specialist agents and the default Cyno profile |
 | Projects, `/projects` | Project workspaces |
 | Memory, `/memory-folders/documents` | Memory documents and folder organization |
-| Artifacts, `/artifacts` | Apps, pages, diagrams and documents built in chats |
-| Library, `/library/generated` and `/library/uploads` | Generated files and reusable uploads |
-| Scheduled jobs, `/cron` | Recurring jobs, one-off jobs, and waits |
+| Library, `/library` | Artifacts, generated media and files made in chats, and reusable uploads, each with its own tab |
+| Schedules, `/schedules` | Recurring and one-off schedules, and waits |
 | Activity, `/activity` | Active work and histories including chat, cron, memory, and Dream |
-| Tool policy, `/tools-policy` | Per-tool approval behavior |
 | Usage, `/usage` | Usage reporting |
-| Settings, `/settings` | Profile, appearance, providers, memory, chat, voice, channels, file access, backup, reset, and About |
-| MCP settings, `/settings/mcp` | MCP server configuration and discovery |
+| Settings, `/settings` | Profile, appearance, providers, MCP servers, tools, memory, chat, voice, channels, file access, backup, reset, and About |
+| Settings → MCP Servers, `/settings/mcp` | MCP server configuration and discovery |
+| Settings → Tools, `/settings/tools` | Per-tool approval behavior |
 
-Settings supports search. Some settings save as a group and warn about unsaved changes when you leave; use the page's save controls where present.
+**Selecting several items.** Schedules, Agents, Memory, the Library and project tasks have a checkbox on every item. Shift-click another checkbox to select everything in between. A bar shows what you can do with the selection; Escape or **×** clears it. For chats in the sidebar, choose **Select** in a chat's menu, or Ctrl-click (Cmd on a Mac) a chat; then pin, move or delete them together. Pinned chats are skipped when deleting. In the Library, generated files can be downloaded together and artifacts deleted together.
 
-Before 1.0.2 the Library was called Artifacts; `/artifacts/generated` and `/artifacts/uploads` bookmarks still redirect to it, while `/artifacts` is now the Artifacts gallery. Former relationship and visual-graph memory URLs redirect to documents; those graph views are no longer current features.
+Settings supports search. Most settings save as soon as you change them. Forms such as agents, schedules, channels, MCP servers, project settings and Memory documents show a bar with **Save** and **Discard** once something changed. Ctrl+S (Cmd+S on a Mac) saves too, and leaving with unsaved changes asks first.
+
+`/cron` links open Schedules. `/artifacts`, `/library/generated`, `/artifacts/generated` and `/artifacts/uploads` open the matching Library tab. `/tools-policy` opens Settings → Tools. Former relationship and visual-graph memory URLs redirect to documents; those graph views are no longer current features.
 
 Source: [web router](../apps/web/src/router/index.ts), [settings view](../apps/web/src/views/settings/SettingsView.vue), and the views in the [source inventory](#25-verification-notes-and-source-inventory).
 
@@ -168,6 +169,8 @@ Changing an agent definition does not rewrite every existing conversation's save
 The snapshot covers execution choices; it is not a frozen copy of every workspace setting. Permissions, project state, available tools, and other runtime policies can still be resolved during execution.
 
 ### 4.4 Composer commands
+
+The **+** button has two parts. **Attach** adds files from your device, the Library, Memory, or the folder of the chat's project. **Chat setup** chooses the project, tools, memory, sub-agents, and automatic tools and memory for this chat. Whatever differs from the agent's defaults is shown as a chip below the composer, next to the project: click a chip to change it, or its **×** to return to the default. Changes apply from the next message.
 
 Type `/` in the web composer to discover commands and arguments.
 
@@ -255,9 +258,9 @@ A project says **what the work is and where it lives**. An agent says **who does
 
 ### 6.1 Set up a project
 
-Create a project under Projects. Give it a name and description, then configure instructions and, if needed, an existing server-host directory. The detail view provides **Overview**, **Board**, **Chats**, **Memories**, **Timeline**, and **Settings**; **Folder** appears when a root directory is configured.
+Create a project under Projects. Give it a name and description, then configure instructions and, if needed, an existing server-host directory. The detail view provides **Overview**, **Board**, **Chats**, **Memory**, **Timeline**, and **Settings**; **Folder** appears when a root directory is configured.
 
-A project normally creates memory under `Projects/<name>`. The store also supports selecting an existing folder or skipping creation. Conversations and scheduled jobs retain their project ID.
+A project normally creates memory under `Projects/<name>`; the form also lets you pick an existing folder or none. Renaming the project renames that folder too, unless the name is taken, other projects share the folder, or you picked the folder yourself. The **Memory** tab can create a missing folder. Conversations and schedules retain their project ID.
 
 The root is an existing absolute directory, validated and canonicalized on the server. It is not the browser device's filesystem unless browser and server run on the same machine.
 
@@ -288,7 +291,7 @@ Native file tools may access the project root within that conversation's executi
 
 ### 6.4 Archive or delete
 
-Archiving removes a project from normal available-project lists and channel suggestions. Deleting it unassigns its conversations/jobs and preserves its memory folder. Tasks and project history belong to the deleted project; unused task attachment files are removed, while files already used in chats are preserved according to the store's cleanup policy.
+Archiving removes a project from normal available-project lists and channel suggestions, and leaves its memory folder out of All Memory until the project is restored. The folder stays where it is, and the project's own chats and explicit selections still reach it. Deleting it unassigns its conversations/jobs and preserves its memory folder. Tasks and project history belong to the deleted project; unused task attachment files are removed, while files already used in chats are preserved according to the store's cleanup policy.
 
 Sources: [store](../apps/server/src/core/projects/project-store.ts), [run context](../apps/server/src/core/projects/project-context.ts), [tools](../apps/server/src/core/projects/project-tools.ts), [project view](../apps/web/src/views/ProjectDetailView.vue), [routes](../apps/server/src/routes/projects.ts).
 
@@ -326,31 +329,49 @@ flowchart LR
 
 A parent selection includes registered descendants. The root selection is **All Memory**, while uncategorized files live at the memory root. A folder can be made **opt-in**, excluding it from All Memory; explicit selection of it or an applicable non-root parent grants it normally.
 
-Memory settings separately configure embeddings, reranking/curation, and Dream. When reranking is off, automatic retrieval uses a configured curation model or the conversation model. Saving an embedding change probes dimensions and can offer **Re-Embed All Memories** or **Drop & Save**. Re-embedding stages and verifies a replacement index before activation; dropping removes derived vectors, not the canonical source files, which can be reindexed.
+Memory settings separately configure embeddings, reranking/curation, and Dream. When reranking is off, automatic retrieval uses a configured curation model or the conversation model. Choosing another embedding model probes its dimensions and can offer **Re-Embed All Memories** or **Drop & Save**. Re-embedding stages and verifies a replacement index before activation; dropping removes derived vectors, not the canonical source files, which can be reindexed.
 
 An explicit empty folder selection suppresses turn-time automatic retrieval and runtime memory tools, including automatic addition of project memory. Turning off automatic memory alone is different: selected folders can still make runtime memory tools available.
 
-### 7.3 Search and maintenance
+### 7.3 How memory is organized
+
+New installations start with five folders. Each answers one question, so a fact has one place:
+
+| Folder | Holds |
+| --- | --- |
+| `User` | Who you are: identity, preferences, routines, personal goals |
+| `People` | Other people and organizations, one file each |
+| `Projects` | Work with a goal and an end, one folder per project |
+| `Areas` | Ongoing parts of life and work: health, finances, home, career, hobbies |
+| `Topics` | General knowledge not tied to you or a project |
+
+This is PARA with people split out. There is no archive folder: archiving a project, or making a folder opt-in, takes it out of All Memory without moving it.
+
+Chats, agents, and Dream all receive the same filing rules from one place, together with the current folders and their descriptions. Existing folders come first, so a tree you arranged yourself keeps working. Runs limited to selected folders file only within those. Short folder descriptions help the assistant choose well.
+
+Moving or renaming a folder outside the app keeps its description, links, and index when its files identify it clearly. If several folders could match, it is treated as new.
+
+### 7.4 Search and maintenance
 
 Current file search supports names/folder paths and a semantic content mode backed by embeddings. It no longer searches removed analysis tags or summaries described in the old changelog.
 
-`memory_search` retrieves scoped knowledge; `memory_create`, `memory_patch`, and `memory_delete` maintain canonical files. Memory tools are added according to memory availability rather than treated as ordinary manually selected tools. Mutation approvals follow applicable policy.
+`memory_search` retrieves scoped knowledge and `memory_list` shows folders and files. `memory_create`, `memory_patch`, and `memory_delete` maintain canonical files, `memory_move` moves or renames one, and `memory_folder` creates, describes, moves, and removes folders. Moves never replace a file. Only empty folders can be removed, and the standard folders and project folders are protected. Memory tools are added according to memory availability rather than treated as ordinary manually selected tools. Mutation approvals follow applicable policy.
 
 Use clear titles and headings. Ask the assistant to search before creating, update matching files instead of duplicating facts, and preserve provenance through revisions. Removing an index and deleting a document are different: indexes can be rebuilt; source deletion changes the knowledge base.
 
-### 7.4 Dream Mode: background memory review
+### 7.5 Dream Mode: background memory review
 
 Dream is a separate background curator. Configure its provider/model in **Settings → Memory** and enable eligibility for Cyno or the agent. No configured Dream provider means Dream is off, even when an assistant's eligibility flag is on.
 
 The worker checks roughly once per minute and considers inactive, non-temporary **chat and channel** conversations after **five minutes** of inactivity. Its eligibility window begins when configured; it does not simply sweep all historic messages. Cron-origin conversations are not selected by the current sweep query.
 
-Dream reviews enduring facts, preferences, decisions, corrections, and reusable lessons. It searches before writing, can create/patch/delete memory, records changes, and may make no changes. In projects it prioritizes project memory and can update the brief. Activity exposes Dream runs and cancellation.
+Dream reviews enduring facts, preferences, decisions, corrections, and reusable lessons. It searches before writing, can create/patch/move/delete memory, records changes, and may make no changes. In projects it prioritizes project memory and can update the brief. Activity exposes Dream runs and cancellation.
 
 Its prompt asks it to omit secrets and unsupported claims; review the actual changes. Dream uses its own scoped executor rather than a user-facing approval for each mutation.
 
 **Memory-off distinction:** Dream's scope resolver falls back to assigned/default folders when the saved selection is empty. Selecting no folders for turn-time retrieval therefore does not disable Dream. Disable that assistant's eligibility or clear the global Dream provider to prevent these reviews. Read Only likewise describes the interactive tool run, not a switch that disables Dream.
 
-Sources: [file manager](../apps/server/src/core/memory/memory-file-manager.ts), [folder scope](../apps/server/src/core/memory/memory-folder-scope.ts), [routes](../apps/server/src/routes/memory-folders.ts), [memory preparation](../apps/server/src/core/agent/pre-execution/execution-memory.ts), [Dream worker](../apps/server/src/core/memory/dream-worker.ts).
+Sources: [file manager](../apps/server/src/core/memory/memory-file-manager.ts), [folder scope](../apps/server/src/core/memory/memory-folder-scope.ts), [filing rules](../apps/server/src/core/memory/memory-filing.ts), [routes](../apps/server/src/routes/memory-folders.ts), [memory preparation](../apps/server/src/core/agent/pre-execution/execution-memory.ts), [Dream worker](../apps/server/src/core/memory/dream-worker.ts).
 
 ## 8. Tools and MCP
 
@@ -456,7 +477,7 @@ An agent's **Auto-Approve All Tools** disables its normal HITL gate. Consider it
 
 A native file operation outside effective allowed roots requests folder access. **Allow folder and run** adds the folder to File Access and permits that invocation. Project roots also grant access during their conversations.
 
-Full Access and agent auto-approval do not populate the folder allowlist. File preflight can still ask for a grant. These checks apply to native file tools; shell commands and external MCPs have their own access behavior.
+Full Access and agent auto-approval do not populate the folder allowlist. File preflight can still ask for a grant. These checks apply to native file tools; shell commands and external MCP servers have their own access behavior.
 
 Pending approvals have no surviving executor after restart and are cleared at database startup. Restarting work requires a new execution rather than answering an old prompt.
 
@@ -497,11 +518,11 @@ Each delegation has a **five-minute** execution timeout and at most **30** tool-
 
 Source: [sub-agent implementation](../apps/server/src/core/agent/sub-agent-tools.ts).
 
-## 11. Scheduled jobs and waiting
+## 11. Schedules and waiting
 
 ### 11.1 Recurring and one-off jobs
 
-Jobs store an owner agent or Cyno configuration, schedule, prompt, enabled state, optional project, and optional output channel. The `/cron` list/editor supports creation, editing, enable/disable, deletion, and manual runs.
+Jobs store an owner agent or Cyno configuration, schedule, prompt, enabled state, optional project, and optional output channel. The `/schedules` list/editor supports creation, editing, enable/disable, deletion, and manual runs.
 
 Write a complete prompt: ordinary scheduled runs start without the original chat transcript. State what to inspect, output format, and decision criteria. Configure needed tools and memory before scheduling.
 
@@ -533,7 +554,7 @@ At startup and on a one-minute sweep, the scheduler detects missed due times. Wo
 
 `schedule_wait` pauses a saved conversation for **1–60 whole minutes** and records an instruction for resumption. End the current turn after creating it. Calling it again replaces the pending wait.
 
-It enqueues a turn into the same conversation using saved settings/history. The wait job is deleted when resumption is attempted. It appears with scheduled jobs and can be cancelled using `schedule_delete`; `schedule_update` refuses to edit it as an ordinary job.
+It enqueues a turn into the same conversation using saved settings/history. The wait job is deleted when resumption is attempted. It appears with the schedules and can be cancelled using `schedule_delete`; `schedule_update` refuses to edit it as an ordinary job.
 
 Temporary chats cannot schedule. New user input and queue/wait controls interact with resumption, so inspect queue state before expecting immediate execution.
 
@@ -626,7 +647,7 @@ Local model tracking/cache is separate from server memory embeddings. Clearing W
 
 Uploads retain originals and parsed text. Small text is included inline. Larger text is session content: the model sees its ref (`att-N`), size and first lines, and reads the rest with `session_content_grep` and `session_content_read`. Attachments are not embedded for semantic search; put documents you want searched by meaning in a memory folder. The inline limit uses a 10% context share, bounded from 2,000 to 500,000 text bytes, with a 24,000-byte fallback for an unknown window.
 
-Library separates **Generated** and **Uploads** and reuses previous inputs. Reference-aware cleanup preserves attachments still needed by another conversation.
+The Library lists what was made in your chats, newest first, under **All** or by kind: **Artifacts**, **Images**, **Videos**, **Audio** and **Files**. **Uploads** holds the documents you attached and is not part of All. Media whose file name is only a number is shown under its chat's title. It holds media that models and generation tools made, documents a tool reports creating, and documents a reply links to. Screenshots, downloads and files a tool only read are not listed, nor are files written by `file_write`. Reference-aware cleanup preserves attachments still needed by another conversation.
 
 ### 13.3 Artifacts
 
@@ -637,7 +658,7 @@ An artifact is a standalone page the assistant builds for you: a calculator, uni
 - **Versions:** every change makes a new version; earlier versions stay available in the switcher. Asking for a change makes the assistant edit the existing artifact.
 - **Edit in new chat:** on an artifact's own page, opens a new chat (in the artifact's project, if it has one) with a request naming the artifact, for you to finish and send. The change is saved as a new version of the same artifact. With an earlier version selected, the request asks to start from that version. **Open chat** still leads to the chat that made it.
 - **Errors:** when a page reports a runtime error, the panel shows it with **Fix with AI**, which puts a fix request naming the artifact and the error into the composer for you to send.
-- **Gallery:** **Artifacts** in the sidebar lists every artifact with type filter and search; a project's page links to its own. Artifacts survive deleting their chat and are deleted from the gallery.
+- **Library:** **Library → Artifacts** lists every artifact with type filter and search; a project's **Library** button shows what was made in it. Artifacts survive deleting their chat and are deleted from the Library.
 - **Download:** the page download is a standalone HTML file that runs in any browser; the source download is the raw `.jsx`, `.html`, `.svg`, `.mmd` or `.md`.
 - **Sandbox:** HTML, React and SVG artifacts run in a sandboxed frame at an opaque origin with a content security policy. They cannot reach Cynosure, its API, your files or the desktop app. Scripts and styles load only from esm.sh, jsDelivr, cdnjs, unpkg and the Tailwind CDN, images from any https address, and every other request is blocked, so viewing a React artifact needs internet access. `localStorage` works but is cleared on reload. Markdown and Mermaid artifacts render with Cynosure's own renderer and work offline.
 - **Approval:** the artifact tools only add versions to artifacts, so they run without approval and are available in Read Only chats.
@@ -707,6 +728,8 @@ A run resolves its agent, session choices, provider/model, tools, memory, and pr
 
 With either automatic mode enabled and text present, task-context planning decides whether tools and/or memory are useful. It can rewrite standalone queries, choose toolset IDs, and add up to two complementary memory queries. It can suppress unnecessary automatic passes.
 
+Image, video, and transcription models skip planning, automatic tool routing, and automatic memory retrieval: they answer from your prompt and attachments alone.
+
 This is distinct from visible todo planning. A tool-capable run with execution tools can receive a todo list; project-only tools do not themselves require one. `/goal` starts a goal plan even without ordinary execution tools.
 
 ### 15.2 Automatic memory routing
@@ -743,7 +766,7 @@ Web chat starts title work after saving the first user message, before planning/
 
 **Settings → Chat** controls generated titles, optional **Quick Responses**, and context strategy. Quick Responses defaults off and can produce up to three follow-up suggestions after a turn.
 
-Dream is an independent idle background reviewer, not an unconditional last step. See [Dream Mode](#74-dream-mode-background-memory-review).
+Dream is an independent idle background reviewer, not an unconditional last step. See [Dream Mode](#75-dream-mode-background-memory-review).
 
 Sources: [preset](../apps/server/src/core/agent/execution-preset.ts), [planner](../apps/server/src/core/agent/pre-execution/execution-planner.ts), [preparation](../apps/server/src/core/agent/prepare-execution.ts), [task context](../apps/server/src/core/agent/pre-execution/task-context.ts), [memory routing](../apps/server/src/core/agent/pre-execution/auto-memory-routing.ts), [tool routing](../apps/server/src/core/agent/pre-execution/auto-tool-routing.ts), [executor](../apps/server/src/core/agent/agent-executor.ts) and [its parts](../apps/server/src/core/agent/execution/), [post-actions](../apps/server/src/core/agent/post-execution.ts).
 
@@ -1040,7 +1063,10 @@ apps/
     src/stores/              Pinia state
     src/router/              Routes/onboarding guard
     src/workers/             Whisper worker
+    src/themes/              Theme registry
+    vite/                    Build plugins: bundled icons, theme boot script
     THEMING.md               Theme contract
+    UI-ROADMAP.md            Planned UI work and progress
   electron/
     src/main/                Window, server, tray, autostart, updater
     src/preload/             Explicit renderer IPC API
@@ -1126,7 +1152,7 @@ Shutdown stops workers/integrations and closes persistence. Executors and in-mem
 
 These are reference commands. No installation, build, or test was run to validate this manual.
 
-Follow [THEMING.md](../apps/web/THEMING.md): palettes define root tokens; `main.css` maps to Tailwind; effects/decorations belong in dedicated stylesheets. Use semantic ink/accent/surface/status tokens. The documented contrast contract and theme tests belong to the contribution workflow.
+Follow [THEMING.md](../apps/web/THEMING.md): themes are registered in `src/themes/index.ts`; palettes define root tokens; `main.css` maps to Tailwind; effects/decorations belong in dedicated stylesheets. Use semantic ink/accent/surface/status tokens. The documented contrast contract and theme tests belong to the contribution workflow.
 
 ## 21. Desktop operation and updates
 
@@ -1207,7 +1233,7 @@ Use Activity to inspect running work, approvals, cron, Dream, and failures. Pres
 No model entitlement is bundled. Configure your own providers; their charges or local runtime requirements are separate.
 
 **Can everything stay local?**  
-Local providers/files/Whisper are supported. Other selected providers, metadata fetches, remote MCPs, messaging, and update checks can use the network. Running locally does not make every configuration offline.
+Local providers/files/Whisper are supported. Other selected providers, metadata fetches, remote MCP servers, messaging, and update checks can use the network. Running locally does not make every configuration offline.
 
 **Is Free Chat another engine?**  
 It is the no-specialist-agent case, represented by the Cyno experience, using the same conversation machinery.
@@ -1504,7 +1530,7 @@ apps/web/src/views/ProjectsView.vue
 apps/web/src/views/ProjectDetailView.vue
 apps/web/src/views/MemoryView.vue
 apps/web/src/views/LibraryView.vue
-apps/web/src/views/ToolsPolicyView.vue
+apps/web/src/components/settings/ToolSettings.vue
 apps/web/src/views/ActivityLogView.vue
 apps/web/src/views/UsageView.vue
 apps/web/src/views/settings/SettingsView.vue

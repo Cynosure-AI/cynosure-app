@@ -50,6 +50,6 @@ describe('DocumentTypeArt', () => {
     })
 
     expect(wrapper.find('img').exists()).toBe(false)
-    expect(wrapper.classes()).toContain('bg-emerald-500/10')
+    expect(wrapper.classes()).toContain('bg-hue-green/10')
   })
 })

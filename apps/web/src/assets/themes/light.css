@@ -25,13 +25,24 @@
   --color-accent-fg: #075be5;
   --color-accent-on: #ffffff;
 
-  --color-status-info: #075985;
-  --color-status-success: #047857;
-  --color-status-warning: #92400e;
+  --color-status-info: #0369a1;
+  --color-status-success: #047555;
+  --color-status-warning: #a04a00;
   --color-status-danger: #b42318;
-  --color-status-green: #166534;
-  --color-status-indigo: #3730a3;
-  --color-status-violet: #6d28a0;
+
+  --color-hue-red: #be123c;
+  --color-hue-orange: #b83c06;
+  --color-hue-amber: #a04a00;
+  --color-hue-yellow: #855200;
+  --color-hue-green: #047555;
+  --color-hue-teal: #0b7269;
+  --color-hue-cyan: #086f8c;
+  --color-hue-sky: #0369a1;
+  --color-hue-blue: #1d4ed8;
+  --color-hue-indigo: #4338ca;
+  --color-hue-violet: #6d28d9;
+  --color-hue-pink: #a21caf;
+  --color-hue-gray: #475569;
 
   --color-ink-secondary: #385574;
   --color-ink-muted: #597494;
@@ -77,17 +88,4 @@
   --syntax-number: #174f9e;
   --syntax-class: #65449c;
   color-scheme: light;
-}
-
-[data-theme="light"] .app-content {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .72), 0 16px 42px rgba(48, 91, 140, .08);
-}
-
-[data-theme="light"] .chat-composer {
-  border-color: rgba(173, 197, 226, .62);
-  backdrop-filter: blur(18px);
-}
-
-[data-theme="light"] .chat-user-message {
-  box-shadow: 0 8px 18px rgba(20, 100, 226, .18);
 }

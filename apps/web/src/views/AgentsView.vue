@@ -9,7 +9,15 @@ import { useProviderStore } from '../stores/provider.store'
 import { useProviderLogos } from '../composables/useProviderLogos'
 import { useCynoStore } from '../stores/cyno.store'
 import { useMcpServers } from '../composables/useMcpServers'
+import FormField from '../components/shared/FormField.vue'
+import TextAreaField from '../components/shared/TextAreaField.vue'
+import SelectField from '../components/shared/SelectField.vue'
+import TextField from '../components/shared/TextField.vue'
+import BaseButton from '../components/shared/BaseButton.vue'
+import PageHeader from '../components/shared/PageHeader.vue'
+import IconButton from '../components/shared/IconButton.vue'
 import DataTable from '../components/shared/DataTable.vue'
+import SelectionBar from '../components/shared/SelectionBar.vue'
 import BaseCard from '../components/shared/BaseCard.vue'
 import HoverTooltip from '../components/shared/HoverTooltip.vue'
 import ModalDialog from '../components/shared/ModalDialog.vue'
@@ -17,7 +25,11 @@ import AgentAvatar from '../components/shared/AgentAvatar.vue'
 import ProviderModelSelect from '../components/shared/ProviderModelSelect.vue'
 import type { Column } from '../components/shared/DataTable.vue'
 import type { AgentDefinition } from '../api/types'
+import type { SelectOption } from '../components/shared/select'
 import { NEW_AGENT_BEHAVIOR } from '../utils/agent-defaults'
+import { askConfirm } from '../composables/useConfirm'
+import { useSelection } from '../composables/useSelection'
+import { nameList } from '../utils/selection'
 
 const agentDefs = useAgentDefinitionsStore()
 const agentStore = useAgentStore()
@@ -32,13 +44,15 @@ const TOOLTIP_MAX_TOOLS = 20
 const showCreateDialog = ref(false)
 const newName = ref('')
 const newDescription = ref('')
-const showDeleteConfirm = ref(false)
-const pendingDeleteId = ref<string | null>(null)
-const pendingDeleteName = ref('')
 const searchQuery = ref('')
-const stateFilter = ref<'all' | 'ready' | 'warning'>('all')
+type StateFilter = 'all' | 'ready' | 'warning'
+const stateFilter = ref<StateFilter>('all')
+const STATE_FILTERS: SelectOption<StateFilter>[] = [
+  { value: 'all', label: 'All states' },
+  { value: 'ready', label: 'Ready' },
+  { value: 'warning', label: 'Needs attention' },
+]
 const page = ref(0)
-const selectedAgentIds = ref<string[]>([])
 const activeSortKey = ref<string | null>(null)
 const editProviderId = ref('')
 const editModel = ref('')
@@ -93,6 +107,15 @@ const filteredTableAgents = computed(() => tableAgents.value.filter(agent => {
   const hasIssues = Boolean(agentIssues.value.get(agent.id)?.length)
   return stateFilter.value === 'warning' ? hasIssues : agentHealth.healthByAgent.get(agent.id)?.status === 'ready'
 }))
+
+const tableRef = ref<{ editSelected: (columnKey: string, anchor: HTMLElement) => void } | null>(null)
+/** The agents on all pages that the search and filter let through. */
+const matchingAgents = computed(() => {
+  const query = searchQuery.value.trim().toLocaleLowerCase()
+  return query ? filteredTableAgents.value.filter(agent => matchesSearch(agent, query)) : filteredTableAgents.value
+})
+const selection = useSelection(() => matchingAgents.value.map(agent => agent.id))
+const { selectedIds: selectedAgentIds, visibleIds: selectedVisibleIds } = selection
 
 watch([searchQuery, stateFilter], () => { page.value = 0 })
 
@@ -151,16 +174,36 @@ async function createAgent(): Promise<void> {
   newDescription.value = ''
   router.push(`/agents/${agent.id}`)
 }
-async function deleteAgent(id: string): Promise<void> {
-  await agentDefs.remove(id)
-  selectedAgentIds.value = selectedAgentIds.value.filter(item => item !== id)
-  showDeleteConfirm.value = false
-  pendingDeleteId.value = null
-}
 function confirmDelete(agent: AgentDefinition): void {
-  pendingDeleteId.value = agent.id
-  pendingDeleteName.value = agent.name
-  showDeleteConfirm.value = true
+  void askConfirm({
+    title: `Delete “${agent.name}”?`,
+    message: 'The agent and its settings are deleted. This cannot be undone.',
+    confirmLabel: 'Delete agent',
+    tone: 'danger',
+    action: async () => {
+      await agentDefs.remove(agent.id)
+      selection.remove(agent.id)
+    },
+  })
+}
+function confirmDeleteSelected(): void {
+  const agents = matchingAgents.value.filter(agent => selection.isSelected(agent.id))
+  if (agents.length === 1) return confirmDelete(agents[0])
+  void askConfirm({
+    title: `Delete ${agents.length} agents?`,
+    message: 'The agents and their settings are deleted. This cannot be undone.',
+    detail: nameList(agents.map(agent => agent.name)),
+    confirmLabel: 'Delete agents',
+    tone: 'danger',
+    action: async () => {
+      for (const agent of agents) {
+        // After a failure, trying again goes on with what is left.
+        if (!selection.isSelected(agent.id)) continue
+        await agentDefs.remove(agent.id)
+        selection.remove(agent.id)
+      }
+    },
+  })
 }
 async function duplicateAgent(id: string): Promise<void> { await agentDefs.duplicate(id) }
 async function toggleFavorite(agent: AgentDefinition): Promise<void> { await agentDefs.update(agent.id, { favorite: !agent.favorite }) }
@@ -220,72 +263,36 @@ function formatDate(timestamp: number): string {
 
 <template>
   <div class="h-full overflow-y-auto">
-    <header class="page-header z-10 border-b border-theme-800/60 bg-theme-950/95 py-4 backdrop-blur-sm sm:sticky sm:top-0 sm:py-5">
-      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8">
-        <div class="min-w-0">
-          <h1 class="text-2xl font-bold text-theme-100">
-            Agents
-          </h1>
-          <p class="mt-1 text-sm leading-relaxed text-ink-muted">
-            Create and manage AI agents with custom configurations and favorites.
-          </p>
-        </div>
-        <div class="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
-          <label
-            v-if="hasAnyAgents"
-            class="relative min-w-0 flex-1 basis-full sm:w-80 sm:basis-auto sm:flex-none"
-          >
-            <span class="sr-only">Search agents</span>
-            <Icon
-              icon="lucide:search"
-              class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-            />
-            <input
-              v-model="searchQuery"
-              type="search"
-              placeholder="Search agents, providers, or models..."
-              class="h-10 w-full rounded-xl border border-theme-700 bg-theme-950/70 pl-9 pr-9 text-sm text-theme-200 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:ring-2 focus:ring-accent-500/10"
-            >
-            <button
-              v-if="searchQuery"
-              type="button"
-              class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-ink-muted hover:text-theme-200"
-              aria-label="Clear search"
-              @click="searchQuery = ''"
-            >
-              <Icon
-                icon="lucide:x"
-                class="h-3.5 w-3.5"
-              />
-            </button>
-          </label>
-          <label
-            v-if="hasAnyAgents"
-            class="min-w-0 shrink-0"
-          >
-            <span class="sr-only">Filter agents by state</span>
-            <select
-              v-model="stateFilter"
-              aria-label="Filter agents by state"
-              class="h-10 rounded-xl border border-theme-700 bg-theme-950/70 px-3 text-sm text-theme-300 outline-none focus:border-accent-500/60 focus:ring-2 focus:ring-accent-500/10"
-            >
-              <option value="all">All states</option>
-              <option value="ready">Ready</option>
-              <option value="warning">Needs attention</option>
-            </select>
-          </label>
-          <button
-            class="flex h-10 shrink-0 items-center gap-2 rounded-lg accent-action bg-accent-600 px-4 text-sm font-medium text-accent-on hover:bg-accent-500"
-            @click="showCreateDialog = true"
-          >
-            <Icon
-              icon="lucide:plus"
-              class="h-4 w-4"
-            /> New Agent
-          </button>
-        </div>
-      </div>
-    </header>
+    <PageHeader
+      title="Agents"
+      description="Create and manage your AI agents."
+    >
+      <template #actions>
+        <TextField
+          v-if="hasAnyAgents"
+          v-model="searchQuery"
+          type="search"
+          aria-label="Search agents"
+          placeholder="Search agents, providers, or models…"
+          class="flex-1 basis-full sm:w-72 sm:flex-initial sm:basis-auto"
+        />
+        <SelectField
+          v-if="hasAnyAgents"
+          v-model="stateFilter"
+          :options="STATE_FILTERS"
+          aria-label="Filter agents by state"
+          class="w-40"
+        />
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
+          class="shrink-0"
+          @click="showCreateDialog = true"
+        >
+          New Agent
+        </BaseButton>
+      </template>
+    </PageHeader>
 
     <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <!-- Cyno, the default assistant, is configured like an agent but is always present. -->
@@ -317,23 +324,9 @@ function formatDate(timestamp: number): string {
         />
       </RouterLink>
 
-      <div
-        v-if="selectedAgentIds.length"
-        class="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-500/25 bg-accent-500/8 px-3 py-2"
-      >
-        <p class="text-xs text-ink-secondary">
-          <span class="font-medium text-theme-200">{{ selectedAgentIds.length }} selected.</span> Double-click the Model cell to edit all selected agents.
-        </p>
-        <button
-          class="text-xs text-ink-muted hover:text-theme-200"
-          @click="selectedAgentIds = []"
-        >
-          Clear selection
-        </button>
-      </div>
-
       <DataTable
         v-if="hasAnyAgents"
+        ref="tableRef"
         v-model:selected-ids="selectedAgentIds"
         v-model:page="page"
         :items="filteredTableAgents"
@@ -417,31 +410,30 @@ function formatDate(timestamp: number): string {
             </div>
           </div>
         </template>
-        <template #edit-col-model="{ items, placement, finish, cancel }">
+        <template #edit-col-model="{ items, finish, cancel }">
           <ProviderModelSelect
             v-model:provider-id="editProviderId"
             v-model="editModel"
             :providers="providerStore.providers"
             :model-types="['llm', 'image', 'video', 'transcription']"
-            :drop-up="placement === 'top'"
             placeholder="Choose the new model"
-            size="sm"
-            dropdown-width="w-full"
           />
           <div class="mt-3 flex justify-end gap-2">
-            <button
-              class="rounded-md px-3 py-1.5 text-xs text-ink-secondary hover:bg-theme-800"
+            <BaseButton
+              variant="ghost"
+              size="sm"
               @click="cancel"
             >
               Cancel
-            </button>
-            <button
-              class="rounded-md accent-action bg-accent-600 px-3 py-1.5 text-xs font-medium text-accent-on hover:bg-accent-500 disabled:opacity-50"
+            </BaseButton>
+            <BaseButton
+              variant="primary"
+              size="sm"
               :disabled="!editProviderId || editSaving"
               @click="saveInlineModel(items, finish)"
             >
               {{ editSaving ? 'Saving…' : `Apply to ${items.length}` }}
-            </button>
+            </BaseButton>
           </div>
         </template>
         <template #col-info="{ item }">
@@ -452,7 +444,7 @@ function formatDate(timestamp: number): string {
             >
               <span
                 class="flex items-center gap-1 rounded px-1.5 py-0.5"
-                :class="item.autoToolRouting ? 'bg-emerald-500/15 text-status-success' : 'bg-theme-700/50 text-ink-muted'"
+                :class="item.autoToolRouting ? 'bg-status-success/15 text-status-success' : 'bg-theme-700/50 text-ink-muted'"
               ><Icon
                 icon="lucide:wrench"
                 class="h-3 w-3"
@@ -466,7 +458,7 @@ function formatDate(timestamp: number): string {
                 </div>
                 <div v-if="toolNamespaces(item).mcps.length">
                   <div class="mb-1 font-medium text-ink-secondary">
-                    MCPs
+                    MCP servers
                   </div>
                   <div
                     v-for="namespace in toolNamespaces(item).mcps"
@@ -534,7 +526,7 @@ function formatDate(timestamp: number): string {
             >
               <span
                 class="flex items-center rounded px-1.5 py-1"
-                :class="item.autoMemory ? 'bg-emerald-500/15 text-status-success' : 'bg-theme-700/50 text-ink-faint'"
+                :class="item.autoMemory ? 'bg-status-success/15 text-status-success' : 'bg-theme-700/50 text-ink-faint'"
               ><Icon
                 icon="lucide:database"
                 class="h-3 w-3"
@@ -560,26 +552,17 @@ function formatDate(timestamp: number): string {
         </template>
         <template #col-actions="{ item }">
           <div class="flex items-center justify-end gap-1">
-            <button
-              class="rounded-md p-1.5 text-ink-muted hover:text-accent-fg"
-              title="Duplicate agent"
+            <IconButton
+              icon="lucide:copy"
+              label="Duplicate agent"
               @click.stop="duplicateAgent(item.id)"
-            >
-              <Icon
-                icon="lucide:copy"
-                class="h-4 w-4"
-              />
-            </button>
-            <button
-              class="rounded-md p-1.5 text-ink-muted hover:text-status-danger"
-              title="Delete agent"
+            />
+            <IconButton
+              icon="lucide:trash-2"
+              label="Delete agent"
+              variant="danger"
               @click.stop="confirmDelete(item)"
-            >
-              <Icon
-                icon="lucide:trash-2"
-                class="h-4 w-4"
-              />
-            </button>
+            />
           </div>
         </template>
       </DataTable>
@@ -604,16 +587,13 @@ function formatDate(timestamp: number): string {
         <p class="mx-auto mb-4 max-w-md text-sm text-ink-muted">
           Create an agent with the model, instructions, and tools for the way you work.
         </p>
-        <button
-          class="inline-flex items-center gap-2 rounded-lg accent-action bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on transition-colors hover:bg-accent-500"
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
           @click="showCreateDialog = true"
         >
-          <Icon
-            icon="lucide:plus"
-            class="h-4 w-4"
-          />
           Create Agent
-        </button>
+        </BaseButton>
       </BaseCard>
       <div
         v-if="hasAnyAgents && hasFilters"
@@ -627,6 +607,32 @@ function formatDate(timestamp: number): string {
         </button>
       </div>
 
+      <SelectionBar
+        :count="selectedVisibleIds.length"
+        :total="matchingAgents.length"
+        @select-all="selection.selectAll"
+        @clear="selection.clear"
+      >
+        <BaseButton
+          variant="ghost"
+          size="sm"
+          icon="lucide:cpu"
+          class="shrink-0"
+          @click="tableRef?.editSelected('model', $event.currentTarget as HTMLElement)"
+        >
+          Change model
+        </BaseButton>
+        <BaseButton
+          variant="danger-soft"
+          size="sm"
+          icon="lucide:trash-2"
+          class="shrink-0"
+          @click="confirmDeleteSelected"
+        >
+          Delete
+        </BaseButton>
+      </SelectionBar>
+
       <ModalDialog
         :show="showCreateDialog"
         title="Create New Agent"
@@ -635,73 +641,40 @@ function formatDate(timestamp: number): string {
         @close="showCreateDialog = false"
       >
         <div class="space-y-4">
-          <div>
-            <label
-              for="new-agent-name"
-              class="mb-1.5 block text-sm text-ink-secondary"
-            >Name</label><input
-              id="new-agent-name"
+          <FormField label="Name">
+            <TextField
               v-model="newName"
-              type="text"
               autocomplete="off"
               placeholder="My Agent"
-              class="w-full rounded-lg border border-theme-700 bg-theme-800 px-3 py-2 text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
               @keydown.enter="createAgent"
-            >
-          </div>
-          <div>
-            <label
-              for="new-agent-description"
-              class="mb-1.5 block text-sm text-ink-secondary"
-            >Description <span class="text-ink-faint">(optional)</span></label><textarea
-              id="new-agent-description"
+            />
+          </FormField>
+          <FormField
+            label="Description"
+            optional
+          >
+            <TextAreaField
               v-model="newDescription"
               placeholder="What does this agent do?"
-              class="h-20 w-full resize-none rounded-lg border border-theme-700 bg-theme-800 px-3 py-2 text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
+              class="h-20"
             />
-          </div>
+          </FormField>
         </div>
         <template #actions>
           <div class="flex justify-end gap-2">
-            <button
-              type="button"
-              class="px-4 py-2 text-sm text-ink-secondary hover:text-theme-200"
+            <BaseButton
+              variant="ghost"
               @click="showCreateDialog = false"
             >
               Cancel
-            </button><button
-              type="button"
-              class="rounded-lg accent-action bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on hover:bg-accent-500 disabled:opacity-50"
+            </BaseButton><BaseButton
+              variant="primary"
               :disabled="!newName.trim()"
               @click="createAgent"
             >
               Create Agent
-            </button>
+            </BaseButton>
           </div>
-        </template>
-      </ModalDialog>
-      <ModalDialog
-        :show="showDeleteConfirm"
-        title="Delete Agent"
-        icon="lucide:trash-2"
-        icon-color="red"
-        @close="showDeleteConfirm = false"
-      >
-        <p class="leading-relaxed text-ink-secondary">
-          Are you sure you want to delete <strong class="text-theme-200">{{ pendingDeleteName }}</strong>? This action cannot be undone.
-        </p>
-        <template #actions>
-          <button
-            class="w-full rounded-xl bg-red-600 px-4 py-3 text-center font-medium text-white hover:bg-red-500"
-            @click="deleteAgent(pendingDeleteId!)"
-          >
-            Delete Agent
-          </button><button
-            class="w-full rounded-xl bg-theme-800 px-4 py-3 text-center font-medium text-theme-300 hover:bg-theme-700"
-            @click="showDeleteConfirm = false"
-          >
-            Cancel
-          </button>
         </template>
       </ModalDialog>
     </div>

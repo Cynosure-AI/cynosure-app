@@ -51,7 +51,7 @@ export async function registerArtifactRoutes(app: FastifyInstance): Promise<void
                 projectId: projectId || undefined,
                 type: isArtifactType(type) ? type : undefined,
                 search,
-                limit: limit ? Number.parseInt(limit, 10) || undefined : undefined,
+                limit: limit ? Math.min(200, Number.parseInt(limit, 10) || 60) : undefined,
                 offset: offset ? Number.parseInt(offset, 10) || undefined : undefined,
             })
         },

@@ -163,8 +163,13 @@ export function configFromForm(form: McpServerFormState, serverName = ''): McpSe
   return { command: REMOTE_COMMAND, args, env }
 }
 
+/** What is missing before the server can be saved, or an empty string. */
+export function serverFormProblem(form: McpServerFormState): string {
+  if (form.transport === 'stdio') return form.command.trim() ? '' : 'Enter the command that starts the server.'
+  if (!/^https?:\/\/\S+$/.test(form.url.trim())) return 'Enter the address of the server.'
+  return form.oauthClientSecret.trim() && !form.oauthClientId.trim() ? 'The client secret needs a client ID.' : ''
+}
+
 export function canSubmitServerForm(form: McpServerFormState): boolean {
-  if (form.transport === 'stdio') return !!form.command.trim()
-  const secretWithoutId = !!form.oauthClientSecret.trim() && !form.oauthClientId.trim()
-  return /^https?:\/\/\S+$/.test(form.url.trim()) && !secretWithoutId
+  return !serverFormProblem(form)
 }

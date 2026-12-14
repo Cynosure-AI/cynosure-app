@@ -104,6 +104,8 @@ export type ChatEvent = ChatEventBase & (
   | { type: 'execution-step'; taskId: string; iteration: number; status: string; message?: string; maCodename?: string; maAgentName?: string; invocationId?: string }
   | { type: 'stream-start'; streamId: string; scope: 'main' | 'subagent'; agentId?: string; agentName?: string; agentIconUrl?: string | null; invocationId?: string; maCodename?: string; maAgentName?: string; parentInvocationId?: string }
   | { type: 'content-delta'; streamId: string; scope: 'main' | 'subagent'; block: { type: 'text' | 'reasoning'; text: string } }
+  /** The model started on an image or video that a later `media-added` delivers. */
+  | { type: 'media-pending'; streamId: string; scope: 'main' | 'subagent'; media: PendingMedia }
   | { type: 'media-added'; streamId: string; scope: 'main' | 'subagent'; blocks: ContentBlock[] }
   | { type: 'stream-reset' | 'stream-discard'; streamId: string; scope: 'main' | 'subagent' }
   | { type: 'stream-end'; streamId: string; scope: 'main' | 'subagent'; cancelled?: boolean; model?: string; usage?: { promptTokens: number; completionTokens: number; totalTokens: number }; contextTokens?: number; contextWindow?: number; images?: string[] }
@@ -187,6 +189,14 @@ export interface ChatRunConfig {
   autoRouterModel?: string
   /** Settings chosen for this message's image or video generation. */
   mediaGeneration?: MediaGenerationSettings
+}
+
+export interface PendingMedia {
+  kind: 'image' | 'video'
+  /** The requested shape, such as "16:9"; unset when the model decides. */
+  aspectRatio?: string
+  /** How many are being made, when more than one. */
+  count?: number
 }
 
 export interface MediaGenerationSettings {
@@ -531,6 +541,28 @@ export interface ArtifactSummary {
   createdAt: number
   updatedAt: number
 }
+
+/** A file shown in the Library or the activity log. */
+export interface MediaItem {
+  href: string
+  label: string
+  kind: 'file' | 'image' | 'video' | 'audio'
+  ext: string
+}
+
+export type LibraryKind = 'all' | 'artifact' | MediaItem['kind']
+
+/** One entry of the Library: an artifact, or a file made in a chat. */
+export type LibraryEntry = {
+  id: string
+  conversationId: string | null
+  conversationTitle: string | null
+  /** When a file was made, or an artifact last changed. */
+  updatedAt: number
+} & (
+  | { source: 'artifact'; artifact: ArtifactSummary }
+  | { source: 'media'; media: MediaItem; agentName: string | null }
+)
 
 export interface ArtifactVersionInfo {
   version: number

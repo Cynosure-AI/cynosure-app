@@ -17,9 +17,9 @@ export function serverStatus(server: Pick<McpServerInfo, 'connected' | 'enabled'
 }
 
 export const STATUS_DOT_CLASS: Record<McpStatusTone, string> = {
-  success: 'bg-emerald-500',
-  warning: 'bg-amber-400',
-  danger: 'bg-red-500',
+  success: 'bg-status-success',
+  warning: 'bg-status-warning',
+  danger: 'bg-status-danger',
   muted: 'bg-theme-500',
 }
 

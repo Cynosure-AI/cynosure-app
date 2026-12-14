@@ -173,7 +173,7 @@ describe('chat streaming completion', () => {
   test('uses a persisted error message without leaving a duplicate stream placeholder', () => {
     const { messages, streaming } = setup()
     streaming.handleStreamStart({ streamId: 'stream', conversationId: 'conversation' })
-    streaming.handleStreamDelta({ streamId: 'stream', conversationId: 'conversation', content: 'Generating image...' })
+    streaming.handleStreamDelta({ streamId: 'stream', conversationId: 'conversation', pendingMedia: { kind: 'image' } })
     streaming.handleNewMessage({ streamId: 'stream', conversationId: 'conversation', message: {
       id: 'saved-error', conversationId: 'conversation', role: 'assistant',
       content: 'Generated image rejected by content moderation.', isError: true, createdAt: 2,
@@ -188,6 +188,38 @@ describe('chat streaming completion', () => {
   })
 })
 
+
+describe('media in the making', () => {
+  const event = { streamId: 'stream', conversationId: 'conversation' }
+
+  test('is pending until the image arrives', () => {
+    const { messages, streaming } = setup()
+    streaming.handleStreamStart(event)
+    streaming.handleStreamDelta({ ...event, pendingMedia: { kind: 'image', aspectRatio: '16:9' } })
+    streaming.handleStreamDelta({ ...event, content: 'Here it comes' })
+    expect(messages.value[0].pendingMedia).toEqual({ kind: 'image', aspectRatio: '16:9' })
+
+    streaming.handleStreamDelta({ ...event, images: ['/api/media/cat.png'] })
+    expect(messages.value[0]).toMatchObject({ pendingMedia: undefined, imageDataUrls: ['/api/media/cat.png'] })
+  })
+
+  test('is still pending after leaving the chat and coming back', () => {
+    const { messages, streaming } = setup()
+    streaming.handleStreamStart(event)
+    streaming.handleStreamDelta({ ...event, pendingMedia: { kind: 'video' } })
+    messages.value = []
+    streaming.restorePrimaryStream('conversation')
+    expect(messages.value[0]).toMatchObject({ isStreaming: true, pendingMedia: { kind: 'video' } })
+  })
+
+  test('leaves nothing behind when the user stops it', () => {
+    const { messages, streaming } = setup()
+    streaming.handleStreamStart(event)
+    streaming.handleStreamDelta({ ...event, pendingMedia: { kind: 'image' } })
+    streaming.handleStreamEnd({ ...event, cancelled: true })
+    expect(messages.value).toEqual([])
+  })
+})
 
 describe('persisted streaming message identities', () => {
   test.each(['main', 'subagent'] as const)('joins a %s reply already present in loaded history to its completed stream', (scope) => {

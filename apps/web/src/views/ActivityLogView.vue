@@ -7,9 +7,14 @@ import type { ActivityItem, ActivityKind, ActivityTotalsByKind, AgentInstance, M
 import { useAgentDefinitionsStore } from "../stores/agent-definitions.store";
 import { useMemoryJobsStore } from "../stores/memory-jobs.store";
 import { SK_ACTIVITY_LOG_FILTERS } from "../utils/storage-keys";
-import HoverMenu from "../components/shared/HoverMenu.vue";
-import ModalDialog from "../components/shared/ModalDialog.vue";
+import TextField from "../components/shared/TextField.vue";
+import BaseButton from "../components/shared/BaseButton.vue";
+import PageHeader from "../components/shared/PageHeader.vue";
+import Menu from "../components/shared/Menu.vue";
+import MenuItem from "../components/shared/MenuItem.vue";
+import MenuSeparator from "../components/shared/MenuSeparator.vue";
 import MemoryInlineDiff from "../components/memory/MemoryInlineDiff.vue";
+import { askConfirm } from "../composables/useConfirm";
 
 const router = useRouter();
 const agentDefs = useAgentDefinitionsStore();
@@ -22,12 +27,11 @@ const loadingMore = ref(false);
 const hasMore = ref(false);
 const totalItems = ref(0);
 const searchQuery = ref("");
+const kindFilterOpen = ref(false);
+const kindFilterButtonRef = ref<HTMLElement | null>(null);
 const now = ref(Date.now());
 const stoppingIds = ref<Set<string>>(new Set());
 const cancellingJobIds = ref<Set<string>>(new Set());
-const showStopAllConfirm = ref(false);
-const stoppingAll = ref(false);
-const stopAllError = ref("");
 const stopAllMessage = ref("");
 const PAGE_SIZE = 30;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
@@ -48,10 +52,21 @@ const filterOptions: { value: ActivityKind; label: string; icon: string }[] = [
   { value: "media", label: "Generated files", icon: "lucide:file-output" },
   { value: "chat", label: "Chats", icon: "lucide:message-circle" },
   { value: "channels", label: "Channels", icon: "lucide:radio" },
-  { value: "cron", label: "Cron", icon: "lucide:clock" },
+  { value: "cron", label: "Schedules", icon: "lucide:calendar-clock" },
   { value: "dream", label: "Dream", icon: "lucide:moon-star" },
   { value: "memory", label: "Memory", icon: "lucide:database" },
 ];
+
+/** What one entry of each kind is called. */
+const kindLabels: Record<ActivityKind, string> = {
+  instance: "Active",
+  media: "Generated",
+  chat: "Chat",
+  channels: "Channel",
+  cron: "Schedule",
+  dream: "Dream",
+  memory: "Memory",
+};
 
 const defaultSelectedKinds: ActivityKind[] = filterOptions.map((option) => option.value);
 // The full selection saved while the Channels filter was missing; it still means "everything".
@@ -108,7 +123,7 @@ function instanceIdentity(item: Pick<ActivityItem, "id" | "conversationId" | "so
 function instanceActivityItem(instance: AgentInstance): ActivityItem {
   const typeLabel = instance.type === "multi-agent"
     ? "Multi-agent"
-    : instance.type.charAt(0).toUpperCase() + instance.type.slice(1);
+    : kindLabels[instance.type === "channel" ? "channels" : instance.type];
   return {
     id: `live-instance:${instance.id}`,
     kind: "instance",
@@ -121,7 +136,7 @@ function instanceActivityItem(instance: AgentInstance): ActivityItem {
     conversationId: instance.conversationId,
     status: instance.status,
     sourceId: instance.id,
-    sourceLabel: `${typeLabel} instance`,
+    sourceLabel: typeLabel,
     instanceType: instance.type,
     model: instance.model,
   };
@@ -220,10 +235,6 @@ function toggleAllKinds(): void {
   selectedKinds.value = allKindsSelected.value || defaultKindsSelected.value
     ? []
     : [...defaultSelectedKinds];
-}
-
-function clearSearch(): void {
-  searchQuery.value = "";
 }
 
 function activityRequestOptions(offset = 0) {
@@ -394,7 +405,7 @@ function kindIcon(kind: ActivityKind): string {
     case "media":
       return "lucide:file-output";
     case "cron":
-      return "lucide:clock-check";
+      return "lucide:calendar-clock";
     case "memory":
       return "lucide:database";
     case "chat":
@@ -435,7 +446,7 @@ function agentLabel(item: ActivityItem): string {
 
 async function openItem(item: ActivityItem) {
   if (item.sourceLabel === "Tool indexing") {
-    router.push("/tools-policy");
+    router.push({ name: "settings-tools" });
     return;
   }
   const dreamMemoryChange = item.kind === "dream"
@@ -486,39 +497,30 @@ const emptyStateMessage = computed(() => {
 
 const knownActiveWorkCount = computed(() => activeInstances.value.length + memoryJobsStore.activeJobs.length + items.value.filter(isActiveDream).length);
 
-function openStopAllConfirm(): void {
-  stopAllError.value = "";
-  showStopAllConfirm.value = true;
-}
-
-function closeStopAllConfirm(): void {
-  if (stoppingAll.value) return;
-  showStopAllConfirm.value = false;
-  stopAllError.value = "";
-}
-
 async function stopAllActivity(): Promise<void> {
-  if (stoppingAll.value) return;
-  stoppingAll.value = true;
-  stopAllError.value = "";
-  try {
-    const result = await api.activity.stopAll();
-    showStopAllConfirm.value = false;
-    stopAllMessage.value = result.total > 0
-      ? `Stopped ${result.total} active operation${result.total === 1 ? "" : "s"}.`
-      : "No active operations were running.";
-    clearTimeout(stopAllMessageTimer);
-    stopAllMessageTimer = setTimeout(() => {
-      stopAllMessage.value = "";
-    }, 4_000);
-    stoppingIds.value.clear();
-    cancellingJobIds.value.clear();
-    await loadActivity();
-  } catch (error) {
-    stopAllError.value = error instanceof Error ? error.message : "Could not stop all activity.";
-  } finally {
-    stoppingAll.value = false;
-  }
+  const count = knownActiveWorkCount.value;
+  let stopped = 0;
+  const confirmed = await askConfirm({
+    title: "Stop all activity?",
+    message: "This cancels everything running on the server: chats, scheduled runs, channel agents, search indexing and re-embedding.",
+    detail: `${count > 0 ? `${count} active operation${count === 1 ? " is" : "s are"} visible here.` : "The server also checks for background work that is not visible here."} Schedules and channel connections stay enabled.`,
+    confirmLabel: "Stop everything",
+    cancelLabel: "Keep running",
+    tone: "danger",
+    icon: "lucide:square-stop",
+    action: async () => { stopped = (await api.activity.stopAll()).total; },
+  });
+  if (!confirmed) return;
+  stopAllMessage.value = stopped > 0
+    ? `Stopped ${stopped} active operation${stopped === 1 ? "" : "s"}.`
+    : "No active operations were running.";
+  clearTimeout(stopAllMessageTimer);
+  stopAllMessageTimer = setTimeout(() => {
+    stopAllMessage.value = "";
+  }, 4_000);
+  stoppingIds.value.clear();
+  cancellingJobIds.value.clear();
+  await loadActivity();
 }
 
 async function stopInstance(item: ActivityItem, event: Event): Promise<void> {
@@ -606,180 +608,108 @@ watch(searchQuery, () => {
     class="h-full overflow-y-auto"
     @scroll.passive="handleScroll"
   >
-    <header class="page-header z-10 border-b border-theme-800/60 bg-theme-950/95 py-4 backdrop-blur-sm sm:sticky sm:top-0 sm:py-5">
-      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8">
-        <div>
-          <h1 class="text-2xl font-bold text-theme-100">
-            Activity Log
-          </h1>
-          <p class="mt-1 max-w-3xl text-sm leading-relaxed text-ink-muted">
-            Running work and a timeline of chats, channel conversations, cron runs, memory indexing, dreams, and generated files.
-          </p>
-        </div>
-        <div class="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end">
-          <div class="flex gap-2">
-            <button
-              type="button"
-              class="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-[13px] transition disabled:cursor-wait disabled:opacity-60 sm:flex-none"
-              :class="knownActiveWorkCount > 0
-                ? 'border-red-400/35 bg-red-400/10 font-semibold text-red-300 hover:border-red-300/55 hover:bg-red-400/20 hover:text-red-200'
-                : 'border-theme-800 bg-theme-900/80 text-ink-secondary hover:border-red-400/35 hover:bg-red-400/10 hover:text-red-300'"
-              :disabled="stoppingAll"
-              @click="openStopAllConfirm"
-            >
-              <Icon
-                :icon="stoppingAll ? 'lucide:loader-2' : 'lucide:square-stop'"
-                class="h-4 w-4"
-                :class="{ 'animate-spin': stoppingAll }"
-              />
-              Stop All
-            </button>
-            <button
-              class="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-theme-800 bg-theme-900/80 px-3 py-2 text-[13px] text-ink-secondary transition hover:border-theme-700 hover:bg-theme-800 hover:text-theme-100 disabled:cursor-wait disabled:opacity-70 sm:flex-none"
-              :disabled="loading"
-              @click="loadActivity"
-            >
-              <Icon
-                icon="lucide:refresh-cw"
-                class="w-4 h-4"
-                :class="{ 'animate-spin': loading }"
-              />
-              Refresh
-            </button>
-          </div>
-          <p
-            v-if="stopAllMessage"
-            class="text-xs text-ink-secondary"
-            role="status"
-          >
-            {{ stopAllMessage }}
-          </p>
-        </div>
-      </div>
-    </header>
+    <PageHeader
+      title="Activity Log"
+      description="Running work, and a timeline of chats, scheduled runs, memory indexing and generated files."
+    >
+      <template #actions>
+        <BaseButton
+          :variant="knownActiveWorkCount > 0 ? 'danger-soft' : 'secondary'"
+          icon="lucide:square-stop"
+          class="flex-1 sm:flex-none"
+          :class="{ 'border border-status-danger/35': knownActiveWorkCount > 0 }"
+          @click="stopAllActivity"
+        >
+          Stop All
+        </BaseButton>
+        <BaseButton
+          icon="lucide:refresh-cw"
+          :loading="loading"
+          class="flex-1 sm:flex-none"
+          @click="loadActivity"
+        >
+          Refresh
+        </BaseButton>
+      </template>
+      <p
+        v-if="stopAllMessage"
+        class="mt-2 text-xs text-ink-secondary sm:text-right"
+        role="status"
+      >
+        {{ stopAllMessage }}
+      </p>
+    </PageHeader>
 
     <div class="mx-auto max-w-7xl px-4 py-6 pb-12 sm:px-6 lg:px-8">
       <div class="mb-5 mx-auto flex max-w-7xl flex-col gap-2 sm:flex-row sm:items-center">
-        <HoverMenu
-          placement="below"
-          :max-width="292"
-          :close-delay="180"
+        <button
+          ref="kindFilterButtonRef"
+          type="button"
+          class="inline-flex w-full items-center justify-between gap-3 rounded-lg border border-theme-800 bg-theme-900/80 px-3 py-2 text-[13px] text-theme-300 transition hover:border-theme-700 hover:bg-theme-800 hover:text-theme-100 sm:w-48"
+          :class="{ 'filter-chip-active text-accent-700 dark:text-accent-fg': selectedKinds.length > 0 }"
+          aria-haspopup="menu"
+          :aria-expanded="kindFilterOpen"
+          @click="kindFilterOpen = !kindFilterOpen"
         >
-          <template #trigger="{ open, toggle }">
-            <button
-              type="button"
-              class="inline-flex w-full items-center justify-between gap-3 rounded-lg border border-theme-800 bg-theme-900/80 px-3 py-2 text-[13px] text-theme-300 transition hover:border-theme-700 hover:bg-theme-800 hover:text-theme-100 sm:w-48"
-              :class="{ 'filter-chip-active text-accent-700 dark:text-accent-fg': selectedKinds.length > 0 }"
-              aria-haspopup="menu"
-              :aria-expanded="open"
-              @click.stop="toggle"
-            >
-              <span class="inline-flex min-w-0 items-center gap-2">
-                <Icon
-                  icon="lucide:list-filter"
-                  class="h-4 w-4 shrink-0"
-                />
-                <span class="truncate">{{ selectedKindSummary }}</span>
-              </span>
-              <span class="inline-flex shrink-0 items-center gap-1.5">
-                <span class="rounded-full bg-theme-700/55 px-1.5 py-0.5 text-[11px] tabular-nums text-theme-300">
-                  {{ selectedKinds.length }}/{{ filterOptions.length }}
-                </span>
-                <Icon
-                  icon="lucide:chevron-down"
-                  class="h-3.5 w-3.5 text-ink-muted transition"
-                  :class="{ 'rotate-180': open }"
-                />
-              </span>
-            </button>
-          </template>
-
-          <template #content>
-            <div
-              class="w-72"
-              role="menu"
-              @click.stop
-            >
-              <button
-                type="button"
-                class="mb-1 flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-[13px] text-theme-300 transition hover:bg-theme-800 hover:text-theme-100"
-                :class="{ 'filter-menu-active text-accent-700 dark:text-accent-fg': allKindsSelected || defaultKindsSelected }"
-                @click="toggleAllKinds"
-              >
-                <span class="inline-flex items-center gap-2">
-                  <span class="flex h-4 w-4 items-center justify-center rounded border border-theme-600">
-                    <Icon
-                      v-if="allKindsSelected || defaultKindsSelected"
-                      icon="lucide:check"
-                      class="h-3 w-3"
-                    />
-                  </span>
-                  <Icon
-                    icon="lucide:list-filter"
-                    class="h-3.5 w-3.5"
-                  />
-                  All Activity
-                </span>
-                <span class="rounded-full bg-theme-700/55 px-1.5 py-0.5 text-[11px] tabular-nums text-ink-secondary">{{ allActivityTotal }}</span>
-              </button>
-
-              <div class="my-1 h-px bg-theme-800" />
-
-              <label
-                v-for="option in filterOptions"
-                :key="option.value"
-                class="flex cursor-pointer items-center justify-between rounded-md px-2.5 py-2 text-[13px] text-theme-300 transition hover:bg-theme-800 hover:text-theme-100"
-                :class="{ 'filter-menu-active text-accent-700 dark:text-accent-fg': selectedKinds.includes(option.value) }"
-              >
-                <span class="inline-flex min-w-0 items-center gap-2">
-                  <span class="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-theme-600">
-                    <Icon
-                      v-if="selectedKinds.includes(option.value)"
-                      icon="lucide:check"
-                      class="h-3 w-3"
-                    />
-                  </span>
-                  <Icon
-                    :icon="option.icon"
-                    class="h-3.5 w-3.5 shrink-0"
-                  />
-                  <span class="truncate">{{ option.label }}</span>
-                </span>
-                <span class="rounded-full bg-theme-700/55 px-1.5 py-0.5 text-[11px] tabular-nums text-ink-secondary">{{ totalByKind[option.value] }}</span>
-                <input
-                  type="checkbox"
-                  class="sr-only"
-                  :checked="selectedKinds.includes(option.value)"
-                  @change="toggleKind(option.value)"
-                >
-              </label>
-            </div>
-          </template>
-        </HoverMenu>
-
-        <div class="relative min-w-0 flex-1">
-          <Icon
-            icon="lucide:search"
-            class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint"
-          />
-          <input
-            v-model="searchQuery"
-            type="search"
-            class="w-full rounded-lg border border-theme-800 bg-theme-900/80 py-2 pl-9 pr-10 text-[13px] text-theme-100 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:bg-theme-900"
-            placeholder="Search activity..."
-          >
-          <button
-            v-if="searchQuery"
-            class="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-ink-muted transition hover:bg-theme-800 hover:text-theme-200"
-            title="Clear search"
-            @click="clearSearch"
-          >
+          <span class="inline-flex min-w-0 items-center gap-2">
             <Icon
-              icon="lucide:x"
-              class="h-3.5 w-3.5"
+              icon="lucide:list-filter"
+              class="h-4 w-4 shrink-0"
             />
-          </button>
-        </div>
+            <span class="truncate">{{ selectedKindSummary }}</span>
+          </span>
+          <span class="inline-flex shrink-0 items-center gap-1.5">
+            <span class="rounded-full bg-theme-700/55 px-1.5 py-0.5 text-[11px] tabular-nums text-theme-300">
+              {{ selectedKinds.length }}/{{ filterOptions.length }}
+            </span>
+            <Icon
+              icon="lucide:chevron-down"
+              class="h-3.5 w-3.5 text-ink-muted transition"
+              :class="{ 'rotate-180': kindFilterOpen }"
+            />
+          </span>
+        </button>
+        <Menu
+          :open="kindFilterOpen"
+          :anchor="kindFilterButtonRef"
+          label="Activity types"
+          class="w-72"
+          @close="kindFilterOpen = false"
+        >
+          <MenuItem
+            icon="lucide:list-filter"
+            :checked="allKindsSelected || defaultKindsSelected"
+            keep-open
+            @select="toggleAllKinds"
+          >
+            All Activity
+            <template #trailing>
+              <span class="rounded-full bg-theme-700/55 px-1.5 py-0.5 text-[11px] tabular-nums text-ink-secondary">{{ allActivityTotal }}</span>
+            </template>
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem
+            v-for="option in filterOptions"
+            :key="option.value"
+            :icon="option.icon"
+            :checked="selectedKinds.includes(option.value)"
+            keep-open
+            @select="toggleKind(option.value)"
+          >
+            {{ option.label }}
+            <template #trailing>
+              <span class="rounded-full bg-theme-700/55 px-1.5 py-0.5 text-[11px] tabular-nums text-ink-secondary">{{ totalByKind[option.value] }}</span>
+            </template>
+          </MenuItem>
+        </Menu>
+
+        <TextField
+          v-model="searchQuery"
+          type="search"
+          placeholder="Search activity…"
+          aria-label="Search activity"
+          class="sm:flex-1"
+        />
       </div>
 
       <div
@@ -813,7 +743,7 @@ watch(searchQuery, () => {
           :key="group.label"
           class="mb-2.5"
         >
-          <div class="sticky -top-6 z-[5] flex items-center gap-2 bg-theme-900 py-1.5 text-[10px] font-bold uppercase tracking-[0.065em] text-ink-muted">
+          <div class="sticky -top-6 z-1 flex items-center gap-2 bg-theme-900 py-1.5 text-[10px] font-bold uppercase tracking-[0.065em] text-ink-muted">
             <span
               class="text-[13px]"
               :class="{
@@ -861,9 +791,9 @@ watch(searchQuery, () => {
                   <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <div class="flex shrink-0 items-center gap-1 text-[10px] text-ink-faint">
                       <span class="font-bold uppercase tracking-[0.055em] text-[var(--activity-color)]">
-                        {{ item.kind }}
+                        {{ kindLabels[item.kind] }}
                       </span>
-                      <span v-if="item.sourceLabel && item.sourceLabel.toLowerCase() !== item.kind">
+                      <span v-if="item.sourceLabel && item.sourceLabel !== kindLabels[item.kind]">
                         {{ item.sourceLabel }}
                       </span>
                     </div>
@@ -874,34 +804,25 @@ watch(searchQuery, () => {
                   </div>
 
                   <div class="flex shrink-0 items-center gap-1.5 pl-1">
-                    <button
+                    <BaseButton
                       v-if="isActiveInstance(item)"
-                      type="button"
-                      class="inline-flex min-h-6 items-center justify-center gap-1 rounded-md border border-red-400/35 bg-red-400/10 px-2 py-1 text-[10px] font-semibold leading-none text-red-300 transition hover:border-red-300/50 hover:bg-red-400/20 hover:text-red-200 disabled:cursor-wait disabled:opacity-60"
-                      :disabled="Boolean(item.sourceId && stoppingIds.has(item.sourceId))"
+                      variant="danger-soft"
+                      size="sm"
+                      icon="lucide:square"
+                      :loading="Boolean(item.sourceId && stoppingIds.has(item.sourceId))"
                       @click="stopInstance(item, $event)"
                     >
-                      <Icon
-                        :icon="item.sourceId && stoppingIds.has(item.sourceId) ? 'lucide:loader-2' : 'lucide:square'"
-                        class="h-3 w-3"
-                        :class="{ 'animate-spin': item.sourceId && stoppingIds.has(item.sourceId) }"
-                      />
                       Stop
-                    </button>
-                    <button
+                    </BaseButton>
+                    <BaseButton
                       v-else-if="isActiveMemoryJob(item) || isActiveDream(item)"
-                      type="button"
-                      class="inline-flex items-center gap-1 rounded-md border border-purple-400/35 bg-purple-400/10 px-2 py-1 text-[10px] font-semibold text-purple-300 transition hover:border-purple-300/50 hover:bg-purple-400/20 hover:text-purple-200 disabled:cursor-wait disabled:opacity-60"
-                      :disabled="Boolean(item.sourceId && cancellingJobIds.has(item.sourceId))"
+                      size="sm"
+                      icon="lucide:x"
+                      :loading="Boolean(item.sourceId && cancellingJobIds.has(item.sourceId))"
                       @click="cancelMemoryJob(item, $event)"
                     >
-                      <Icon
-                        :icon="item.sourceId && cancellingJobIds.has(item.sourceId) ? 'lucide:loader-2' : 'lucide:x'"
-                        class="h-3 w-3"
-                        :class="{ 'animate-spin': item.sourceId && cancellingJobIds.has(item.sourceId) }"
-                      />
                       Cancel
-                    </button>
+                    </BaseButton>
                     <span
                       v-if="item.status"
                       class="status-pill shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold lowercase"
@@ -949,9 +870,9 @@ watch(searchQuery, () => {
                     <li
                       v-for="(change, index) in item.dreamChanges"
                       :key="index"
-                      class="overflow-hidden rounded-lg border border-emerald-500/20 bg-emerald-500/5"
+                      class="overflow-hidden rounded-lg border border-status-success/20 bg-status-success/5"
                     >
-                      <div class="flex items-center gap-2 px-3 py-2 text-emerald-300">
+                      <div class="flex items-center gap-2 px-3 py-2 text-status-success">
                         <Icon
                           icon="lucide:circle-check"
                           class="h-3.5 w-3.5 shrink-0"
@@ -959,7 +880,7 @@ watch(searchQuery, () => {
                         <button
                           v-if="change.memoryFolderId && change.memoryFileName"
                           type="button"
-                          class="min-w-0 truncate text-left font-medium hover:text-emerald-200 hover:underline"
+                          class="min-w-0 truncate text-left font-medium hover:underline"
                           @click="openMemoryLocation(change.memoryFolderId, change.memoryFileName)"
                         >
                           {{ change.summary }}
@@ -1050,68 +971,17 @@ watch(searchQuery, () => {
           v-else-if="hasMore"
           class="flex justify-center py-6"
         >
-          <button
-            type="button"
-            class="inline-flex items-center gap-2 rounded-lg border border-theme-800 bg-theme-900/80 px-3 py-2 text-[13px] text-ink-secondary transition hover:border-theme-700 hover:bg-theme-800 hover:text-theme-100"
+          <BaseButton
+            size="sm"
+            icon="lucide:chevrons-down"
             @click="loadMoreActivity"
           >
-            <Icon
-              icon="lucide:chevrons-down"
-              class="h-4 w-4"
-            />
             Load more
-          </button>
+          </BaseButton>
         </div>
       </div>
     </div>
   </div>
-
-  <ModalDialog
-    :show="showStopAllConfirm"
-    title="Stop all activity?"
-    icon="lucide:square-stop"
-    icon-color="red"
-    @close="closeStopAllConfirm"
-  >
-    <p class="text-sm leading-6 text-theme-300">
-      This cancels all work currently running on the server, including chats, cron runs, channel agents,
-      search indexing, vector re-embedding, and auxiliary chat actions.
-    </p>
-    <p class="mt-3 text-xs leading-5 text-ink-muted">
-      {{ knownActiveWorkCount > 0 ? `${knownActiveWorkCount} active operation${knownActiveWorkCount === 1 ? '' : 's'} currently visible.` : 'The server will also check for background work not currently visible in this view.' }}
-      Cron schedules and channel connections will remain enabled.
-    </p>
-    <p
-      v-if="stopAllError"
-      class="mt-3 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-xs text-red-300"
-      role="alert"
-    >
-      {{ stopAllError }}
-    </p>
-    <template #actions>
-      <button
-        type="button"
-        class="rounded-lg border border-theme-700 px-4 py-2 text-sm text-theme-300 transition hover:bg-theme-800 hover:text-theme-100 disabled:opacity-60"
-        :disabled="stoppingAll"
-        @click="closeStopAllConfirm"
-      >
-        Keep Running
-      </button>
-      <button
-        type="button"
-        class="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-wait disabled:bg-theme-700 disabled:text-ink-muted"
-        :disabled="stoppingAll"
-        @click="stopAllActivity"
-      >
-        <Icon
-          :icon="stoppingAll ? 'lucide:loader-2' : 'lucide:square-stop'"
-          class="h-4 w-4"
-          :class="{ 'animate-spin': stoppingAll }"
-        />
-        {{ stoppingAll ? "Stopping..." : "Stop Everything Running" }}
-      </button>
-    </template>
-  </ModalDialog>
 </template>
 
 <style scoped>
@@ -1119,10 +989,6 @@ watch(searchQuery, () => {
   border-color: color-mix(in srgb, var(--color-accent-500) 50%, transparent);
   background: color-mix(in srgb, var(--color-accent-500) 13%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent-500) 12%, transparent) inset;
-}
-
-.filter-menu-active {
-  background: color-mix(in srgb, var(--color-accent-500) 10%, transparent);
 }
 
 .activity-marker {
@@ -1173,13 +1039,13 @@ article.cursor-pointer:hover .activity-card {
 }
 
 .attention-pill {
-  color: #fde68a;
-  background: color-mix(in srgb, #fbbf24 18%, transparent);
-  border: 1px solid color-mix(in srgb, #fbbf24 44%, transparent);
+  color: var(--color-status-warning);
+  background: color-mix(in srgb, var(--color-status-warning) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-status-warning) 44%, transparent);
 }
 
 .media-link {
-  background: color-mix(in srgb, var(--activity-color) 9%, var(--color-theme-850, var(--color-theme-800)));
+  background: color-mix(in srgb, var(--activity-color) 9%, var(--color-theme-800));
   border: 1px solid color-mix(in srgb, var(--activity-color) 18%, transparent);
 }
 
@@ -1197,60 +1063,60 @@ article.cursor-pointer:hover .activity-card {
   --activity-border: color-mix(in srgb, var(--color-accent-500) 35%, var(--color-theme-800));
 }
 
-/* Coral red */
+/* Red */
 .activity-instance {
-  --activity-color: #f87171;
-  --activity-bg: color-mix(in srgb, #f87171 15%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #f87171 42%, var(--color-theme-800));
+  --activity-color: var(--color-hue-red);
+  --activity-bg: color-mix(in srgb, var(--color-hue-red) 15%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-red) 42%, var(--color-theme-800));
 }
 
 .activity-instance .activity-card {
   background:
-    linear-gradient(90deg, color-mix(in srgb, #f87171 12%, transparent), transparent 42%),
+    linear-gradient(90deg, color-mix(in srgb, var(--color-hue-red) 12%, transparent), transparent 42%),
     var(--color-theme-950);
 
-  box-shadow: 0 0 0 1px color-mix(in srgb, #f87171 12%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-hue-red) 12%, transparent);
 }
 
 /* Indigo */
 .activity-cron {
-  --activity-color: #818cf8;
-  --activity-bg: color-mix(in srgb, #818cf8 12%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #818cf8 35%, var(--color-theme-800));
+  --activity-color: var(--color-hue-indigo);
+  --activity-bg: color-mix(in srgb, var(--color-hue-indigo) 12%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-indigo) 35%, var(--color-theme-800));
 }
 
-/* Emerald */
+/* Green */
 .activity-media {
-  --activity-color: #34d399;
-  --activity-bg: color-mix(in srgb, #34d399 12%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #34d399 35%, var(--color-theme-800));
+  --activity-color: var(--color-hue-green);
+  --activity-bg: color-mix(in srgb, var(--color-hue-green) 12%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-green) 35%, var(--color-theme-800));
 }
 
 /* Violet */
 .activity-memory {
-  --activity-color: #a78bfa;
-  --activity-bg: color-mix(in srgb, #a78bfa 12%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #a78bfa 35%, var(--color-theme-800));
+  --activity-color: var(--color-hue-violet);
+  --activity-bg: color-mix(in srgb, var(--color-hue-violet) 12%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-violet) 35%, var(--color-theme-800));
 }
 
-/* Pink */
+/* Amber */
 .activity-dream {
-  --activity-color: #f4c072;
-  --activity-bg: color-mix(in srgb, #f4c072 12%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #f4c772 38%, var(--color-theme-800));
+  --activity-color: var(--color-hue-amber);
+  --activity-bg: color-mix(in srgb, var(--color-hue-amber) 12%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-amber) 38%, var(--color-theme-800));
 }
 
-/* Sky blue */
+/* Sky */
 .activity-chat {
-  --activity-color: #38bdf8;
-  --activity-bg: color-mix(in srgb, #38bdf8 12%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #38bdf8 35%, var(--color-theme-800));
+  --activity-color: var(--color-hue-sky);
+  --activity-bg: color-mix(in srgb, var(--color-hue-sky) 12%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-sky) 35%, var(--color-theme-800));
 }
 
 /* Cyan */
 .activity-channels {
-  --activity-color: #22d3ee;
-  --activity-bg: color-mix(in srgb, #22d3ee 12%, var(--color-theme-950));
-  --activity-border: color-mix(in srgb, #22d3ee 35%, var(--color-theme-800));
+  --activity-color: var(--color-hue-cyan);
+  --activity-bg: color-mix(in srgb, var(--color-hue-cyan) 12%, var(--color-theme-950));
+  --activity-border: color-mix(in srgb, var(--color-hue-cyan) 35%, var(--color-theme-800));
 }
 </style>

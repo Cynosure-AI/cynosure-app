@@ -2,9 +2,11 @@ import { useAgentHealthStore } from './agent-health.store'
 import { useCynoStore } from './cyno.store'
 import { defineStore, acceptHMRUpdate } from 'pinia'
 import { ref, computed, watch } from 'vue'
+import { StorageSerializers, useLocalStorage } from '@vueuse/core'
 import { api, type PendingWait } from '../api/client'
+import { isNotFound } from '../api/http'
 import type { ChatExecutionState, MemoryFolder, ModelPricing, ProjectFileContent } from '../api/types'
-import type { ChatQueueDelivery, MessageToolCall, ContextEvidence, MediaGenerationSettings, PermissionMode, QueuedChatMessageDto } from '@shared/types'
+import type { ChatQueueDelivery, MessageToolCall, ContextEvidence, MediaGenerationSettings, PendingMedia, PermissionMode, QueuedChatMessageDto } from '@shared/types'
 import { useAgentStore } from './agent-runtime.store'
 import { useAgentDefinitionsStore } from './agent-definitions.store'
 import { useProviderStore } from './provider.store'
@@ -13,6 +15,7 @@ import { useChatMessages } from '../composables/useChatMessages'
 import { useChatAgentConfig } from '../composables/useChatAgentConfig'
 import { resolveEffectiveProviderModel } from '../utils/model-selection'
 import { toDisplayMessage } from '../utils/message-view'
+import { SK_LAST_CHAT } from '../utils/storage-keys'
 
 export interface Conversation {
   id: string
@@ -42,6 +45,8 @@ export interface DisplayMessage {
   thinking?: string
   imageDataUrls?: string[]
   videoDataUrls?: string[]
+  /** An image or video the model is still making; shown only while streaming. */
+  pendingMedia?: PendingMedia
   audioDataUrls?: string[]
   structuredContent?: unknown
   contextEvidence?: ContextEvidence[]
@@ -437,6 +442,18 @@ export const useChatStore = defineStore('chat', () => {
         })(),
         loadQueue(id),
       ])
+    } catch (error) {
+      // Deleted elsewhere: forget it instead of leaving an empty chat that cannot be sent to.
+      if (isNotFound(error)) {
+        if (lastConversationId.value === id) lastConversationId.value = null
+        if (activeConversationId.value === id) {
+          activeConversationId.value = null
+          messages.value = []
+          loadingMessages.value = false
+          agentStore.setActiveViewConversation(null)
+        }
+      }
+      throw error
     } finally {
       if (activeConversationId.value === id) markConversationRead(id)
       if (activeConversationId.value === id) {
@@ -600,6 +617,7 @@ export const useChatStore = defineStore('chat', () => {
     if (conv?.pinned) return
     await api.chat.deleteConversation(id)
     conversations.value = conversations.value.filter((c) => c.id !== id)
+    if (lastConversationId.value === id) lastConversationId.value = null
     streaming.streamBuffers.delete(id)
     if (activeConversationId.value === id) {
       activeConversationId.value = conversations.value[0]?.id || null
@@ -686,6 +704,12 @@ export const useChatStore = defineStore('chat', () => {
     return Boolean(activeConversation.value?.temporary)
   })
 
+  /** The chat opened last, which the sidebar's Chat entry returns to. Incognito chats end when left. */
+  const lastConversationId = useLocalStorage<string | null>(SK_LAST_CHAT, null, { serializer: StorageSerializers.string })
+  watch([activeConversationId, activeIsTemporary], ([id, temporary]) => {
+    if (id && !temporary) lastConversationId.value = id
+  }, { flush: 'sync' })
+
   /** Choose incognito for the empty new chat; an existing chat keeps its kind. */
   function setIncognito(on: boolean): void {
     if (activeConversationId.value || messages.value.length) return
@@ -741,14 +765,17 @@ export const useChatStore = defineStore('chat', () => {
     return result
   }
 
+  /** Move a chat into a project, or out of one. */
+  async function moveConversation(id: string, projectId: string | null): Promise<void> {
+    await api.chat.setProject(id, projectId)
+    const conversation = conversations.value.find((candidate) => candidate.id === id)
+    if (conversation) conversation.projectId = projectId
+    if (activeConversationId.value === id) activeProjectId.value = projectId
+  }
+
   /** Move the active chat into a project (or out of one); a new chat applies it on creation. */
   async function setConversationProject(projectId: string | null): Promise<void> {
-    const conversationId = activeConversationId.value
-    if (conversationId) {
-      await api.chat.setProject(conversationId, projectId)
-      const conversation = conversations.value.find((candidate) => candidate.id === conversationId)
-      if (conversation) conversation.projectId = projectId
-    }
+    if (activeConversationId.value) await moveConversation(activeConversationId.value, projectId)
     activeProjectId.value = projectId
   }
 
@@ -763,6 +790,7 @@ export const useChatStore = defineStore('chat', () => {
     // Keep pinned conversations in the local list
     const pinned = conversations.value.filter(c => c.pinned)
     conversations.value = pinned
+    if (!pinned.some((conversation) => conversation.id === lastConversationId.value)) lastConversationId.value = null
     resetStreaming()
     if (pinned.length > 0) {
       activeConversationId.value = pinned[0].id
@@ -1042,6 +1070,8 @@ export const useChatStore = defineStore('chat', () => {
     cynoOverrideFields: agentConfig.cynoOverrideFields,
     hasCynoOverrides: agentConfig.hasCynoOverrides,
     markOverridesModified: agentConfig.markOverridesModified,
+    resetChangedField: agentConfig.resetChangedField,
+    defaultToolNames: agentConfig.defaultToolNames,
     setSelectedToolNames: agentConfig.setSelectedToolNames,
     resetAgentOverrides: agentConfig.resetAgentOverrides,
     resetToDefaults,
@@ -1062,11 +1092,13 @@ export const useChatStore = defineStore('chat', () => {
     pinConversation,
     renameConversation,
     startNewChat,
+    lastConversationId,
     setIncognito,
     saveActiveConversation,
     discardIfTemporary,
     compactConversation,
     setConversationProject,
+    moveConversation,
     handlePostAction,
     handleQuickResponses,
   }

@@ -93,7 +93,7 @@ export async function registerCronJobRoutes(app: FastifyInstance): Promise<void>
         const job = updateCronJob(req.params.id, req.body)
         if (!job) {
             reply.code(404)
-            return { error: 'Cron job not found' }
+            return { error: 'Schedule not found' }
         }
         // Reschedule (will unschedule if now disabled)
         if (job.enabled) {
@@ -110,7 +110,7 @@ export async function registerCronJobRoutes(app: FastifyInstance): Promise<void>
         const deleted = deleteCronJob(req.params.id)
         if (!deleted) {
             reply.code(404)
-            return { error: 'Cron job not found' }
+            return { error: 'Schedule not found' }
         }
         return { success: true }
     })
@@ -120,7 +120,7 @@ export async function registerCronJobRoutes(app: FastifyInstance): Promise<void>
         const job = getCronJob(req.params.id)
         if (!job) {
             reply.code(404)
-            return { error: 'Cron job not found' }
+            return { error: 'Schedule not found' }
         }
         triggerCronJobNow(job.id)
         return { queued: true }

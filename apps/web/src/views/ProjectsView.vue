@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../components/shared/BaseButton.vue'
+import PageHeader from '../components/shared/PageHeader.vue'
+import Menu from '../components/shared/Menu.vue'
+import MenuItem from '../components/shared/MenuItem.vue'
+import MenuSeparator from '../components/shared/MenuSeparator.vue'
 import ModalDialog from '../components/shared/ModalDialog.vue'
 import ProjectForm, { type ProjectDraft } from '../components/project/ProjectForm.vue'
 import { useProjectsStore } from '../stores/projects.store'
@@ -10,6 +15,7 @@ import { useAgentDefinitionsStore } from '../stores/agent-definitions.store'
 import { DEFAULT_PROJECT_ICON, PROJECT_COLORS, formatRelativeTime } from '../utils/project-format'
 import { useCynoStore } from '../stores/cyno.store'
 import type { ProjectDto } from '@shared/types'
+import { useDeleteProject } from '../composables/useDeleteProject'
 
 const cyno = useCynoStore()
 
@@ -23,9 +29,9 @@ const createOpen = ref(false)
 const creating = ref(false)
 const createError = ref('')
 const draft = ref<ProjectDraft>(emptyDraft())
-const openMenuId = ref<string | null>(null)
-const pendingDelete = ref<ProjectDto | null>(null)
+const openMenu = ref<{ project: ProjectDto; anchor: HTMLElement } | null>(null)
 const actionError = ref('')
+const deleteProject = useDeleteProject()
 
 const visibleProjects = computed(() => projectsStore.projects.filter((project) => project.archived === showArchived.value))
 const archivedCount = computed(() => projectsStore.projects.filter((project) => project.archived).length)
@@ -68,6 +74,7 @@ async function create(): Promise<void> {
       color: draft.value.color,
       icon: draft.value.icon,
       createMemoryFolder: draft.value.createMemoryFolder,
+      ...(draft.value.memoryFolderId ? { memoryFolderId: draft.value.memoryFolderId } : {}),
     })
     createOpen.value = false
     await router.push({ name: 'project-detail', params: { id: project.id } })
@@ -86,20 +93,13 @@ function agentIconUrl(agentId: string | null): string | null {
   return agentId ? (agentDefs.get(agentId)?.iconUrl || null) : cyno.brandIconUrl
 }
 
-function toggleMenu(projectId: string): void {
-  openMenuId.value = openMenuId.value === projectId ? null : projectId
-}
-
-function closeMenu(): void {
-  openMenuId.value = null
-}
-
-function closeMenuOnEscape(event: KeyboardEvent): void {
-  if (event.key === 'Escape') closeMenu()
+function toggleMenu(project: ProjectDto, event: MouseEvent): void {
+  openMenu.value = openMenu.value?.project.id === project.id
+    ? null
+    : { project, anchor: event.currentTarget as HTMLElement }
 }
 
 function editProject(project: ProjectDto): void {
-  closeMenu()
   void router.push({ name: 'project-detail', params: { id: project.id }, query: { tab: 'settings' } })
 }
 
@@ -113,19 +113,7 @@ async function runAction(action: () => Promise<unknown>): Promise<void> {
 }
 
 function toggleArchived(project: ProjectDto): void {
-  closeMenu()
   void runAction(() => projectsStore.update(project.id, { archived: !project.archived }))
-}
-
-function requestDelete(project: ProjectDto): void {
-  closeMenu()
-  pendingDelete.value = project
-}
-
-async function confirmDelete(): Promise<void> {
-  const project = pendingDelete.value
-  pendingDelete.value = null
-  if (project) await runAction(() => projectsStore.remove(project.id))
 }
 
 watch(() => route.query.new, (value) => {
@@ -133,43 +121,27 @@ watch(() => route.query.new, (value) => {
 }, { immediate: true })
 
 onMounted(() => {
-  document.addEventListener('click', closeMenu)
-  document.addEventListener('keydown', closeMenuOnEscape)
   void projectsStore.load()
   if (!agentDefs.loaded) void agentDefs.load()
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('click', closeMenu)
-  document.removeEventListener('keydown', closeMenuOnEscape)
 })
 </script>
 
 <template>
   <div class="h-full overflow-y-auto">
-    <header class="page-header z-10 border-b border-theme-700/60 bg-page-header/95 py-4 backdrop-blur-sm sm:sticky sm:top-0 sm:py-5">
-      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8">
-        <div class="min-w-0">
-          <h1 class="text-2xl font-bold text-theme-100">
-            Projects
-          </h1>
-          <p class="mt-1 max-w-2xl text-sm leading-relaxed text-ink-muted">
-            A project groups chats around one goal. Every agent working in it sees the project instructions, its brief and open tasks, its memory folder, and its working folder.
-          </p>
-        </div>
-        <button
-          type="button"
-          class="inline-flex h-10 shrink-0 items-center gap-2 self-start rounded-lg accent-action bg-accent-600 px-4 text-sm font-medium text-accent-on transition-colors hover:bg-accent-500"
+    <PageHeader
+      title="Projects"
+      description="Group chats around one goal, with shared instructions, tasks, memory and files."
+    >
+      <template #actions>
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
           @click="openCreate"
         >
-          <Icon
-            icon="lucide:plus"
-            class="h-4 w-4"
-          />
           New project
-        </button>
-      </div>
-    </header>
+        </BaseButton>
+      </template>
+    </PageHeader>
 
     <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <div
@@ -206,7 +178,7 @@ onBeforeUnmount(() => {
           v-if="!showArchived"
           class="mx-auto mt-1 max-w-md text-sm text-ink-muted"
         >
-          Create one for work that spans several chats, such as a trip, a codebase, or a research topic.
+          Create one for work that spans several chats, such as a trip, a codebase, or a research topic. Every agent working in it sees the project instructions, its brief and open tasks, its memory folder, and its working folder.
         </p>
       </div>
 
@@ -303,92 +275,51 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="flex h-7 w-7 items-center justify-center rounded-md text-ink-muted opacity-0 transition hover:bg-theme-700 hover:text-theme-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 group-hover:opacity-100 max-md:opacity-100"
-              :class="{ 'bg-theme-700 text-theme-100 opacity-100': openMenuId === project.id }"
+              :class="{ 'bg-theme-700 text-theme-100 opacity-100': openMenu?.project.id === project.id }"
               :aria-label="`${project.name} options`"
               aria-haspopup="menu"
-              :aria-expanded="openMenuId === project.id"
-              @click.stop="toggleMenu(project.id)"
+              :aria-expanded="openMenu?.project.id === project.id"
+              @click="toggleMenu(project, $event)"
             >
               <Icon
                 icon="lucide:ellipsis-vertical"
                 class="h-4 w-4"
               />
             </button>
-            <div
-              v-if="openMenuId === project.id"
-              role="menu"
-              class="absolute right-0 top-8 z-30 w-40 overflow-hidden rounded-lg border border-theme-700 bg-theme-900 py-1 shadow-xl"
-              @click.stop
-            >
-              <button
-                type="button"
-                role="menuitem"
-                class="flex w-full items-center gap-2 px-3 py-2 text-xs text-theme-300 hover:bg-theme-800"
-                @click="editProject(project)"
-              >
-                <Icon
-                  icon="lucide:pencil"
-                  class="h-3.5 w-3.5"
-                /> Edit
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                class="flex w-full items-center gap-2 px-3 py-2 text-xs text-theme-300 hover:bg-theme-800"
-                @click="toggleArchived(project)"
-              >
-                <Icon
-                  :icon="project.archived ? 'lucide:archive-restore' : 'lucide:archive'"
-                  class="h-3.5 w-3.5"
-                /> {{ project.archived ? 'Restore' : 'Archive' }}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                class="flex w-full items-center gap-2 border-t border-theme-800 px-3 py-2 text-xs text-red-300 hover:bg-red-500/10"
-                @click="requestDelete(project)"
-              >
-                <Icon
-                  icon="lucide:trash-2"
-                  class="h-3.5 w-3.5"
-                /> Delete
-              </button>
-            </div>
           </div>
         </div>
       </div>
     </main>
 
-
-    <ModalDialog
-      :show="Boolean(pendingDelete)"
-      :title="`Delete ${pendingDelete?.name ?? 'project'}?`"
-      icon="lucide:trash-2"
-      icon-color="red"
-      @close="pendingDelete = null"
+    <Menu
+      :open="Boolean(openMenu)"
+      :anchor="openMenu?.anchor"
+      :label="`${openMenu?.project.name} options`"
+      align="end"
+      class="w-40"
+      @close="openMenu = null"
     >
-      <p class="text-sm text-theme-300">
-        The project and its {{ pendingDelete?.openTaskCount ?? 0 }} open tasks are removed. Its {{ pendingDelete?.conversationCount ?? 0 }} chats stay in your chat list, and the memory folder stays in Memory.
-      </p>
-      <template #actions>
-        <div class="flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            class="rounded-lg px-3 py-2 text-sm text-theme-300 hover:bg-theme-800"
-            @click="pendingDelete = null"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="rounded-lg bg-status-danger px-3 py-2 text-sm font-semibold text-white hover:opacity-90"
-            @click="confirmDelete"
-          >
-            Delete project
-          </button>
-        </div>
-      </template>
-    </ModalDialog>
+      <MenuItem
+        icon="lucide:pencil"
+        @select="editProject(openMenu!.project)"
+      >
+        Edit
+      </MenuItem>
+      <MenuItem
+        :icon="openMenu?.project.archived ? 'lucide:archive-restore' : 'lucide:archive'"
+        @select="toggleArchived(openMenu!.project)"
+      >
+        {{ openMenu?.project.archived ? 'Restore' : 'Archive' }}
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem
+        icon="lucide:trash-2"
+        tone="danger"
+        @select="deleteProject(openMenu!.project)"
+      >
+        Delete
+      </MenuItem>
+    </Menu>
 
     <ModalDialog
       :show="createOpen"
@@ -402,10 +333,7 @@ onBeforeUnmount(() => {
         id="create-project-form"
         @submit.prevent="create"
       >
-        <ProjectForm
-          v-model="draft"
-          mode="create"
-        />
+        <ProjectForm v-model="draft" />
         <p
           v-if="createError"
           role="alert"
@@ -416,21 +344,20 @@ onBeforeUnmount(() => {
       </form>
       <template #actions>
         <div class="flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            class="rounded-lg px-3 py-2 text-sm text-theme-300 hover:bg-theme-800"
+          <BaseButton
+            variant="ghost"
             @click="closeCreate"
           >
             Cancel
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
             type="submit"
+            variant="primary"
             form="create-project-form"
-            class="rounded-lg accent-action bg-accent-500 px-3 py-2 text-sm font-semibold text-accent-on hover:bg-accent-400 disabled:opacity-50"
             :disabled="!draft.name.trim() || creating"
           >
             {{ creating ? 'Creating…' : 'Create project' }}
-          </button>
+          </BaseButton>
         </div>
       </template>
     </ModalDialog>

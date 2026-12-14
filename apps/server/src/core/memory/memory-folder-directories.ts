@@ -141,6 +141,53 @@ function nameForRelativePath(folderPath: string): string {
     return basename(folderPath)
 }
 
+/**
+ * Find folders that were moved or renamed outside the app and keep their
+ * identity, so descriptions, project links, agent assignments and indexes
+ * survive. A folder with indexed files is recognized by those files; an empty
+ * one only by its unchanged name. Anything ambiguous is left alone.
+ */
+function relinkMovedFolders(
+    db: Database.Database,
+    missing: MemoryFolderDirectoryRow[],
+    newFolderPaths: string[],
+): MemoryFolderDirectoryRow[] {
+    const unclaimed = new Set(newFolderPaths)
+    const relinked = new Map<string, MemoryFolderDirectoryRow>()
+    const claim = (row: MemoryFolderDirectoryRow, folderPath: string) => {
+        const moved = { ...row, name: nameForRelativePath(folderPath), directory_path: directoryPathForRelative(folderPath) }
+        db.prepare('UPDATE memory_folders SET name = ?, directory_path = ? WHERE id = ?').run(moved.name, moved.directory_path, row.id)
+        unclaimed.delete(folderPath)
+        relinked.set(row.id, moved)
+    }
+    const findTarget = (row: MemoryFolderDirectoryRow): string | undefined => {
+        const files = db.prepare('SELECT file_name FROM memory_file_index WHERE category_id = ?').pluck().all(row.id) as string[]
+        const sameName = (folderPath: string) => nameForRelativePath(folderPath) === basename(row.directory_path)
+        const matches = [...unclaimed].filter(folderPath => {
+            if (!files.length) return sameName(folderPath)
+            const directoryPath = directoryPathForRelative(folderPath)
+            return files.filter(file => existsSync(join(directoryPath, file))).length * 2 > files.length
+        })
+        if (matches.length <= 1) return matches[0]
+        const named = matches.filter(sameName)
+        return named.length === 1 ? named[0] : undefined
+    }
+
+    // Parents first: once a parent is found, its subfolders are known too.
+    for (const row of [...missing].sort((a, b) => a.directory_path.length - b.directory_path.length)) {
+        if (relinked.has(row.id) || !row.directory_path) continue
+        const target = findTarget(row)
+        if (!target) continue
+        claim(row, target)
+        for (const child of missing) {
+            if (relinked.has(child.id) || !child.directory_path.startsWith(row.directory_path + sep)) continue
+            const childPath = `${target}${normalizeSlashes(child.directory_path.slice(row.directory_path.length))}`
+            if (unclaimed.has(childPath)) claim(child, childPath)
+        }
+    }
+    return [...relinked.values()]
+}
+
 export function syncMemoryFoldersFromFolders(db: Database.Database): MemoryFolderDirectoryRow[] {
     const root = ensureMemoryRoot()
     db.prepare('UPDATE memory_folders SET directory_path = ?, is_uncategorized = 1 WHERE id = ?').run(root, UNCATEGORIZED_MEMORY_FOLDER_ID)
@@ -148,15 +195,20 @@ export function syncMemoryFoldersFromFolders(db: Database.Database): MemoryFolde
     const discovered = discoverRelativeFolders(root)
     const existingRows = db.prepare('SELECT * FROM memory_folders').all() as MemoryFolderDirectoryRow[]
     const existingByRelative = new Map<string, MemoryFolderDirectoryRow>()
+    const missing: MemoryFolderDirectoryRow[] = []
     for (const row of existingRows) {
-        if (row.is_uncategorized !== 1 && (!row.directory_path || !existsSync(row.directory_path))) {
-            stopWatchingMemoryFolder(row.id)
-            db.prepare('DELETE FROM memory_file_index WHERE category_id = ?').run(row.id)
-            db.prepare('DELETE FROM agent_memory_folders WHERE category_id = ?').run(row.id)
-            db.prepare('DELETE FROM memory_folders WHERE id = ?').run(row.id)
-            continue
-        }
-        existingByRelative.set(row.is_uncategorized === 1 ? '' : folderPathForDirectory(row.directory_path), row)
+        if (row.is_uncategorized !== 1 && (!row.directory_path || !existsSync(row.directory_path))) missing.push(row)
+        else existingByRelative.set(row.is_uncategorized === 1 ? '' : folderPathForDirectory(row.directory_path), row)
+    }
+    for (const row of relinkMovedFolders(db, missing, discovered.filter(folderPath => !existingByRelative.has(folderPath)))) {
+        existingByRelative.set(folderPathForDirectory(row.directory_path), row)
+        missing.splice(missing.findIndex(candidate => candidate.id === row.id), 1)
+    }
+    for (const row of missing) {
+        stopWatchingMemoryFolder(row.id)
+        db.prepare('DELETE FROM memory_file_index WHERE category_id = ?').run(row.id)
+        db.prepare('DELETE FROM agent_memory_folders WHERE category_id = ?').run(row.id)
+        db.prepare('DELETE FROM memory_folders WHERE id = ?').run(row.id)
     }
 
     const now = Date.now()
@@ -180,6 +232,28 @@ export function syncMemoryFoldersFromFolders(db: Database.Database): MemoryFolde
     return rows
 }
 
+/**
+ * Whether a folder belongs to an archived project. The nearest linked folder
+ * decides, and one active project is enough to keep a shared folder in use.
+ */
+function archivedProjectLookup(db: Database.Database): (folderPath: string) => boolean {
+    const links = db.prepare('SELECT f.directory_path, p.archived FROM projects p JOIN memory_folders f ON f.id = p.memory_folder_id WHERE f.is_uncategorized != 1')
+        .all() as { directory_path: string; archived: number }[]
+    const archivedByPath = new Map<string, boolean>()
+    for (const link of links) {
+        const folderPath = folderPathForDirectory(link.directory_path)
+        archivedByPath.set(folderPath, link.archived === 1 && archivedByPath.get(folderPath) !== false)
+    }
+    return (folderPath) => {
+        for (let current: string | null = folderPath; current; current = parentFolderPath(current)) {
+            const archived = archivedByPath.get(current)
+            if (archived !== undefined) return archived
+        }
+        return false
+    }
+}
+
+/** All folders; `autoMemoryExcluded` covers opted-out folders and those of archived projects. */
 export function listAllMemoryFolderRefs(db: Database.Database): { id: string; name: string; description?: string; folderPath: string; autoMemoryExcluded: boolean }[] {
     syncMemoryFoldersFromFolders(db)
     const rows = db.prepare('SELECT id, name, description, directory_path, is_uncategorized, auto_memory_excluded FROM memory_folders ORDER BY is_uncategorized DESC, directory_path ASC').all() as {
@@ -190,13 +264,17 @@ export function listAllMemoryFolderRefs(db: Database.Database): { id: string; na
         is_uncategorized: number
         auto_memory_excluded: number
     }[]
-    return rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        ...(row.description?.trim() ? { description: row.description.trim() } : {}),
-        folderPath: row.is_uncategorized === 1 ? '' : folderPathForDirectory(row.directory_path),
-        autoMemoryExcluded: row.auto_memory_excluded === 1,
-    }))
+    const inArchivedProject = archivedProjectLookup(db)
+    return rows.map((row) => {
+        const folderPath = row.is_uncategorized === 1 ? '' : folderPathForDirectory(row.directory_path)
+        return {
+            id: row.id,
+            name: row.name,
+            ...(row.description?.trim() ? { description: row.description.trim() } : {}),
+            folderPath,
+            autoMemoryExcluded: row.auto_memory_excluded === 1 || inArchivedProject(folderPath),
+        }
+    })
 }
 
 export function renameMemoryFolderDirectory(row: MemoryFolderDirectoryRow, nextRelativePath: string): MemoryFolderDirectoryRow {
@@ -311,37 +389,43 @@ export function ensureMemoryFolderPath(db: Database.Database, requestedPath: str
     return db.prepare('SELECT * FROM memory_folders WHERE directory_path = ?').get(directoryPathForRelative(folderPath)) as MemoryFolderDirectoryRow
 }
 
-/**
- * Top-level folder for facts about the user. New installs get it as a starter
- * folder; older installs keep filing the user under People/<name>.
- */
+/** Top-level folder for facts about the user. */
 export const USER_MEMORY_FOLDER = 'User'
+/** Top-level folder with one subfolder per project. */
+export const PROJECTS_MEMORY_FOLDER = 'Projects'
 
-/** The folder memory tools should file facts about the user in, when this install has one. */
-export function userMemoryFolder(): string | null {
-    return existsSync(join(memoryRootDir(), USER_MEMORY_FOLDER)) ? USER_MEMORY_FOLDER : null
+/**
+ * The standard memory layout: created on first launch, taught to every run and
+ * to Dream (see memory-filing.ts). Each folder answers one question, so there
+ * is one right place for a fact: who is it about (User, People), does it end
+ * one day (Projects) or go on (Areas), or is it general knowledge (Topics).
+ */
+export const STANDARD_MEMORY_FOLDERS: ReadonlyArray<{ path: string; description: string }> = [
+    { path: USER_MEMORY_FOLDER, description: 'Who the user is: identity, preferences, routines and personal goals' },
+    { path: 'People', description: 'Other people and organizations the user deals with, one file each' },
+    { path: PROJECTS_MEMORY_FOLDER, description: 'Work with a goal and an end, one folder per project' },
+    { path: 'Areas', description: 'Ongoing parts of life and work with no end date: health, finances, home, career, hobbies' },
+    { path: 'Topics', description: 'General knowledge not tied to the user or a project: subjects, how-tos and reference' },
+]
+
+export function isStandardMemoryFolder(folderPath: string): boolean {
+    return STANDARD_MEMORY_FOLDERS.some(folder => folder.path.toLowerCase() === folderPath.toLowerCase())
 }
 
 /**
- * Starter folders created on first launch. Each top-level folder answers one
- * question, so the agent and the user both know where a memory belongs:
- * who is it about (User, People), is it finished one day (Projects) or
- * ongoing (Areas), or is it general knowledge (Topics).
+ * The folder for facts about the user. Installs from before the User folder
+ * keep People/<name> while they have it, so those facts stay in one place.
  */
-const DEFAULT_MEMORY_FOLDER_PATHS = [
-    USER_MEMORY_FOLDER,
-    'People',
-    'Projects',
-    'Areas',
-    'Topics',
-] as const
-
-const DEFAULT_MEMORY_FOLDER_DESCRIPTIONS: Record<string, string> = {
-    [USER_MEMORY_FOLDER]: 'You: identity, preferences, routines, health and goals',
-    'People': 'Family, friends and colleagues, one file per person',
-    'Projects': 'Things with a goal and an end: work projects, side projects, plans and trips',
-    'Areas': 'Ongoing areas of life with no end date: career, health, finances, home, hobbies',
-    'Topics': 'Knowledge and reference: subjects, how-tos, research and ideas',
+export function userMemoryFolder(userName = ''): string {
+    const root = memoryRootDir()
+    if (existsSync(join(root, USER_MEMORY_FOLDER))) return USER_MEMORY_FOLDER
+    if (userName.trim()) {
+        try {
+            const legacyPath = makeChildFolderPath(userName, 'People')
+            if (existsSync(directoryPathForRelative(legacyPath))) return legacyPath
+        } catch { /* a name that cannot be a folder never had one */ }
+    }
+    return USER_MEMORY_FOLDER
 }
 
 /**
@@ -355,15 +439,10 @@ export function ensureDefaultMemoryFolders(db: Database.Database): void {
     if (hasUserFolders) return
     if (discoverRelativeFolders(root).length > 0) return
 
-    for (const folderPath of DEFAULT_MEMORY_FOLDER_PATHS) {
+    for (const folder of STANDARD_MEMORY_FOLDERS) {
         try {
-            ensureMemoryFolderPath(db, folderPath)
-            const row = db.prepare('SELECT * FROM memory_folders WHERE directory_path = ?')
-                .get(directoryPathForRelative(folderPath)) as MemoryFolderDirectoryRow | undefined
-            if (row) {
-                db.prepare('UPDATE memory_folders SET description = ? WHERE id = ?')
-                    .run(DEFAULT_MEMORY_FOLDER_DESCRIPTIONS[folderPath] ?? '', row.id)
-            }
+            const row = ensureMemoryFolderPath(db, folder.path)
+            db.prepare('UPDATE memory_folders SET description = ? WHERE id = ?').run(folder.description, row.id)
         } catch {
             // Never block startup over a starter folder (e.g. name collision with a file).
         }

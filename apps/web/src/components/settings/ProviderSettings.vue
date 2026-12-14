@@ -3,13 +3,14 @@ import { ref, computed, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useProviderStore } from '../../stores/provider.store'
 import type { LLMProviderConfig } from '../../api/types'
+import BaseButton from '../shared/BaseButton.vue'
 import ProviderCard from './ProviderCard.vue'
 import ProviderForm, { type ProviderDraft } from './ProviderForm.vue'
 import CollapsibleSection from '../shared/CollapsibleSection.vue'
 import SettingsSubheading from './SettingsSubheading.vue'
 import SettingsPersistenceStatus from './SettingsPersistenceStatus.vue'
-import ModalDialog from '../shared/ModalDialog.vue'
 import { providerSupportsVision } from '../../utils/provider-defaults'
+import { askConfirm, askDiscard } from '../../composables/useConfirm'
 
 const providerStore = useProviderStore()
 const props = withDefaults(defineProps<{
@@ -30,11 +31,6 @@ const testingId = ref<string | null>(null)
 const togglingEnabledId = ref<string | null>(null)
 const toggleEnabledError = ref('')
 const testResults = ref<Record<string, { success: boolean; error?: string }>>({})
-const providerToRemove = ref<LLMProviderConfig | null>(null)
-const removingProvider = ref(false)
-const removeError = ref('')
-const showDraftDiscardConfirm = ref(false)
-let pendingDraftDiscard: (() => void) | null = null
 
 const draftOpen = computed(() => showAddForm.value || editingProviderId.value !== null)
 const draftDirty = computed(() => draftOpen.value && formDirty.value)
@@ -91,42 +87,25 @@ async function saveProvider(draft: ProviderDraft): Promise<void> {
 }
 
 function toggleAddForm(): void {
-  requestDraftDiscard(() => {
+  void requestDraftDiscard(() => {
     if (showAddForm.value) closeForm()
     else openForm(null)
   })
 }
 
 function toggleEditProvider(provider: LLMProviderConfig): void {
-  requestDraftDiscard(() => {
+  void requestDraftDiscard(() => {
     if (editingProviderId.value === provider.id) closeForm()
     else openForm(provider.id)
   })
 }
 
 function cancelForm(): void {
-  requestDraftDiscard(closeForm)
+  void requestDraftDiscard(closeForm)
 }
 
-function requestDraftDiscard(action: () => void): void {
-  if (!draftDirty.value) {
-    action()
-    return
-  }
-  pendingDraftDiscard = action
-  showDraftDiscardConfirm.value = true
-}
-
-function keepDraft(): void {
-  pendingDraftDiscard = null
-  showDraftDiscardConfirm.value = false
-}
-
-function discardDraft(): void {
-  const action = pendingDraftDiscard
-  pendingDraftDiscard = null
-  showDraftDiscardConfirm.value = false
-  action?.()
+async function requestDraftDiscard(action: () => void): Promise<void> {
+  if (!draftDirty.value || await askDiscard('The provider form has changes that have not been saved.')) action()
 }
 
 async function testConnection(id: string): Promise<void> {
@@ -156,29 +135,18 @@ async function setProviderEnabled(id: string, enabled: boolean): Promise<void> {
 }
 
 function requestRemove(providerId: string): void {
-  providerToRemove.value = providerStore.providers.find((provider) => provider.id === providerId) ?? null
-  removeError.value = ''
-}
-
-function cancelRemove(): void {
-  if (removingProvider.value) return
-  providerToRemove.value = null
-}
-
-async function confirmRemove(): Promise<void> {
-  const provider = providerToRemove.value
+  const provider = providerStore.providers.find(item => item.id === providerId)
   if (!provider) return
-  removingProvider.value = true
-  removeError.value = ''
-  try {
-    await providerStore.removeProvider(provider.id)
-    if (editingProviderId.value === provider.id) closeForm()
-    providerToRemove.value = null
-  } catch (error) {
-    removeError.value = error instanceof Error ? error.message : 'The provider could not be removed.'
-  } finally {
-    removingProvider.value = false
-  }
+  void askConfirm({
+    title: `Remove “${provider.name}”?`,
+    message: 'Its saved API key is removed too. Agents and chats that use this provider need another one before they can run.',
+    confirmLabel: 'Remove provider',
+    tone: 'danger',
+    action: async () => {
+      await providerStore.removeProvider(provider.id)
+      if (editingProviderId.value === provider.id) closeForm()
+    },
+  })
 }
 </script>
 
@@ -272,7 +240,6 @@ async function confirmRemove(): Promise<void> {
           >
             <template #status="{ dirty }">
               <SettingsPersistenceStatus
-                mode="manual"
                 :state="saveError ? 'error' : savingProvider ? 'saving' : dirty ? 'dirty' : 'idle'"
                 class="mr-auto"
               />
@@ -297,86 +264,15 @@ async function confirmRemove(): Promise<void> {
         <p class="mt-1 max-w-sm text-sm text-ink-muted">
           Connect a hosted service such as OpenAI or Anthropic, or a local server like Ollama or LM Studio, to start chatting.
         </p>
-        <button
-          type="button"
-          class="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent-600 px-4 py-2 text-sm font-medium text-accent-on transition-colors accent-action hover:bg-accent-500"
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
+          class="mt-4"
           @click="openForm(null)"
         >
-          <Icon
-            icon="lucide:plus"
-            class="h-4 w-4"
-          />
           Add Provider
-        </button>
+        </BaseButton>
       </div>
     </div>
-
-    <ModalDialog
-      :show="providerToRemove !== null"
-      title="Remove provider?"
-      icon="lucide:trash-2"
-      icon-color="red"
-      layer="nested"
-      @close="cancelRemove"
-    >
-      <p class="text-sm leading-relaxed text-ink-secondary">
-        <span class="font-medium text-theme-100">{{ providerToRemove?.name }}</span> and its saved API key will be removed.
-        Agents and chats that use this provider will need another provider before they can run.
-      </p>
-      <p
-        v-if="removeError"
-        class="mt-3 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-xs text-status-danger"
-        role="alert"
-      >
-        {{ removeError }}
-      </p>
-      <template #actions>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500 disabled:cursor-wait disabled:opacity-60"
-          :disabled="removingProvider"
-          @click="confirmRemove"
-        >
-          {{ removingProvider ? 'Removing…' : 'Remove provider' }}
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
-          :disabled="removingProvider"
-          @click="cancelRemove"
-        >
-          Keep provider
-        </button>
-      </template>
-    </ModalDialog>
-
-    <ModalDialog
-      :show="showDraftDiscardConfirm"
-      title="Discard provider changes?"
-      icon="lucide:triangle-alert"
-      icon-color="amber"
-      layer="nested"
-      @close="keepDraft"
-    >
-      <p class="text-sm leading-relaxed text-ink-secondary">
-        The provider form has changes that have not been saved.
-      </p>
-      <template #actions>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500"
-          @click="discardDraft"
-        >
-          Discard changes
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
-          @click="keepDraft"
-        >
-          Keep editing
-        </button>
-      </template>
-    </ModalDialog>
   </div>
 </template>

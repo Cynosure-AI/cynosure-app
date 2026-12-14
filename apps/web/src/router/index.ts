@@ -24,16 +24,24 @@ const router = createRouter({
       name: 'conversation',
       component: () => import('@/views/triggers/ChatView.vue')
     },
-    // Scheduled jobs
+    // Schedules
     {
-      path: '/cron',
+      path: '/schedules',
       name: 'triggers-cron',
       component: () => import('@/views/triggers/CronView.vue')
     },
     {
-      path: '/cron/:id',
+      path: '/schedules/:id',
       name: 'cron-detail',
       component: () => import('@/views/triggers/CronDetailView.vue')
+    },
+    {
+      path: '/cron',
+      redirect: '/schedules'
+    },
+    {
+      path: '/cron/:id',
+      redirect: (to) => ({ name: 'cron-detail', params: { id: to.params.id } })
     },
     // Activity
     {
@@ -71,24 +79,26 @@ const router = createRouter({
     },
     // Library
     {
-      path: '/library',
-      redirect: '/library/generated'
-    },
-    {
-      path: '/library/:section(generated|uploads)',
+      path: '/library/:section(artifacts|images|videos|audio|files|uploads)?',
       name: 'library',
       component: () => import('@/views/LibraryView.vue')
     },
-    // Preserve bookmarks from when the Library was called Artifacts; /artifacts itself is the Artifacts gallery now.
+    // Bookmarks from when generated files and artifacts had pages of their own.
     {
-      path: '/artifacts/:section(generated|uploads)',
-      redirect: (to) => `/library/${String(to.params.section)}`
+      path: '/library/generated',
+      redirect: '/library'
     },
-    // Artifacts
+    {
+      path: '/artifacts/generated',
+      redirect: '/library'
+    },
+    {
+      path: '/artifacts/uploads',
+      redirect: '/library/uploads'
+    },
     {
       path: '/artifacts',
-      name: 'artifacts',
-      component: () => import('@/views/ArtifactsView.vue')
+      redirect: (to) => ({ name: 'library', params: { section: 'artifacts' }, query: to.query })
     },
     {
       path: '/artifacts/:id',
@@ -112,8 +122,7 @@ const router = createRouter({
     },
     {
       path: '/tools-policy',
-      name: 'tools-policy',
-      component: () => import('@/views/ToolsPolicyView.vue')
+      redirect: { name: 'settings-tools' }
     },
     // Usage
     {
@@ -144,12 +153,17 @@ const router = createRouter({
     {
       path: '/settings/mcp',
       name: 'settings-mcp',
-      component: () => import('@/views/settings/McpSettingsView.vue')
+      redirect: (to) => ({ name: 'settings', query: { ...to.query, category: 'mcp' } })
     },
     {
       path: '/settings/mcp/:id',
       name: 'settings-mcp-server',
-      component: () => import('@/views/settings/McpServerDetailView.vue')
+      redirect: (to) => ({ name: 'settings', params: {}, query: { category: 'mcp', server: String(to.params.id) } })
+    },
+    {
+      path: '/settings/tools',
+      name: 'settings-tools',
+      redirect: { name: 'settings', query: { category: 'tools' } }
     },
     {
       path: '/settings/channels',
@@ -161,6 +175,7 @@ const router = createRouter({
       name: 'settings-channel-detail',
       redirect: (to) => ({
         name: 'settings',
+        params: {},
         query: {
           ...to.query,
           category: 'channels',

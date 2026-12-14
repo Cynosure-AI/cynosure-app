@@ -2,11 +2,11 @@
   <div class="max-w-2xl mx-auto px-4 py-8 w-full">
     <OnboardingStepHeader
       icon="lucide:blocks"
-      title="Add MCP Tools"
+      title="Add Tools"
       optional
     >
       Give your agents superpowers like web search or browser control with one click. You can add more anytime from
-      <strong class="text-ink-secondary">MCP Servers</strong> in the workspace menu.
+      <strong class="text-ink-secondary">Settings → MCP Servers</strong>.
     </OnboardingStepHeader>
 
     <div
@@ -43,7 +43,7 @@
 
     <div
       v-if="registryError && !registryLoading"
-      class="mb-3 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-lg px-4 py-3"
+      class="mb-3 text-xs text-status-warning bg-status-warning/10 border border-status-warning/20 rounded-lg px-4 py-3"
     >
       Recommended tools could not be loaded: {{ registryError }}.
     </div>
@@ -57,7 +57,7 @@
         :key="mcp.id"
         class="rounded-xl overflow-hidden border transition-colors"
         :class="installedIds.has(mcp.id)
-          ? 'border-emerald-500/25 bg-emerald-500/5'
+          ? 'border-status-success/25 bg-status-success/5'
           : 'border-theme-700/60 bg-theme-800/50 hover:border-theme-600/70'"
       >
         <div class="flex items-center gap-4 p-4">
@@ -111,19 +111,16 @@
               />
               <span class="text-xs font-medium">Installed</span>
             </div>
-            <button
+            <BaseButton
               v-else
-              class="flex items-center gap-1.5 px-3 py-1.5 border border-accent-500/40 bg-accent-500/10 hover:bg-accent-500/20 disabled:opacity-50 text-accent-fg text-xs font-medium rounded-lg transition-colors"
+              size="sm"
+              icon="lucide:download"
+              :loading="loadingId === mcp.id"
               :disabled="loadingId === mcp.id"
               @click="installMcp(mcp)"
             >
-              <Icon
-                :icon="loadingId === mcp.id ? 'lucide:loader-2' : 'lucide:download'"
-                class="w-3.5 h-3.5"
-                :class="{ 'animate-spin': loadingId === mcp.id }"
-              />
               {{ loadingId === mcp.id ? 'Installing…' : 'Install' }}
-            </button>
+            </BaseButton>
           </div>
         </div>
 
@@ -139,43 +136,36 @@
             v-if="mcp.oauthApp"
             :app="mcp.oauthApp"
           />
-          <div
+          <FormField
             v-for="envVar in mcp.envVars"
             :key="envVar.name"
+            :label="envVar.label"
+            :required="envVar.required"
           >
-            <label class="block text-xs text-ink-muted mb-1">
-              {{ envVar.label }}
-              <span
-                v-if="envVar.required"
-                class="text-status-danger"
-              > *</span>
-            </label>
-            <input
+            <TextField
               v-model="envValues[mcp.id + ':' + envVar.name]"
               :type="envVar.secret ? 'password' : 'text'"
               :placeholder="envVar.placeholder"
-              class="w-full bg-theme-900 border border-theme-600 text-theme-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-accent-500 placeholder:text-ink-faint"
-            >
-          </div>
+            />
+          </FormField>
           <div class="flex gap-2">
-            <button
-              class="flex items-center gap-1.5 px-3 py-2 accent-action bg-accent-600 hover:bg-accent-500 disabled:opacity-50 text-accent-on text-xs font-medium rounded-lg transition-colors"
+            <BaseButton
+              variant="primary"
+              size="sm"
+              icon="lucide:download"
+              :loading="loadingId === mcp.id"
               :disabled="loadingId === mcp.id || !canInstallWithEnv(mcp)"
               @click="installWithEnv(mcp)"
             >
-              <Icon
-                :icon="loadingId === mcp.id ? 'lucide:loader-2' : 'lucide:download'"
-                class="w-3.5 h-3.5"
-                :class="{ 'animate-spin': loadingId === mcp.id }"
-              />
               {{ loadingId === mcp.id ? 'Installing…' : 'Install' }}
-            </button>
-            <button
-              class="px-3 py-2 text-ink-muted hover:text-theme-300 text-xs transition-colors"
+            </BaseButton>
+            <BaseButton
+              variant="ghost"
+              size="sm"
               @click="expandedId = null"
             >
               Cancel
-            </button>
+            </BaseButton>
           </div>
         </div>
 
@@ -198,7 +188,7 @@
         icon="lucide:info"
         class="w-3.5 h-3.5 mt-0.5 shrink-0"
       />
-      <span>The Filesystem MCP will have access to the directory you specify. You can change it later in MCP Servers.</span>
+      <span>The Filesystem server will have access to the directory you specify. You can change it later in Settings → MCP Servers.</span>
     </div>
   </div>
 </template>
@@ -210,6 +200,9 @@ import { api } from '../../api/client'
 import type { McpRegistryServer } from '../../api/types'
 import { useMcpServers } from '../../composables/useMcpServers'
 import { planRemoteInputs } from '../settings/mcp/registry-remote-headers'
+import FormField from '../shared/FormField.vue'
+import TextField from '../shared/TextField.vue'
+import BaseButton from '../shared/BaseButton.vue'
 import McpOAuthAppNote from '../settings/mcp/McpOAuthAppNote.vue'
 import OnboardingStepHeader from './OnboardingStepHeader.vue'
 
@@ -262,18 +255,18 @@ interface McpOption {
 const mcpOptions = ref<McpOption[]>([])
 
 const iconByName: Record<string, Pick<McpOption, 'icon' | 'iconBg' | 'iconColor'>> = {
-  time: { icon: 'lucide:clock', iconBg: 'bg-cyan-500/10', iconColor: 'text-cyan-400' },
-  tavily: { icon: 'lucide:search', iconBg: 'bg-emerald-500/10', iconColor: 'text-status-success' },
-  exa: { icon: 'lucide:search', iconBg: 'bg-blue-500/10', iconColor: 'text-status-info' },
-  weather: { icon: 'lucide:cloud-sun', iconBg: 'bg-sky-500/10', iconColor: 'text-status-info' },
-  chrome: { icon: 'lucide:globe', iconBg: 'bg-amber-500/10', iconColor: 'text-status-warning' },
-  computer: { icon: 'lucide:monitor', iconBg: 'bg-violet-500/10', iconColor: 'text-status-violet' },
+  time: { icon: 'lucide:clock', iconBg: 'bg-hue-cyan/10', iconColor: 'text-hue-cyan' },
+  tavily: { icon: 'lucide:search', iconBg: 'bg-hue-green/10', iconColor: 'text-hue-green' },
+  exa: { icon: 'lucide:search', iconBg: 'bg-hue-blue/10', iconColor: 'text-hue-blue' },
+  weather: { icon: 'lucide:cloud-sun', iconBg: 'bg-hue-sky/10', iconColor: 'text-hue-sky' },
+  chrome: { icon: 'lucide:globe', iconBg: 'bg-hue-amber/10', iconColor: 'text-hue-amber' },
+  computer: { icon: 'lucide:monitor', iconBg: 'bg-hue-violet/10', iconColor: 'text-hue-violet' },
   filesystem: { icon: 'lucide:folder-open', iconBg: 'bg-theme-600/40', iconColor: 'text-theme-300' },
-  gmail: { icon: 'lucide:mail', iconBg: 'bg-red-500/10', iconColor: 'text-status-danger' },
+  gmail: { icon: 'lucide:mail', iconBg: 'bg-hue-red/10', iconColor: 'text-hue-red' },
   github: { icon: 'lucide:github', iconBg: 'bg-theme-600/40', iconColor: 'text-theme-100' },
-  youtube: { icon: 'lucide:youtube', iconBg: 'bg-red-500/10', iconColor: 'text-status-danger' },
+  youtube: { icon: 'lucide:youtube', iconBg: 'bg-hue-red/10', iconColor: 'text-hue-red' },
   cynosure: { icon: 'lucide:sparkles', iconBg: 'bg-accent-500/10', iconColor: 'text-accent-fg' },
-  media: { icon: 'lucide:file-cog', iconBg: 'bg-indigo-500/10', iconColor: 'text-status-indigo' },
+  media: { icon: 'lucide:file-cog', iconBg: 'bg-hue-indigo/10', iconColor: 'text-hue-indigo' },
 }
 
 function slugify(value: string): string {
@@ -291,7 +284,7 @@ function getIcon(srv: McpRegistryServer['server']): Pick<McpOption, 'icon' | 'ic
 }
 
 function getBadge(pkgType: string): Pick<McpOption, 'badge' | 'badgeClass'> {
-  if (pkgType === 'pypi') return { badge: 'PyPI', badgeClass: 'bg-indigo-500/20 text-indigo-300' }
+  if (pkgType === 'pypi') return { badge: 'PyPI', badgeClass: 'bg-hue-indigo/20 text-hue-indigo' }
   return { badge: 'npm', badgeClass: 'bg-theme-600/60 text-theme-300' }
 }
 

@@ -5,9 +5,9 @@ import { useProviderStore } from '../../stores/provider.store'
 import type { MediaGenerationSettings } from '@shared/types'
 import { SK_CHAT_DRAFT_PREFIX } from '../../utils/storage-keys'
 import { Icon } from '@iconify/vue'
+import IconButton from '../shared/IconButton.vue'
 import InputToolbar from './inputbar/InputToolbar.vue'
 import ComposerTabs from './inputbar/ComposerTabs.vue'
-import ProjectIcon from '../project/ProjectIcon.vue'
 import ContextRing from './inputbar/ContextRing.vue'
 import HoverTooltip from '../shared/HoverTooltip.vue'
 import FileLibraryModal from './modals/FileLibraryModal.vue'
@@ -17,17 +17,14 @@ import ModelSelectorModal from './modals/ModelSelectorModal.vue'
 import SystemPromptModal from './modals/SystemPromptModal.vue'
 import SlashCommandMenu from './inputbar/SlashCommandMenu.vue'
 import { useSlashCommands } from '../../composables/useSlashCommands'
+import { useComposerChips } from '../../composables/useComposerChips'
 import { findSlashCommand, composerCommandAt, slashSuggestions, type SlashOption } from '../../utils/slash-commands'
 import { api } from '../../api/client'
 import type { ProjectFileContent, StagedChatAttachment } from '../../api/types'
-import { useProjectsStore } from '../../stores/projects.store'
 import { TASK_ATTACHMENT_SOURCE_PREFIX } from '../../composables/useProjectChat'
-
-const props = defineProps<{ hasSelectionTabs?: boolean }>()
 
 const chatStore = useChatStore()
 const providerStore = useProviderStore()
-const projectsStore = useProjectsStore()
 
 function getDraftStorageKey(conversationId: string | null, agentId: string | null): string {
   const scope = conversationId ? `conversation:${conversationId}` : `new:${agentId || 'default'}`
@@ -73,23 +70,8 @@ const editingQueueId = ref<string | null>(null)
 const showFileLibrary = ref(false)
 const showProjectFiles = ref(false)
 const showMemoryFiles = ref(false)
-const activeProject = computed(() => projectsStore.get(chatStore.activeProjectId))
-const hasBottomBar = computed(() => Boolean(activeProject.value) || props.hasSelectionTabs)
-const projectRemovalError = ref('')
-const removingProject = ref(false)
-watch(() => chatStore.activeProjectId, () => { projectRemovalError.value = '' })
-async function removeProject(): Promise<void> {
-  projectRemovalError.value = ''
-  removingProject.value = true
-  try {
-    await chatStore.setConversationProject(null)
-    void projectsStore.load().catch(() => undefined)
-  } catch (cause) {
-    projectRemovalError.value = cause instanceof Error ? cause.message : String(cause)
-  } finally {
-    removingProject.value = false
-  }
-}
+const toolbarRef = ref<InstanceType<typeof InputToolbar> | null>(null)
+const { project: activeProject, chips, hasChips } = useComposerChips()
 
 const projectSourcePrefix = computed(() => `project:${chatStore.activeProjectId}:`)
 /** Project-relative paths of project files already in the draft. */
@@ -743,57 +725,33 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
                   class="inline-flex max-w-full items-center gap-1 rounded-md bg-theme-700/60 pl-2 pr-1 py-0.5"
                 >
                   <span class="truncate">{{ attachment.name }}</span>
-                  <button
-                    type="button"
-                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded transition-colors hover:bg-theme-700 hover:text-status-danger focus-visible:outline-2 focus-visible:outline-accent-500"
-                    :aria-label="`Remove ${attachment.name}`"
+                  <IconButton
+                    icon="lucide:x"
+                    :label="`Remove ${attachment.name}`"
+                    variant="danger"
+                    size="sm"
                     @click.stop="chatStore.removeQueuedAttachment(item.id, attachment.id)"
-                  >
-                    <Icon
-                      icon="lucide:x"
-                      class="h-3.5 w-3.5"
-                    />
-                  </button>
+                  />
                 </span>
               </span>
             </div>
             <div class="flex shrink-0 items-center gap-0.5">
-              <button
-                type="button"
-                class="flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-theme-700/60 hover:text-theme-100 focus-visible:outline-2 focus-visible:outline-accent-500"
-                title="Edit queued message"
-                aria-label="Edit queued message"
+              <IconButton
+                icon="lucide:pencil"
+                label="Edit queued message"
                 @click="editQueued(item.id, item.content)"
-              >
-                <Icon
-                  icon="lucide:pencil"
-                  class="h-4 w-4"
-                />
-              </button>
-              <button
-                type="button"
-                class="flex h-8 w-8 items-center justify-center rounded-lg text-accent-fg transition-colors hover:bg-accent-500/10 focus-visible:outline-2 focus-visible:outline-accent-500"
-                :title="chatStore.isConversationLocked ? 'Steer now' : 'Run now'"
-                :aria-label="chatStore.isConversationLocked ? 'Steer now' : 'Run now'"
+              />
+              <IconButton
+                icon="lucide:corner-up-left"
+                :label="chatStore.isConversationLocked ? 'Steer now' : 'Run now'"
                 @click="chatStore.steerQueuedMessage(item.id)"
-              >
-                <Icon
-                  icon="lucide:corner-up-left"
-                  class="h-4 w-4"
-                />
-              </button>
-              <button
-                type="button"
-                class="flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-red-500/10 hover:text-status-danger focus-visible:outline-2 focus-visible:outline-accent-500"
-                title="Remove queued message"
-                aria-label="Remove queued message"
+              />
+              <IconButton
+                icon="lucide:x"
+                label="Remove queued message"
+                variant="danger"
                 @click="chatStore.removeQueuedMessage(item.id)"
-              >
-                <Icon
-                  icon="lucide:x"
-                  class="h-4 w-4"
-                />
-              </button>
+              />
             </div>
           </div>
         </div>
@@ -818,7 +776,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
             placement="above"
             :max-width="220"
           >
-            <span class="absolute -bottom-1.5 -left-1.5 h-5 w-5 rounded-full border border-amber-300/70 bg-amber-500 text-black flex items-center justify-center shadow-lg shadow-black/30">
+            <span class="absolute -bottom-1.5 -left-1.5 h-5 w-5 rounded-full bg-status-warning text-theme-950 flex items-center justify-center shadow-lg shadow-black/30">
               <Icon
                 icon="mdi:alert"
                 class="h-3.5 w-3.5"
@@ -829,7 +787,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
             </template>
           </HoverTooltip>
           <button
-            class="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-red-600 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+            class="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-status-danger-solid text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
             aria-label="Remove image"
             @click="removeImage(idx)"
           >
@@ -863,7 +821,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
           >Processing…</span>
           <span
             v-if="file.status === 'processing'"
-            class="hidden text-[10px] text-red-300 group-hover:inline"
+            class="hidden text-[10px] text-status-danger group-hover:inline"
           >Cancel</span>
           <span
             v-else-if="file.status === 'error'"
@@ -871,7 +829,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
             :title="file.error"
           >Failed</span>
           <button
-            class="ml-1 h-4 w-4 rounded-full bg-red-600 text-white text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+            class="ml-1 h-4 w-4 rounded-full bg-status-danger-solid text-white text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
             :aria-label="file.status === 'processing' ? `Cancel upload of ${file.name}` : `Remove ${file.name}`"
             @click="removeFile(idx)"
           >
@@ -903,7 +861,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
             placement="above"
             :max-width="220"
           >
-            <span class="h-4 w-4 rounded-full border border-amber-300/70 bg-amber-500 text-black flex items-center justify-center shrink-0">
+            <span class="h-4 w-4 rounded-full bg-status-warning text-theme-950 flex items-center justify-center shrink-0">
               <Icon
                 icon="mdi:alert"
                 class="h-3 w-3"
@@ -914,7 +872,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
             </template>
           </HoverTooltip>
           <button
-            class="ml-1 h-4 w-4 rounded-full bg-red-600 text-white text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+            class="ml-1 h-4 w-4 rounded-full bg-status-danger-solid text-white text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
             aria-label="Remove audio"
             @click="removeAudio(idx)"
           >
@@ -954,8 +912,8 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
         <div
           v-else-if="slashNotice"
           role="status"
-          class="absolute bottom-full left-0 z-30 mb-2 flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs shadow-lg"
-          :class="slashNotice.error ? 'border-red-500/40 bg-theme-900 text-status-danger' : 'border-theme-700 bg-theme-900 text-theme-200'"
+          class="absolute bottom-full left-0 z-floating mb-2 flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs shadow-lg"
+          :class="slashNotice.error ? 'border-status-danger/40 bg-theme-900 text-status-danger' : 'border-theme-700 bg-theme-900 text-theme-200'"
         >
           <Icon
             :icon="slashNotice.error ? 'lucide:circle-alert' : 'lucide:check'"
@@ -984,6 +942,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
           @paste="onPaste"
         />
         <InputToolbar
+          ref="toolbarRef"
           :can-send="canSend"
           :has-input="hasInput"
           :is-running="chatStore.isConversationLocked"
@@ -1004,45 +963,11 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
         />
       </div>
       <ComposerTabs
-        v-if="hasBottomBar"
-        :has-project="Boolean(activeProject)"
-        :has-tools="hasSelectionTabs"
-      >
-        <template #project>
-          <span
-            v-if="activeProject"
-            class="inline-flex h-full min-w-0 max-w-48 items-center gap-1.5 text-xs text-theme-200"
-            data-testid="project-chip"
-            :title="`Project: ${activeProject.name}`"
-          >
-            <ProjectIcon
-              :project="activeProject"
-              class="h-3.5 w-3.5 shrink-0"
-            />
-            <span class="truncate">{{ activeProject.name }}</span>
-            <button
-              type="button"
-              class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-theme-700 hover:text-theme-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:opacity-50"
-              :aria-label="`Remove project ${activeProject.name} from this chat`"
-              :disabled="removingProject"
-              @click="removeProject"
-            >
-              <Icon
-                icon="lucide:x"
-                class="h-3 w-3"
-              />
-            </button>
-          </span>
-        </template>
-        <slot name="selection-tabs" />
-      </ComposerTabs>
-      <p
-        v-if="projectRemovalError"
-        role="alert"
-        class="mt-1 px-4 text-xs text-status-danger"
-      >
-        {{ projectRemovalError }}
-      </p>
+        v-if="hasChips"
+        :project="activeProject"
+        :chips="chips"
+        @open="(panel, toolNamespace) => toolbarRef?.openOptions(panel, toolNamespace)"
+      />
     </div>
 
     <FileLibraryModal
@@ -1087,7 +1012,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
          ring itself to the column's bottom-right while the composer is centered. -->
     <div
       class="context-ring-slot hidden sm:flex w-10 items-center justify-center"
-      :class="{ 'mb-6': hasBottomBar }"
+      :class="{ 'mb-6': hasChips }"
     >
       <div class="context-ring-anchor flex w-10 justify-center">
         <ContextRing />

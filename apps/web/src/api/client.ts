@@ -16,7 +16,7 @@ import type {
   UserProfile,
 } from './types'
 import type { WsHandler } from './http'
-import type { ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationExecutionConfig, ConversationMessagesResponse, McpElicitation, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto } from '@shared/types'
+import type { ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationExecutionConfig, ConversationMessagesResponse, LibraryEntry, LibraryKind, McpElicitation, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto } from '@shared/types'
 
 export interface ConversationRow {
   id: string
@@ -176,9 +176,10 @@ export const api = {
       const params = new URLSearchParams({ q: query, limit: String(limit) })
       return get<{ items: MessageSearchHit[] }>(`/api/chat/message-search?${params}`)
     },
-    listUploads: (limit: number, offset: number, search?: string) => {
+    listUploads: (limit: number, offset: number, search?: string, projectId?: string) => {
       const params = new URLSearchParams({ limit: String(limit), offset: String(offset) })
       if (search?.trim()) params.set('search', search.trim())
+      if (projectId) params.set('projectId', projectId)
       return get<{ items: ConversationUpload[]; total: number }>(`/api/chat/uploads?${params}`)
     },
     resolveUploads: (ids: string[]) =>
@@ -530,6 +531,17 @@ export const api = {
       return get<{ items: ActivityItem[]; hasMore?: boolean; total?: number; totalsByKind?: ActivityTotalsByKind }>(`/api/activity${qs ? `?${qs}` : ''}`)
     },
     stopAll: () => post<StopAllActivityResult>('/api/activity/stop-all', {}),
+  },
+
+  library: {
+    /** Artifacts and files made in chats, newest first. */
+    list: (opts: { kind: LibraryKind; artifactType?: ArtifactType; projectId?: string; search?: string; limit: number; offset: number }) => {
+      const params = new URLSearchParams({ kind: opts.kind, limit: String(opts.limit), offset: String(opts.offset) })
+      if (opts.artifactType) params.set('artifactType', opts.artifactType)
+      if (opts.projectId) params.set('projectId', opts.projectId)
+      if (opts.search?.trim()) params.set('search', opts.search.trim())
+      return get<{ items: LibraryEntry[]; total: number }>(`/api/library?${params}`)
+    },
   },
 
   artifacts: {

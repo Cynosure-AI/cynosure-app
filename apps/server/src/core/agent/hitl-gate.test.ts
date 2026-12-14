@@ -186,7 +186,7 @@ describe('HITLGate permission mode', () => {
     }
   })
 
-  test.each(['memory_create', 'memory_patch', 'memory_delete'])('read only blocks %s even with saved approval', async (name) => {
+  test.each(['memory_create', 'memory_patch', 'memory_move', 'memory_delete', 'memory_folder'])('read only blocks %s even with saved approval', async (name) => {
     const gate = new HITLGate()
     permissionModes.set('conv-1', 'read-only')
     approvalRows.set(name, 1)

@@ -1,14 +1,23 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
 import SettingsView from './SettingsView.vue'
+import McpSettings from '../../components/settings/McpSettings.vue'
+import ToolSettings from '../../components/settings/ToolSettings.vue'
 import MemorySettings from '../../components/settings/MemorySettings.vue'
 
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
+const mocks = vi.hoisted(() => ({
+  replace: vi.fn(),
+  askDiscard: vi.fn(),
+  guard: undefined as undefined | ((to: { query: Record<string, string> }, from: { query: Record<string, string> }) => unknown),
+}))
 
+vi.mock('../../composables/useConfirm', () => ({ askDiscard: mocks.askDiscard }))
 vi.mock('vue-router', () => ({
   onBeforeRouteLeave: vi.fn(),
+  onBeforeRouteUpdate: (guard: typeof mocks.guard) => { mocks.guard = guard },
   useRoute: () => route,
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: mocks.replace, push: vi.fn() }),
 }))
 
 const ResponsiveSectionLayout = {
@@ -21,6 +30,7 @@ function mountSettings() {
 }
 
 afterEach(() => {
+  mocks.replace.mockReset()
   route.query = {}
 })
 
@@ -55,5 +65,40 @@ test('opening settings without a category starts at the category list on narrow 
   await flushPromises()
 
   expect(wrapper.find('[data-detail-open]').attributes('data-detail-open')).toBe('false')
+  wrapper.unmount()
+})
+
+test.each(['mcp', 'tools'])('searching "%s" lists the MCP and tool sections as links', async (search) => {
+  route.query = { category: 'general', search }
+  const wrapper = mountSettings()
+  await flushPromises()
+
+  expect(wrapper.find('#settings-mcp').exists()).toBe(true)
+  expect(wrapper.find('#settings-speech-to-text').exists()).toBe(false)
+  // These are pages of their own, so a search only links to them.
+  expect(wrapper.findComponent(McpSettings).exists()).toBe(false)
+  expect(wrapper.findComponent(ToolSettings).exists()).toBe(false)
+
+  await wrapper.findAll('#settings-mcp button').find(button => button.text().includes('Discover servers'))!.trigger('click')
+  expect(mocks.replace).toHaveBeenLastCalledWith({ query: { category: 'mcp', panel: 'browse' } })
+  wrapper.unmount()
+})
+
+test('asks before leaving an edited server for another part of Settings', async () => {
+  route.query = { category: 'mcp', server: 'github' }
+  const wrapper = mountSettings()
+  await flushPromises()
+  const leave = () => mocks.guard!({ query: { category: 'mcp' } }, { query: route.query })
+
+  expect(await leave()).toBe(true)
+  expect(mocks.askDiscard).not.toHaveBeenCalled()
+
+  wrapper.getComponent(McpSettings).vm.$emit('dirty-change', true)
+  expect(await mocks.guard!({ query: { ...route.query, panel: 'browse' } }, { query: route.query })).toBe(true)
+  mocks.askDiscard.mockResolvedValueOnce(false)
+  expect(await leave()).toBe(false)
+  mocks.askDiscard.mockResolvedValueOnce(true)
+  expect(await leave()).toBe(true)
+  expect(mocks.askDiscard).toHaveBeenCalledTimes(2)
   wrapper.unmount()
 })

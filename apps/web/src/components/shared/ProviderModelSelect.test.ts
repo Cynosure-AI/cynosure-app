@@ -29,7 +29,7 @@ describe('ProviderModelSelect favorites', () => {
         providerId: 'openai-1', modelValue: '',
         providers: [{ id: 'openai-1', name: 'OpenAI', type: 'openai', defaultModel: 'gpt-test' }],
       },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
     await flushPromises()
     expect(JSON.parse(localStorage.getItem(SK_PROVIDER_MODEL_FAVORITES) || '[]'))
@@ -49,7 +49,7 @@ describe('ProviderModelSelect favorites', () => {
         providerId: 'openai-1', modelValue: '',
         providers: [{ id: 'openai-1', name: 'OpenAI', type: 'openai', defaultModel: 'gpt-test' }],
       },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
     await flushPromises()
     expect(api.modelFavorites.save).toHaveBeenCalledWith([
@@ -80,7 +80,7 @@ describe('ProviderModelSelect favorites', () => {
         providers: [{ id: 'openai-1', name: 'OpenAI', type: 'openai', defaultModel: 'gpt-test' }],
       },
       global: {
-        stubs: { Icon: true },
+        stubs: { Icon: true, teleport: true },
       },
     })
     await flushPromises()
@@ -114,7 +114,7 @@ describe('ProviderModelSelect favorites', () => {
         providerId: 'openrouter-pricing', modelValue: '',
         providers: [{ id: 'openrouter-pricing', name: 'OpenRouter', type: 'openrouter', defaultModel: '' }],
       },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
     await flushPromises()
     await wrapper.get('[role="combobox"]').trigger('click')
@@ -148,7 +148,7 @@ describe('ProviderModelSelect favorites', () => {
         providers: [{ id: 'openrouter-1', name: 'OpenRouter', type: 'openrouter', defaultModel: 'text/model' }],
         modelTypes: ['llm', 'image', 'video', 'transcription'],
       },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
     await flushPromises()
     expect(wrapper.get('[role="combobox"]').text()).toContain('model')
@@ -181,14 +181,14 @@ describe('ProviderModelSelect favorites', () => {
         providers: [{ id: 'openrouter-video', name: 'OpenRouter', type: 'openrouter', defaultModel: '' }],
         modelTypes: ['llm', 'image', 'video', 'transcription'],
       },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
     await flushPromises()
     await wrapper.get('[role="combobox"]').trigger('click')
 
     const row = wrapper.findAll('[role="option"]')
       .find((option) => (option.attributes('data-value') || '').includes('video/model'))!
-    expect(row.find('.text-amber-400').exists()).toBe(true)
+    expect(row.find('.text-hue-amber').exists()).toBe(true)
   })
 
   test('shortens agent and provider defaults only in the collapsed trigger', async () => {
@@ -208,7 +208,7 @@ describe('ProviderModelSelect favorites', () => {
         includeDefault: true,
         defaultLabel: 'deepseek/deepseek-v4-flash-0731',
       },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
     await flushPromises()
 
@@ -244,7 +244,7 @@ describe('ProviderModelSelect favorites', () => {
         providers: [{ id: 'openrouter-1', name: 'OpenRouter', type: 'openrouter', defaultModel: 'deepseek/deepseek-v4-flash' }],
         modelType: 'reranker', includeProviderDefault: false, onlyShowAvailableModels: true,
       },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
     await flushPromises()
     await wrapper.get('[role="combobox"]').trigger('click')
@@ -262,7 +262,7 @@ describe('ProviderModelSelect favorites', () => {
     ]
     const wrapper = mount(ProviderModelSelect, {
       props: { providerId: '', modelValue: '', providers },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
     await flushPromises()
     await wrapper.get('[role="combobox"]').trigger('click')
@@ -296,7 +296,7 @@ describe('ProviderModelSelect favorites', () => {
         providers: [{ id: 'color-provider', name: 'OpenRouter', type: 'openrouter', defaultModel: '' }],
         modelTypes: ['image', 'transcription'],
       },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
     await flushPromises()
     await wrapper.get('[role="combobox"]').trigger('click')
@@ -305,8 +305,8 @@ describe('ProviderModelSelect favorites', () => {
       .find((row) => (row.attributes('data-value') || '').includes('image/model'))!
     const transcription = wrapper.findAll('[role="option"]')
       .find((row) => (row.attributes('data-value') || '').includes('transcription/model'))!
-    expect(image.html()).toContain('bg-emerald-500/10')
-    expect(transcription.html()).toContain('bg-blue-500/10')
+    expect(image.html()).toContain('bg-hue-green/10')
+    expect(transcription.html()).toContain('bg-hue-blue/10')
   })
 
   test('does not let another mounted selector overwrite a versioned favorite', async () => {
@@ -334,7 +334,7 @@ describe('ProviderModelSelect favorites', () => {
           defaultModel: 'deepseek-v4-flash',
         }],
       },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
 
     const first = mountSelector()
@@ -349,7 +349,7 @@ describe('ProviderModelSelect favorites', () => {
     await second.get('[role="combobox"]').trigger('click')
     const syncedVersionedRow = second.findAll('[role="option"]')
       .find((option) => option.text().includes('deepseek-v4-flash-0731'))!
-    expect(syncedVersionedRow.get('[role="button"]').attributes('aria-label'))
+    expect(syncedVersionedRow.get('button').attributes('aria-label'))
       .toBe('Remove from favorites')
 
     const anotherRow = second.findAll('[role="option"]')
@@ -379,14 +379,15 @@ describe('ProviderModelSelect favorites', () => {
         providerId: 'large-provider', modelValue: '',
         providers: [{ id: 'large-provider', name: 'Large Provider', type: 'openai', defaultModel: '' }],
       },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
     await flushPromises()
     await wrapper.get('[role="combobox"]').trigger('click')
+    await flushPromises()
     expect(wrapper.findAll('[role="option"]').length).toBeLessThan(50)
 
-    const scroller = wrapper.get('.custom-select-options')
-    ;(scroller.element as HTMLElement).scrollTop = 900 * 32
+    const scroller = wrapper.get('[role="listbox"]')
+    ;(scroller.element as HTMLElement).scrollTop = 900 * 34
     await scroller.trigger('scroll')
     expect(wrapper.text()).toContain('model-0900')
     expect(wrapper.findAll('[role="option"]').length).toBeLessThan(50)
@@ -403,17 +404,15 @@ describe('ProviderModelSelect favorites', () => {
     store.listModelItems = vi.fn().mockResolvedValue([{ id: 'short' }, { id: 'a-much-longer-model-name' }])
     const wrapper = mount(ProviderModelSelect, {
       props: {
-        providerId: 'width-provider', modelValue: '', dropdownWidth: 'min-w-full',
+        providerId: 'width-provider', modelValue: '',
         providers: [{ id: 'width-provider', name: 'Provider', type: 'openai', defaultModel: '' }],
       },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
     await flushPromises()
     await wrapper.get('[role="combobox"]').trigger('click')
-    const dropdown = wrapper.get('[role="listbox"]')
-    expect(dropdown.classes()).toContain('min-w-full')
-    expect(dropdown.classes()).toContain('w-96')
-    expect(dropdown.classes()).toContain('max-w-[calc(100vw-2rem)]')
+    const panel = wrapper.get('[role="listbox"]').element.parentElement!
+    expect([...panel.classList]).toContain('w-96')
     wrapper.unmount()
   })
 })

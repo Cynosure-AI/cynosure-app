@@ -163,13 +163,13 @@ function isRunning(row: ExecutionRow): boolean {
         </div>
         <p
           v-if="row.result?.error"
-          class="whitespace-pre-wrap text-xs text-status-danger"
+          class="whitespace-pre-wrap px-3 py-2 text-xs text-status-danger"
         >
           {{ row.result.error }}
         </p>
         <p
           v-if="!row.result && (!row.call?.arguments || row.call.arguments === '{}')"
-          class="text-xs text-ink-muted"
+          class="px-3 py-2 text-xs text-ink-muted"
         >
           {{ statusLabel(row) }}
         </p>

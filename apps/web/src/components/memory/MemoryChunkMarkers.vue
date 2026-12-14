@@ -198,7 +198,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="layerRef"
-    class="pointer-events-none absolute inset-0 z-2"
+    class="pointer-events-none absolute inset-0 z-1"
     aria-hidden="false"
   >
     <div

@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from "vue";
+import { ref, computed, nextTick } from "vue";
 import { Icon } from "@iconify/vue";
 import { useProviderStore } from "../../stores/provider.store";
 import { useCynoStore } from "../../stores/cyno.store";
 import type { AgentDefinition } from "../../api/types";
 import AgentAvatarPicker from "./AgentAvatarPicker.vue";
+import FormField from "../shared/FormField.vue";
+import TextAreaField from "../shared/TextAreaField.vue";
+import TextField from "../shared/TextField.vue";
 import ProviderModelSelect from "../shared/ProviderModelSelect.vue";
 import BaseCard from "../shared/BaseCard.vue";
 import ToggleSwitch from "../shared/ToggleSwitch.vue";
@@ -20,7 +23,7 @@ const emit = defineEmits<{
 
 const providerStore = useProviderStore();
 const cynoStore = useCynoStore();
-const systemPromptRef = ref<HTMLTextAreaElement | null>(null);
+const systemPromptRef = ref<InstanceType<typeof TextAreaField> | null>(null);
 
 const REASONING_LEVELS: Array<{
   value: AgentDefinition['reasoningEffort'] | 'off';
@@ -44,12 +47,6 @@ function onReasoningChange(value: AgentDefinition['reasoningEffort'] | 'off'): v
   emit('updateReasoning', level.value !== 'off', level.value === 'off' ? props.agent.reasoningEffort || 'medium' : level.value);
 }
 
-function autoResize(e: Event) {
-  const el = e.target as HTMLTextAreaElement;
-  el.style.height = "auto";
-  el.style.height = el.scrollHeight + "px";
-}
-
 function formatTimestamp(timestamp: number): string {
   return new Date(timestamp).toLocaleString([], {
     year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
@@ -57,7 +54,7 @@ function formatTimestamp(timestamp: number): string {
 }
 
 function insertSystemPromptTag(tag: string): void {
-  const el = systemPromptRef.value;
+  const el = systemPromptRef.value?.textarea;
   if (!el) {
     emit("update", "systemPrompt", `${props.agent.systemPrompt}${tag}`);
     return;
@@ -72,20 +69,8 @@ function insertSystemPromptTag(tag: string): void {
     el.focus();
     const cursor = start + tag.length;
     el.setSelectionRange(cursor, cursor);
-    el.style.height = "auto";
-    el.style.height = el.scrollHeight + "px";
   });
 }
-
-onMounted(() =>
-  nextTick(() => {
-    if (systemPromptRef.value) {
-      systemPromptRef.value.style.height = "auto";
-      systemPromptRef.value.style.height =
-        systemPromptRef.value.scrollHeight + "px";
-    }
-  }),
-);
 </script>
 
 <template>
@@ -101,52 +86,38 @@ onMounted(() =>
         @update="(field, value) => emit('update', field, value)"
       />
 
-      <div>
-        <label
-          for="agent-name"
-          class="block text-sm text-ink-secondary mb-1.5"
-        >Name</label>
-        <input
-          id="agent-name"
-          :value="agent.name"
-          type="text"
-          class="w-full px-3 py-2 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-          @input="
-            emit('update', 'name', ($event.target as HTMLInputElement).value)
-          "
-        >
-      </div>
-
-      <div v-if="!cyno">
-        <label class="block text-sm text-ink-secondary mb-1.5">Internal Name</label>
-        <p class="text-xs text-ink-faint mb-2">
-          Machine identifier used by the orchestrator to invoke this agent as a sub-agent (e.g. <code class="text-ink-secondary">web_researcher</code>). Auto-generated from the name if left empty.
-        </p>
-        <input
-          :value="agent.internalName"
-          type="text"
-          placeholder="auto-generated from name"
-          class="w-full px-3 py-2 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 font-mono placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
-          @input="
-            emit('update', 'internalName', ($event.target as HTMLInputElement).value)
-          "
-        >
-      </div>
-
-      <div v-if="!cyno">
-        <label class="block text-sm text-ink-secondary mb-1.5">Description</label>
-        <textarea
-          :value="agent.description"
-          class="w-full px-3 py-2 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500 resize-none h-20"
-          @input="
-            emit(
-              'update',
-              'description',
-              ($event.target as HTMLTextAreaElement).value,
-            )
-          "
+      <FormField label="Name">
+        <TextField
+          :model-value="agent.name"
+          @update:model-value="emit('update', 'name', String($event ?? ''))"
         />
-      </div>
+      </FormField>
+
+      <FormField
+        v-if="!cyno"
+        label="Internal Name"
+      >
+        <template #hint>
+          Machine identifier used by the orchestrator to invoke this agent as a sub-agent (e.g. <code class="text-ink-secondary">web_researcher</code>). Auto-generated from the name if left empty.
+        </template>
+        <TextField
+          :model-value="agent.internalName"
+          mono
+          placeholder="auto-generated from name"
+          @update:model-value="emit('update', 'internalName', String($event ?? ''))"
+        />
+      </FormField>
+
+      <FormField
+        v-if="!cyno"
+        label="Description"
+      >
+        <TextAreaField
+          :model-value="agent.description"
+          class="h-20"
+          @update:model-value="emit('update', 'description', $event ?? '')"
+        />
+      </FormField>
 
       <div
         v-if="!cyno"
@@ -158,7 +129,7 @@ onMounted(() =>
         <ToggleSwitch
           :model-value="agent.favorite"
           label="Favorite this agent"
-          color="amber"
+          color="warning"
           size="md"
           @update:model-value="emit('update', 'favorite', $event)"
         />
@@ -215,7 +186,7 @@ onMounted(() =>
       <div class="flex items-center gap-2 mb-1">
         <Icon
           icon="lucide:lightbulb"
-          class="w-4 h-4 text-status-indigo"
+          class="w-4 h-4 text-hue-indigo"
         />
         <h3 class="text-sm font-medium text-theme-200">
           Thinking / Reasoning
@@ -247,19 +218,14 @@ onMounted(() =>
         Prepended as a system message alongside the built-in agentic
         instructions — does not replace them.
       </p>
-      <textarea
+      <TextAreaField
         ref="systemPromptRef"
-        :value="agent.systemPrompt"
-        placeholder="Optional system instructions..."
-        class="w-full px-3 py-2 bg-theme-900 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500 resize-none font-mono min-h-64"
-        style="field-sizing: content"
-        @input="
-          emit(
-            'update',
-            'systemPrompt',
-            ($event.target as HTMLTextAreaElement).value,
-          ); autoResize($event)
-        "
+        :model-value="agent.systemPrompt"
+        placeholder="Optional system instructions…"
+        mono
+        grow
+        class="min-h-64"
+        @update:model-value="emit('update', 'systemPrompt', $event ?? '')"
       />
     </BaseCard>
   </div>

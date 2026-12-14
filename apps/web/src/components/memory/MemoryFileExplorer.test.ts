@@ -4,8 +4,10 @@ import { defineComponent } from 'vue'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import MemoryFileExplorer from './MemoryFileExplorer.vue'
 import type { MemoryIndexJob } from '../../api/types'
+import { mountConfirmDialog } from '../../test/confirm'
 
 const mocks = vi.hoisted(() => ({
+  confirmLeave: vi.fn(async () => true),
   listFiles: vi.fn(),
   listJobs: vi.fn(),
   searchFiles: vi.fn(),
@@ -35,6 +37,7 @@ const EditorStub = defineComponent({
   props: {
     sourceFile: { type: String, default: '' },
   },
+  setup: (_props, { expose }) => { expose({ confirmLeave: mocks.confirmLeave }) },
   template: '<div data-testid="editor-state">{{ sourceFile }}</div>',
 })
 
@@ -92,7 +95,7 @@ describe('MemoryFileExplorer navigation and search', () => {
     const newFileButton = wrapper.findAll('button').find((button) => button.text().trim() === 'New file')
     expect(newFileButton).toBeDefined()
     await newFileButton!.trigger('click')
-    const nameInput = document.body.querySelector<HTMLInputElement>('#new-memory-file-name')!
+    const nameInput = document.body.querySelector<HTMLInputElement>('[role="dialog"] form input')!
     nameInput.value = 'Project'
     nameInput.dispatchEvent(new Event('input'))
     document.body.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit()
@@ -113,7 +116,14 @@ describe('MemoryFileExplorer navigation and search', () => {
     expect(wrapper.get('nav[aria-label="Memory folder path"]').text()).toContain('notes.md')
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
 
+    // Unsaved changes the user wants to keep hold the document open.
+    mocks.confirmLeave.mockResolvedValueOnce(false)
     await wrapper.get('[aria-label="Go back"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="editor-state"]').exists()).toBe(true)
+
+    await wrapper.get('[aria-label="Go back"]').trigger('click')
+    await flushPromises()
 
     expect(wrapper.find('[data-testid="editor-state"]').exists()).toBe(false)
     expect((wrapper.get('input[placeholder="Search this folder and subfolders…"]').element as HTMLInputElement).value).toBe('')
@@ -145,6 +155,7 @@ describe('MemoryFileExplorer navigation and search', () => {
     const folder = wrapper.get('nav[aria-label="Memory folder path"]').findAll('button')
       .find(button => button.text() === 'notes')!
     await folder.trigger('click')
+    await flushPromises()
 
     expect(wrapper.find('[data-testid="editor-state"]').exists()).toBe(false)
     expect(wrapper.findComponent({ name: 'MemoryExplorerBrowser' }).exists()).toBe(true)
@@ -156,13 +167,13 @@ describe('MemoryFileExplorer navigation and search', () => {
     await flushPromises()
     const input = wrapper.get('input[placeholder="Search this folder and subfolders…"]')
 
-    expect(wrapper.find('[aria-label="Clear document search"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Clear search"]').exists()).toBe(false)
     await input.setValue('notes')
-    expect(wrapper.find('[aria-label="Clear document search"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Clear search"]').exists()).toBe(true)
 
-    await wrapper.get('[aria-label="Clear document search"]').trigger('click')
+    await wrapper.get('[aria-label="Clear search"]').trigger('click')
     expect((input.element as HTMLInputElement).value).toBe('')
-    expect(wrapper.find('[aria-label="Clear document search"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Clear search"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('1 file')
   })
 
@@ -185,6 +196,7 @@ describe('MemoryFileExplorer navigation and search', () => {
   })
 
   test('warns before indexing a file estimated above 100 chunks and proceeds after confirmation', async () => {
+    const question = mountConfirmDialog()
     mocks.listFiles.mockResolvedValue([{
       fileName: 'notes.md', extension: '.md', size: 12, modifiedAt: 1,
       supported: true, textDirect: true, status: 'not_indexed', estimatedChunkCount: 101,
@@ -195,13 +207,10 @@ describe('MemoryFileExplorer navigation and search', () => {
     await wrapper.get('button[title="Indexing files makes them available for semantic searching."]').trigger('click')
     await flushPromises()
 
-    expect(document.body.textContent).toContain('estimated to produce 101 chunks')
+    expect(question.text()).toContain('estimated to produce 101 chunks')
     expect(mocks.startReindexFile).not.toHaveBeenCalled()
 
-    const confirm = [...document.body.querySelectorAll('button')]
-      .find((button) => button.textContent?.trim() === 'Index anyway') as HTMLButtonElement
-    confirm.click()
-    await flushPromises()
+    await question.click('Index anyway')
 
     expect(mocks.startReindexFile).toHaveBeenCalledWith('category', 'notes.md')
   })

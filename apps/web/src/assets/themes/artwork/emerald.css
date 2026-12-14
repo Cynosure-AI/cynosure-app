@@ -1,0 +1,108 @@
+/* Emerald: gold hairlines on forest green, with soft light behind a new chat. */
+
+[data-theme="emerald"] .app-content {
+  box-shadow: inset 0 0 0 1px rgba(230,200,136,.12), 0 20px 60px rgba(0,6,4,.3);
+}
+
+[data-theme="emerald"] .chat-composer {
+  border-color: rgba(230,200,136,.28);
+}
+
+[data-theme="emerald"] .chat-composer:focus-within {
+  border-color: rgba(230,200,136,.65);
+  box-shadow: inset 0 1px 0 rgba(247,237,207,.1), 0 0 0 1px rgba(203,165,87,.15), 0 0 32px rgba(203,165,87,.06), 0 16px 48px rgba(0,8,5,.32);
+}
+
+/* Incognito keeps its dashed, quieter frame. */
+[data-theme="emerald"] .chat-composer.chat-composer--temporary {
+  border-color: rgba(175,190,169,.4);
+}
+
+[data-theme="emerald"] .chat-composer.chat-composer--temporary:focus-within {
+  border-color: rgba(230,200,136,.65);
+}
+
+/* Soft forest light with a faint gold veil, below the chat content. */
+[data-theme="emerald"] .chat-column--empty::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 45% 48% at 50% 25%,
+      rgba(64, 139, 89, 0.07),
+      transparent 80%
+    ),
+    linear-gradient(
+      118deg,
+      transparent 16%,
+      rgba(203, 165, 87, 0.035) 32%,
+      transparent 48%
+    ),
+    linear-gradient(
+      128deg,
+      transparent 38%,
+      rgba(76, 157, 102, 0.055) 53%,
+      transparent 70%
+    );
+  -webkit-mask-image: linear-gradient(#000, transparent 85%);
+  mask-image: linear-gradient(#000, transparent 85%);
+}
+
+/* The gold lattice stays subtle, with a clear space for the greeting and text. */
+[data-theme="emerald"] .water-ripple-field {
+  opacity: 0.38;
+  -webkit-mask-image: radial-gradient(
+    ellipse 42% 40% at 50% 40%,
+    rgba(0, 0, 0, 0.2),
+    #000
+  );
+  mask-image: radial-gradient(
+    ellipse 42% 40% at 50% 40%,
+    rgba(0, 0, 0, 0.2),
+    #000
+  );
+}
+
+[data-theme="emerald"] .chat-empty-state h2 {
+  font-family:
+    "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia,
+    serif;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  color: #f1e4c6;
+  text-wrap: balance;
+  text-shadow: 0 2px 24px rgba(203, 165, 87, 0.1);
+}
+
+[data-theme="emerald"] .chat-empty-icon {
+  border-color: rgba(230, 200, 136, 0.28);
+  background: linear-gradient(145deg, #254c35, #10271c);
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 207, 0.12),
+    0 0 0 6px rgba(203, 165, 87, 0.025),
+    0 12px 40px rgba(0, 8, 5, 0.28);
+}
+
+[data-theme="emerald"] .chat-header-bar,
+[data-theme="emerald"] .page-header {
+  border-bottom-color: rgba(230, 200, 136, 0.12);
+  background: var(--color-page-header);
+}
+
+[data-theme="emerald"] .section-separator {
+  background: linear-gradient(
+    90deg,
+    rgba(230, 200, 136, 0.22),
+    rgba(230, 200, 136, 0.03)
+  );
+}
+
+[data-theme="emerald"] .floating-panel {
+  border-color: rgba(230, 200, 136, 0.25);
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 207, 0.07),
+    0 24px 80px rgba(0, 8, 5, 0.55);
+}

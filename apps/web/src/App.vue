@@ -8,17 +8,20 @@ import { useCynoStore } from './stores/cyno.store'
 import { usePreferencesStore } from './stores/preferences.store'
 import { api } from './api/client'
 import { wsConnected } from './api/http'
+import BaseButton from './components/shared/BaseButton.vue'
+import IconButton from './components/shared/IconButton.vue'
 import AppSidebar from './components/layout/AppSidebar.vue'
+import ConfirmDialog from './components/shared/ConfirmDialog.vue'
 import ModalDialog from './components/shared/ModalDialog.vue'
 import NotificationToastHost from './components/notifications/NotificationToastHost.vue'
 import CommandPalette from './components/layout/CommandPalette.vue'
 import ServerStartupErrorScreen from './components/status/ServerStartupErrorScreen.vue'
 import WaterRippleField from './components/shared/WaterRippleField.vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue'
 import { computed, ref, watch } from 'vue'
 import { useSidebar } from './composables/useSidebar'
 import { useChatEvents } from './composables/useChatEvents'
+import { dismissConfirm } from './composables/useConfirm'
 import { isCommandPaletteShortcut, useCommandPalette } from './composables/useCommandPalette'
 import { useServerStartupError } from './composables/useServerStartupError'
 import { useFreshChat } from './composables/useFreshChat'
@@ -36,18 +39,16 @@ const preferencesStore = usePreferencesStore()
 const { sidebarOpen, sidebarCollapsed, close: closeSidebar } = useSidebar()
 const route = useRoute()
 const router = useRouter()
+// A question belongs to the page that asked it.
+watch(() => route.path, dismissConfirm)
 useHITLNotifications()
 const isOnboardingRoute = computed(() => route.name === 'onboarding')
 // The content panel is a drifting water surface the cursor trails through.
 // Every theme shows it on a fresh chat and while the app is still connecting;
-// Blackwall and Netrunner keep a fainter version behind the other pages too.
+// themes with ambient water keep a fainter version behind the other pages too.
 const { freshChat } = useFreshChat()
-const showWaterField = computed(() => {
-  const { theme } = preferencesStore
-  return !isOnboardingRoute.value && (
-    theme === 'blackwall' || theme === 'netrunner' || freshChat.value || !wsConnected.value
-  )
-})
+const showWaterField = computed(() =>
+  !isOnboardingRoute.value && (preferencesStore.activeTheme.ambientWater || freshChat.value || !wsConnected.value))
 // It stays quiet on a fresh chat and fainter still everywhere else.
 const waterIntensity = computed(() => freshChat.value || !wsConnected.value ? 0.35 : 0.16)
 const { toggle: toggleCommandPalette, close: closeCommandPalette } = useCommandPalette()
@@ -202,7 +203,7 @@ onUnmounted(() => {
     >
       <div
         v-if="sidebarOpen"
-        class="fixed inset-0 z-30 bg-black/60 md:hidden"
+        class="fixed inset-0 z-drawer bg-black/60 md:hidden"
         aria-hidden="true"
         @click="closeSidebar"
       />
@@ -212,7 +213,7 @@ onUnmounted(() => {
     <div
       v-if="!isOnboardingRoute"
       id="primary-navigation"
-      class="fixed inset-y-0 left-0 z-30 w-72 transition-all duration-200 md:static md:translate-x-0"
+      class="fixed inset-y-0 left-0 z-drawer w-72 transition-all duration-200 md:static md:translate-x-0"
       :class="[
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
         sidebarCollapsed ? 'md:w-16' : ''
@@ -228,21 +229,16 @@ onUnmounted(() => {
       <!-- Mobile header with hamburger -->
       <div
         v-if="!isOnboardingRoute"
-        class="flex items-center gap-2 px-2 py-1.5 md:hidden"
+        class="flex items-center gap-1 px-1 py-0.5 md:hidden"
       >
-        <button
-          type="button"
-          class="p-2 rounded-lg text-ink-secondary hover:text-theme-100 hover:bg-theme-800 transition-colors"
-          aria-label="Open navigation"
+        <IconButton
+          icon="lucide:menu"
+          size="xl"
+          label="Open navigation"
           aria-controls="primary-navigation"
           :aria-expanded="sidebarOpen"
           @click="sidebarOpen = !sidebarOpen"
-        >
-          <Icon
-            icon="lucide:menu"
-            class="w-5 h-5"
-          />
-        </button>
+        />
         <span class="text-sm font-semibold text-theme-200">Cynosure</span>
       </div>
       <main
@@ -263,7 +259,7 @@ onUnmounted(() => {
             :key="preferencesStore.theme"
             :intensity="waterIntensity"
             :drift="freshChat ? 1 : 0"
-            class="absolute inset-0 -z-10"
+            class="absolute inset-0 -z-1"
           />
         </Transition>
         <RouterView />
@@ -272,6 +268,7 @@ onUnmounted(() => {
 
     <!-- MCP Auth Requests Modal -->
     <NotificationToastHost />
+    <ConfirmDialog />
     <CommandPalette v-if="!isOnboardingRoute" />
 
     <ModalDialog
@@ -279,7 +276,6 @@ onUnmounted(() => {
       title="Authentication Required"
       icon="lucide:shield-alert"
       icon-color="accent"
-      layer="nested"
       @close="dismissAuthRequest(mcpAuthRequests[0]?.serverId)"
     >
       <p class="text-ink-secondary leading-relaxed">
@@ -295,20 +291,23 @@ onUnmounted(() => {
         >
           Open Authorization Page
         </a>
-        <button
+        <BaseButton
           v-if="mcpAuthOpened.has(mcpAuthRequests[0]?.serverId)"
-          class="w-full px-4 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-center font-medium transition-colors shadow-lg shadow-emerald-500/20"
+          variant="primary"
+          size="lg"
+          class="w-full"
           :disabled="mcpAuthReconnecting === mcpAuthRequests[0]?.serverId"
           @click="reconnectAfterAuth(mcpAuthRequests[0]?.serverId)"
         >
           {{ mcpAuthReconnecting === mcpAuthRequests[0]?.serverId ? 'Connecting...' : 'I\'ve Authorized — Reconnect' }}
-        </button>
-        <button
-          class="w-full px-4 py-3 bg-theme-800 hover:bg-theme-700 text-theme-300 rounded-xl text-center font-medium transition-colors"
+        </BaseButton>
+        <BaseButton
+          size="lg"
+          class="w-full"
           @click="dismissAuthRequest(mcpAuthRequests[0]?.serverId)"
         >
           Dismiss
-        </button>
+        </BaseButton>
       </template>
     </ModalDialog>
   </div>

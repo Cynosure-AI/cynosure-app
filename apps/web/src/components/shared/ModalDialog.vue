@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { ref, useId } from 'vue'
 import { Icon } from '@iconify/vue'
+import { useDialog } from '../../composables/useDialog'
 
 const props = defineProps<{
   /** Controls visibility */
@@ -11,8 +12,8 @@ const props = defineProps<{
   hideHeader?: boolean
   /** Iconify icon name for the header badge */
   icon?: string
-  /** Color theme for the icon badge: 'accent' | 'red' | 'amber' */
-  iconColor?: 'accent' | 'red' | 'amber'
+  /** Color theme for the icon badge: 'accent' | 'danger' | 'warning' */
+  iconColor?: 'accent' | 'danger' | 'warning'
   /** Max width class (default: 'max-w-md') */
   maxWidth?: string
   /** Max height class for the dialog panel (default: 'max-h-[90vh]') */
@@ -23,8 +24,6 @@ const props = defineProps<{
   bodyOverflowVisible?: boolean
   /** Clip body overflow so a nested component can own scrolling */
   bodyOverflowHidden?: boolean
-  /** Raise dialogs opened from inside another modal above their parent overlay. */
-  layer?: 'default' | 'nested'
 }>()
 
 const emit = defineEmits<{
@@ -33,65 +32,12 @@ const emit = defineEmits<{
 
 const panelRef = ref<HTMLElement | null>(null)
 const titleId = `dialog-title-${useId()}`
-let previouslyFocused: HTMLElement | null = null
-
-const focusableSelector = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(',')
 
 function close(): void {
   emit('close')
 }
 
-function handleKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    close()
-    return
-  }
-  if (event.key !== 'Tab' || !panelRef.value) return
-
-  const focusable = [...panelRef.value.querySelectorAll<HTMLElement>(focusableSelector)]
-    .filter((element) => !element.hidden && element.getClientRects().length > 0)
-  if (!focusable.length) {
-    event.preventDefault()
-    panelRef.value.focus()
-    return
-  }
-
-  const first = focusable[0]
-  const last = focusable[focusable.length - 1]
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault()
-    last.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first.focus()
-  }
-}
-
-watch(() => props.show, async (show) => {
-  if (show) {
-    previouslyFocused = document.activeElement as HTMLElement | null
-    await nextTick()
-    const first = panelRef.value?.querySelector<HTMLElement>(focusableSelector)
-    ;(first || panelRef.value)?.focus()
-    document.addEventListener('keydown', handleKeydown)
-  } else {
-    document.removeEventListener('keydown', handleKeydown)
-    previouslyFocused?.focus()
-    previouslyFocused = null
-  }
-}, { immediate: true })
-
-onBeforeUnmount(() => {
-  document.removeEventListener('keydown', handleKeydown)
-})
+const { layerStyle } = useDialog({ open: () => props.show, panel: panelRef, onEscape: close })
 </script>
 
 <template>
@@ -99,8 +45,7 @@ onBeforeUnmount(() => {
     <div
       v-if="show"
       class="fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-      :class="layer === 'nested' ? 'z-[1000]' : 'z-30'"
-      :style="layer === 'nested' ? { zIndex: 1000 } : undefined"
+      :style="layerStyle"
       @click.self="close"
     >
       <div
@@ -126,23 +71,25 @@ onBeforeUnmount(() => {
             v-if="!hideHeader"
             class="flex items-center gap-3 mb-4 shrink-0"
           >
-            <div
-              v-if="icon"
-              class="p-2 rounded-lg"
-              :class="{
-                'bg-accent-500/20 text-accent-fg': iconColor === 'accent' || !iconColor,
-                'bg-red-500/20 text-status-danger': iconColor === 'red',
-                'bg-amber-500/20 text-status-warning': iconColor === 'amber',
-              }"
-            >
-              <Icon
-                :icon="icon"
-                class="w-6 h-6"
-              />
-            </div>
+            <slot name="icon">
+              <div
+                v-if="icon"
+                class="p-2 rounded-lg"
+                :class="{
+                  'bg-accent-500/20 text-accent-fg': iconColor === 'accent' || !iconColor,
+                  'bg-status-danger/20 text-status-danger': iconColor === 'danger',
+                  'bg-status-warning/20 text-status-warning': iconColor === 'warning',
+                }"
+              >
+                <Icon
+                  :icon="icon"
+                  class="w-6 h-6"
+                />
+              </div>
+            </slot>
             <h3
               :id="titleId"
-              class="min-w-0 flex-1 text-lg font-semibold text-theme-100"
+              class="min-w-0 flex-1 text-lg font-semibold text-theme-100 wrap-anywhere"
             >
               {{ title }}
             </h3>

@@ -24,6 +24,8 @@ flowchart TD
 
 Memory routing runs during pre-execution when auto memory is enabled and there is a text query. An explicit empty memory-folder selection suppresses retrieval; otherwise the selected/assigned folder scope and the agent identity constrain memory search. Free Chat has no agent-specific memory identity.
 
+Dedicated media models (image, video, transcription; see `resolveMediaOutput`) skip task-context planning and both automatic routers, because their request carries only the user's prompt and attachments.
+
 The router combines the current request with a short recent-conversation context and any planned query expansions. It retrieves memory chunks by hybrid search (dense embeddings plus BM25, fused by reciprocal rank), fuses the results of all queries, filters weak or duplicate matches, then selects context. Queries to instruction-tuned embedding models (Qwen3-Embedding, GTE-Qwen, BGE v1.5) carry the model's retrieval instruction; documents are embedded without one. LLM curation sees up to 20 candidates, each with its document title, section and last change, so a chunk from the middle of a note is still attributed to the note's subject. These defaults live in `retrieval-options.ts`. Depending on configuration, selection uses the memory reranker or a small LLM curation call. The curation step can reject weakly related evidence and request one bounded corrective retrieval. If curation is unavailable, ranked results are used as fallback. With the reranker enabled, its score is the only relevance gate, so a failed or score-less rerank injects no memory rather than unranked matches; the timeline shows the failure and its cause. The two modes stay independent: a rerank failure never falls through to LLM curation. Selected evidence is inserted into the main model context as marked, untrusted retrieved context, with provenance attached for the UI. If the router fails, the turn continues without injected memory.
 
 ```mermaid
@@ -94,6 +96,8 @@ Thus image/video generation and dedicated transcription are specialized branches
 
 The saved Markdown file is the source of truth. A memory folder (the UI's category/scope) organizes the document and limits which agents or chats can retrieve it. Indexing splits the document into chunks and keeps, per chunk, the original text, its source position, and a search text that prefixes the chunk with its document title and section path. That search text is embedded and BM25-indexed, so every chunk carries its document context; retrieval returns the original chunk as evidence. Embeddings and the lexical index are rebuildable; the Markdown and its revision history remain authoritative.
 
+Where a document belongs is decided in one place, `memory-filing.ts`. Every run with memory write tools and every Dream review gets its guide: the standard layout (`STANDARD_MEMORY_FOLDERS`, also the starter folders), the rules, and the current folders. Change the layout or the rules there, never in a tool or prompt. Moves go through `memory-organize.ts` for both the API and the tools, so a document keeps its identity, revisions and vectors. Folder links use ids, and `syncMemoryFoldersFromFolders` keeps an id when a folder was moved outside the app and its files identify it. Folders of archived projects count as excluded from All Memory; this is derived from the project, not stored on the folder.
+
 ```mermaid
 flowchart TD
   A[Memory folder / category] --> B[Authoritative Markdown document]
@@ -154,5 +158,6 @@ Dream reviews of project conversations put the project's memory folder first and
 - Projects: `apps/server/src/core/projects/` (store, run context, tools), `apps/server/src/routes/projects.ts`, `apps/web/src/views/ProjectDetailView.vue`
 - Media dispatch and execution: `apps/server/src/routes/chat.ts`, `apps/server/src/core/chat/media-execution.ts`, `apps/web/src/composables/useWhisper.ts`
 - Media storage (Library): `apps/server/src/core/media/` (`media-root.ts` owns the folder and legacy-path fallback)
-- Artifacts: `apps/server/src/core/artifacts/` (store, tools, renderer), `apps/server/src/routes/artifacts.ts`, `apps/web/src/components/artifacts/`, `apps/web/src/views/ArtifactsView.vue`
+- Artifacts: `apps/server/src/core/artifacts/` (store, tools, renderer), `apps/server/src/routes/artifacts.ts`, `apps/web/src/components/artifacts/`
+- Library: `apps/server/src/routes/library.ts` merges artifacts with the media found by `apps/server/src/core/media/generated-media.ts`; `apps/web/src/views/LibraryView.vue`, `apps/web/src/components/library/`
 - Messaging channels: `apps/server/src/core/channels/channel-turn.ts`, `apps/server/src/core/channels/channel-session.ts`, `apps/server/src/core/channels/channel-commands.ts`, `apps/server/src/core/channels/channel-manager.ts`

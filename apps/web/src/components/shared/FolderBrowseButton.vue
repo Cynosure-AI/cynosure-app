@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Icon } from '@iconify/vue'
+import BaseButton from './BaseButton.vue'
 import FolderPickerDialog from './FolderPickerDialog.vue'
 
 defineProps<{
@@ -27,17 +27,13 @@ async function browse(): Promise<void> {
 </script>
 
 <template>
-  <button
-    type="button"
-    class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-theme-700 px-3 py-2 text-sm text-theme-300 hover:bg-theme-800"
+  <BaseButton
+    icon="lucide:folder-open"
+    class="shrink-0"
     @click="browse"
   >
-    <Icon
-      icon="lucide:folder-open"
-      class="h-4 w-4"
-    />
     Browse
-  </button>
+  </BaseButton>
   <FolderPickerDialog
     :show="pickerOpen"
     :initial-path="initialPath"

@@ -19,9 +19,12 @@ import {
 } from './project-store.js'
 import {
     buildProjectStateMessage,
+    getProjectMemoryFolders,
     mergeProjectMemoryScope,
     resolveProjectExecutionContext,
 } from './project-context.js'
+import { ensureMemoryFolderPath } from '../memory/memory-folder-directories.js'
+import { expandMemoryFolderScope, getDefaultMemoryFolder } from '../memory/memory-folder-scope.js'
 import { makeProjectTools, missingBriefSections } from './project-tools.js'
 import { applyTodoUpdate, closePlanningRun, createPlanningRun, listProjectTaskPlans, listProjectTaskProgress } from '../agent/planning-state.js'
 import { diffBriefRevisions, listBriefRevisions, listProjectTimeline } from './project-history.js'
@@ -72,6 +75,60 @@ describe('project store', () => {
         expect(folder.name).toBe('Garden Planner')
         expect(folder.directory_path.endsWith(path.join('Projects', 'Garden Planner'))).toBe(true)
         expect(createProject({ name: 'No Memory', createMemoryFolder: false }).memoryFolderId).toBeNull()
+    })
+
+    function folderPathOf(id: string | null): string | undefined {
+        const row = getDb().prepare('SELECT directory_path FROM memory_folders WHERE id = ?').get(id) as { directory_path: string } | undefined
+        return row && path.relative(path.join(sandbox, 'data', 'memories'), row.directory_path).split(path.sep).join('/')
+    }
+
+    test('a renamed project takes its own memory folder along', async () => {
+        const project = createProject({ name: 'Garden' })
+        const memoryRoot = path.join(sandbox, 'data', 'memories')
+        await fs.writeFile(path.join(memoryRoot, 'Projects', 'Garden', 'Beds.md'), 'Beds')
+
+        const renamed = updateProject(project.id, { name: 'Garden 2027' })!
+        expect(renamed.memoryFolderId).toBe(project.memoryFolderId)
+        expect(folderPathOf(renamed.memoryFolderId)).toBe('Projects/Garden 2027')
+        expect(await fs.readFile(path.join(memoryRoot, 'Projects', 'Garden 2027', 'Beds.md'), 'utf8')).toBe('Beds')
+        expect(getDb().prepare('SELECT description FROM memory_folders WHERE id = ?').pluck().get(renamed.memoryFolderId)).toBe('Knowledge for the "Garden 2027" project')
+
+        // A taken name, or a folder the user picked, is left alone; the project is still renamed.
+        createProject({ name: 'Orchard' })
+        expect(updateProject(project.id, { name: 'Orchard' })!.name).toBe('Orchard')
+        expect(folderPathOf(project.memoryFolderId)).toBe('Projects/Garden 2027')
+        const picked = ensureMemoryFolderPath(getDb(), 'Areas/Cooking')
+        const cooking = createProject({ name: 'Cooking', memoryFolderId: picked.id })
+        updateProject(cooking.id, { name: 'Kitchen' })
+        expect(folderPathOf(picked.id)).toBe('Areas/Cooking')
+    })
+
+    test('creates a memory folder for an existing project, also after its folder was lost', () => {
+        const project = createProject({ name: 'Late', createMemoryFolder: false })
+        expect(folderPathOf(updateProject(project.id, { createMemoryFolder: true })!.memoryFolderId)).toBe('Projects/Late')
+
+        getDb().prepare("UPDATE projects SET memory_folder_id = 'gone' WHERE id = ?").run(project.id)
+        expect(getProject(project.id)!.memoryFolderId).toBeNull()
+        expect(folderPathOf(updateProject(project.id, { createMemoryFolder: true })!.memoryFolderId)).toBe('Projects/Late')
+    })
+
+    test('an archived project leaves All Memory but keeps its memory for its own chats', () => {
+        const project = createProject({ name: 'Finished' })
+        ensureMemoryFolderPath(getDb(), 'Projects/Finished/Research')
+        const allMemory = () => expandMemoryFolderScope([getDefaultMemoryFolder()!]).map(folder => folder.folderPath)
+        expect(allMemory()).toContain('Projects/Finished/Research')
+
+        updateProject(project.id, { archived: true })
+        expect(allMemory()).toContain('Projects')
+        expect(allMemory().filter(folderPath => folderPath?.startsWith('Projects/Finished'))).toEqual([])
+        expect(getProjectMemoryFolders(getProject(project.id)!).map(folder => folder.folderPath)).toEqual(['Projects/Finished', 'Projects/Finished/Research'])
+
+        // An active project that shares the folder keeps it in use.
+        const successor = createProject({ name: 'Finished' })
+        expect(allMemory()).toContain('Projects/Finished')
+        deleteProject(successor.id)
+        updateProject(project.id, { archived: false })
+        expect(allMemory()).toContain('Projects/Finished/Research')
     })
 
     test('validates the project directory and canonicalizes it', async () => {

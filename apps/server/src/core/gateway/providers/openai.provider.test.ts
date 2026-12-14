@@ -39,3 +39,21 @@ describe('OpenAI prompt cache key', () => {
         expect(await requestParams(new GrokProvider(config('grok')))).not.toHaveProperty('prompt_cache_key')
     })
 })
+
+test('reports an image as pending from the moment OpenAI starts on it', async () => {
+    const provider = new OpenAIProvider(config('openai'))
+    const stream = () => (async function* () {
+        yield { type: 'response.image_generation_call.in_progress' }
+        yield { type: 'response.output_item.done', item: { type: 'image_generation_call', result: 'aW1n' } }
+        yield { type: 'response.completed', response: {} }
+    })()
+    ;(provider as unknown as { client: { responses: { stream: typeof stream } } }).client = { responses: { stream } }
+
+    const chunks = []
+    for await (const chunk of provider.streamComplete({ model: 'gpt-test', messages: [{ role: 'user', content: 'paint' }] })) chunks.push(chunk)
+    expect(chunks).toMatchObject([
+        { imagePending: true, done: false },
+        { images: ['data:image/png;base64,aW1n'], done: false },
+        { done: true },
+    ])
+})

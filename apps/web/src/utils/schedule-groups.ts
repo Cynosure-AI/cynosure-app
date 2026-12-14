@@ -1,4 +1,4 @@
-/** Buckets a scheduled job can fall into, in display order. */
+/** Buckets a schedule can fall into, in display order. */
 export type ScheduleGroupKey = 'running' | 'today' | 'tomorrow' | 'thisWeek' | 'nextWeek' | 'later' | 'idle'
 
 export interface ScheduledItem {

@@ -6,6 +6,8 @@
 import { computed, ref } from 'vue'
 import { palette } from 'blobatar'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../shared/BaseButton.vue'
+import TextField from '../shared/TextField.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
 import type { AgentMood } from '../../composables/useAgentMood'
@@ -43,10 +45,6 @@ const previewMood = ref<AgentMood>('idle')
 
 function shuffleSeed(): void {
   patch({ seed: Math.random().toString(36).slice(2, 10) })
-}
-
-function onSeedInput(event: Event): void {
-  patch({ seed: (event.target as HTMLInputElement).value || null })
 }
 
 function selectShape(shape: AvatarShape | null): void {
@@ -108,36 +106,28 @@ function toggleCustomColor(enabled: boolean): void {
             The face is generated from this text. Leave it empty to use the name, so renaming changes the face.
           </p>
           <div class="flex gap-2">
-            <input
+            <TextField
               id="avatar-seed"
-              :value="config.seed ?? ''"
-              type="text"
+              :model-value="config.seed"
               maxlength="120"
               :placeholder="name || 'Name'"
-              class="min-w-0 flex-1 rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
-              @input="onSeedInput"
-            >
-            <button
-              type="button"
-              class="flex items-center gap-1.5 rounded-lg bg-theme-700 px-3 py-1.5 text-xs text-theme-300 transition-colors hover:bg-theme-600"
+              class="flex-1"
+              @update:model-value="patch({ seed: String($event ?? '') || null })"
+            />
+            <BaseButton
+              icon="lucide:shuffle"
               title="Generate a random face"
               @click="shuffleSeed"
             >
-              <Icon
-                icon="lucide:shuffle"
-                class="h-3.5 w-3.5"
-              />
               Shuffle
-            </button>
-            <button
+            </BaseButton>
+            <BaseButton
               v-if="config.seed"
-              type="button"
-              class="rounded-lg bg-theme-800 px-3 py-1.5 text-xs text-ink-secondary transition-colors hover:bg-theme-700"
               title="Generate the face from the name again"
               @click="patch({ seed: null })"
             >
               Use name
-            </button>
+            </BaseButton>
           </div>
         </div>
 

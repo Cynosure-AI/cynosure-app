@@ -17,6 +17,8 @@ describe('toolCallSummary', () => {
 
   test('names memory documents without their reference id', () => {
     expect(toolCallSummary('memory_patch', args({ fileRef: 'user-profile#4k8z2q', edits: [] }))?.text).toBe('user-profile')
+    expect(toolCallSummary('memory_move', args({ fileRef: 'sleep#4k8z2q', folder: 'Areas/Health' }))?.text).toBe('sleep → Areas/Health')
+    expect(toolCallSummary('memory_folder', args({ action: 'create', folder: 'Areas/Health', description: 'x' }))?.text).toBe('Areas/Health')
     expect(toolCallSummary('memory_create', args({ title: 'Travel plans', content: 'x' }))?.text).toBe('Travel plans')
   })
 

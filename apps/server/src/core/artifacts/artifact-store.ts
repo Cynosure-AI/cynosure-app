@@ -169,7 +169,7 @@ export function listArtifacts(options: ListArtifactsOptions = {}): { items: Arti
         params.push(pattern, pattern)
     }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
-    const limit = Math.max(1, Math.min(200, options.limit ?? 60))
+    const limit = Math.max(1, options.limit ?? 60)
     const offset = Math.max(0, options.offset ?? 0)
     const rows = db.prepare(`${SUMMARY_SELECT} ${where} ORDER BY a.updated_at DESC, a.id LIMIT ? OFFSET ?`)
         .all(...params, limit, offset) as ArtifactRow[]

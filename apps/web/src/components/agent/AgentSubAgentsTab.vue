@@ -5,6 +5,9 @@ import { useAgentHealthStore } from '../../stores/agent-health.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import type { AgentDefinition, SubAgentAssignment } from '../../api/types'
 import { Icon } from '@iconify/vue'
+import TextField from '../shared/TextField.vue'
+import BaseButton from '../shared/BaseButton.vue'
+import IconButton from '../shared/IconButton.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import BaseCard from '../shared/BaseCard.vue'
 
@@ -136,7 +139,7 @@ function goToAgents() {
     <!-- Missing sub-agents warning -->
     <div
       v-if="missingSubAgents.length"
-      class="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3"
+      class="rounded-lg border border-status-warning/30 bg-status-warning/5 px-4 py-3"
     >
       <div class="flex items-start gap-2">
         <Icon
@@ -144,17 +147,17 @@ function goToAgents() {
           class="w-4 h-4 text-status-warning shrink-0 mt-0.5"
         />
         <div class="flex-1 min-w-0">
-          <p class="text-xs font-medium text-amber-300">
+          <p class="text-xs font-medium text-status-warning">
             {{ missingSubAgents.length }} assigned sub-agent{{ missingSubAgents.length > 1 ? 's' : '' }} unavailable
           </p>
-          <p class="text-[11px] text-status-warning/60 mt-0.5">
+          <p class="text-[11px] text-status-warning mt-0.5">
             These sub-agents are assigned but no longer found in your agent library.
           </p>
           <div class="mt-2 flex flex-wrap gap-1.5">
             <span
               v-for="sa in missingSubAgents"
               :key="sa.agentId"
-              class="inline-flex max-w-full items-center gap-1 break-all px-2 py-0.5 rounded bg-amber-500/10 text-[10px] font-mono text-amber-300/80"
+              class="inline-flex max-w-full items-center gap-1 break-all px-2 py-0.5 rounded bg-status-warning/10 text-[10px] font-mono text-status-warning"
             >
               <Icon
                 icon="lucide:unplug"
@@ -164,7 +167,7 @@ function goToAgents() {
             </span>
           </div>
           <button
-            class="mt-2.5 text-[11px] font-medium text-status-warning hover:text-amber-300 transition-colors flex items-center gap-1"
+            class="mt-2.5 text-[11px] font-medium text-status-warning hover:underline transition-colors flex items-center gap-1"
             @click="removeMissing"
           >
             <Icon
@@ -309,28 +312,19 @@ function goToAgents() {
                 </div>
               </div>
               <div class="flex shrink-0 items-center gap-0.5">
-                <button
-                  class="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-theme-700 hover:text-theme-200"
-                  :aria-label="`Open ${sub.name}`"
+                <IconButton
+                  icon="lucide:external-link"
+                  :label="`Open ${sub.name}`"
                   title="Open agent"
                   @click="openAgent(sub.id)"
-                >
-                  <Icon
-                    icon="lucide:external-link"
-                    class="h-3.5 w-3.5"
-                  />
-                </button>
-                <button
-                  class="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-theme-700 hover:text-status-danger"
-                  :aria-label="`Remove ${sub.name}`"
+                />
+                <IconButton
+                  icon="lucide:x"
+                  :label="`Remove ${sub.name}`"
+                  variant="danger"
                   title="Remove sub-agent"
                   @click="removeSubAgent(sub.id)"
-                >
-                  <Icon
-                    icon="lucide:x"
-                    class="h-4 w-4"
-                  />
-                </button>
+                />
               </div>
             </div>
           </li>
@@ -359,16 +353,14 @@ function goToAgents() {
               {{ candidates.length }}
             </span>
           </div>
-          <button
-            class="flex items-center gap-1 px-2 py-1 text-xs text-ink-secondary transition-colors hover:text-theme-200"
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            icon="lucide:external-link"
             @click="goToAgents"
           >
-            <Icon
-              icon="lucide:external-link"
-              class="h-3 w-3"
-            />
             Manage
-          </button>
+          </BaseButton>
         </div>
         <p class="mb-3 text-xs text-ink-muted">
           <template v-if="dragging?.from === 'assigned'">
@@ -379,22 +371,14 @@ function goToAgents() {
           </template>
         </p>
 
-        <div
+        <TextField
           v-if="candidates.length"
-          class="relative mb-2"
-        >
-          <Icon
-            icon="lucide:search"
-            class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
-          />
-          <input
-            v-model="searchText"
-            type="text"
-            placeholder="Search by name, internal name, or description..."
-            aria-label="Search agents"
-            class="w-full rounded-lg border border-theme-700 bg-theme-800 py-1.5 pl-8 pr-3 text-xs text-theme-200 placeholder:text-ink-muted focus:outline-none focus:ring-1 focus:ring-accent-500"
-          >
-        </div>
+          v-model="searchText"
+          type="search"
+          placeholder="Search by name, internal name, or description…"
+          aria-label="Search agents"
+          class="mb-2"
+        />
 
         <ul
           v-if="filteredCandidates.length"
@@ -431,7 +415,7 @@ function goToAgents() {
                   <Icon
                     v-if="candidate.favorite"
                     icon="lucide:star"
-                    class="h-3 w-3 shrink-0 text-amber-300"
+                    class="h-3 w-3 shrink-0 text-status-warning"
                   />
                   <span class="truncate text-xs font-medium text-theme-200">{{ candidate.name }}</span>
                   <code class="shrink-0 font-mono text-[10px] text-ink-faint">{{ candidate.internalName }}</code>

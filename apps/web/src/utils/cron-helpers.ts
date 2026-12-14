@@ -28,7 +28,10 @@ export function parseCronExpr(expr: string): CronParts {
     if (!expr) return defaults
     const parts = expr.trim().split(/\s+/)
     if (parts.length !== 5) return { ...defaults, frequency: 'custom', customExpr: expr }
-    const [min, hr, dom, , dow] = parts
+    const [min, hr, dom, month, dow] = parts
+    const custom: CronParts = { ...defaults, frequency: 'custom', customExpr: expr }
+    // The editor has no field for the month, so saving would turn a yearly job into a monthly one.
+    if (month !== '*') return custom
 
     const mEvery = min.match(/^\*\/(\d+)$/)
     if (mEvery && hr === '*' && dom === '*' && dow === '*')
@@ -37,12 +40,12 @@ export function parseCronExpr(expr: string): CronParts {
         return { ...defaults, frequency: 'hourly', atMinute: parseInt(min) }
     if (/^\d+$/.test(min) && /^\d+$/.test(hr) && dom === '*' && dow === '*')
         return { ...defaults, frequency: 'daily', atMinute: parseInt(min), atHour: parseInt(hr) }
-    if (/^\d+$/.test(min) && /^\d+$/.test(hr) && dom === '*' && /^\d$/.test(dow))
-        return { ...defaults, frequency: 'weekly', atMinute: parseInt(min), atHour: parseInt(hr), weekday: parseInt(dow) }
+    if (/^\d+$/.test(min) && /^\d+$/.test(hr) && dom === '*' && /^[0-7]$/.test(dow))
+        return { ...defaults, frequency: 'weekly', atMinute: parseInt(min), atHour: parseInt(hr), weekday: parseInt(dow) % 7 }
     if (/^\d+$/.test(min) && /^\d+$/.test(hr) && /^\d+$/.test(dom) && dow === '*')
         return { ...defaults, frequency: 'monthly', atMinute: parseInt(min), atHour: parseInt(hr), monthDay: parseInt(dom) }
 
-    return { ...defaults, frequency: 'custom', customExpr: expr }
+    return custom
 }
 
 /** Build a cron expression string from structured parts */

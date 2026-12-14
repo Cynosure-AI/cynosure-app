@@ -1,0 +1,531 @@
+/* Blackwall: a crimson HUD with scan lines, brackets and brief glitches. */
+
+[data-theme="blackwall"] .chat-composer {
+  border-color: transparent;
+}
+
+/* Incognito: the outline becomes a real dashed border, so the shadow keeps only its glow. */
+[data-theme="blackwall"] .chat-composer.chat-composer--temporary {
+  border-color: var(--bw-line);
+  box-shadow: 0 0 20px rgba(255, 46, 59, 0.12);
+}
+
+[data-theme="blackwall"] .chat-composer.chat-composer--temporary:focus-within {
+  border-color: rgba(255, 46, 59, 0.75);
+  box-shadow: 0 0 26px rgba(255, 46, 59, 0.22);
+}
+
+[data-theme="blackwall"] .chat-user-message {
+  border-color: var(--bw-line);
+  box-shadow: inset 0 0 0 1px var(--bw-line), 0 0 12px rgba(255, 46, 59, 0.1);
+}
+
+[data-theme="blackwall"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 3px,
+    rgba(0, 0, 0, 0.035) 3px,
+    rgba(0, 0, 0, 0.035) 4px
+  );
+  pointer-events: none;
+  z-index: var(--z-index-effect);
+}
+
+/* Blackwall frames the content panel like a HUD readout. */
+[data-theme="blackwall"] .app-content {
+  position: relative;
+  --tw-ring-shadow: 0 0 #0000;
+  box-shadow: none;
+  border-radius: 0;
+  /* Cut every painted layer, including headers and the wall, to the bezel. */
+  clip-path: polygon(
+    10px 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    0 calc(100% - 10px),
+    0 10px
+  );
+}
+[data-theme="blackwall"] .app-content::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+        135deg,
+        transparent 7.07px,
+        var(--bw-red) 7.07px 8.49px,
+        transparent 8.49px
+      )
+      top left / 12px 12px no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) 10px 0 / 16px 2px no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) 0 10px / 2px 16px no-repeat,
+    linear-gradient(
+        225deg,
+        transparent 7.07px,
+        var(--bw-red) 7.07px 8.49px,
+        transparent 8.49px
+      )
+      top right / 12px 12px no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) calc(100% - 10px) 0 / 16px 2px
+      no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) 100% 10px / 2px 16px no-repeat,
+    linear-gradient(
+        45deg,
+        transparent 7.07px,
+        var(--bw-red) 7.07px 8.49px,
+        transparent 8.49px
+      )
+      bottom left / 12px 12px no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) 10px 100% / 16px 2px no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) 0 calc(100% - 10px) / 2px 16px
+      no-repeat,
+    linear-gradient(
+        315deg,
+        transparent 7.07px,
+        var(--bw-red) 7.07px 8.49px,
+        transparent 8.49px
+      )
+      bottom right / 12px 12px no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) calc(100% - 10px) 100% / 16px
+      2px no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) 100% calc(100% - 10px) / 2px
+      16px no-repeat;
+  pointer-events: none;
+  z-index: var(--z-index-cover);
+  filter: drop-shadow(0 0 4px rgba(255, 46, 59, 0.6));
+}
+
+/* Page and chat headers read as HUD title bars. */
+[data-theme="blackwall"] .page-header,
+[data-theme="blackwall"] .chat-header-bar {
+  border-bottom-color: var(--bw-line);
+  background-image:
+    linear-gradient(var(--bw-red), var(--bw-red)),
+    linear-gradient(90deg, rgba(255, 46, 59, 0.1), transparent 55%);
+  background-size:
+    7rem 2px,
+    100% 100%;
+  background-position:
+    left bottom,
+    0 0;
+  background-repeat: no-repeat;
+  box-shadow: 0 1px 16px rgba(255, 46, 59, 0.1);
+}
+[data-theme="blackwall"] .page-header h1 {
+  color: var(--bw-red);
+  text-shadow: 0 0 16px rgba(255, 46, 59, 0.3);
+}
+
+/* Floating panels share the crimson HUD frame, including teleported panels. */
+[data-theme="blackwall"] .floating-panel {
+  border-color: var(--bw-line);
+  background:
+    linear-gradient(var(--bw-red), var(--bw-red)) top left / 32px 2px no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) bottom right / 32px 2px
+      no-repeat,
+    var(--bw-void);
+  box-shadow:
+    0 0 24px var(--bw-glow),
+    0 24px 80px rgba(0, 0, 0, 0.7);
+}
+
+[data-theme="blackwall"] .planning-task-toggle {
+  color: var(--color-accent-fg);
+}
+
+[data-theme="blackwall"] .planning-task-toggle[aria-expanded="true"] {
+  box-shadow:
+    inset 0 0 0 1px var(--bw-line),
+    0 0 12px var(--bw-glow);
+}
+
+[data-theme="blackwall"] .planning-task-toggle > span {
+  background: var(--color-accent-950);
+  color: var(--color-accent-fg);
+  box-shadow: inset 0 0 0 1px var(--bw-line);
+}
+
+[data-theme="blackwall"] .floating-panel-header {
+  border-color: var(--bw-line);
+  background: linear-gradient(90deg, rgba(255, 46, 59, 0.1), transparent 55%);
+}
+
+[data-theme="blackwall"] .floating-panel > :not(.floating-panel-header) {
+  border-color: var(--bw-line-faint);
+}
+
+[data-theme="blackwall"] .floating-panel-header > svg:first-child,
+[data-theme="blackwall"] .floating-panel [role="group"] > :first-child,
+[data-theme="blackwall"] .floating-panel [role="option"] > svg {
+  color: var(--bw-red);
+}
+
+[data-theme="blackwall"] .floating-panel [role="group"] > :first-child,
+[data-theme="blackwall"] .floating-panel button[aria-pressed] {
+  letter-spacing: var(--theme-heading-spacing);
+  text-transform: uppercase;
+}
+
+[data-theme="blackwall"] .floating-panel button[aria-pressed="true"] {
+  color: var(--color-accent-300);
+  background: var(--theme-action-gradient);
+  box-shadow:
+    inset 0 0 0 1px var(--bw-red),
+    inset 0 0 12px var(--bw-glow);
+}
+
+[data-theme="blackwall"] .floating-panel [role="option"][aria-selected="true"] {
+  background: var(--theme-nav-active-background);
+  box-shadow:
+    var(--theme-nav-active-shadow),
+    inset 0 0 0 1px var(--bw-line);
+  clip-path: var(--theme-nav-active-clip);
+}
+
+[data-theme="blackwall"] .floating-panel [role="option"] > :first-child {
+  background: var(--color-theme-900);
+  box-shadow: inset 0 0 0 1px var(--bw-line-faint);
+}
+
+[data-theme="blackwall"]
+  .floating-panel
+  [role="option"][aria-selected="true"]
+  > :first-child
+  svg {
+  color: var(--color-accent-300);
+}
+
+[data-theme="blackwall"] .floating-panel kbd {
+  border-color: var(--bw-line);
+  background: var(--color-theme-900);
+  color: var(--color-accent-300);
+}
+
+/* Data tables: crimson header strip and pagination. */
+[data-theme="blackwall"] .dt-header {
+  color: var(--color-accent-300);
+  border-color: var(--bw-line);
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 46, 59, 0.14),
+    rgba(255, 46, 59, 0.03)
+  );
+}
+[data-theme="blackwall"] .dt-pagination {
+  border-color: var(--bw-line);
+}
+[data-theme="blackwall"] .dt-pagination button:not(:disabled) {
+  color: var(--color-accent-300);
+}
+[data-theme="blackwall"] .dt-pagination button:not(:disabled):hover {
+  color: var(--color-accent-200);
+  text-shadow: 0 0 8px rgba(255, 46, 59, 0.5);
+}
+
+/* Bordered fields light up crimson when hovered or focused. */
+[data-theme="blackwall"]
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="range"]),
+    textarea,
+    .field
+  ):hover {
+  border-color: rgba(255, 46, 59, 0.45);
+}
+[data-theme="blackwall"]
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="range"]),
+    textarea,
+    .field
+  ):focus-within {
+  border-color: rgba(255, 46, 59, 0.8);
+}
+
+/* Primary actions glow as outlined crimson controls instead of solid fills. */
+[data-theme="blackwall"] .accent-action:not(:disabled) {
+  color: var(--color-accent-400);
+}
+[data-theme="blackwall"] .accent-action:not(:disabled):hover {
+  background-image: linear-gradient(180deg, #3d0a11, #22060a);
+  box-shadow:
+    inset 0 0 0 1px var(--color-accent-400),
+    0 0 20px rgba(255, 46, 59, 0.45);
+}
+
+/* The empty chat wall fills the column; the content panel owns the bezel. */
+[data-theme="blackwall"] .chat-column--empty::before {
+  content: "CYNOSURE\A SECURE // LOCAL // AUGMENTED" / "";
+  position: absolute;
+  inset: 0;
+  padding: 1rem 1.5rem;
+  background: var(--bw-wall);
+  /* Fades the wall out of the reading area so it never sits behind text, while
+     the water field underneath stays visible. */
+  -webkit-mask-image: radial-gradient(
+    ellipse 52% 46% at 50% 50%,
+    transparent 55%,
+    #000 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 52% 46% at 50% 50%,
+    transparent 55%,
+    #000 100%
+  );
+  color: var(--bw-red);
+  font-size: 10px;
+  line-height: 1.7;
+  letter-spacing: 0.18em;
+  white-space: pre;
+  pointer-events: none;
+}
+/* Ongoing chats keep the wall in the side margins; it fades out before the
+   message column, so narrow windows show only the water field. */
+[data-theme="blackwall"] .chat-column:not(.chat-column--empty)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--bw-wall);
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    #000 calc(50% - 40rem),
+    transparent calc(50% - 32rem) calc(50% + 32rem),
+    #000 calc(50% + 40rem)
+  );
+  mask-image: linear-gradient(
+    90deg,
+    #000 calc(50% - 40rem),
+    transparent calc(50% - 32rem) calc(50% + 32rem),
+    #000 calc(50% + 40rem)
+  );
+  opacity: 0.9;
+  pointer-events: none;
+}
+[data-theme="blackwall"] .chat-column--empty::after {
+  content: "INSIGHT\A DATA\A PATTERNS\A ANALYSIS\A INTELLIGENCE" / "";
+  position: absolute;
+  top: 2rem;
+  right: 2.5rem;
+  color: var(--color-ink-muted);
+  font-size: 9px;
+  line-height: 1.5;
+  letter-spacing: 0.22em;
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* Red signal with chromatic split, glitching briefly every few seconds. */
+[data-theme="blackwall"] .chat-empty-state h2 {
+  color: var(--bw-red);
+  letter-spacing: 0.14em;
+  text-shadow:
+    -1px 0 rgba(0, 217, 255, 0.45),
+    1px 0 rgba(255, 46, 59, 0.5),
+    0 0 18px rgba(255, 46, 59, 0.45);
+}
+@keyframes blackwall-glitch {
+  0%,
+  93%,
+  100% {
+    transform: none;
+    clip-path: none;
+  }
+  94% {
+    transform: translateX(-3px);
+    text-shadow:
+      -3px 0 rgba(0, 217, 255, 0.7),
+      3px 0 rgba(255, 46, 59, 0.7);
+    clip-path: polygon(0 12%, 100% 12%, 100% 46%, 0 46%);
+  }
+  95% {
+    transform: translateX(3px);
+    clip-path: polygon(0 55%, 100% 55%, 100% 88%, 0 88%);
+  }
+  96% {
+    transform: translateX(-1px);
+    text-shadow:
+      2px 0 rgba(0, 217, 255, 0.6),
+      -2px 0 rgba(255, 46, 59, 0.6);
+    clip-path: none;
+  }
+}
+/* The greeting types behind a terminal block caret. */
+[data-theme="blackwall"] .chat-empty-state {
+  --tw-caret-width: 0.55em;
+  --tw-caret-opacity: 0.75;
+}
+[data-theme="blackwall"] .chat-empty-icon {
+  overflow: visible;
+  background: #111115;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 24px rgba(0, 217, 255, 0.08);
+}
+[data-theme="blackwall"] .chat-empty-icon::before,
+[data-theme="blackwall"] .chat-empty-icon::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+[data-theme="blackwall"] .chat-empty-icon::before {
+  inset: -16px;
+  background:
+    linear-gradient(var(--bw-red), var(--bw-red)) top left / 20px 3px no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) top left / 3px 20px no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) top right / 20px 3px no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) top right / 3px 20px no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) bottom left / 20px 3px
+      no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) bottom left / 3px 20px
+      no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) bottom right / 20px 3px
+      no-repeat,
+    linear-gradient(var(--bw-red), var(--bw-red)) bottom right / 3px 20px
+      no-repeat;
+  filter: drop-shadow(0 0 4px rgba(255, 46, 59, 0.55));
+}
+[data-theme="blackwall"] .chat-empty-icon::after {
+  inset: -52px;
+  background:
+    linear-gradient(
+        90deg,
+        var(--bw-line) 0 24px,
+        transparent 24px calc(100% - 24px),
+        var(--bw-line) calc(100% - 24px)
+      )
+      center / 100% 1px no-repeat,
+    linear-gradient(
+        180deg,
+        var(--bw-line) 0 24px,
+        transparent 24px calc(100% - 24px),
+        var(--bw-line) calc(100% - 24px)
+      )
+      center / 1px 100% no-repeat,
+    radial-gradient(
+      circle closest-side,
+      transparent 98.5%,
+      var(--bw-line-faint) 99%,
+      transparent 100%
+    );
+}
+
+@media (max-width: 767px) {
+  [data-theme="blackwall"] .chat-column--empty::before {
+    content: "";
+  }
+  [data-theme="blackwall"] .chat-column--empty::after {
+    content: none;
+  }
+}
+
+/* Blackwall motion: slow breathing and one-shot boot effects. Opacity and transform only, and nothing runs for reduced motion. */
+[data-theme="blackwall"] .chat-composer:focus-within {
+  box-shadow:
+    0 0 0 1px rgba(255, 46, 59, 0.75),
+    0 0 26px rgba(255, 46, 59, 0.22);
+}
+[data-theme="blackwall"] .accent-action {
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The wall and frame brackets breathe. */
+  [data-theme="blackwall"] .chat-column::before {
+    animation: blackwall-breathe 7s ease-in-out infinite alternate;
+  }
+  [data-theme="blackwall"] .app-content::after {
+    animation: blackwall-breathe 4.5s ease-in-out infinite alternate;
+  }
+
+  /* Target lock: the icon brackets tighten while the crosshair pulses. */
+  [data-theme="blackwall"] .chat-empty-icon::before {
+    animation: blackwall-lock 3.2s ease-in-out infinite alternate;
+  }
+  [data-theme="blackwall"] .chat-empty-icon::after {
+    animation: blackwall-breathe 3.2s ease-in-out infinite alternate;
+  }
+  [data-theme="blackwall"] .chat-empty-state h2 {
+    animation: blackwall-glitch 7s steps(1) infinite;
+  }
+
+  /* Newly selected entries and freshly opened pages power on. */
+  [data-theme="blackwall"] .nav-item.active {
+    animation: blackwall-flicker 360ms steps(1) both;
+  }
+  [data-theme="blackwall"] .page-header,
+  [data-theme="blackwall"] .chat-header-bar {
+    animation: blackwall-header-boot 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  [data-theme="blackwall"] .page-header h1 {
+    animation: blackwall-flicker 420ms 120ms steps(1) both;
+  }
+
+  /* New messages slide in from the wall. */
+  [data-theme="blackwall"] .chat-user-message {
+    animation: blackwall-materialize 280ms ease-out both;
+  }
+}
+
+@keyframes blackwall-breathe {
+  from {
+    opacity: 0.65;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes blackwall-lock {
+  from {
+    transform: scale(1.06);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes blackwall-flicker {
+  0% {
+    opacity: 0.2;
+  }
+  20% {
+    opacity: 1;
+  }
+  35% {
+    opacity: 0.45;
+  }
+  55%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes blackwall-header-boot {
+  from {
+    background-size:
+      0 2px,
+      100% 100%;
+  }
+  to {
+    background-size:
+      7rem 2px,
+      100% 100%;
+  }
+}
+@keyframes blackwall-materialize {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

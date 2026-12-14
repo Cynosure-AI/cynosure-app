@@ -478,7 +478,7 @@ async function runCronJob(jobId: string, opts?: { force?: boolean; scheduledAt?:
                 if (notificationAllowed) {
                     const target = resolveChannelTarget(job.outputChannelId)
                     if (target) {
-                        const label = job.name?.trim() || 'Cron job'
+                        const label = job.name?.trim() || 'Schedule'
                         const body = composeCronNotificationBody(getIntermediateAssistantSegments(conversationId), completeReply(result))
                         await getChannelManager().deliver(job.outputChannelId, target, `**${label}:**\n${body}`, { sourceConversationId: conversationId })
                     } else {

@@ -12,11 +12,12 @@ import {
     parseMemoryDocumentRef,
 } from '../../memory/memory-reference.js'
 import type { MemoryRevisionContext } from '../../memory/memory-revisions.js'
+import { topmostMemoryFolders } from '../../memory/memory-filing.js'
 import { normalizePatchText } from './patch-text.js'
 
 const memoryDocumentMutationTails = new Map<string, Promise<void>>()
 
-async function withMemoryDocumentLock<T>(documentId: string, signal: AbortSignal | undefined, operation: () => Promise<T>): Promise<T> {
+export async function withMemoryDocumentLock<T>(documentId: string, signal: AbortSignal | undefined, operation: () => Promise<T>): Promise<T> {
     const key = documentId.trim()
     const prior = memoryDocumentMutationTails.get(key) ?? Promise.resolve()
     let release!: () => void
@@ -51,12 +52,15 @@ async function reindexMemoryFile(
 
 export const MEMORY_READ_TOOL_NAMES = [
     'memory_search',
+    'memory_list',
 ] as const
 
 export const MEMORY_WRITE_TOOL_NAMES = [
     'memory_create',
     'memory_patch',
+    'memory_move',
     'memory_delete',
+    'memory_folder',
 ] as const
 
 export const MEMORY_TOOL_NAMES = [
@@ -97,7 +101,7 @@ function cleanToolString(value: unknown): string {
     return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
 }
 
-function pickToolString(params: unknown, keys: string[]): string {
+export function pickToolString(params: unknown, keys: string[]): string {
     if (!params || typeof params !== 'object') return ''
     const obj = params as Record<string, unknown>
     for (const key of keys) {
@@ -123,7 +127,7 @@ function getKnownMemoryFolders(): MemoryFolderRef[] {
     }
 }
 
-function createKnownMemoryFoldersLoader(): () => MemoryFolderRef[] {
+export function createKnownMemoryFoldersLoader(): () => MemoryFolderRef[] {
     let cached: MemoryFolderRef[] | undefined
     return () => {
         cached ??= getKnownMemoryFolders()
@@ -131,7 +135,7 @@ function createKnownMemoryFoldersLoader(): () => MemoryFolderRef[] {
     }
 }
 
-function formatFolders(folders: MemoryFolderRef[]): string {
+export function formatFolders(folders: MemoryFolderRef[]): string {
     if (folders.length === 0) return 'No memory folders exist yet.'
     return folders.map(s => {
         const path = s.folderPath ? `, folder: ${s.folderPath}` : ', folder: Uncategorized'
@@ -140,14 +144,22 @@ function formatFolders(folders: MemoryFolderRef[]): string {
     }).join('\n')
 }
 
-function findSpaceByIdOrName(folders: MemoryFolderRef[], wanted: string): MemoryFolderRef | undefined {
+/** Match a folder by ID, then by path, then by its own name when only one folder has it. */
+export function findFolder(folders: MemoryFolderRef[], wanted: string): MemoryFolderRef | undefined {
     const normalized = wanted.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase()
-    return folders.find(s =>
-        s.id === wanted ||
-        s.name.toLowerCase() === wanted.toLowerCase() ||
-        (s.folderPath || '').toLowerCase() === normalized ||
-        (s.folderPath === '' && normalized === 'uncategorized')
-    )
+    const exact = folders.find(folder => folder.id === wanted)
+        ?? folders.find(folder => folder.folderPath ? folder.folderPath.toLowerCase() === normalized : normalized === 'uncategorized')
+    if (exact) return exact
+    const named = folders.filter(folder => folder.name.toLowerCase() === normalized)
+    return named.length === 1 ? named[0] : undefined
+}
+
+/** Several folders share this name, so it does not say which one is meant. */
+function ambiguousFolderError(folders: MemoryFolderRef[], wanted: string): string | undefined {
+    const named = folders.filter(folder => folder.name.toLowerCase() === wanted.trim().toLowerCase())
+    return named.length > 1 && !findFolder(folders, wanted)
+        ? `Several memory folders are named "${wanted}". Use the path:\n${formatFolders(named)}`
+        : undefined
 }
 
 function makeScopeSummary(assignedFolders: MemoryFolderRef[]): string {
@@ -158,13 +170,13 @@ function makeScopeSummary(assignedFolders: MemoryFolderRef[]): string {
     if (assignedFolders.length === 1) {
         const folder = assignedFolders[0]
         const description = folder.description?.trim() ? ` Description: ${folder.description.trim()}` : ''
-        return `Scope: "${folder.name}" folder only.${description}`
+        return `Scope: "${folder.folderPath || folder.name}" folder only.${description}`
     }
-    const folders = assignedFolders.map((folder) => {
+    const folders = topmostMemoryFolders(assignedFolders).map((folder) => {
         const description = folder.description?.trim() ? ` — ${folder.description.trim()}` : ''
-        return `"${folder.name}"${description}`
+        return `"${folder.folderPath || folder.name}"${description}`
     })
-    return `Scope: selected memory folders only (${folders.join('; ')}).`
+    return `Scope: selected memory folders and their subfolders only (${folders.join('; ')}).`
 }
 
 function resolveReadableFolderFilter(
@@ -179,8 +191,10 @@ function resolveReadableFolderFilter(
 
     const candidates = assignedFolders.length > 0 ? assignedFolders : getKnownFolders()
     const wanted = folderParam.trim()
-    const match = findSpaceByIdOrName(candidates, wanted)
+    const match = findFolder(candidates, wanted)
     if (!match) {
+        const ambiguous = ambiguousFolderError(candidates, wanted)
+        if (ambiguous) return { error: ambiguous }
         const scopeLabel = assignedFolders.length > 0 ? 'selected memory folders' : 'existing memory folders'
         return {
             error: `Memory folder "${wanted}" was not found in ${scopeLabel}.\n${formatFolders(candidates)}`
@@ -199,7 +213,7 @@ function resolveReadableFolderFilter(
  * 4. If multiple folders are selected and no default exists → error
  * 5. If no folders exist → error
  */
-async function resolveTargetFolder(
+export async function resolveTargetFolder(
     assignedFolders: MemoryFolderRef[],
     folderParam?: string,
     existingTitle?: string,
@@ -209,8 +223,10 @@ async function resolveTargetFolder(
     if (folderParam?.trim()) {
         const wanted = folderParam.trim()
         const candidates = assignedFolders.length > 0 ? assignedFolders : getKnownFolders()
-        const match = findSpaceByIdOrName(candidates, wanted)
-        if (match) return { folderId: match.id, folderName: match.name }
+        const match = findFolder(candidates, wanted)
+        if (match) return { folderId: match.id, folderName: match.folderPath || match.name }
+        const ambiguous = ambiguousFolderError(candidates, wanted)
+        if (ambiguous) return { error: ambiguous }
         if (wanted.includes(':')) return { error: `Unknown memory folder ID "${wanted}".` }
         const normalized = wanted.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
         const roots = assignedFolders.length > 0 ? assignedFolders : [getDefaultMemoryFolder()].filter(Boolean) as MemoryFolderRef[]
@@ -221,7 +237,7 @@ async function resolveTargetFolder(
             if (!assignedFolders.some(folder => folder.id === created.id)) {
                 assignedFolders.push({ id: created.id, name: created.name, folderPath: normalized })
             }
-            return { folderId: created.id, folderName: created.name }
+            return { folderId: created.id, folderName: normalized }
         } catch (error) {
             return { error: error instanceof Error ? error.message : String(error) }
         }
@@ -246,7 +262,7 @@ async function resolveTargetFolder(
 
         if (matchingFolders.length === 1) {
             // Title exists in exactly one folder — use that
-            return { folderId: matchingFolders[0].id, folderName: matchingFolders[0].name }
+            return { folderId: matchingFolders[0].id, folderName: matchingFolders[0].folderPath || matchingFolders[0].name }
         }
 
         if (matchingFolders.length > 1) {
@@ -259,7 +275,7 @@ async function resolveTargetFolder(
     // --- Smart fallback logic ---
     // If exactly one folder is in scope, omitted "folder" writes target that folder.
     if (assignedFolders.length === 1) {
-        return { folderId: assignedFolders[0].id, folderName: assignedFolders[0].name }
+        return { folderId: assignedFolders[0].id, folderName: assignedFolders[0].folderPath || assignedFolders[0].name }
     }
 
     // Unspecified writes outside a single selected scope land in the root/Uncategorized memory folder.
@@ -293,7 +309,7 @@ interface ResolvedMemoryDocument {
     directoryPath: string
 }
 
-function resolveMemoryFileRef(
+export function resolveMemoryFileRef(
     fileRef: string,
     assignedFolders: MemoryFolderRef[],
     getKnownFolders: () => MemoryFolderRef[],
@@ -321,7 +337,7 @@ function resolveMemoryFileRef(
         revisionNumber: ref.revisionNumber,
         documentRef: ref.documentRef,
         folderId: ref.folderId,
-        folderName: folder.name,
+        folderName: folder.folderPath || folder.name,
         fileName: ref.fileName,
         directoryPath,
     }
@@ -392,11 +408,12 @@ async function canonicalExcerptForResult(result: RetrievedChunk): Promise<{
         const boundary = canonical.lastIndexOf('\n', excerptEnd)
         if (boundary > sourceEnd) excerptEnd = boundary
     }
-    const folder = getDb().prepare('SELECT name FROM memory_folders WHERE id = ?').get(result.folderId) as { name: string } | undefined
+    const folder = getDb().prepare('SELECT name, directory_path, is_uncategorized FROM memory_folders WHERE id = ?')
+        .get(result.folderId) as { name: string; directory_path: string; is_uncategorized: number } | undefined
     return {
         fileRef: ref.documentRef,
         fileName: ref.fileName,
-        folder: folder?.name || result.folderId,
+        folder: (folder?.is_uncategorized === 0 && folderPathForDirectory(folder.directory_path)) || folder?.name || result.folderId,
         revision: ref.revisionNumber,
         content: canonical.slice(excerptStart, excerptEnd),
         score: result.score,
@@ -423,7 +440,7 @@ export function makeMemorySearchTool(opts: MemoryToolOptions): ToolDefinition {
             properties: {
                 query: { type: 'string', description: 'A descriptive search query to find relevant memories.' },
                 limit: { type: 'integer', minimum: 1, maximum: 20, description: 'Maximum number of results to return (default: 5, max: 20).' },
-                folder: { type: 'string', description: 'Optional memory folder name, relative path (e.g. "projects/acme"), or ID. This selects which folder to search; without it, all selected folders are searched.' }
+                folder: { type: 'string', description: 'Optional memory folder name, relative path (e.g. "Projects/Acme"), or ID. This selects which folder to search; without it, all selected folders are searched.' }
             },
             required: ['query']
         },
@@ -508,14 +525,13 @@ export function makeMemoryCreateTool(opts: MemoryToolOptions): ToolDefinition {
             'Create a new memory entry with a title and content. ' +
             'Writes a Markdown file to the memory folder and indexes it for semantic retrieval. ' +
             'Use this to persistently store notes, findings, or any information worth remembering. ' +
-            'If exactly one memory folder is selected, omit "folder" to write there; otherwise omitted "folder" writes to the default root memory folder. ' +
-            'Provide "folder" to store in a specific selected folder.',
+            'Name the folder it belongs in. Without "folder" it goes to the only selected folder, or unsorted to the memory root.',
         parameters: {
             type: 'object',
             properties: {
                 title: { type: 'string', description: 'A descriptive title for the canonical memory file. The .md extension is appended automatically.' },
                 content: { type: 'string', description: 'The Markdown text content to store in memory.' },
-                folder: { type: 'string', description: 'The folder the new memory file goes into, specified by name, relative path (e.g. "projects/acme"), or ID. A new folder path is created automatically when it does not exist within a granted folder tree. Omit to write to the only selected folder, or to the default root folder when no single selected folder is in scope.' }
+                folder: { type: 'string', description: 'The folder the new memory file goes into, specified by name, relative path (e.g. "Projects/Acme"), or ID. A new folder path is created automatically when it does not exist within a granted folder tree. Omit to write to the only selected folder, or to the default root folder when no single selected folder is in scope.' }
             },
             required: ['title', 'content']
         },

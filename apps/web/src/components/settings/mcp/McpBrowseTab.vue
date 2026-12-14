@@ -5,6 +5,11 @@ import type { McpRegistryServer, McpServerInfo } from '../../../api/types'
 import { Icon } from '@iconify/vue'
 import { useMcpServers } from '../../../composables/useMcpServers'
 import { planRemoteInputs } from './registry-remote-headers'
+import FormField from '../../shared/FormField.vue'
+import TextField from '../../shared/TextField.vue'
+import BaseButton from '../../shared/BaseButton.vue'
+import IconButton from '../../shared/IconButton.vue'
+import ModalDialog from '../../shared/ModalDialog.vue'
 import McpOAuthAppNote from './McpOAuthAppNote.vue'
 
 const emit = defineEmits<{
@@ -405,18 +410,12 @@ onMounted(() => {
       </button>
     </div>
 
-    <div class="relative">
-      <Icon
-        icon="lucide:search"
-        class="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-      />
-      <input
-        v-model="registrySearch"
-        type="search"
-        placeholder="Search MCP servers..."
-        class="h-11 w-full rounded-xl border border-theme-800 bg-theme-900/65 pl-10 pr-4 text-sm text-theme-200 outline-none transition placeholder:text-ink-faint focus:border-accent-500/60 focus:ring-2 focus:ring-accent-500/10"
-      >
-    </div>
+    <TextField
+      v-model="registrySearch"
+      type="search"
+      placeholder="Search MCP servers…"
+      aria-label="Search MCP servers"
+    />
 
     <div>
       <div class="mb-2 flex items-center justify-between gap-3">
@@ -520,17 +519,12 @@ onMounted(() => {
               {{ getPublisher(item) }} · v{{ item.server.version }}
             </p>
           </div>
-          <button
-            type="button"
-            class="rounded-md p-1 text-ink-faint transition hover:bg-theme-800 hover:text-theme-300"
-            aria-label="Show server details"
+          <IconButton
+            icon="lucide:ellipsis-vertical"
+            label="Show server details"
+            size="sm"
             @click="selectedRegistryServer = item"
-          >
-            <Icon
-              icon="lucide:ellipsis-vertical"
-              class="h-4 w-4"
-            />
-          </button>
+          />
         </div>
 
         <p class="mt-3 line-clamp-2 min-h-10 text-xs leading-relaxed text-ink-secondary">
@@ -562,37 +556,34 @@ onMounted(() => {
             v-if="getInstallInfo(item.server)!.oauthApp"
             :app="getInstallInfo(item.server)!.oauthApp!"
           />
-          <div
+          <FormField
             v-for="ev in getInstallInfo(item.server)!.envVars"
             :key="ev.name"
+            :label="ev.label || ev.name"
+            :required="ev.required"
+            :hint="ev.description"
           >
-            <label class="mb-1 block text-[11px] text-ink-secondary">{{ ev.label || ev.name }} <span
-              v-if="ev.required"
-              class="text-status-danger"
-            >*</span></label>
-            <input
+            <TextField
               v-model="registryEnv[ev.name]"
               :type="ev.secret ? 'password' : 'text'"
-              :placeholder="ev.description || ev.label || ev.name"
-              class="w-full rounded-lg border border-theme-700 bg-theme-950 px-2.5 py-2 text-xs text-theme-200 outline-none placeholder:text-ink-faint focus:border-accent-500/60"
-            >
-          </div>
+            />
+          </FormField>
           <div class="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              class="rounded-md px-3 py-1.5 text-xs text-ink-secondary hover:bg-theme-800"
+            <BaseButton
+              variant="ghost"
+              size="sm"
               @click="cancelRegistryAdd"
             >
               Cancel
-            </button>
-            <button
-              type="button"
+            </BaseButton>
+            <BaseButton
+              variant="primary"
+              size="sm"
               :disabled="isLoading(item.id) || getInstallInfo(item.server)!.envVars.some(v => v.required && !registryEnv[v.name])"
-              class="rounded-md accent-action bg-accent-600 px-3 py-1.5 text-xs font-medium text-accent-on hover:bg-accent-500 disabled:opacity-60"
               @click="addFromRegistry(item)"
             >
               {{ isLoading(item.id) ? 'Installing...' : 'Confirm & install' }}
-            </button>
+            </BaseButton>
           </div>
         </div>
 
@@ -615,7 +606,7 @@ onMounted(() => {
           <RouterLink
             v-if="installedServer(item.server)"
             :to="{ name: 'settings-mcp-server', params: { id: installedServer(item.server)!.id } }"
-            class="inline-flex items-center gap-1 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-status-success transition hover:border-emerald-500/40"
+            class="inline-flex items-center gap-1 rounded-lg border border-status-success/20 bg-status-success/10 px-3 py-1.5 text-xs font-medium text-status-success transition hover:border-status-success/40"
             title="Open this server's settings"
           >
             <Icon
@@ -623,15 +614,15 @@ onMounted(() => {
               class="h-3.5 w-3.5"
             /> Installed · Manage
           </RouterLink>
-          <button
+          <BaseButton
             v-else-if="getInstallInfo(item.server)"
-            type="button"
+            variant="primary"
+            size="sm"
             :disabled="isLoading(item.id)"
-            class="rounded-lg accent-action bg-accent-600 px-3 py-1.5 text-xs font-semibold text-accent-on transition hover:bg-accent-500 disabled:opacity-60"
             @click="addFromRegistry(item)"
           >
             {{ isLoading(item.id) ? 'Installing...' : 'Install' }}
-          </button>
+          </BaseButton>
           <span
             v-else
             class="text-[11px] text-ink-faint"
@@ -676,14 +667,13 @@ onMounted(() => {
         class="flex items-center gap-3"
         aria-label="Registry pagination"
       >
-        <button
+        <BaseButton
           :disabled="!registryHasPrevious || registryLoading"
-          class="px-3 py-2 bg-theme-800 hover:bg-theme-700 disabled:opacity-40 disabled:cursor-not-allowed text-theme-300 text-sm rounded-lg transition-colors"
           aria-label="Previous registry page"
           @click="loadPreviousRegistryPage"
         >
           Previous
-        </button>
+        </BaseButton>
         <span class="min-w-16 text-center text-ink-muted text-sm">
           <Icon
             v-if="registryLoading"
@@ -692,14 +682,13 @@ onMounted(() => {
           />
           <template v-else>Page {{ registryPage }}</template>
         </span>
-        <button
+        <BaseButton
           :disabled="!registryHasNext || registryLoading"
-          class="px-3 py-2 bg-theme-800 hover:bg-theme-700 disabled:opacity-40 disabled:cursor-not-allowed text-theme-300 text-sm rounded-lg transition-colors"
           aria-label="Next registry page"
           @click="loadNextRegistryPage"
         >
           Next
-        </button>
+        </BaseButton>
       </div>
       <p
         v-else
@@ -710,158 +699,142 @@ onMounted(() => {
     </div>
   </section>
 
-  <!-- Server Details Modal -->
-  <div
+  <ModalDialog
     v-if="selectedRegistryServer"
-    class="fixed inset-0 z-100 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-    @click.self="selectedRegistryServer = null"
+    show
+    :title="getDisplayName(selectedRegistryServer.server)"
+    icon="lucide:box"
+    max-width="max-w-2xl"
+    @close="selectedRegistryServer = null"
   >
-    <div class="bg-theme-900 border border-theme-800 rounded-xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[85vh]">
-      <div class="flex items-center justify-between p-4 border-b border-theme-800 shrink-0">
-        <div class="flex items-center gap-3">
-          <Icon
-            v-if="!getIconUrl(selectedRegistryServer.server)"
-            icon="lucide:box"
-            class="w-6 h-6 text-ink-secondary"
-          />
-          <img
-            v-else
-            :src="getIconUrl(selectedRegistryServer.server)"
-            :alt="`${getDisplayName(selectedRegistryServer.server)} icon`"
-            class="w-8 h-8 rounded shrink-0 object-cover"
-            @error="onIconError"
-          >
-          <h3 class="text-lg font-medium text-theme-100">
-            {{ getDisplayName(selectedRegistryServer.server) }}
-          </h3>
-          <span class="text-xs text-ink-muted">v{{ selectedRegistryServer.server.version }}</span>
-        </div>
-        <button
-          class="p-2 text-ink-secondary hover:text-theme-200 transition-colors"
-          @click="selectedRegistryServer = null"
-        >
-          <Icon
-            icon="lucide:x"
-            class="w-5 h-5"
-          />
-        </button>
+    <template #icon>
+      <img
+        v-if="getIconUrl(selectedRegistryServer.server)"
+        :src="getIconUrl(selectedRegistryServer.server)"
+        alt=""
+        class="h-10 w-10 shrink-0 rounded-lg object-cover"
+        @error="onIconError"
+      >
+    </template>
+    <template #header-actions>
+      <span class="text-xs text-ink-muted">v{{ selectedRegistryServer.server.version }}</span>
+    </template>
+
+    <div class="space-y-6 text-sm text-theme-300">
+      <div v-if="selectedRegistryServer.server.description">
+        <h4 class="text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2">
+          Description
+        </h4>
+        <p>{{ selectedRegistryServer.server.description }}</p>
       </div>
 
-      <div class="p-6 overflow-y-auto space-y-6 text-sm text-theme-300">
-        <div v-if="selectedRegistryServer.server.description">
-          <h4 class="text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2">
-            Description
-          </h4>
-          <p>{{ selectedRegistryServer.server.description }}</p>
+      <div v-if="getInstallInfo(selectedRegistryServer.server)">
+        <h4 class="text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2">
+          Installation Details
+        </h4>
+        <div class="bg-theme-950 p-3 rounded-lg font-mono text-xs border border-theme-800 wrap-break-word whitespace-pre-wrap">
+          {{ getInstallInfo(selectedRegistryServer.server)!.command }} {{ getInstallInfo(selectedRegistryServer.server)!.args.join(' ') }}
         </div>
 
-        <div v-if="getInstallInfo(selectedRegistryServer.server)">
+        <div
+          v-if="getInstallInfo(selectedRegistryServer.server)!.envVars.length > 0"
+          class="mt-4"
+        >
           <h4 class="text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2">
-            Installation Details
+            Environment Variables
           </h4>
-          <div class="bg-theme-950 p-3 rounded-lg font-mono text-xs border border-theme-800 wrap-break-word whitespace-pre-wrap">
-            {{ getInstallInfo(selectedRegistryServer.server)!.command }} {{ getInstallInfo(selectedRegistryServer.server)!.args.join(' ') }}
-          </div>
-
-          <div
-            v-if="getInstallInfo(selectedRegistryServer.server)!.envVars.length > 0"
-            class="mt-4"
-          >
-            <h4 class="text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2">
-              Environment Variables
-            </h4>
-            <div class="space-y-2">
-              <div
-                v-for="env in getInstallInfo(selectedRegistryServer.server)!.envVars"
-                :key="env.name"
-                class="flex flex-col gap-1 bg-theme-800/50 p-3 rounded-lg border border-theme-800"
-              >
-                <div class="flex items-center gap-2">
-                  <span class="font-mono text-theme-200">{{ env.label || env.name }}</span>
-                  <span
-                    v-if="env.required"
-                    class="text-[10px] uppercase bg-red-900/30 text-status-danger px-1.5 py-0.5 rounded"
-                  >Required</span>
-                </div>
-                <p
-                  v-if="env.description"
-                  class="text-xs text-ink-muted mt-1"
-                >
-                  {{ env.description }}
-                </p>
+          <div class="space-y-2">
+            <div
+              v-for="env in getInstallInfo(selectedRegistryServer.server)!.envVars"
+              :key="env.name"
+              class="flex flex-col gap-1 bg-theme-800/50 p-3 rounded-lg border border-theme-800"
+            >
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-theme-200">{{ env.label || env.name }}</span>
+                <span
+                  v-if="env.required"
+                  class="text-[10px] uppercase bg-status-danger/15 text-status-danger px-1.5 py-0.5 rounded"
+                >Required</span>
               </div>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <h4 class="text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2">
-            Metadata
-          </h4>
-          <div class="flex flex-col gap-2">
-            <div
-              v-if="selectedRegistryServer.server.repository?.url"
-              class="flex gap-2"
-            >
-              <span class="text-ink-muted w-24">Repository:</span>
-              <a
-                :href="selectedRegistryServer.server.repository.url"
-                target="_blank"
-                rel="noopener"
-                class="text-accent-fg hover:underline inline-flex items-center gap-1"
+              <p
+                v-if="env.description"
+                class="text-xs text-ink-muted mt-1"
               >
-                {{ selectedRegistryServer.server.repository.url }}
-                <Icon
-                  icon="lucide:external-link"
-                  class="w-3 h-3"
-                />
-              </a>
-            </div>
-            <div
-              v-if="selectedRegistryServer.server.websiteUrl"
-              class="flex gap-2"
-            >
-              <span class="text-ink-muted w-24">Website:</span>
-              <a
-                :href="selectedRegistryServer.server.websiteUrl"
-                target="_blank"
-                rel="noopener"
-                class="text-accent-fg hover:underline inline-flex items-center gap-1"
-              >
-                {{ selectedRegistryServer.server.websiteUrl }}
-                <Icon
-                  icon="lucide:external-link"
-                  class="w-3 h-3"
-                />
-              </a>
-            </div>
-            <div
-              v-if="selectedRegistryServer.server.isRemote || (selectedRegistryServer.server as any).isLocal"
-              class="flex items-center gap-2"
-            >
-              <span class="text-ink-muted w-24">Hosting:</span>
-              <span
-                v-if="(selectedRegistryServer.server as any).isLocal"
-                class="text-status-green"
-              >Local</span>
-              <span v-if="selectedRegistryServer.server.isRemote && (selectedRegistryServer.server as any).isLocal"> / </span>
-              <span
-                v-if="selectedRegistryServer.server.isRemote"
-                class="text-purple-400"
-              >Remote</span>
+                {{ env.description }}
+              </p>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="p-4 border-t border-theme-800 shrink-0 bg-theme-900/50 rounded-b-xl flex justify-end">
-        <button
-          class="px-4 py-2 bg-theme-800 hover:bg-theme-700 text-theme-300 text-sm rounded-lg transition-colors border border-theme-700"
-          @click="selectedRegistryServer = null"
-        >
-          Close
-        </button>
+      <div>
+        <h4 class="text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2">
+          Metadata
+        </h4>
+        <div class="flex flex-col gap-2">
+          <div
+            v-if="selectedRegistryServer.server.repository?.url"
+            class="flex gap-2"
+          >
+            <span class="text-ink-muted w-24">Repository:</span>
+            <a
+              :href="selectedRegistryServer.server.repository.url"
+              target="_blank"
+              rel="noopener"
+              class="text-accent-fg hover:underline inline-flex items-center gap-1"
+            >
+              {{ selectedRegistryServer.server.repository.url }}
+              <Icon
+                icon="lucide:external-link"
+                class="w-3 h-3"
+              />
+            </a>
+          </div>
+          <div
+            v-if="selectedRegistryServer.server.websiteUrl"
+            class="flex gap-2"
+          >
+            <span class="text-ink-muted w-24">Website:</span>
+            <a
+              :href="selectedRegistryServer.server.websiteUrl"
+              target="_blank"
+              rel="noopener"
+              class="text-accent-fg hover:underline inline-flex items-center gap-1"
+            >
+              {{ selectedRegistryServer.server.websiteUrl }}
+              <Icon
+                icon="lucide:external-link"
+                class="w-3 h-3"
+              />
+            </a>
+          </div>
+          <div
+            v-if="selectedRegistryServer.server.isRemote || (selectedRegistryServer.server as any).isLocal"
+            class="flex items-center gap-2"
+          >
+            <span class="text-ink-muted w-24">Hosting:</span>
+            <span
+              v-if="(selectedRegistryServer.server as any).isLocal"
+              class="text-status-success"
+            >Local</span>
+            <span v-if="selectedRegistryServer.server.isRemote && (selectedRegistryServer.server as any).isLocal"> / </span>
+            <span
+              v-if="selectedRegistryServer.server.isRemote"
+              class="text-hue-violet"
+            >Remote</span>
+          </div>
+        </div>
       </div>
     </div>
-  </div>
+
+    <template #actions>
+      <BaseButton
+        class="self-end"
+        data-autofocus
+        @click="selectedRegistryServer = null"
+      >
+        Close
+      </BaseButton>
+    </template>
+  </ModalDialog>
 </template>

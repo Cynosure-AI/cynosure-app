@@ -179,7 +179,7 @@ const gridLines = computed(() => {
       <Transition name="fade">
         <div
           v-if="hoveredDay && hoveredDay.messages > 0"
-          class="w-72 rounded-lg border border-theme-700 bg-theme-900 shadow-xl shadow-black/40 p-2.5 text-xs pointer-events-none z-9999"
+          class="w-72 rounded-lg border border-theme-700 bg-theme-900 shadow-xl shadow-black/40 p-2.5 text-xs pointer-events-none z-tooltip"
           :style="popoverStyle"
         >
           <div class="font-medium text-theme-300 mb-1.5">

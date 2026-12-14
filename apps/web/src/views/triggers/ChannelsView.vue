@@ -4,6 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '../../api/client'
 import type { ChannelDefinition, ChannelType } from '../../api/types'
 import { Icon } from '@iconify/vue'
+import FormField from '../../components/shared/FormField.vue'
+import TextField from '../../components/shared/TextField.vue'
+import BaseButton from '../../components/shared/BaseButton.vue'
+import IconButton from '../../components/shared/IconButton.vue'
 import ModalDialog from '../../components/shared/ModalDialog.vue'
 import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
 import BaseCard from '../../components/shared/BaseCard.vue'
@@ -16,6 +20,7 @@ import ChannelDetailView from './ChannelDetailView.vue'
 import { useCynoStore } from '../../stores/cyno.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import AgentAvatar from '../../components/shared/AgentAvatar.vue'
+import { askConfirm, askDiscard } from '../../composables/useConfirm'
 
 const cyno = useCynoStore()
 const agentDefs = useAgentDefinitionsStore()
@@ -25,16 +30,15 @@ if (!agentDefs.loaded) void agentDefs.load()
 const route = useRoute()
 const router = useRouter()
 const props = withDefaults(defineProps<{
-  embedded?: boolean
   visibleSections?: string[]
 }>(), {
-  embedded: false,
   visibleSections: () => []
 })
 const emit = defineEmits<{ 'dirty-change': [dirty: boolean] }>()
 const channels = ref<ChannelDefinition[]>([])
 const loading = ref(true)
-const selectedChannelId = ref<string | null>(null)
+/** The channel being edited. It is in the address, so the browser's Back button works. */
+const selectedChannelId = computed(() => typeof route.query.channel === 'string' ? route.query.channel : '')
 let pollTimer: ReturnType<typeof setInterval> | undefined
 
 // Add dialog state
@@ -52,7 +56,6 @@ const dlgAllowedAgentIds = ref<string[]>([])
 const dlgAllowedUserIds = ref('')
 const addDraftBaseline = ref('')
 const addSaveStatus = ref<SettingsPersistenceState>('idle')
-const showAddDiscardConfirm = ref(false)
 const detailDirty = ref(false)
 const togglingIds = ref<Set<string>>(new Set())
 const toggleError = ref('')
@@ -88,11 +91,6 @@ const canSaveChannel = computed(() => {
   return true
 })
 
-// Delete confirm
-const showDeleteConfirm = ref(false)
-const pendingDeleteId = ref<string | null>(null)
-const pendingDeleteName = ref('')
-
 const channelTypeOptions = [
   { value: 'telegram' as ChannelType, label: 'Telegram', icon: 'mdi:telegram' },
   { value: 'discord' as ChannelType, label: 'Discord', icon: 'ic:baseline-discord' },
@@ -109,21 +107,12 @@ function showSection(id: string): boolean {
 }
 
 function openChannelEditor(channelId: string) {
-  selectedChannelId.value = channelId
+  void router.push({ query: { category: 'channels', channel: channelId } })
 }
 
-async function closeChannelEditor() {
-  selectedChannelId.value = null
+function closeChannelEditor() {
   detailDirty.value = false
-  if (typeof route.query.channel === 'string') {
-    await router.replace({
-      query: {
-        ...route.query,
-        channel: undefined,
-      },
-    })
-  }
-  await loadChannels()
+  void router.push({ name: 'settings-channels' })
 }
 
 function resetDialog() {
@@ -146,17 +135,8 @@ async function openAddDialog() {
   showAddDialog.value = true
 }
 
-function closeAddDialog(): void {
-  if (addDraftDirty.value) {
-    showAddDiscardConfirm.value = true
-    return
-  }
-  showAddDialog.value = false
-}
-
-function discardAddDraft(): void {
-  showAddDiscardConfirm.value = false
-  showAddDialog.value = false
+async function closeAddDialog(): Promise<void> {
+  if (!addDraftDirty.value || await askDiscard('The new channel has not been created yet.')) showAddDialog.value = false
 }
 
 function buildConfig(): Record<string, unknown> {
@@ -235,18 +215,14 @@ async function toggleChannel(id: string) {
   }
 }
 
-function confirmDelete(ch: ChannelDefinition) {
-  pendingDeleteId.value = ch.id
-  pendingDeleteName.value = ch.name
-  showDeleteConfirm.value = true
-}
-
-async function deleteConfirmed() {
-  if (!pendingDeleteId.value) return
-  await api.channels.remove(pendingDeleteId.value)
-  showDeleteConfirm.value = false
-  pendingDeleteId.value = null
-  await loadChannels()
+function confirmDelete(channel: ChannelDefinition): void {
+  void askConfirm({
+    title: `Delete “${channel.name}”?`,
+    message: 'The bot stops receiving messages.',
+    confirmLabel: 'Delete channel',
+    tone: 'danger',
+    action: () => api.channels.remove(channel.id),
+  }).then((deleted) => { if (deleted) void loadChannels() })
 }
 
 async function loadChannels() {
@@ -264,11 +240,11 @@ onMounted(() => {
   pollTimer = setInterval(loadChannels, 5_000)
 })
 
-watch(() => route.query.channel, (channelId) => {
-  if (typeof channelId === 'string' && channelId) {
-    selectedChannelId.value = channelId
-  }
-}, { immediate: true })
+watch(selectedChannelId, (channelId) => {
+  if (channelId) return
+  detailDirty.value = false
+  void loadChannels()
+})
 
 onUnmounted(() => {
   clearInterval(pollTimer)
@@ -276,7 +252,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div :class="props.embedded ? '' : 'h-full overflow-y-auto'">
+  <div>
     <ChannelDetailView
       v-if="selectedChannelId"
       :channel-id="selectedChannelId"
@@ -285,51 +261,19 @@ onUnmounted(() => {
       @dirty-change="detailDirty = $event"
     />
 
-    <div
-      v-else
-      :class="props.embedded ? 'max-w-none' : 'mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8'"
-    >
-      <div
-        v-if="!props.embedded"
-        class="flex items-center justify-between mb-6"
-      >
-        <div>
-          <h1 class="text-2xl font-bold text-theme-100">
-            Channels
-          </h1>
-          <p class="text-sm text-ink-muted mt-1">
-            Connect messaging platforms to interact with agents
-          </p>
-        </div>
-        <button
-          class="flex items-center gap-2 px-4 py-2 rounded-lg accent-action bg-accent-600 hover:bg-accent-500 text-sm font-medium text-accent-on transition-colors"
+    <template v-else>
+      <div class="flex justify-end mb-4">
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
           @click="openAddDialog"
         >
-          <Icon
-            icon="lucide:plus"
-            class="w-4 h-4"
-          />
           Add Channel
-        </button>
-      </div>
-      <div
-        v-else
-        class="flex justify-end mb-4"
-      >
-        <button
-          class="flex items-center gap-2 px-4 py-2 rounded-lg accent-action bg-accent-600 hover:bg-accent-500 text-sm font-medium text-accent-on transition-colors"
-          @click="openAddDialog"
-        >
-          <Icon
-            icon="lucide:plus"
-            class="w-4 h-4"
-          />
-          Add Channel
-        </button>
+        </BaseButton>
       </div>
 
       <SettingsSubheading
-        v-if="props.embedded && showSection('channel-management')"
+        v-if="showSection('channel-management')"
         label="Channel Management"
       />
       <!-- Loading -->
@@ -351,10 +295,10 @@ onUnmounted(() => {
         v-else-if="channels.length === 0"
         class="p-12 text-center"
       >
-        <div class="w-16 h-16 rounded-2xl bg-purple-500/10 flex items-center justify-center mx-auto mb-4">
+        <div class="w-16 h-16 rounded-2xl bg-hue-violet/10 flex items-center justify-center mx-auto mb-4">
           <Icon
             icon="lucide:radio"
-            class="w-8 h-8 text-purple-400"
+            class="w-8 h-8 text-hue-violet"
           />
         </div>
         <h3 class="text-lg font-medium text-theme-200 mb-2">
@@ -363,16 +307,13 @@ onUnmounted(() => {
         <p class="text-sm text-ink-muted max-w-md mx-auto mb-4">
           Connect a messaging platform like Telegram so users can interact with your agents via chat.
         </p>
-        <button
-          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg accent-action bg-accent-600 hover:bg-accent-500 text-sm font-medium text-accent-on transition-colors"
+        <BaseButton
+          variant="primary"
+          icon="lucide:plus"
           @click="openAddDialog"
         >
-          <Icon
-            icon="lucide:plus"
-            class="w-4 h-4"
-          />
           Add Channel
-        </button>
+        </BaseButton>
       </BaseCard>
 
       <!-- Channel list -->
@@ -384,7 +325,7 @@ onUnmounted(() => {
           v-for="ch in channels"
           :key="ch.id"
           data-testid="channel-row"
-          class="flex items-center gap-4 px-5 py-4 rounded-xl border bg-theme-800/60 group cursor-pointer hover:border-theme-600 transition-colors"
+          class="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 rounded-xl border bg-theme-800/60 group sm:flex-nowrap cursor-pointer hover:border-theme-600 transition-colors"
           :class="ch.enabled ? 'border-theme-700' : 'border-theme-700/50 opacity-60'"
           @click="openChannelEditor(ch.id)"
         >
@@ -392,18 +333,18 @@ onUnmounted(() => {
           <div class="shrink-0">
             <div
               class="w-10 h-10 rounded-xl flex items-center justify-center"
-              :class="ch.type === 'telegram' ? 'bg-sky-500/10' : ch.type === 'discord' ? 'bg-indigo-500/10' : ch.type === 'slack' ? 'bg-purple-500/10' : 'bg-theme-800'"
+              :class="ch.type === 'telegram' ? 'bg-hue-sky/10' : ch.type === 'discord' ? 'bg-hue-indigo/10' : ch.type === 'slack' ? 'bg-hue-violet/10' : 'bg-theme-800'"
             >
               <Icon
                 :icon="ch.type === 'telegram' ? 'mdi:telegram' : ch.type === 'discord' ? 'ic:baseline-discord' : ch.type === 'slack' ? 'mdi:slack' : 'lucide:radio'"
                 class="w-5 h-5"
-                :class="ch.type === 'telegram' ? 'text-status-info' : ch.type === 'discord' ? 'text-status-indigo' : ch.type === 'slack' ? 'text-purple-400' : 'text-ink-muted'"
+                :class="ch.type === 'telegram' ? 'text-hue-sky' : ch.type === 'discord' ? 'text-hue-indigo' : ch.type === 'slack' ? 'text-hue-violet' : 'text-ink-muted'"
               />
             </div>
           </div>
 
           <!-- Info -->
-          <div class="flex-1 min-w-0">
+          <div class="flex-1 min-w-0 basis-40">
             <div class="flex items-center gap-2 mb-0.5">
               <span class="text-sm font-medium text-theme-200 truncate">
                 {{ ch.name }}
@@ -438,61 +379,54 @@ onUnmounted(() => {
           </div>
 
           <!-- Actions -->
-          <div class="shrink-0 flex items-center gap-3">
-            <!-- Edit / Delete (hover) -->
-            <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button
-                class="p-1.5 rounded-lg hover:bg-theme-800 text-ink-muted hover:text-theme-200 transition-colors"
+          <div class="flex w-full shrink-0 flex-row-reverse items-center justify-between gap-3 sm:w-auto sm:flex-row">
+            <!-- Edit / Delete: always visible where there is no hover -->
+            <div class="flex items-center gap-1 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+              <IconButton
+                icon="lucide:pencil"
+                :label="`Edit ${ch.name}`"
                 title="Edit"
-                :aria-label="`Edit ${ch.name}`"
                 @click.stop="openChannelEditor(ch.id)"
-              >
-                <Icon
-                  icon="lucide:pencil"
-                  class="w-3.5 h-3.5"
-                />
-              </button>
-              <button
-                class="p-1.5 rounded-lg hover:bg-red-500/10 text-ink-muted hover:text-status-danger transition-colors"
-                title="Delete"
+              />
+              <IconButton
+                icon="lucide:trash-2"
+                label="Delete"
+                variant="danger"
                 @click.stop="confirmDelete(ch)"
-              >
-                <Icon
-                  icon="lucide:trash-2"
-                  class="w-3.5 h-3.5"
-                />
-              </button>
+              />
             </div>
 
-            <!-- Toggle -->
-            <ToggleSwitch
-              :model-value="ch.enabled"
-              :label="ch.enabled ? `Disable ${ch.name}` : `Enable ${ch.name}`"
-              size="sm"
-              color="emerald"
-              :disabled="togglingIds.has(ch.id)"
-              :title="ch.enabled ? 'Disable channel' : 'Enable channel'"
-              @click.stop
-              @update:model-value="toggleChannel(ch.id)"
-            />
+            <!-- Toggle and status -->
+            <div class="flex items-center gap-3">
+              <ToggleSwitch
+                :model-value="ch.enabled"
+                :label="ch.enabled ? `Disable ${ch.name}` : `Enable ${ch.name}`"
+                size="sm"
+                color="success"
+                :disabled="togglingIds.has(ch.id)"
+                :title="ch.enabled ? 'Disable channel' : 'Enable channel'"
+                @click.stop
+                @update:model-value="toggleChannel(ch.id)"
+              />
 
-            <!-- Status -->
-            <template v-if="ch.status?.connected">
-              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span class="text-xs text-status-success">Connected</span>
-            </template>
-            <template v-else-if="ch.enabled && ch.status?.error">
-              <span class="w-2 h-2 rounded-full bg-red-500" />
-              <span class="text-xs text-status-danger">Error</span>
-            </template>
-            <template v-else-if="ch.enabled">
-              <span class="w-2 h-2 rounded-full bg-amber-500" />
-              <span class="text-xs text-status-warning">Starting</span>
-            </template>
-            <template v-else>
-              <span class="w-2 h-2 rounded-full bg-theme-600" />
-              <span class="text-xs text-ink-muted">Disabled</span>
-            </template>
+              <!-- Status -->
+              <template v-if="ch.status?.connected">
+                <span class="w-2 h-2 rounded-full bg-status-success animate-pulse" />
+                <span class="text-xs text-status-success">Connected</span>
+              </template>
+              <template v-else-if="ch.enabled && ch.status?.error">
+                <span class="w-2 h-2 rounded-full bg-status-danger" />
+                <span class="text-xs text-status-danger">Error</span>
+              </template>
+              <template v-else-if="ch.enabled">
+                <span class="w-2 h-2 rounded-full bg-status-warning" />
+                <span class="text-xs text-status-warning">Starting</span>
+              </template>
+              <template v-else>
+                <span class="w-2 h-2 rounded-full bg-theme-600" />
+                <span class="text-xs text-ink-muted">Disabled</span>
+              </template>
+            </div>
           </div>
         </div>
       </div>
@@ -501,48 +435,44 @@ onUnmounted(() => {
         class="mt-3 flex justify-end"
       >
         <SettingsPersistenceStatus
-          mode="auto"
           :state="channelToggleStatus"
           :message="toggleError"
         />
       </div>
-    </div>
+    </template>
 
-    <!-- Add Channel Dialog -->
-    <Teleport to="body">
-      <div
-        v-if="showAddDialog"
-        class="fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-        :class="props.embedded ? 'z-200' : 'z-50'"
-        @click.self="closeAddDialog"
-      >
-        <div class="w-full max-w-lg bg-theme-900 border border-theme-800 rounded-2xl shadow-2xl p-6 max-h-[85vh] overflow-y-auto">
-          <div class="mb-4">
-            <h2 class="text-lg font-semibold text-theme-100">
-              Add Channel
-            </h2>
-          </div>
-
-          <!-- Channel name -->
-          <label class="block text-sm text-ink-secondary mb-1">
-            Name
-          </label>
-          <input
+    <ModalDialog
+      :show="showAddDialog"
+      title="Add Channel"
+      icon="lucide:radio"
+      max-width="max-w-lg"
+      @close="closeAddDialog"
+    >
+      <div class="space-y-4">
+        <FormField label="Name">
+          <TextField
             v-model="dlgName"
-            type="text"
             placeholder="e.g. Support Bot"
-            class="w-full px-3 py-2 mb-4 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
-          >
+          />
+        </FormField>
 
-          <!-- Channel type -->
-          <label class="block text-sm text-ink-secondary mb-1">
+        <div
+          role="radiogroup"
+          aria-labelledby="channel-platform"
+        >
+          <p
+            id="channel-platform"
+            class="mb-1.5 text-sm text-ink-secondary"
+          >
             Platform
-          </label>
-          <div class="flex gap-2 mb-4">
+          </p>
+          <div class="flex flex-wrap gap-2">
             <button
               v-for="opt in channelTypeOptions"
               :key="opt.value"
               type="button"
+              role="radio"
+              :aria-checked="dlgType === opt.value"
               class="flex items-center gap-2 px-4 py-2.5 rounded-lg border text-sm transition-colors"
               :class="dlgType === opt.value
                 ? 'border-accent-500 bg-accent-500/10 text-accent-fg'
@@ -556,268 +486,167 @@ onUnmounted(() => {
               {{ opt.label }}
             </button>
           </div>
+        </div>
 
-          <!-- Agent picker -->
-          <label class="block text-sm text-ink-secondary mb-1">
-            Agent
-          </label>
-          <div class="mb-4">
-            <AgentSelect
-              v-model="dlgAgentId"
-              :agents="agentDefs.agents"
-              include-default
-              :default-label="cyno.name"
-              :default-img-src="cyno.brandIconUrl"
-              agents-group-label="Agents"
-              placeholder="Select an agent…"
-            />
-          </div>
+        <FormField label="Agent">
+          <AgentSelect
+            v-model="dlgAgentId"
+            :agents="agentDefs.agents"
+            include-default
+            :default-label="cyno.name"
+            :default-img-src="cyno.brandIconUrl"
+            agents-group-label="Agents"
+          />
+        </FormField>
 
-          <!-- Allowed agents -->
-          <label class="block text-sm text-ink-secondary mb-1">
-            Allowed Agents
-          </label>
-          <p class="text-[11px] text-ink-faint mb-1.5">
-            Restrict which agents can be switched to via commands. Leave empty to allow all.
-          </p>
-          <div class="mb-4">
-            <MultiSelect
-              v-model="dlgAllowedAgentIds"
-              :options="agentOptions"
-              placeholder="All agents"
-            />
-          </div>
+        <FormField
+          label="Allowed Agents"
+          hint="Restrict which agents can be switched to via commands. Leave empty to allow all."
+        >
+          <MultiSelect
+            v-model="dlgAllowedAgentIds"
+            :options="agentOptions"
+            placeholder="All agents"
+          />
+        </FormField>
 
-          <!-- Telegram-specific config -->
-          <template v-if="dlgType === 'telegram'">
-            <label class="block text-sm text-ink-secondary mb-1">
-              Allowed Telegram User IDs
-            </label>
-            <input
+        <template v-if="dlgType === 'telegram'">
+          <FormField
+            label="Allowed Telegram User IDs"
+            hint="Required. Only these numeric Telegram user IDs can use the bot. Group chats are blocked."
+          >
+            <TextField
               v-model="dlgAllowedUserIds"
-              type="text"
+              mono
               inputmode="numeric"
               placeholder="e.g. 123456789"
-              class="w-full px-3 py-2 mb-1 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500 font-mono"
-            >
-            <p class="text-[11px] text-ink-faint mb-4">
-              Required. Only these numeric Telegram user IDs can use the bot. Group chats are blocked.
-            </p>
+            />
+          </FormField>
+          <FormField label="Bot Token">
+            <TextField
+              v-model="dlgBotToken"
+              type="password"
+              placeholder="123456:ABC-DEF…"
+            />
+            <template #hint>
+              Get your bot token from <span class="text-ink-secondary">@BotFather</span> on Telegram
+            </template>
+          </FormField>
+        </template>
 
-            <label class="block text-sm text-ink-secondary mb-1">
-              Bot Token
-            </label>
-            <div class="relative mb-1">
-              <input
-                v-model="dlgBotToken"
-                type="password"
-                placeholder="123456:ABC-DEF..."
-                class="w-full px-3 py-2 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500 font-mono pr-10"
-              >
-            </div>
-            <p class="text-[11px] text-ink-faint mb-4">
-              Get your bot token from
-              <span class="text-ink-secondary">@BotFather</span>
-              on Telegram
-            </p>
-          </template>
-
-          <!-- Discord-specific config -->
-          <template v-if="dlgType === 'discord'">
-            <label class="block text-sm text-ink-secondary mb-1">
-              Allowed Discord User IDs
-            </label>
-            <input
+        <template v-else-if="dlgType === 'discord'">
+          <FormField
+            label="Allowed Discord User IDs"
+            hint="Required. Only these Discord user IDs can message the bot or approve tools, in servers and DMs. Copy an ID with Developer Mode enabled."
+          >
+            <TextField
               v-model="dlgAllowedUserIds"
-              type="text"
+              mono
               inputmode="numeric"
               placeholder="e.g. 123456789012345678"
-              class="w-full px-3 py-2 mb-1 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500 font-mono"
-            >
-            <p class="text-[11px] text-ink-faint mb-4">
-              Required. Only these Discord user IDs can message the bot or approve tools, in servers and DMs. Copy an ID with Developer Mode enabled.
-            </p>
+            />
+          </FormField>
+          <FormField label="Bot Token">
+            <TextField
+              v-model="dlgBotToken"
+              type="password"
+              placeholder="MTIz…abc"
+            />
+            <template #hint>
+              Get your bot token from the <span class="text-ink-secondary">Discord Developer Portal</span> — ensure Message Content intent is enabled
+            </template>
+          </FormField>
+        </template>
 
-            <label class="block text-sm text-ink-secondary mb-1">
-              Bot Token
-            </label>
-            <div class="relative mb-1">
-              <input
-                v-model="dlgBotToken"
-                type="password"
-                placeholder="MTIz...abc"
-                class="w-full px-3 py-2 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500 font-mono pr-10"
-              >
-            </div>
-            <p class="text-[11px] text-ink-faint mb-4">
-              Get your bot token from the
-              <span class="text-ink-secondary">Discord Developer Portal</span>
-              — ensure Message Content intent is enabled
-            </p>
-          </template>
-
-          <!-- Slack-specific config -->
-          <template v-if="dlgType === 'slack'">
-            <label class="block text-sm text-ink-secondary mb-1">
-              Bot Token
-            </label>
-            <div class="relative mb-1">
-              <input
-                v-model="dlgBotToken"
-                type="password"
-                placeholder="xoxb-..."
-                class="w-full px-3 py-2 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500 font-mono pr-10"
-              >
-            </div>
-            <p class="text-[11px] text-ink-faint mb-2">
+        <template v-else-if="dlgType === 'slack'">
+          <FormField label="Bot Token">
+            <TextField
+              v-model="dlgBotToken"
+              type="password"
+              placeholder="xoxb-…"
+            />
+            <template #hint>
               The Bot User OAuth Token from your Slack app's OAuth settings
-            </p>
+            </template>
+          </FormField>
+          <FormField label="App Token">
+            <TextField
+              v-model="dlgAppToken"
+              type="password"
+              placeholder="xapp-…"
+            />
+            <template #hint>
+              Enable Socket Mode in your Slack app and generate an App-Level Token with <span class="text-ink-secondary">connections:write</span> scope
+            </template>
+          </FormField>
+        </template>
 
-            <label class="block text-sm text-ink-secondary mb-1">
-              App Token
-            </label>
-            <div class="relative mb-1">
-              <input
-                v-model="dlgAppToken"
-                type="password"
-                placeholder="xapp-..."
-                class="w-full px-3 py-2 bg-theme-800 border border-theme-700 rounded-lg text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500 font-mono pr-10"
-              >
-            </div>
-            <p class="text-[11px] text-ink-faint mb-4">
-              Enable Socket Mode in your Slack app and generate an App-Level Token with
-              <span class="text-ink-secondary">connections:write</span>
-              scope
-            </p>
+        <button
+          type="button"
+          :disabled="dlgTesting || (!dlgBotToken.trim() && dlgType !== 'slack') || (dlgType === 'slack' && (!dlgBotToken.trim() || !dlgAppToken.trim()))"
+          class="flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-colors"
+          :class="dlgTestResult?.success
+            ? 'border-status-success/30 bg-status-success/5 text-status-success'
+            : dlgTestResult && !dlgTestResult.success
+              ? 'border-status-danger/30 bg-status-danger/5 text-status-danger'
+              : 'border-theme-700 bg-theme-800 text-ink-secondary hover:text-theme-200 hover:border-theme-600 disabled:opacity-40'"
+          @click="testConnection"
+        >
+          <Icon
+            :icon="dlgTesting ? 'lucide:loader-2' : dlgTestResult?.success ? 'lucide:check-circle' : 'lucide:zap'"
+            class="w-4 h-4"
+            :class="{ 'animate-spin': dlgTesting }"
+          />
+          <template v-if="dlgTesting">
+            Testing…
           </template>
+          <template v-else-if="dlgTestResult?.success">
+            Connected as @{{ dlgTestResult.username }}
+          </template>
+          <template v-else-if="dlgTestResult && !dlgTestResult.success">
+            {{ dlgTestResult.error }}
+          </template>
+          <template v-else>
+            Test Connection
+          </template>
+        </button>
 
-          <!-- Test Connection -->
-          <button
-            :disabled="dlgTesting || (!dlgBotToken.trim() && dlgType !== 'slack') || (dlgType === 'slack' && (!dlgBotToken.trim() || !dlgAppToken.trim()))"
-            class="flex items-center gap-2 px-3 py-2 mb-4 rounded-lg border text-sm transition-colors"
-            :class="dlgTestResult?.success
-              ? 'border-emerald-500/30 bg-emerald-500/5 text-status-success'
-              : dlgTestResult && !dlgTestResult.success
-                ? 'border-red-500/30 bg-red-500/5 text-status-danger'
-                : 'border-theme-700 bg-theme-800 text-ink-secondary hover:text-theme-200 hover:border-theme-600 disabled:opacity-40'"
-            @click="testConnection"
-          >
-            <Icon
-              :icon="dlgTesting ? 'lucide:loader-2' : dlgTestResult?.success ? 'lucide:check-circle' : 'lucide:zap'"
-              class="w-4 h-4"
-              :class="{ 'animate-spin': dlgTesting }"
-            />
-            <template v-if="dlgTesting">
-              Testing…
-            </template>
-            <template v-else-if="dlgTestResult?.success">
-              Connected as @{{ dlgTestResult.username }}
-            </template>
-            <template v-else-if="dlgTestResult && !dlgTestResult.success">
-              {{ dlgTestResult.error }}
-            </template>
-            <template v-else>
-              Test Connection
-            </template>
-          </button>
-
-          <!-- Enabled toggle -->
-          <label class="flex items-center gap-2 mb-4 cursor-pointer select-none">
-            <ToggleSwitch
-              v-model="dlgEnabled"
-              label="Enable channel on save"
-              size="md"
-              color="emerald"
-            />
-            <span class="text-sm text-theme-300">
-              Enable on save
-            </span>
-          </label>
-
-          <!-- Actions -->
-          <div class="flex items-center justify-end gap-3">
-            <SettingsPersistenceStatus
-              mode="manual"
-              :state="addSaveStatus === 'error' ? 'error' : dlgSaving ? 'saving' : addDraftDirty ? 'dirty' : addSaveStatus"
-              class="mr-auto"
-            />
-            <button
-              class="px-4 py-2 text-sm text-ink-secondary hover:text-theme-200 transition-colors"
-              @click="closeAddDialog"
-            >
-              Cancel
-            </button>
-            <button
-              :disabled="!canSaveChannel || !addDraftDirty"
-              class="px-4 py-2 rounded-lg accent-action bg-accent-600 hover:bg-accent-500 disabled:opacity-40 disabled:cursor-not-allowed text-sm font-medium text-accent-on transition-colors"
-              @click="saveChannel"
-            >
-              {{ dlgSaving ? 'Saving…' : 'Create Channel' }}
-            </button>
-          </div>
-        </div>
+        <label class="flex items-center gap-2 cursor-pointer select-none">
+          <ToggleSwitch
+            v-model="dlgEnabled"
+            label="Enable channel on save"
+            size="md"
+            color="success"
+          />
+          <span class="text-sm text-theme-300">
+            Enable on save
+          </span>
+        </label>
       </div>
-    </Teleport>
 
-    <ModalDialog
-      :show="showAddDiscardConfirm"
-      title="Discard channel changes?"
-      icon="lucide:triangle-alert"
-      icon-color="amber"
-      :layer="props.embedded ? 'nested' : 'default'"
-      @close="showAddDiscardConfirm = false"
-    >
-      <p class="text-sm leading-relaxed text-ink-secondary">
-        The new channel has changes that have not been saved.
-      </p>
       <template #actions>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500"
-          @click="discardAddDraft"
-        >
-          Discard changes
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
-          @click="showAddDiscardConfirm = false"
-        >
-          Keep editing
-        </button>
+        <div class="flex items-center justify-end gap-3">
+          <SettingsPersistenceStatus
+            :state="addSaveStatus === 'error' ? 'error' : dlgSaving ? 'saving' : addDraftDirty ? 'dirty' : addSaveStatus"
+            class="mr-auto"
+          />
+          <BaseButton
+            variant="ghost"
+            @click="closeAddDialog"
+          >
+            Cancel
+          </BaseButton>
+          <BaseButton
+            variant="primary"
+            :disabled="!canSaveChannel || !addDraftDirty"
+            @click="saveChannel"
+          >
+            {{ dlgSaving ? 'Saving…' : 'Create Channel' }}
+          </BaseButton>
+        </div>
       </template>
     </ModalDialog>
 
     <!-- Delete Confirmation -->
-    <ModalDialog
-      :show="showDeleteConfirm"
-      title="Delete Channel"
-      icon="lucide:trash-2"
-      icon-color="red"
-      :layer="props.embedded ? 'nested' : 'default'"
-      @close="showDeleteConfirm = false"
-    >
-      <p class="text-ink-secondary leading-relaxed">
-        Are you sure you want to delete the channel
-        <strong class="text-theme-200">
-          {{ pendingDeleteName }}
-        </strong>?
-        The bot will stop receiving messages.
-      </p>
-      <template #actions>
-        <button
-          class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-sm font-medium text-white transition-colors"
-          @click="deleteConfirmed()"
-        >
-          Delete
-        </button>
-        <button
-          class="px-4 py-2 text-sm text-ink-secondary hover:text-theme-200 transition-colors"
-          @click="showDeleteConfirm = false"
-        >
-          Cancel
-        </button>
-      </template>
-    </ModalDialog>
   </div>
 </template>

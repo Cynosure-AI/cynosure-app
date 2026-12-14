@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import TextField from '../../components/shared/TextField.vue'
+import IconButton from '../../components/shared/IconButton.vue'
 import ProviderSettings from '../../components/settings/ProviderSettings.vue'
 import MemorySettings from '../../components/settings/MemorySettings.vue'
 import ChatSettings from '../../components/settings/ChatSettings.vue'
@@ -13,11 +15,15 @@ import FileAccessSettings from '../../components/settings/FileAccessSettings.vue
 import BackupSettings from '../../components/settings/BackupSettings.vue'
 import ResetDataSettings from '../../components/settings/ResetDataSettings.vue'
 import AboutSettings from '../../components/settings/AboutSettings.vue'
+import McpSettings from '../../components/settings/McpSettings.vue'
+import ToolSettings from '../../components/settings/ToolSettings.vue'
 import ResponsiveSectionLayout from '../../components/shared/ResponsiveSectionLayout.vue'
-import ModalDialog from '../../components/shared/ModalDialog.vue'
 import ChannelsView from '../triggers/ChannelsView.vue'
+import { THEMES } from '../../themes'
+import { askDiscard } from '../../composables/useConfirm'
+import { useDialog } from '../../composables/useDialog'
 
-type SettingsCategoryId = 'providers' | 'memory' | 'chat' | 'speech-to-text' | 'channels' | 'general' | 'appearance' | 'file-access' | 'desktop-application' | 'backup' | 'reset-data' | 'about'
+type SettingsCategoryId = 'providers' | 'mcp' | 'tools' | 'memory' | 'chat' | 'speech-to-text' | 'channels' | 'general' | 'appearance' | 'file-access' | 'desktop-application' | 'backup' | 'reset-data' | 'about'
 
 interface SettingsCategory {
   id: SettingsCategoryId
@@ -25,7 +31,8 @@ interface SettingsCategory {
   description: string
   icon: string
   component: unknown
-  componentProps?: Record<string, unknown>
+  /** A long page of its own: search lists its sections as links instead of showing it. */
+  fullPage?: boolean
 }
 
 interface SettingsSection {
@@ -34,19 +41,21 @@ interface SettingsSection {
   label: string
   description: string
   terms: string[]
+  /** What to add to the address to open this part of the category. */
+  query?: LocationQueryRaw
 }
 
 const route = useRoute()
 const router = useRouter()
 
-const searchInputRef = ref<HTMLInputElement | null>(null)
+/** The page behind Settings. Moving between sections must not change where closing leads. */
+const openedFrom: unknown = window.history.state?.back
+
+const searchInputRef = ref<InstanceType<typeof TextField> | null>(null)
 const settingsPanelRef = ref<HTMLElement | null>(null)
 const contentScrollRef = ref<HTMLElement | null>(null)
 const mobileDetailOpen = ref(false)
 const dirtySources = ref<Record<string, boolean>>({})
-const showDiscardConfirm = ref(false)
-let pendingDiscardAction: (() => unknown | Promise<unknown>) | null = null
-let allowRouteLeave = false
 
 const hasUnsavedChanges = computed(() => Object.values(dirtySources.value).some(Boolean))
 const isElectronBuild = Boolean((window as unknown as { electron?: unknown }).electron)
@@ -95,12 +104,27 @@ const categories: SettingsCategory[] = [
     component: ProviderSettings
   },
   {
+    id: 'mcp',
+    label: 'MCP Servers',
+    description: 'Connect apps and services that give your agents extra tools.',
+    icon: 'lucide:plug',
+    component: McpSettings,
+    fullPage: true
+  },
+  {
+    id: 'tools',
+    label: 'Tools',
+    description: 'Choose which MCP and built-in tools agents may use without asking you.',
+    icon: 'lucide:shield-check',
+    component: ToolSettings,
+    fullPage: true
+  },
+  {
     id: 'channels',
     label: 'Channels',
     description: 'Connect Telegram, Discord, and Slack so agents can respond from messaging platforms.',
     icon: 'lucide:radio',
-    component: ChannelsView,
-    componentProps: { embedded: true }
+    component: ChannelsView
   },
   {
     id: 'file-access',
@@ -173,6 +197,28 @@ const sections: SettingsSection[] = [
     label: 'Provider management',
     description: 'Add, edit, test, enable or disable, remove, and configure LLM providers.',
     terms: ['ai', 'llm', 'provider', 'providers', 'add provider', 'edit provider', 'remove provider', 'enable provider', 'disable provider', 'hide provider', 'test connection', 'api key', 'base url', 'default model', 'models', 'openai', 'anthropic', 'google', 'gemini', 'grok', 'lm studio', 'ollama', 'openrouter', 'requesty', 'groq', 'mistral', 'unsloth', 'unsloth studio']
+  },
+  {
+    id: 'mcp-servers',
+    categoryId: 'mcp',
+    label: 'Installed servers',
+    description: 'Configure, sign in to, turn off or remove the servers you have added.',
+    terms: ['mcp', 'mcp servers', 'servers', 'tools', 'integrations', 'plugins', 'connectors', 'connected apps', 'oauth', 'sign in', 'environment variables', 'reconnect']
+  },
+  {
+    id: 'mcp-discover',
+    categoryId: 'mcp',
+    label: 'Discover servers',
+    description: 'Find and add servers from the directory.',
+    terms: ['mcp', 'add server', 'install tools', 'add tools', 'registry', 'directory', 'marketplace', 'browse'],
+    query: { panel: 'browse' }
+  },
+  {
+    id: 'tool-approval',
+    categoryId: 'tools',
+    label: 'Tool approval',
+    description: 'Set for each tool whether it is allowed, asks first, or follows its default.',
+    terms: ['tools', 'tool policy', 'approval', 'approvals', 'approve', 'allow', 'ask', 'permissions', 'auto approve', 'built-in tools']
   },
   {
     id: 'embedding-model',
@@ -284,7 +330,7 @@ const sections: SettingsSection[] = [
     categoryId: 'appearance',
     label: 'Theme',
     description: 'Choose your visual style.',
-    terms: ['theme', 'themes', 'visual style', 'dark', 'midnight', 'light', 'blackwall', 'hud', 'scanlines', 'crimson', 'red', 'glyphs', 'gold', 'green', 'netrunner', 'cyberpunk', 'emerald', 'industrial', 'amber', 'monochrome', 'palette', 'appearance']
+    terms: ['theme', 'themes', 'visual style', 'palette', 'appearance', ...THEMES.flatMap((theme) => [theme.label, ...theme.searchTerms])]
   },
   {
     id: 'ai-message-bubbles',
@@ -304,7 +350,7 @@ const sections: SettingsSection[] = [
     id: 'setup-guide',
     categoryId: 'general',
     label: 'Setup Guide',
-    description: 'Re-run onboarding to configure providers, memory, and MCPs.',
+    description: 'Re-run onboarding to configure providers, memory, and tools.',
     terms: ['setup guide', 'onboarding', 'redo setup', 'configure providers', 'memory', 'mcps']
   },
   {
@@ -347,15 +393,11 @@ const sectionsByCategory = computed(() => {
 
 const searchQuery = computed({
   get: () => String(route.query.search || ''),
-  set: (value: string) => {
-    const updateSearch = () => router.replace({
-      query: { ...route.query, search: value.trim() ? value : undefined }
-    })
-    if (hasUnsavedChanges.value && !isSearching.value && value.trim()) {
-      requestDiscard(updateSearch)
-      return
-    }
-    updateSearch()
+  set: async (value: string) => {
+    const search = value.trim() ? value : undefined
+    const failure = await router.replace({ query: { category: activeCategoryId.value, search } })
+    // Kept the unsaved changes, so there is no search.
+    if (failure && searchInputRef.value?.input) searchInputRef.value.input.value = searchQuery.value
   }
 })
 
@@ -372,19 +414,23 @@ const isSearching = computed(() => normalizedSearch.value.length > 0)
 const matchingSections = computed(() => {
   if (!isSearching.value) return sections
 
-  return sections
-    .map((section) => ({
-      section,
-      score: scoreSection(section, normalizedSearch.value)
-    }))
-    .filter((result) => result.score > 0)
-    .sort((a, b) => b.score - a.score || a.section.label.localeCompare(b.section.label))
+  const results = sections.map((section) => ({
+    section,
+    score: scoreSection(section, normalizedSearch.value)
+  }))
+  // Loose matches ("mcp" in "microphone") only help when nothing contains the words.
+  const threshold = results.some((result) => result.score >= CONTAINS_QUERY) ? CONTAINS_QUERY : 1
+  return results
+    .filter((result) => result.score >= threshold)
+    .sort((a, b) => b.score - a.score)
     .map((result) => result.section)
 })
 
 const visibleCategoryGroups = computed(() => {
+  // The category with the best match comes first.
   const visibleCategories = isSearching.value
-    ? categories
+    ? [...new Set(matchingSections.value.map((section) => section.categoryId))]
+      .flatMap((id) => categories.find((category) => category.id === id) ?? [])
     : categories.filter((category) => category.id === activeCategoryId.value)
 
   return visibleCategories
@@ -417,6 +463,9 @@ const matchCountByCategory = computed(() => {
   return counts
 })
 
+/** A single server or channel is open and brings its own header. */
+const itemOpen = computed(() => Boolean(route.query.server || route.query.channel) && !isSearching.value)
+
 // Read before the watcher below fills in the default category.
 const openedWithCategory = typeof route.query.category === 'string'
 
@@ -424,6 +473,11 @@ watch(activeCategoryId, (category) => {
   if (route.query.category === category) return
   router.replace({ query: { ...route.query, category } })
 }, { immediate: true })
+
+watch(() => [activeCategoryId.value, route.query.server, route.query.channel, isSearching.value].join(), () => {
+  mobileDetailOpen.value = true
+  void showCategoryFromTop()
+})
 
 onMounted(() => {
   document.addEventListener('keydown', onGlobalKeydown)
@@ -441,20 +495,9 @@ onUnmounted(() => {
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
-function selectCategory(category: SettingsCategoryId): void {
-  if (category === activeCategoryId.value && !isSearching.value) return
-  requestDiscard(async () => {
-    mobileDetailOpen.value = true
-    await router.replace({
-      query: {
-        ...route.query,
-        category,
-        channel: category === 'channels' ? route.query.channel : undefined,
-        search: undefined
-      }
-    })
-    void showCategoryFromTop()
-  })
+function selectCategory(category: SettingsCategoryId, query: LocationQueryRaw = {}): void {
+  if (category === activeCategoryId.value && !isSearching.value) mobileDetailOpen.value = true
+  void router.replace({ query: { category, ...query } })
 }
 
 // Outside search only one category is rendered, directly below the sticky
@@ -466,7 +509,7 @@ async function showCategoryFromTop(): Promise<void> {
 }
 
 function clearSearch(): void {
-  requestDiscard(() => { searchQuery.value = '' })
+  searchQuery.value = ''
 }
 
 function categoryButtonClass(id: SettingsCategoryId): string {
@@ -480,58 +523,41 @@ function categoryButtonClass(id: SettingsCategoryId): string {
     : 'opacity-40 text-ink-faint pointer-events-none'
 }
 
+const { layerStyle, isTopmost } = useDialog({
+  open: () => true,
+  panel: settingsPanelRef,
+  focusPanel: true,
+  onEscape: () => {
+    if (!isSearching.value) return closeSettings()
+    clearSearch()
+    searchInputRef.value?.input?.blur()
+  },
+})
+
 function onGlobalKeydown(event: KeyboardEvent): void {
-  if (event.key === '/' && !['INPUT', 'TEXTAREA'].includes((event.target as Element).tagName)) {
+  if (event.key === '/' && isTopmost() && !['INPUT', 'TEXTAREA'].includes((event.target as Element).tagName)) {
     event.preventDefault()
     searchInputRef.value?.focus()
-  }
-  if (event.key === 'Escape') {
-    const owningDialog = (event.target as Element | null)?.closest?.('[role="dialog"]')
-    if (owningDialog && owningDialog !== settingsPanelRef.value) return
-    if (isSearching.value) {
-      clearSearch()
-      searchInputRef.value?.blur()
-    } else {
-      closeSettings()
-    }
   }
 }
 
 function closeSettings(): void {
-  requestDiscard(() => {
-    allowRouteLeave = true
-    const previousPath = window.history.state?.back
-    const canReturn = typeof previousPath === 'string'
-      && previousPath.startsWith('/')
-      && !previousPath.startsWith('/settings')
-    return router.push(canReturn ? previousPath : '/chat')
-  })
+  // Leaving asks about unsaved changes.
+  const canReturn = typeof openedFrom === 'string'
+    && openedFrom.startsWith('/')
+    && !openedFrom.startsWith('/settings')
+  void router.push(canReturn ? openedFrom : '/chat')
 }
 
 function setDirtySource(category: SettingsCategoryId, dirty: boolean): void {
   dirtySources.value = { ...dirtySources.value, [category]: dirty }
 }
 
-function requestDiscard(action: () => unknown | Promise<unknown>): void {
-  if (!hasUnsavedChanges.value) {
-    void action()
-    return
-  }
-  pendingDiscardAction = action
-  showDiscardConfirm.value = true
-}
-
-function keepEditing(): void {
-  pendingDiscardAction = null
-  showDiscardConfirm.value = false
-}
-
-function discardChanges(): void {
-  const action = pendingDiscardAction
-  pendingDiscardAction = null
-  showDiscardConfirm.value = false
+async function confirmDiscard(): Promise<boolean> {
+  if (!hasUnsavedChanges.value) return true
+  if (!await askDiscard('Some settings have not been saved.')) return false
   dirtySources.value = {}
-  if (action) void action()
+  return true
 }
 
 function onBeforeUnload(event: BeforeUnloadEvent): void {
@@ -540,13 +566,11 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
   event.returnValue = ''
 }
 
-onBeforeRouteLeave((to) => {
-  if (allowRouteLeave || !hasUnsavedChanges.value) return true
-  requestDiscard(() => {
-    allowRouteLeave = true
-    return router.push(to.fullPath)
-  })
-  return false
+onBeforeRouteLeave(confirmDiscard)
+onBeforeRouteUpdate((to, from) => {
+  const sameView = ['category', 'server', 'channel'].every(key => (to.query[key] ?? '') === (from.query[key] ?? ''))
+    && Boolean(to.query.search) === Boolean(from.query.search)
+  return sameView || confirmDiscard()
 })
 
 function normalize(value: string): string {
@@ -576,12 +600,15 @@ function isSubsequence(needle: string, haystack: string): boolean {
   return false
 }
 
+/** The score of a text that contains the query as typed. */
+const CONTAINS_QUERY = 110
+
 function scoreText(query: string, text: string, allowSubsequence = true): number {
   const normalizedText = normalize(text)
   if (!normalizedText) return 0
   if (normalizedText === query) return 160
   if (normalizedText.startsWith(query)) return 130
-  if (normalizedText.includes(query)) return 110
+  if (normalizedText.includes(query)) return CONTAINS_QUERY
 
   const queryTokens = query.split(' ').filter(Boolean)
   const textTokens = normalizedText.split(' ').filter(Boolean)
@@ -610,17 +637,20 @@ function scoreSection(section: SettingsSection, query: string): number {
     section.description
   ]
 
-  return Math.max(
+  const score = Math.max(
     ...preciseTargets.map((text) => scoreText(query, text, true)),
     ...broadTargets.map((text) => scoreText(query, text, false))
   )
+  // The section that has this very name wins over others that only mention it.
+  return normalize(category?.label ?? '') === query ? score + 10 : score
 }
 </script>
 
 <template>
   <Teleport to="body">
     <div
-      class="fixed inset-0 z-150 flex items-center justify-center bg-black/65 p-2 backdrop-blur-sm sm:p-5"
+      class="fixed inset-0 flex items-center justify-center bg-black/65 p-2 backdrop-blur-sm sm:p-5"
+      :style="layerStyle"
       @click.self="closeSettings"
     >
       <section
@@ -628,7 +658,8 @@ function scoreSection(section: SettingsSection, query: string): number {
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
-        class="relative h-full w-full sm:max-h-[80vh] max-w-7xl overflow-hidden rounded-2xl border border-theme-700 bg-theme-950 shadow-2xl"
+        tabindex="-1"
+        class="relative h-full w-full sm:max-h-[80vh] max-w-7xl overflow-hidden rounded-2xl border border-theme-700 bg-theme-950 shadow-2xl outline-none"
       >
         <ResponsiveSectionLayout
           :detail-open="mobileDetailOpen"
@@ -646,17 +677,14 @@ function scoreSection(section: SettingsSection, query: string): number {
                     Configure Cynosure, AI behavior, and your workspace.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-theme-700 bg-theme-900/90 text-ink-secondary transition hover:bg-theme-800 hover:text-theme-100 lg:hidden"
-                  aria-label="Close settings"
+                <IconButton
+                  icon="lucide:x"
+                  label="Close settings"
+                  variant="outline"
+                  size="lg"
+                  class="lg:hidden"
                   @click="closeSettings"
-                >
-                  <Icon
-                    icon="lucide:x"
-                    class="h-4 w-4"
-                  />
-                </button>
+                />
               </div>
             </header>
             <nav class="space-y-1 p-4">
@@ -701,40 +729,25 @@ function scoreSection(section: SettingsSection, query: string): number {
             class="h-full min-w-0 overflow-y-auto"
           >
             <!-- Settings search bar -->
-            <div class="z-10 border-b border-theme-800/60 bg-theme-950/95 backdrop-blur-sm px-4 py-3 sm:sticky sm:top-0 sm:px-6 lg:px-8">
+            <div class="z-sticky border-b border-theme-800/60 bg-theme-950/95 backdrop-blur-sm px-4 py-3 sm:sticky sm:top-0 sm:px-6 lg:px-8">
               <div class="mx-auto flex max-w-5xl items-start gap-2">
                 <div class="min-w-0 flex-1">
-                  <div class="relative">
-                    <Icon
-                      icon="lucide:search"
-                      class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                    />
-                    <input
-                      ref="searchInputRef"
-                      v-model="searchQuery"
-                      type="text"
-                      placeholder="Search settings..."
-                      class="w-full rounded-lg border border-theme-700 bg-theme-900/80 px-9 py-2.5 text-sm text-theme-100 placeholder:text-ink-faint outline-none transition focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
-                    >
-                    <kbd
-                      v-if="!isSearching"
-                      class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-ink-faint bg-theme-800 border border-theme-700 rounded"
-                    >
-                      /
-                    </kbd>
-                    <button
-                      v-if="isSearching"
-                      class="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-muted transition hover:bg-theme-800 hover:text-theme-200"
-                      type="button"
-                      aria-label="Clear settings search"
-                      @click="clearSearch"
-                    >
-                      <Icon
-                        icon="lucide:x"
-                        class="h-4 w-4"
-                      />
-                    </button>
-                  </div>
+                  <TextField
+                    ref="searchInputRef"
+                    v-model="searchQuery"
+                    type="search"
+                    aria-label="Search settings"
+                    placeholder="Search settings…"
+                  >
+                    <template #suffix>
+                      <kbd
+                        v-if="!isSearching"
+                        class="pointer-events-none hidden items-center rounded border border-theme-700 bg-theme-800 px-1.5 py-0.5 font-mono text-[10px] text-ink-faint lg:inline-flex"
+                      >
+                        /
+                      </kbd>
+                    </template>
+                  </TextField>
                   <p
                     v-if="isSearching"
                     class="mt-2 text-xs text-ink-muted"
@@ -742,17 +755,13 @@ function scoreSection(section: SettingsSection, query: string): number {
                     {{ resultCountLabel }}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  class="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-lg border border-theme-700 bg-theme-900/90 text-ink-secondary shadow-sm transition hover:bg-theme-800 hover:text-theme-100"
-                  aria-label="Close settings"
+                <IconButton
+                  icon="lucide:x"
+                  label="Close settings"
+                  variant="outline"
+                  size="lg"
                   @click="closeSettings"
-                >
-                  <Icon
-                    icon="lucide:x"
-                    class="h-4 w-4"
-                  />
-                </button>
+                />
               </div>
             </div>
 
@@ -778,11 +787,14 @@ function scoreSection(section: SettingsSection, query: string): number {
                 class="space-y-10"
               >
                 <section
-                  v-for="{ category, visibleSectionIds } in visibleCategoryGroups"
+                  v-for="{ category, visibleSections, visibleSectionIds } in visibleCategoryGroups"
                   :id="`settings-${category.id}`"
                   :key="category.id"
                 >
-                  <div class="mb-5 flex items-start gap-3">
+                  <div
+                    v-if="!itemOpen"
+                    class="mb-5 flex items-start gap-3"
+                  >
                     <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-theme-900 text-ink-secondary ring-1 ring-theme-800">
                       <Icon
                         :icon="category.icon"
@@ -799,10 +811,31 @@ function scoreSection(section: SettingsSection, query: string): number {
                     </div>
                   </div>
 
+                  <div
+                    v-if="category.fullPage && isSearching"
+                    class="space-y-2"
+                  >
+                    <button
+                      v-for="section in visibleSections"
+                      :key="section.id"
+                      type="button"
+                      class="flex w-full items-center gap-3 rounded-xl border border-theme-800 bg-theme-900 px-4 py-3 text-left transition-colors hover:border-theme-700 hover:bg-theme-800/70"
+                      @click="selectCategory(category.id, section.query)"
+                    >
+                      <span class="min-w-0 flex-1">
+                        <span class="block text-sm font-medium text-theme-100">{{ section.label }}</span>
+                        <span class="mt-0.5 block text-sm text-ink-muted">{{ section.description }}</span>
+                      </span>
+                      <Icon
+                        icon="lucide:chevron-right"
+                        class="h-4 w-4 shrink-0 text-ink-faint"
+                      />
+                    </button>
+                  </div>
                   <component
                     :is="category.component"
-                    :visible-sections="visibleSectionIds"
-                    v-bind="category.componentProps || {}"
+                    v-else
+                    v-bind="category.fullPage ? {} : { visibleSections: visibleSectionIds }"
                     @dirty-change="setDirtySource(category.id, $event)"
                   />
                 </section>
@@ -813,33 +846,4 @@ function scoreSection(section: SettingsSection, query: string): number {
       </section>
     </div>
   </Teleport>
-
-  <ModalDialog
-    :show="showDiscardConfirm"
-    title="Discard unsaved changes?"
-    icon="lucide:triangle-alert"
-    icon-color="amber"
-    layer="nested"
-    @close="keepEditing"
-  >
-    <p class="text-sm leading-relaxed text-ink-secondary">
-      Some grouped settings have not been saved. Discard them and continue?
-    </p>
-    <template #actions>
-      <button
-        type="button"
-        class="w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500"
-        @click="discardChanges"
-      >
-        Discard changes
-      </button>
-      <button
-        type="button"
-        class="w-full rounded-xl bg-theme-800 px-4 py-3 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
-        @click="keepEditing"
-      >
-        Keep editing
-      </button>
-    </template>
-  </ModalDialog>
 </template>

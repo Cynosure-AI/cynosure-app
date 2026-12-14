@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon } from "@iconify/vue";
+import IconButton from "../shared/IconButton.vue";
 
 defineProps<{
   segments: Array<{ label: string; disabled?: boolean }>;
@@ -19,53 +20,35 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-    <div class="flex min-w-0 items-center gap-2">
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex min-w-0 flex-1 basis-72 items-center gap-2">
       <div class="flex shrink-0 items-center rounded-lg border border-theme-700/70 bg-control-surface p-0.5">
-        <button
-          type="button"
+        <IconButton
+          icon="lucide:house"
+          :label="homeLabel || 'Go to memory root'"
           :disabled="homeDisabled"
-          class="flex h-7 w-7 items-center justify-center rounded-md text-accent-fg transition-colors hover:bg-accent-500/10 hover:text-accent-fg disabled:cursor-not-allowed disabled:opacity-30"
           :title="homeLabel || 'Home'"
-          :aria-label="homeLabel || 'Go to memory root'"
           @click="emit('home')"
-        >
-          <Icon
-            icon="lucide:house"
-            class="h-3.5 w-3.5"
-          />
-        </button>
-        <button
-          type="button"
+        />
+        <IconButton
+          icon="lucide:arrow-left"
+          label="Go back"
           :disabled="!canGoBack"
-          class="flex h-7 w-7 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200 disabled:cursor-not-allowed disabled:opacity-30"
           title="Back"
-          aria-label="Go back"
           @click="emit('back')"
-        >
-          <Icon
-            icon="lucide:arrow-left"
-            class="h-3.5 w-3.5"
-          />
-        </button>
-        <button
-          type="button"
+        />
+        <IconButton
+          icon="lucide:arrow-right"
+          label="Go forward"
           :disabled="!canGoForward"
-          class="flex h-7 w-7 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200 disabled:cursor-not-allowed disabled:opacity-30"
           title="Forward"
-          aria-label="Go forward"
           @click="emit('forward')"
-        >
-          <Icon
-            icon="lucide:arrow-right"
-            class="h-3.5 w-3.5"
-          />
-        </button>
+        />
       </div>
 
       <nav
         v-if="segments.length"
-        class="flex min-w-0 flex-1 items-center overflow-x-auto rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-xs"
+        class="flex min-w-0 items-center overflow-x-auto rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-xs"
         aria-label="Memory folder path"
       >
         <template
@@ -91,7 +74,7 @@ const emit = defineEmits<{
     </div>
     <div
       v-if="$slots.actions"
-      class="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap"
+      class="flex max-w-full flex-wrap items-center gap-2"
     >
       <slot name="actions" />
     </div>

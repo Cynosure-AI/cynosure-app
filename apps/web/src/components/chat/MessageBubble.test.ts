@@ -26,6 +26,17 @@ describe('MessageBubble', () => {
     })
   }
 
+  test('shows a preview in place of the caret while an image is being made', async () => {
+    const wrapper = mountMessage('assistant', 1)
+    await wrapper.setProps({ content: '', isStreaming: true, pendingMedia: { kind: 'image' } })
+    expect(wrapper.find('[data-testid="media-generation-preview"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="streaming-cursor"]').exists()).toBe(false)
+
+    await wrapper.setProps({ pendingMedia: undefined, imageDataUrls: ['/api/media/cat.png'] })
+    expect(wrapper.find('[data-testid="media-generation-preview"]').exists()).toBe(false)
+    expect(wrapper.find('img[src="/api/media/cat.png"]').exists()).toBe(true)
+  })
+
   test.each([
     { agentId: undefined, path: '/agents/cyno' },
     { agentId: null, path: '/agents/cyno' },

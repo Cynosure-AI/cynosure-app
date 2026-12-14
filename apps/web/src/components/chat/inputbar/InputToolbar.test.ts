@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const chat = vi.hoisted(() => ({
@@ -15,7 +15,7 @@ const chat = vi.hoisted(() => ({
 }))
 
 vi.mock('../../../stores/chat.store', () => ({ useChatStore: () => chat }))
-vi.mock('../../../stores/preferences.store', () => ({ usePreferencesStore: () => ({ whisperEnabled: false }) }))
+vi.mock('../../../stores/preferences.store', () => ({ usePreferencesStore: () => ({ whisperEnabled: false, activeTheme: { scheme: 'dark' } }) }))
 vi.mock('../../../stores/agent-definitions.store', () => ({ useAgentDefinitionsStore: () => ({ get: () => null }) }))
 vi.mock('../../../stores/provider.store', () => ({ useProviderStore: () => ({
   lastUsedProviderId: 'provider',
@@ -31,6 +31,7 @@ vi.mock('../../../composables/useWhisper', () => ({ useWhisper: () => ({
 import InputToolbar from './InputToolbar.vue'
 import HoverTooltip from '../../shared/HoverTooltip.vue'
 import { api } from '../../../api/client'
+import { selectOptions } from '../../../test/fields'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -41,7 +42,7 @@ test('the visible Stop button always requests chat cancellation', async () => {
   const wrapper = mount(InputToolbar, {
     props: { canSend: false, hasInput: false, isRunning: true, editingQueue: false },
     global: { stubs: {
-      Icon: true, HoverMenu: true, HoverTooltip: true, ProviderModelSelect: true,
+      Icon: true, HoverTooltip: true, ProviderModelSelect: true,
       SplitButton: true, ModelSelectorModal: true, ChatOptionsMenu: true, ThinkingModeButton: true,
     } },
   })
@@ -53,7 +54,7 @@ function mountRunning(props: { canSend: boolean; hasInput: boolean; editingQueue
   return mount(InputToolbar, {
     props: { isRunning: true, editingQueue: false, ...props },
     global: { stubs: {
-      Icon: true, HoverMenu: true, HoverTooltip: true, ProviderModelSelect: true,
+      Icon: true, HoverTooltip: true, ProviderModelSelect: true,
       ModelSelectorModal: true, ChatOptionsMenu: true, ThinkingModeButton: true,
     } },
   })
@@ -86,7 +87,7 @@ test('places thinking effort immediately before the model selectors', () => {
   const wrapper = mount(InputToolbar, {
     props: { canSend: false, hasInput: false, isRunning: false, editingQueue: false },
     global: { stubs: {
-      Icon: true, HoverMenu: true, HoverTooltip: true, ProviderModelSelect: true,
+      Icon: true, HoverTooltip: true, ProviderModelSelect: true,
       SplitButton: true, ModelSelectorModal: true, ChatOptionsMenu: true, ThinkingModeButton: true,
     } },
   })
@@ -112,18 +113,18 @@ test.each(['toggle', 'escape', 'outside', 'selection'])('hides model details whi
 
   const selector = wrapper.get('[role="combobox"]')
   await selector.trigger('click')
-  expect(wrapper.find('[role="listbox"]').exists()).toBe(true)
-  await wrapper.get('[role="option"]').trigger('mouseenter')
+  expect(document.body.querySelector('[role="listbox"]')).not.toBeNull()
+  await selectOptions(selector)[0].trigger('mouseenter')
   expect(document.body.textContent).not.toContain('Capabilities')
 
   if (closeMethod === 'toggle') await selector.trigger('click')
-  else if (closeMethod === 'escape') await wrapper.get('input[placeholder="Search…"]').trigger('keydown', { key: 'Escape' })
+  else if (closeMethod === 'escape') await new DOMWrapper(document.body).get('input[placeholder="Search…"]').trigger('keydown', { key: 'Escape' })
   else if (closeMethod === 'outside') {
-    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     await flushPromises()
-  } else await wrapper.get('[role="option"]').trigger('click')
+  } else await selectOptions(selector)[0].trigger('click')
 
-  expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
+  expect(document.body.querySelector('[role="listbox"]')).toBeNull()
   await tooltipTrigger.trigger('mouseleave')
   await tooltipTrigger.trigger('mouseenter')
   expect(document.body.textContent).toContain('Capabilities')

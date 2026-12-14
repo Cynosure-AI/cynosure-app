@@ -175,7 +175,7 @@ test('supports Shift+F10 and closes on Escape, outside click, scroll, or resize'
   await flushPromises()
   expect(menu()).toBeNull()
 
-  for (const event of ['click', 'scroll', 'resize']) {
+  for (const event of ['pointerdown', 'scroll', 'resize']) {
     await row.trigger('contextmenu')
     expect(menu()).not.toBeNull()
     if (event === 'resize') window.dispatchEvent(new Event(event))

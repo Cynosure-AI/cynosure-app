@@ -8,6 +8,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useToolPresentation } from '../../composables/useToolPresentation'
+import IconButton from '../shared/IconButton.vue'
 import ToolExecutionList from './ToolExecutionList.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import type { AgentMood } from '../../composables/useAgentMood'
@@ -140,6 +141,7 @@ function liveActivity(run: SubAgentRun): string {
   const last = run.entries.at(-1)
   if (!last) return 'Getting ready…'
   if (last.type === 'message' && last.msg.role === 'assistant') {
+    if (last.msg.isStreaming && last.msg.pendingMedia) return `Generating ${last.msg.pendingMedia.kind}…`
     if (last.msg.isStreaming && !last.msg.content) return last.msg.thinking ? 'Thinking…' : 'Writing…'
     return firstLine(last.msg.content) || 'Writing…'
   }
@@ -391,17 +393,12 @@ function toggleRun(key: string): void {
               v-if="run.entries.length"
               class="hidden shrink-0 text-[10px] tabular-nums text-ink-faint md:inline"
             >{{ stepsLabel(run) }}</span>
-            <button
+            <IconButton
               v-if="isRunExpanded(run.key) && run.entries.length"
-              class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-theme-700/40 hover:text-theme-200"
-              :title="fullHeightRuns.has(run.key) ? 'Collapse to compact view' : 'Expand to full height'"
+              :icon="fullHeightRuns.has(run.key) ? 'lucide:minimize-2' : 'lucide:maximize-2'"
+              :label="fullHeightRuns.has(run.key) ? 'Collapse to compact view' : 'Expand to full height'"
               @click.stop="toggleFullHeight(run.key)"
-            >
-              <Icon
-                :icon="fullHeightRuns.has(run.key) ? 'lucide:minimize-2' : 'lucide:maximize-2'"
-                class="h-3.5 w-3.5"
-              />
-            </button>
+            />
             <Icon
               icon="lucide:chevron-down"
               class="h-4 w-4 shrink-0 text-ink-faint transition-transform duration-200"

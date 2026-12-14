@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { LLMProviderConfig, ModelListItem, ModelListType } from "../../api/types";
-import CustomSelect, {
-  type SelectOption,
-  type SelectOptionGroup,
-  type SelectSize,
-} from "./CustomSelect.vue";
+import SelectField from "./SelectField.vue";
+import type { SelectOption, SelectOptionGroup } from "./select";
 import { useProviderStore } from "../../stores/provider.store";
 import { api } from "../../api/client";
 import { wsConnected } from "../../api/http";
@@ -46,13 +43,11 @@ const props = withDefaults(
     providerDefaultLabel?: string;
     includeProviderDefault?: boolean;
     placeholder?: string;
-    maxHeight?: string;
-    filterable?: boolean;
-    dropUp?: boolean;
-    align?: "left" | "center" | "right";
-    dropdownWidth?: string;
-    size?: SelectSize;
-    bareTrigger?: boolean;
+    /** Looks like text instead of a field, for toolbars. */
+    bare?: boolean;
+    placement?: "below" | "above";
+    align?: "start" | "center" | "end";
+    disabled?: boolean;
     onlyShowAvailableModels?: boolean;
     /** Omit providers that finished loading without any models of the requested type. */
     hideEmptyProviders?: boolean;
@@ -69,13 +64,9 @@ const props = withDefaults(
     providerDefaultLabel: "Use provider default",
     includeProviderDefault: true,
     placeholder: "Select provider/model…",
-    maxHeight: "max-h-80",
-    filterable: true,
-    dropUp: false,
-    align: "left",
-    dropdownWidth: "w-full",
-    size: "sm",
-    bareTrigger: false,
+    bare: false,
+    placement: "below",
+    align: "start",
     onlyShowAvailableModels: false,
     hideEmptyProviders: false,
     refreshKey: 0,
@@ -159,7 +150,7 @@ function pricingTooltip(model: ModelListItem): string | undefined {
 
 function pricingTagVariant(model: ModelListItem): SelectOption['tagVariant'] {
   const output = (model.outputModalities || []).map((item) => item.toLowerCase());
-  if (output.includes('decisions')) return 'rose';
+  if (output.includes('decisions')) return 'red';
   if (output.includes('transcription')) return 'blue';
   if (output.includes('video')) return 'amber';
   if (output.includes('image')) return 'green';
@@ -277,12 +268,11 @@ function favoriteAction(
   modelType = props.modelType,
 ): Pick<
   SelectOption,
-  "actionIconName" | "actionActiveIconName" | "actionActive" | "actionLabel" | "actionData"
+  "actionIconName" | "actionActive" | "actionLabel" | "actionData"
 > {
   const active = isFavorite(providerId, model, modelType);
   return {
     actionIconName: "lucide:star",
-    actionActiveIconName: "lucide:star",
     actionActive: active,
     actionLabel: active ? "Remove from favorites" : "Add to favorites",
     actionData: { modelType },
@@ -596,6 +586,11 @@ const groups = computed((): SelectOptionGroup[] => {
   ];
 });
 
+function onOpenChange(open: boolean): void {
+  if (open) refreshIncompleteModels();
+  emit("open-change", open);
+}
+
 function onSelectionChange(value: string): void {
   const selection = decode(value);
   emit("update:providerId", selection.providerId);
@@ -605,24 +600,21 @@ function onSelectionChange(value: string): void {
 </script>
 
 <template>
-  <CustomSelect
+  <SelectField
     :model-value="selectedEncoded"
     :groups="groups"
     :placeholder="placeholder"
-    :max-height="maxHeight"
-    :filterable="filterable"
-    :drop-up="dropUp"
-    :align="align"
-    :dropdown-width="dropdownWidth === 'min-w-full' ? 'min-w-full w-96 max-w-[calc(100vw-2rem)]' : dropdownWidth"
-    :size="size"
-    :bare-trigger="bareTrigger"
-    :virtualized="true"
     :selected-label="selectedTriggerLabel"
-    :sticky-group-headers="true"
-    :show-selected-tag="false"
+    :bare="bare"
+    :placement="placement"
+    :align="align"
+    :disabled="disabled"
+    :max-height="384"
+    panel-class="w-96 max-w-[calc(100vw-1rem)]"
+    filterable
+    virtualized
     @update:model-value="onSelectionChange"
     @option-action="toggleFavorite"
-    @open="refreshIncompleteModels"
-    @open-change="emit('open-change', $event)"
+    @open-change="onOpenChange"
   />
 </template>

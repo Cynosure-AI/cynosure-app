@@ -5,6 +5,7 @@ import { useAgentStore } from '../../stores/agent-runtime.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useAgentHealthStore } from '../../stores/agent-health.store'
 import { wsConnected } from '../../api/http'
+import IconButton from '../shared/IconButton.vue'
 import MessageBubble from '../chat/MessageBubble.vue'
 import ToolExecutionCard from '../chat/ToolExecutionCard.vue'
 import PreTurnContextTimeline from '../chat/PreTurnContextTimeline.vue'
@@ -463,6 +464,7 @@ function messageBubbleProps(entry: Extract<TimelineEntry, { type: 'message' }>, 
     thinkingEndedAt: thinkingClock?.endedAt,
     imageDataUrls: msg.imageDataUrls,
     videoDataUrls: msg.videoDataUrls,
+    pendingMedia: msg.pendingMedia,
     audioDataUrls: msg.audioDataUrls,
     fileAttachments: msg.fileAttachments,
     generatedFiles: assistantGeneratedFiles(entry, entries),
@@ -630,7 +632,7 @@ onMounted(() => {
       v-if="props.searchOpen"
       role="search"
       aria-label="Search current chat"
-      class="sticky top-0 z-30 flex justify-center px-3 pt-3 pointer-events-none"
+      class="sticky top-0 z-floating flex justify-center px-3 pt-3 pointer-events-none"
     >
       <div class="pointer-events-auto flex w-full max-w-xl items-center gap-1.5 rounded-xl border border-theme-700 bg-theme-950/95 p-1.5 shadow-xl shadow-black/20 backdrop-blur">
         <Icon
@@ -653,44 +655,26 @@ onMounted(() => {
         >
           {{ searchResultLabel }}
         </span>
-        <button
-          type="button"
-          class="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200 disabled:cursor-default disabled:opacity-30"
+        <IconButton
+          icon="lucide:chevron-up"
+          label="Previous search result"
           title="Previous result"
-          aria-label="Previous search result"
           :disabled="!searchResults.length"
           @click="moveSearchResult(-1)"
-        >
-          <Icon
-            icon="lucide:chevron-up"
-            class="h-3.5 w-3.5"
-          />
-        </button>
-        <button
-          type="button"
-          class="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200 disabled:cursor-default disabled:opacity-30"
+        />
+        <IconButton
+          icon="lucide:chevron-down"
+          label="Next search result"
           title="Next result"
-          aria-label="Next search result"
           :disabled="!searchResults.length"
           @click="moveSearchResult(1)"
-        >
-          <Icon
-            icon="lucide:chevron-down"
-            class="h-3.5 w-3.5"
-          />
-        </button>
-        <button
-          type="button"
-          class="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200"
+        />
+        <IconButton
+          icon="lucide:x"
+          label="Close chat search"
           title="Close search"
-          aria-label="Close chat search"
           @click="closeSearch"
-        >
-          <Icon
-            icon="lucide:x"
-            class="h-3.5 w-3.5"
-          />
-        </button>
+        />
       </div>
     </div>
 

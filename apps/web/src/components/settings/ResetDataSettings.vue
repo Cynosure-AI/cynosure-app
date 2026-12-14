@@ -24,10 +24,10 @@ function showSection(id: string): boolean {
 
     <BaseCard
       v-if="showSection('reset-data')"
-      class="p-5 space-y-4 border-red-500/20"
+      class="p-5 space-y-4 border-status-danger/20"
     >
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-red-500/10 flex items-center justify-center">
+        <div class="w-9 h-9 rounded-lg bg-status-danger/10 flex items-center justify-center">
           <Icon
             icon="lucide:trash-2"
             class="w-5 h-5 text-status-danger"

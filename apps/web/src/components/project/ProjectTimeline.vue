@@ -4,13 +4,14 @@ import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import type { ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTimelineEntry } from '@shared/types'
 import { api } from '../../api/client'
+import BaseButton from '../shared/BaseButton.vue'
 import MemoryInlineDiff from '../memory/MemoryInlineDiff.vue'
 import RichContent from '../shared/RichContent.vue'
-import ModalDialog from '../shared/ModalDialog.vue'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useChatStore } from '../../stores/chat.store'
 import { TASK_COLUMNS } from '../../utils/project-format'
 import { useCynoStore } from '../../stores/cyno.store'
+import { askConfirm } from '../../composables/useConfirm'
 
 const cyno = useCynoStore()
 
@@ -32,7 +33,6 @@ const selectedId = ref<string | null>(null)
 const revision = ref<ProjectBriefRevisionDto | null>(null)
 const segments = ref<ProjectDiffSegment[]>([])
 const mode = ref<ViewMode>('changes')
-const confirmRestore = ref(false)
 const cleanups: Array<() => void> = []
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -85,7 +85,7 @@ function describe(entry: ProjectTimelineEntry): { icon: string; tone: string; te
     case 'brief':
       return {
         icon: entry.source === 'restore' ? 'lucide:history' : 'lucide:file-pen-line',
-        tone: entry.source === 'dream' ? 'text-status-indigo' : 'text-accent-fg',
+        tone: entry.source === 'dream' ? 'text-hue-indigo' : 'text-accent-fg',
         text: entry.source === 'restore' ? `Restored an earlier brief as revision ${entry.revisionNumber}` : entry.source === 'initial' ? 'Original brief' : `Updated the brief (revision ${entry.revisionNumber})`,
       }
     case 'task_created':
@@ -152,9 +152,13 @@ async function loadSelection(): Promise<void> {
 }
 
 async function restore(): Promise<void> {
-  confirmRestore.value = false
   const entry = selected.value
-  if (!entry) return
+  if (!entry || !await askConfirm({
+    title: `Restore revision ${entry.revisionNumber}?`,
+    message: 'It becomes the current brief that every chat and agent in this project starts from. The current brief stays in the history, so you can switch back.',
+    confirmLabel: 'Restore',
+    icon: 'lucide:history',
+  })) return
   await guarded(async () => {
     await api.projects.restoreBriefRevision(props.project.id, entry.id)
     selectedId.value = null
@@ -273,15 +277,15 @@ onBeforeUnmount(() => {
         </ol>
       </div>
 
-      <button
+      <BaseButton
         v-if="hasMore"
-        type="button"
-        class="w-full rounded-lg border border-theme-800 py-2 text-xs text-ink-muted hover:bg-theme-800 hover:text-theme-200 disabled:opacity-50"
+        size="sm"
+        class="w-full"
         :disabled="loading"
         @click="load(false)"
       >
         Load older
-      </button>
+      </BaseButton>
     </section>
 
     <section
@@ -307,18 +311,14 @@ onBeforeUnmount(() => {
               {{ actor(selected) }} · {{ new Date(selected.createdAt).toLocaleString() }}
             </p>
           </div>
-          <button
+          <BaseButton
             v-if="!selected.isCurrent"
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-theme-700 px-3 py-1.5 text-xs text-theme-300 hover:bg-theme-800"
-            @click="confirmRestore = true"
+            size="sm"
+            icon="lucide:history"
+            @click="restore"
           >
-            <Icon
-              icon="lucide:history"
-              class="h-3.5 w-3.5"
-            />
             Restore this version
-          </button>
+          </BaseButton>
         </div>
 
         <div
@@ -374,32 +374,5 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </section>
-
-    <ModalDialog
-      :show="confirmRestore"
-      title="Restore this brief?"
-      icon="lucide:history"
-      @close="confirmRestore = false"
-    >
-      <p class="text-sm text-theme-300">
-        Revision {{ selected?.revisionNumber }} becomes the current brief that every chat and agent in this project starts from. The current brief stays in the history, so you can switch back.
-      </p>
-      <template #actions>
-        <button
-          type="button"
-          class="rounded-lg px-3 py-2 text-sm text-theme-300 hover:bg-theme-800"
-          @click="confirmRestore = false"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          class="rounded-lg accent-action bg-accent-500 px-3 py-2 text-sm font-semibold text-accent-on hover:bg-accent-400"
-          @click="restore"
-        >
-          Restore
-        </button>
-      </template>
-    </ModalDialog>
   </div>
 </template>

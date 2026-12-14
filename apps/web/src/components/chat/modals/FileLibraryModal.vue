@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { api } from '../../../api/client'
 import type { ActivityMediaItem, ActivityItem, ConversationUpload } from '../../../api/types'
+import TextField from '../../shared/TextField.vue'
+import BaseButton from '../../shared/BaseButton.vue'
 import ModalDialog from '../../shared/ModalDialog.vue'
 import TabBar, { type TabDef } from '../../shared/TabBar.vue'
 
@@ -183,23 +185,17 @@ watch(query, () => {
         @update:model-value="selectTab"
       />
 
-      <label class="relative block shrink-0">
-        <span class="sr-only">Filter {{ activeTab }}</span>
-        <Icon
-          icon="lucide:search"
-          class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-        />
-        <input
-          v-model="query"
-          type="search"
-          :placeholder="activeTab === 'attachments' ? 'Filter uploaded files…' : 'Filter generated files…'"
-          class="w-full rounded-lg border border-theme-700 bg-theme-800 py-2.5 pl-9 pr-3 text-sm text-theme-100 outline-none placeholder:text-ink-muted focus:border-accent-500"
-        >
-      </label>
+      <TextField
+        v-model="query"
+        type="search"
+        :placeholder="activeTab === 'attachments' ? 'Filter uploaded files…' : 'Filter generated files…'"
+        :aria-label="`Filter ${activeTab}`"
+        class="shrink-0"
+      />
 
       <div
         v-if="error"
-        class="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300"
+        class="flex items-center gap-2 rounded-lg border border-status-danger/30 bg-status-danger/10 px-3 py-2 text-sm text-status-danger"
       >
         <Icon
           icon="lucide:circle-alert"
@@ -359,43 +355,36 @@ watch(query, () => {
           </button>
         </div>
 
-        <button
+        <BaseButton
           v-if="hasMore"
-          type="button"
-          class="mx-auto mt-4 flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-ink-secondary hover:bg-theme-800 hover:text-theme-200 disabled:opacity-50"
+          variant="ghost"
+          size="sm"
+          :loading="loading"
+          class="mx-auto mt-4"
           :disabled="loading"
           @click="loadEntries(false)"
         >
-          <Icon
-            v-if="loading"
-            icon="lucide:loader-circle"
-            class="h-3.5 w-3.5 animate-spin"
-          /> Load more
-        </button>
+          Load more
+        </BaseButton>
       </div>
 
       <div class="flex shrink-0 items-center justify-between border-t border-theme-800 pt-4">
         <span class="text-xs text-ink-muted">{{ selectedCount }} selected</span>
         <div class="flex gap-2">
-          <button
-            type="button"
-            class="rounded-lg px-3 py-2 text-sm text-theme-300 hover:bg-theme-800"
+          <BaseButton
+            variant="ghost"
             @click="emit('close')"
           >
             Cancel
-          </button>
-          <button
-            type="button"
-            class="flex items-center gap-2 rounded-lg accent-action bg-accent-500 px-4 py-2 text-sm font-medium text-accent-on hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+          </BaseButton>
+          <BaseButton
+            variant="primary"
+            :loading="adding"
             :disabled="!selectedCount || adding"
             @click="addSelected"
           >
-            <Icon
-              v-if="adding"
-              icon="lucide:loader-circle"
-              class="h-4 w-4 animate-spin"
-            /> Add {{ selectedCount ? `(${selectedCount})` : '' }}
-          </button>
+            Add {{ selectedCount ? `(${selectedCount})` : '' }}
+          </BaseButton>
         </div>
       </div>
     </div>

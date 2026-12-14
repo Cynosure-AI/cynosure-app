@@ -1,0 +1,4 @@
+/* Monochrome: the logo loses its color too. */
+[data-theme="monochrome"] img[src*="cynosure-logo"] {
+  filter: grayscale(1) brightness(1.75);
+}

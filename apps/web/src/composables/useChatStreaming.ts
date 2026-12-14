@@ -1,6 +1,6 @@
 import { reactive, ref, type Ref } from 'vue'
 import { api } from '../api/client'
-import type { MessageToolCall } from '@shared/types'
+import type { MessageToolCall, PendingMedia } from '@shared/types'
 import type { DisplayMessage } from '../stores/chat.store'
 
 export interface TokenUsage {
@@ -19,6 +19,7 @@ interface StreamBuffer {
     thinking: string
     images: string[]
     videos: string[]
+    pendingMedia?: PendingMedia
     active: boolean
     agentId?: string
     agentName?: string
@@ -56,6 +57,8 @@ export interface StreamDelta extends StreamIdentity {
     thinking?: string
     images?: string[]
     videos?: string[]
+    /** The stream started on an image or video; the next media it adds fulfils it. */
+    pendingMedia?: PendingMedia
 }
 
 type Usage = { promptTokens: number; completionTokens: number; totalTokens: number }
@@ -219,6 +222,7 @@ export function useChatStreaming(
             thinking: buf.thinking || undefined,
             imageDataUrls: buf.images.length ? [...buf.images] : undefined,
             videoDataUrls: buf.videos.length ? [...buf.videos] : undefined,
+            pendingMedia: buf.pendingMedia,
             agentId: buf.agentId,
             agentName: buf.agentName,
             agentIconUrl: buf.agentIconUrl,
@@ -241,6 +245,7 @@ export function useChatStreaming(
         msg.maAgentName = buf.maAgentName
         msg.maInvocationId = buf.maInvocationId
         msg.isStreaming = true
+        msg.pendingMedia = buf.pendingMedia
         appendUniqueImages(msg, buf.images)
         appendUniqueVideos(msg, buf.videos)
     }
@@ -421,6 +426,8 @@ export function useChatStreaming(
         if (data.thinking) buf.thinking += data.thinking
         buf.images = withUnique(buf.images, data.images) ?? []
         buf.videos = withUnique(buf.videos, data.videos) ?? []
+        if (data.pendingMedia) buf.pendingMedia = data.pendingMedia
+        else if (data.images?.length || data.videos?.length) buf.pendingMedia = undefined
 
         const msg = liveMessageFor(scope, data.conversationId, data.streamId)
         if (!msg) return
@@ -428,6 +435,7 @@ export function useChatStreaming(
         if (data.thinking) msg.thinking = buf.thinking
         if (data.images) appendUniqueImages(msg, data.images)
         if (data.videos) appendUniqueVideos(msg, data.videos)
+        msg.pendingMedia = buf.pendingMedia
     }
 
     function handleStreamReset(data: { streamId: string; conversationId: string; sequence?: number; createdAt?: number }): void {
@@ -438,6 +446,7 @@ export function useChatStreaming(
             buf.thinking = ''
             buf.images = []
             buf.videos = []
+            buf.pendingMedia = undefined
             buf.createdAt = data.createdAt ?? Date.now()
             buf.sequence = data.sequence
             buf.persistedMessageId = undefined
@@ -458,6 +467,7 @@ export function useChatStreaming(
             // after tool-group and sub-agent entries that appeared
             // during tool execution (they have earlier timestamps).
             streamMsg.content = ''
+            streamMsg.pendingMedia = undefined
             streamMsg.createdAt = buf.createdAt
             streamMsg.sequence = buf.sequence
             return
@@ -475,6 +485,7 @@ export function useChatStreaming(
             buf.thinking = ''
             buf.images = []
             buf.videos = []
+            buf.pendingMedia = undefined
         }
         if (data.conversationId !== activeConversationId.value) return
         const streamMsg = findStreamingMsg(data.streamId)

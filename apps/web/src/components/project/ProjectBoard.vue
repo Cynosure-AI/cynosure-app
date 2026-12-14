@@ -2,10 +2,20 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { ProjectDto, ProjectTaskDto, ProjectTaskStatus } from '@shared/types'
+import FormField from '../shared/FormField.vue'
+import SelectField from '../shared/SelectField.vue'
+import SelectionBar from '../shared/SelectionBar.vue'
+import SelectionCheckbox from '../shared/SelectionCheckbox.vue'
+import TextAreaField from '../shared/TextAreaField.vue'
+import TextField from '../shared/TextField.vue'
+import BaseButton from '../shared/BaseButton.vue'
+import IconButton from '../shared/IconButton.vue'
 import ModalDialog from '../shared/ModalDialog.vue'
+import RichContent from '../shared/RichContent.vue'
 import AgentSelect from '../shared/AgentSelect.vue'
 import ProjectTaskWorkLog from './ProjectTaskWorkLog.vue'
 import ProjectTaskAttachments from './ProjectTaskAttachments.vue'
+import { contextMenuAnchor } from '../shared/popover'
 import ProjectTaskContextMenu, { type TaskContextMenu } from './ProjectTaskContextMenu.vue'
 import { api } from '../../api/client'
 import { useProjectsStore } from '../../stores/projects.store'
@@ -13,6 +23,8 @@ import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useAgentStore } from '../../stores/agent-runtime.store'
 import { TASK_COLUMNS, formatRelativeTime } from '../../utils/project-format'
 import { taskDraft, useProjectChat } from '../../composables/useProjectChat'
+import { askConfirm } from '../../composables/useConfirm'
+import { useSelection } from '../../composables/useSelection'
 
 const props = defineProps<{ project: ProjectDto }>()
 
@@ -30,31 +42,27 @@ const draggingId = ref<string | null>(null)
 const dropStatus = ref<ProjectTaskStatus | null>(null)
 const dropBeforeId = ref<string | null>(null)
 const showAllDone = ref(false)
-/** Last task toggled by hand; shift+click selects the range from here. */
-const selectionAnchorId = ref<string | null>(null)
 const editing = ref<(ProjectTaskDto & { assignee: string }) | null>(null)
+/** Notes open rendered; the text itself only shows while it is being changed. */
+const editingNotes = ref(false)
 const contextMenu = ref<TaskContextMenu | null>(null)
 let progressRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let stopPlanningListener: (() => void) | null = null
 
 const tasks = computed(() => projectsStore.tasksByProject[props.project.id] ?? [])
-const selectedIds = computed(() => projectsStore.selectedTaskIdsByProject[props.project.id] ?? [])
-const selectedTasks = computed(() => tasks.value.filter((task) => selectedIds.value.includes(task.id)))
-const bulkSelectMode = computed(() => selectedTasks.value.length > 0)
 const visibleIds = computed(() => columns.value.flatMap((column) => column.tasks.map((task) => task.id)))
-const allVisibleSelected = computed(() => visibleIds.value.length > 0 && visibleIds.value.every((id) => selectedIds.value.includes(id)))
+const selection = useSelection(() => visibleIds.value, computed({
+  get: () => projectsStore.selectedTaskIdsByProject[props.project.id] ?? [],
+  set: (ids) => projectsStore.setSelectedTasks(props.project.id, ids),
+}))
+const selectedTasks = computed(() => tasks.value.filter((task) => selection.isSelected(task.id)))
+const bulkSelectMode = computed(() => selectedTasks.value.length > 0)
 
-function selectVisible(): void {
-  projectsStore.setSelectedTasks(props.project.id, allVisibleSelected.value
-    ? selectedIds.value.filter((id) => !visibleIds.value.includes(id))
-    : [...selectedIds.value, ...visibleIds.value])
-}
-
-function onMoveSelected(event: Event): void {
-  const select = event.target as HTMLSelectElement
-  moveSelected(select.value as ProjectTaskStatus)
-  select.value = ''
-}
+const statusOptions = TASK_COLUMNS.map(({ status, label }) => ({ value: status, label }))
+const assigneeOptions = computed(() => [
+  { value: '', label: 'Project default' },
+  ...agentDefs.agents.map(agent => ({ value: agent.id, label: agent.name })),
+])
 
 function moveSelected(status: ProjectTaskStatus): void {
   const projectId = props.project.id
@@ -62,12 +70,6 @@ function moveSelected(status: ProjectTaskStatus): void {
   void run(async () => {
     for (const task of selection) if (task.status !== status) await projectsStore.updateTask(projectId, task.id, { status })
   })
-}
-
-function onAssignSelected(event: Event): void {
-  const select = event.target as HTMLSelectElement
-  assignSelected(select.value || null)
-  select.selectedIndex = 0
 }
 
 function assignSelected(assigneeAgentId: string | null): void {
@@ -83,8 +85,15 @@ function assignSelected(assigneeAgentId: string | null): void {
 function deleteSelected(): void {
   const projectId = props.project.id
   const selection = [...selectedTasks.value]
-  void run(async () => {
-    for (const task of selection) await projectsStore.removeTask(projectId, task.id)
+  if (selection.length === 1) return deleteTask(selection[0])
+  void askConfirm({
+    title: `Delete ${selection.length} tasks?`,
+    message: 'The tasks are deleted with their notes and attachments. This cannot be undone.',
+    confirmLabel: 'Delete tasks',
+    tone: 'danger',
+    action: async () => {
+      for (const task of selection) await projectsStore.removeTask(projectId, task.id)
+    },
   })
 }
 
@@ -185,39 +194,19 @@ function moveTask(task: ProjectTaskDto, status: ProjectTaskStatus): void {
 
 function openEditor(task: ProjectTaskDto): void {
   editing.value = { ...task, assignee: task.assigneeAgentId ?? '' }
+  editingNotes.value = !task.notes.trim()
+}
+
+/** Notes on a card open the editor like the title does, but their links still work. */
+function onNotesClick(task: ProjectTaskDto, event: MouseEvent): void {
+  if (!(event.target as HTMLElement).closest('a')) openEditor(task)
 }
 
 function onCardClick(task: ProjectTaskDto, event: MouseEvent): void {
-  if (!(bulkSelectMode.value || event.shiftKey) || (event.target as HTMLElement).matches('input[type="checkbox"]')) return
+  if (!(bulkSelectMode.value || event.shiftKey) || (event.target as HTMLElement).closest('[data-task-checkbox]')) return
   event.preventDefault()
   event.stopPropagation()
-  selectTask(task, event.shiftKey)
-}
-
-// `change` carries no modifier keys, so remember them from the click that caused it.
-let checkboxShiftKey = false
-function onCheckboxClick(event: MouseEvent): void {
-  event.stopPropagation()
-  checkboxShiftKey = event.shiftKey
-}
-
-function onCheckboxChange(task: ProjectTaskDto): void {
-  selectTask(task, checkboxShiftKey)
-  checkboxShiftKey = false
-}
-
-/** Toggle one task, or with `range` select every visible task between the anchor and it. */
-function selectTask(task: ProjectTaskDto, range: boolean): void {
-  const ids = visibleIds.value
-  const from = selectionAnchorId.value ? ids.indexOf(selectionAnchorId.value) : -1
-  const to = ids.indexOf(task.id)
-  if (range && from !== -1 && to !== -1) {
-    const [start, end] = from < to ? [from, to] : [to, from]
-    projectsStore.setSelectedTasks(props.project.id, [...selectedIds.value, ...ids.slice(start, end + 1)])
-  } else {
-    projectsStore.toggleTaskSelection(props.project.id, task.id)
-  }
-  selectionAnchorId.value = task.id
+  selection.toggle(task.id, event.shiftKey)
 }
 
 function onCardMouseDown(event: MouseEvent): void {
@@ -237,15 +226,14 @@ function saveEditor(): void {
   }))
 }
 
-function deleteEditing(): void {
-  const task = editing.value
-  if (!task) return
-  editing.value = null
-  deleteTask(task)
-}
-
 function deleteTask(task: ProjectTaskDto): void {
-  void run(() => projectsStore.removeTask(props.project.id, task.id))
+  void askConfirm({
+    title: `Delete “${task.title}”?`,
+    message: 'The task is deleted with its notes and attachments. This cannot be undone.',
+    confirmLabel: 'Delete task',
+    tone: 'danger',
+    action: () => projectsStore.removeTask(props.project.id, task.id),
+  }).then((deleted) => { if (deleted && editing.value?.id === task.id) editing.value = null })
 }
 
 function assignTask(task: ProjectTaskDto, assigneeAgentId: string | null): void {
@@ -254,14 +242,7 @@ function assignTask(task: ProjectTaskDto, assigneeAgentId: string | null): void 
 }
 
 function openContextMenu(task: ProjectTaskDto, event: MouseEvent): void {
-  // The context-menu key reports no pointer position; open at the card instead.
-  const fromKeyboard = event.clientX === 0 && event.clientY === 0
-  const card = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  contextMenu.value = {
-    task,
-    x: fromKeyboard ? card.left + 12 : event.clientX,
-    y: fromKeyboard ? card.top + 12 : event.clientY,
-  }
+  contextMenu.value = { task, anchor: contextMenuAnchor(event) }
 }
 
 function startTaskChat(task: ProjectTaskDto & { assignee?: string }): void {
@@ -287,8 +268,10 @@ function agentIconUrl(agentId: string | null): string | null {
 function notesPreview(task: ProjectTaskDto): string {
   const notes = task.notes.trim()
   const title = task.title.trim()
-  if (!notes.toLowerCase().startsWith(title.toLowerCase())) return notes
-  return notes.slice(title.length).replace(/^[\s.:;,–—-]+/, '')
+  const text = notes.replace(/^#{1,6}[ \t]+/, '')
+  if (!text.toLowerCase().startsWith(title.toLowerCase())) return notes
+  // Only the rest of that line: a dash on the next one starts a list.
+  return text.slice(title.length).replace(/^[ \t.:;,–—-]+/, '').trim()
 }
 
 function runState(task: ProjectTaskDto): 'running' | 'awaiting' | null {
@@ -351,100 +334,22 @@ onBeforeUnmount(() => {
       class="mb-4 flex max-w-2xl gap-2"
       @submit.prevent="addTask"
     >
-      <input
+      <TextField
         v-model="newTitle"
-        type="text"
         maxlength="200"
         aria-label="New task title"
         placeholder="Add a task to To do…"
-        class="min-w-0 flex-1 rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 text-sm text-theme-200 placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent-500"
-      >
-      <button
+        class="flex-1"
+      />
+      <BaseButton
         type="submit"
-        class="inline-flex items-center gap-1.5 rounded-lg accent-action bg-accent-500 px-3 py-2 text-sm font-semibold text-accent-on hover:bg-accent-400 disabled:opacity-50"
+        variant="primary"
+        icon="lucide:plus"
         :disabled="!newTitle.trim()"
       >
-        <Icon
-          icon="lucide:plus"
-          class="h-4 w-4"
-        />
         Add
-      </button>
+      </BaseButton>
     </form>
-
-    <div
-      class="mb-3 flex flex-wrap items-center gap-3 text-sm text-ink-secondary"
-      role="group"
-      aria-label="Task selection"
-    >
-      <label class="inline-flex items-center gap-2">
-        <input
-          type="checkbox"
-          :checked="allVisibleSelected"
-          :indeterminate="!allVisibleSelected && visibleIds.some((id) => selectedIds.includes(id))"
-          @change="selectVisible"
-        >
-        Select visible tasks
-      </label>
-      <template v-if="selectedTasks.length">
-        <span role="status">{{ selectedTasks.length }} selected</span>
-        <select
-          aria-label="Move selected tasks"
-          class="rounded border border-theme-700 bg-theme-900 px-2 py-1"
-          :value="''"
-          @change="onMoveSelected"
-        >
-          <option
-            disabled
-            value=""
-          >
-            Move to…
-          </option>
-          <option
-            v-for="column in TASK_COLUMNS"
-            :key="column.status"
-            :value="column.status"
-          >
-            {{ column.label }}
-          </option>
-        </select>
-        <select
-          aria-label="Assign selected tasks"
-          class="rounded border border-theme-700 bg-theme-900 px-2 py-1"
-          @change="onAssignSelected"
-        >
-          <option
-            disabled
-            selected
-          >
-            Assign agent…
-          </option>
-          <option value="">
-            Project default
-          </option>
-          <option
-            v-for="agent in agentDefs.agents"
-            :key="agent.id"
-            :value="agent.id"
-          >
-            {{ agent.name }}
-          </option>
-        </select>
-        <button
-          type="button"
-          class="text-status-danger"
-          @click="deleteSelected"
-        >
-          Delete selected
-        </button>
-        <button
-          type="button"
-          @click="projectsStore.setSelectedTasks(project.id, [])"
-        >
-          Clear selection
-        </button>
-      </template>
-    </div>
 
     <p
       v-if="error"
@@ -491,7 +396,7 @@ onBeforeUnmount(() => {
             class="group relative flex rounded-lg border border-theme-700 bg-theme-800 shadow-sm transition hover:border-theme-600"
             :class="{
               'opacity-40': draggingId === task.id,
-              'ring-2 ring-accent-500': selectedIds.includes(task.id),
+              'ring-2 ring-accent-500': selection.isSelected(task.id),
               'cursor-pointer': bulkSelectMode,
               'cursor-grab active:cursor-grabbing': !bulkSelectMode,
               'before:absolute before:inset-x-0 before:-top-1.25 before:h-0.5 before:rounded-full before:bg-accent-500': showsDropMarker(column.status, task.id),
@@ -504,15 +409,13 @@ onBeforeUnmount(() => {
             @dragover.prevent.stop="onDragOver(column.status, task)"
             @drop.prevent.stop="onDrop(column.status, task)"
           >
-            <input
-              type="checkbox"
-              class="ml-2 mt-3 h-4 w-4 shrink-0 accent-accent-500 transition-opacity"
-              :class="{ 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100': !bulkSelectMode }"
-              :aria-label="`Select ${task.title}`"
-              :checked="selectedIds.includes(task.id)"
-              @click="onCheckboxClick"
-              @change="onCheckboxChange(task)"
-            >
+            <SelectionCheckbox
+              class="ml-1! mt-2! self-start"
+              data-task-checkbox
+              :label="`Select ${task.title}`"
+              :checked="selection.isSelected(task.id)"
+              @toggle="selection.toggle(task.id, $event)"
+            />
             <!-- Main task content -->
             <div class="min-w-0 flex-1 p-2.5">
               <button
@@ -524,12 +427,17 @@ onBeforeUnmount(() => {
                   class="block text-sm text-theme-200"
                   :class="{ 'text-ink-muted line-through': task.status === 'done' }"
                 >{{ task.title }}</span>
-                <span
-                  v-if="notesPreview(task)"
-                  class="mt-1 line-clamp-2 text-xs [overflow-wrap:anywhere]"
-                  :class="task.status === 'done' ? 'text-ink-faint' : 'text-ink-muted'"
-                >{{ notesPreview(task) }}</span>
               </button>
+              <RichContent
+                v-if="notesPreview(task)"
+                :content="notesPreview(task)"
+                markdown
+                tone="muted"
+                class="task-notes mt-1 line-clamp-4 max-h-24 overflow-hidden! text-xs"
+                :class="{ 'opacity-80': task.status === 'done' }"
+                data-testid="task-notes"
+                @click="onNotesClick(task, $event)"
+              />
 
               <a
                 v-if="task.imageAttachmentId"
@@ -659,18 +567,16 @@ onBeforeUnmount(() => {
           </li>
 
           <li v-if="column.status === 'done' && column.total > DONE_PREVIEW_COUNT">
-            <button
-              type="button"
-              class="flex w-full items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs text-ink-muted hover:bg-theme-800 hover:text-theme-200"
+            <BaseButton
+              variant="ghost"
+              size="sm"
+              :icon="showAllDone ? 'lucide:chevron-up' : 'lucide:chevron-down'"
+              class="w-full"
               :aria-expanded="showAllDone"
               @click="showAllDone = !showAllDone"
             >
-              <Icon
-                :icon="showAllDone ? 'lucide:chevron-up' : 'lucide:chevron-down'"
-                class="h-3.5 w-3.5"
-              />
               {{ showAllDone ? 'Show fewer' : `+${column.hidden} more` }}
-            </button>
+            </BaseButton>
           </li>
 
           <!-- Dropping below the last card puts the task at the end. -->
@@ -688,6 +594,41 @@ onBeforeUnmount(() => {
         </ul>
       </section>
     </div>
+
+    <SelectionBar
+      :count="selectedTasks.length"
+      :total="visibleIds.length"
+      @select-all="selection.selectAll"
+      @clear="selection.clear"
+    >
+      <SelectField
+        :options="statusOptions"
+        placeholder="Move to…"
+        aria-label="Move selected tasks"
+        size="sm"
+        placement="above"
+        class="w-32 shrink-0"
+        @update:model-value="moveSelected"
+      />
+      <SelectField
+        :options="assigneeOptions"
+        placeholder="Assign agent…"
+        aria-label="Assign selected tasks"
+        size="sm"
+        placement="above"
+        class="ml-1 w-40 shrink-0"
+        @update:model-value="assignSelected($event || null)"
+      />
+      <BaseButton
+        variant="danger-soft"
+        size="sm"
+        icon="lucide:trash-2"
+        class="shrink-0"
+        @click="deleteSelected"
+      >
+        Delete
+      </BaseButton>
+    </SelectionBar>
 
     <ProjectTaskContextMenu
       :menu="contextMenu"
@@ -707,17 +648,11 @@ onBeforeUnmount(() => {
       @close="editing = null"
     >
       <template #header-actions>
-        <button
-          type="button"
-          class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition hover:bg-theme-800 hover:text-theme-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
-          aria-label="Close task editor"
+        <IconButton
+          icon="lucide:x"
+          label="Close task editor"
           @click="editing = null"
-        >
-          <Icon
-            icon="lucide:x"
-            class="h-4 w-4"
-          />
-        </button>
+        />
       </template>
       <form
         v-if="editing"
@@ -725,44 +660,56 @@ onBeforeUnmount(() => {
         class="min-w-0 space-y-5 pr-1"
         @submit.prevent="saveEditor"
       >
-        <div class="space-y-2 border-b border-theme-800 pb-5">
-          <label
-            for="task-title"
-            class="block text-xs font-medium text-ink-secondary"
-          >Title</label>
-          <textarea
-            id="task-title"
+        <FormField
+          label="Title"
+          :hint="editingMeta"
+          class="border-b border-theme-800 pb-5"
+        >
+          <TextAreaField
             v-model="editing.title"
-            rows="2"
+            grow
             maxlength="200"
             required
-            class="block min-h-12 w-full resize-none rounded-lg border border-theme-800 bg-theme-950/30 px-3 py-2.5 text-lg font-medium leading-relaxed text-theme-100 [field-sizing:content] focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+            class="text-lg font-medium"
           />
-          <p class="text-xs leading-5 text-ink-muted">
-            {{ editingMeta }}
-          </p>
-        </div>
+        </FormField>
         <div class="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(0,1fr)_15rem] lg:grid-cols-[minmax(0,1fr)_17rem]">
-          <div class="min-w-0">
-            <label
-              for="task-notes"
-              class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-secondary"
+          <FormField
+            label="Notes"
+            class="min-w-0"
+          >
+            <template
+              v-if="editing.notes.trim()"
+              #label-end
             >
-              <Icon
-                icon="lucide:align-left"
-                class="h-4 w-4"
+              <BaseButton
+                variant="ghost"
+                size="sm"
+                :icon="editingNotes ? 'lucide:eye' : 'lucide:pencil'"
+                @click="editingNotes = !editingNotes"
+              >
+                {{ editingNotes ? 'Preview' : 'Edit notes' }}
+              </BaseButton>
+            </template>
+            <div
+              v-if="!editingNotes"
+              class="max-h-[50vh] min-h-48 overflow-y-auto rounded-lg border border-theme-800 bg-theme-950/30 px-4 py-3"
+            >
+              <RichContent
+                :content="editing.notes"
+                markdown
+                class="text-sm"
               />
-              Notes
-            </label>
-            <textarea
-              id="task-notes"
+            </div>
+            <TextAreaField
+              v-else
               v-model="editing.notes"
               rows="12"
               maxlength="4000"
-              placeholder="Context an agent needs to do this without the original chat"
-              class="block min-h-48 max-h-[50vh] w-full resize-y rounded-xl border border-theme-700 bg-theme-950/30 px-4 py-3 text-sm leading-relaxed text-theme-200 placeholder:text-ink-faint focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+              placeholder="Context an agent needs to do this without the original chat. Markdown works here."
+              class="max-h-[50vh] min-h-48"
             />
-          </div>
+          </FormField>
           <div class="min-w-0 space-y-5 md:col-start-2 md:row-span-2 md:row-start-1">
             <section
               aria-label="Task details"
@@ -771,39 +718,21 @@ onBeforeUnmount(() => {
               <h4 class="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 Task details
               </h4>
-              <div>
-                <label
-                  for="task-status"
-                  class="mb-2 block text-xs font-medium text-ink-secondary"
-                >Status</label>
-                <select
-                  id="task-status"
+              <FormField label="Status">
+                <SelectField
                   v-model="editing.status"
-                  class="h-9 w-full rounded-lg border border-theme-700 bg-theme-900 px-3 text-sm text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                >
-                  <option
-                    v-for="column in TASK_COLUMNS"
-                    :key="column.status"
-                    :value="column.status"
-                  >
-                    {{ column.label }}
-                  </option>
-                </select>
-              </div>
-              <fieldset class="min-w-0">
-                <legend class="mb-2 text-xs font-medium text-ink-secondary">
-                  Assigned agent
-                </legend>
+                  :options="statusOptions"
+                />
+              </FormField>
+              <FormField label="Assigned agent">
                 <AgentSelect
                   v-model="editing.assignee"
                   :agents="agentDefs.agents"
                   include-default
                   default-label="Project default"
                   agents-group-label="Agents"
-                  max-height="max-h-48"
-                  size="sm"
                 />
-              </fieldset>
+              </FormField>
             </section>
             <ProjectTaskAttachments
               :project-id="project.id"
@@ -819,47 +748,63 @@ onBeforeUnmount(() => {
       </form>
       <template #actions>
         <div class="flex flex-wrap items-center gap-2 border-t border-theme-800 pt-4">
-          <button
-            type="button"
-            class="mr-auto inline-flex items-center gap-1.5 rounded-lg border border-transparent px-2 py-2 text-sm text-status-danger hover:bg-status-danger/10 sm:px-3"
+          <BaseButton
+            variant="danger-soft"
+            icon="lucide:trash-2"
+            class="mr-auto"
             aria-label="Delete task"
             title="Delete task"
-            @click="deleteEditing"
+            @click="deleteTask(editing!)"
           >
-            <Icon
-              icon="lucide:trash-2"
-              class="h-3.5 w-3.5"
-            />
             <span class="hidden sm:inline">Delete</span>
-          </button>
-          <button
-            type="button"
-            class="hidden rounded-lg px-3 py-2 text-sm text-ink-secondary transition hover:bg-theme-800 hover:text-theme-100 sm:inline-flex"
+          </BaseButton>
+          <BaseButton
+            variant="ghost"
+            class="max-sm:hidden"
             @click="editing = null"
           >
             Cancel
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
             v-if="editing && editing.status !== 'done'"
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-theme-700 px-3 py-2 text-sm text-theme-300 hover:bg-theme-800"
+            icon="lucide:play"
             @click="editing && startTaskChat(editing)"
           >
-            <Icon
-              icon="lucide:play"
-              class="h-3.5 w-3.5"
-            />
             Start chat
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
             type="submit"
+            variant="primary"
             form="edit-task-form"
-            class="rounded-lg border border-transparent accent-action bg-accent-500 px-3 py-2 text-sm font-semibold text-accent-on hover:bg-accent-400"
           >
             Save
-          </button>
+          </BaseButton>
         </div>
       </template>
     </ModalDialog>
   </div>
 </template>
+
+<style scoped>
+/* Notes on a card keep their formatting at the size of the card's small text. */
+.task-notes :deep(:is(h1, h2, h3, h4, h5, h6)) {
+  margin: 0.25rem 0 0;
+  color: inherit;
+  font-size: inherit;
+  font-style: normal;
+  line-height: inherit;
+  text-transform: none;
+}
+.task-notes :deep(:is(p, ul, ol, blockquote, table, pre, .code-block-wrapper)) {
+  margin-block: 0.125rem;
+}
+.task-notes :deep(:is(ul, ol)) {
+  margin-left: 0;
+}
+.task-notes :deep(:is(img, .code-header)) {
+  display: none;
+}
+.task-notes :deep(pre code) {
+  padding: 0.25rem 0.5rem;
+}
+</style>

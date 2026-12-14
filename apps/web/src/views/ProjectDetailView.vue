@@ -2,10 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import TextAreaField from '../components/shared/TextAreaField.vue'
+import BaseButton from '../components/shared/BaseButton.vue'
+import PageHeader from '../components/shared/PageHeader.vue'
+import SaveBar from '../components/shared/SaveBar.vue'
 import TabBar, { type TabDef } from '../components/shared/TabBar.vue'
 import BaseCard from '../components/shared/BaseCard.vue'
 import HoverTooltip from '../components/shared/HoverTooltip.vue'
-import ModalDialog from '../components/shared/ModalDialog.vue'
 import ProjectBoard from '../components/project/ProjectBoard.vue'
 import ProjectTimeline from '../components/project/ProjectTimeline.vue'
 import ProjectMemoryTab from '../components/project/ProjectMemoryTab.vue'
@@ -23,6 +26,8 @@ import { useProjectChat } from '../composables/useProjectChat'
 import { formatRelativeTime } from '../utils/project-format'
 import { cronToHuman } from '../utils/cron-helpers'
 import { useCynoStore } from '../stores/cyno.store'
+import { useDeleteProject } from '../composables/useDeleteProject'
+import { useUnsavedChanges } from '../composables/useUnsavedChanges'
 
 const cyno = useCynoStore()
 
@@ -38,7 +43,12 @@ const { startProjectChat } = useProjectChat()
 
 const projectId = computed(() => route.params.id as string)
 const project = computed(() => projectsStore.get(projectId.value))
-const activeTab = ref<ProjectTab>(tabFromQuery())
+/** The address decides which tab is open, so anything unsaved in a tab can hold on to it. */
+const activeTab = computed<ProjectTab>({
+  get: tabFromQuery,
+  // The open memory subfolder only means something on the Memory tab.
+  set: (tab) => void router.replace({ query: { ...route.query, tab: tab === 'overview' ? undefined : tab, folder: tab === 'memories' ? route.query.folder : undefined } }),
+})
 const conversations = ref<ConversationRow[]>([])
 const cronJobs = ref<CronJob[]>([])
 const editingBrief = ref(false)
@@ -46,10 +56,12 @@ const briefDraft = ref('')
 /** The brief the draft started from, so a save cannot overwrite an agent's newer version unseen. */
 const briefBase = ref('')
 const settingsDraft = ref<ProjectDraft | null>(null)
-const settingsSaved = ref(false)
+/** The settings the draft started from. Only differences are saved, so changes made elsewhere survive. */
+const settingsBase = ref<ProjectDraft | null>(null)
+const settingsDirty = computed(() => JSON.stringify(settingsDraft.value) !== JSON.stringify(settingsBase.value))
+const briefDirty = computed(() => editingBrief.value && briefDraft.value !== briefBase.value)
 const saving = ref(false)
 const error = ref('')
-const confirmDelete = ref(false)
 
 const memoryFolder = computed(() => chatStore.memoryFolders.find((folder) => folder.id === project.value?.memoryFolderId))
 const memoryFileCount = computed(() => (memoryFolder.value?.fileCount ?? 0) + (memoryFolder.value?.descendantFileCount ?? 0))
@@ -58,10 +70,10 @@ const tabs = computed<TabDef<ProjectTab>[]>(() => [
   { value: 'overview', label: 'Overview', icon: 'lucide:layout-dashboard' },
   { value: 'board', label: 'Board', icon: 'lucide:square-kanban', badge: project.value?.openTaskCount || undefined, badgeTitle: `${project.value?.openTaskCount ?? 0} open tasks` },
   { value: 'chats', label: 'Chats', icon: 'lucide:message-square', badge: project.value?.conversationCount || undefined },
-  { value: 'memories', label: 'Memories', icon: 'lucide:brain', badge: memoryFolder.value ? memoryFileCount.value || undefined : undefined, badgeTitle: `${memoryFileCount.value} memory files` },
+  { value: 'memories', label: 'Memory', icon: 'lucide:brain', badge: memoryFolder.value ? memoryFileCount.value || undefined : undefined, badgeTitle: `${memoryFileCount.value} memory files` },
   ...(project.value?.rootPath ? [{ value: 'folder' as const, label: 'Folder', icon: 'lucide:folder-code' }] : []),
   { value: 'timeline', label: 'Timeline', icon: 'lucide:history' },
-  { value: 'settings', label: 'Settings', icon: 'lucide:settings' },
+  { value: 'settings', label: 'Settings', icon: 'lucide:settings', warning: settingsDirty.value ? 'Unsaved changes' : undefined },
 ])
 
 function tabFromQuery(): ProjectTab {
@@ -96,7 +108,6 @@ function toDraft(): ProjectDraft | null {
 async function guarded(action: () => Promise<unknown>): Promise<boolean> {
   saving.value = true
   error.value = ''
-  settingsSaved.value = false
   try {
     await action()
     return true
@@ -142,28 +153,55 @@ async function saveBrief(): Promise<void> {
   briefBase.value = project.value?.brief ?? briefBase.value
 }
 
+function resetSettings(): void {
+  settingsDraft.value = toDraft()
+  settingsBase.value = toDraft()
+  error.value = ''
+}
+
 async function saveSettings(): Promise<void> {
   const draft = settingsDraft.value
-  if (!draft?.name.trim()) return
-  settingsSaved.value = await guarded(() => projectsStore.update(projectId.value, {
+  const base = settingsBase.value
+  if (!draft?.name.trim() || !base || !settingsDirty.value || saving.value) return
+  const values = {
     name: draft.name.trim(),
     description: draft.description,
     instructions: draft.instructions,
     rootPath: draft.rootPath,
     defaultAgentId: draft.defaultAgentId || null,
     memoryFolderId: draft.memoryFolderId || null,
+    createMemoryFolder: draft.createMemoryFolder,
     color: draft.color,
     icon: draft.icon,
-  }))
+  }
+  const changed = Object.fromEntries(Object.entries(values)
+    .filter(([field]) => draft[field as keyof typeof values] !== base[field as keyof typeof values]))
+  if (await guarded(async () => {
+    await projectsStore.update(projectId.value, changed)
+    // A renamed project takes its memory folder along.
+    if ('name' in changed) void chatStore.loadMemoryFolders()
+    resetSettings()
+  })) return
+  error.value = `Changes were not saved: ${error.value}`
 }
+
+useUnsavedChanges({
+  dirty: () => settingsDirty.value || briefDirty.value,
+  saving: () => saving.value,
+  message: 'This project has changes that have not been saved.',
+  discard: () => {
+    resetSettings()
+    editingBrief.value = false
+  },
+})
 
 async function toggleArchived(): Promise<void> {
   if (project.value) await guarded(() => projectsStore.update(projectId.value, { archived: !project.value!.archived }))
 }
 
+const askDeleteProject = useDeleteProject()
 async function deleteProject(): Promise<void> {
-  confirmDelete.value = false
-  if (await guarded(() => projectsStore.remove(projectId.value))) await router.push({ name: 'projects' })
+  if (project.value && await askDeleteProject(project.value)) await router.push({ name: 'projects' })
 }
 
 async function openConversation(row: ConversationRow): Promise<void> {
@@ -176,20 +214,14 @@ function newChat(): void {
 }
 
 watch(activeTab, (tab) => {
-  if (tab === 'settings') settingsDraft.value = toDraft()
-  // The open memory subfolder only means something on the Memories tab.
-  void router.replace({ query: { ...route.query, tab: tab === 'overview' ? undefined : tab, folder: tab === 'memories' ? route.query.folder : undefined } })
+  if (tab === 'settings' && !settingsDirty.value) resetSettings()
 })
 
 watch(projectId, () => {
-  activeTab.value = tabFromQuery()
   editingBrief.value = false
-  settingsSaved.value = false
-  error.value = ''
+  resetSettings()
   void loadRelated()
 })
-
-watch(settingsDraft, () => { settingsSaved.value = false }, { deep: true })
 
 // The Folder tab disappears when the project directory is removed.
 watch(() => project.value?.rootPath, (rootPath) => {
@@ -202,8 +234,8 @@ watch(() => project.value?.memoryFolderId, (folderId) => {
 }, { immediate: true })
 
 watch(() => project.value?.updatedAt, () => {
-  // Keep the settings form in sync when it is not being edited elsewhere.
-  if (activeTab.value === 'settings' && !saving.value) settingsDraft.value = toDraft()
+  // Keep the settings form current, but never replace what is being typed.
+  if (activeTab.value === 'settings' && !saving.value && !settingsDirty.value) resetSettings()
 })
 
 onMounted(async () => {
@@ -214,7 +246,7 @@ onMounted(async () => {
     await router.replace({ name: 'projects' })
     return
   }
-  if (activeTab.value === 'settings') settingsDraft.value = toDraft()
+  if (activeTab.value === 'settings') resetSettings()
   void loadRelated()
 })
 
@@ -227,72 +259,47 @@ onBeforeUnmount(stopWaitUpdates)
     v-if="project"
     class="h-full overflow-y-auto"
   >
-    <header class="page-header relative z-20 border-b border-theme-800/60 bg-theme-950/95 pt-4 backdrop-blur-sm sm:sticky sm:top-0 sm:pt-5">
-      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="flex items-start justify-between gap-3">
-          <RouterLink
-            :to="{ name: 'projects' }"
-            class="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-300"
-          >
-            <Icon
-              icon="lucide:arrow-left"
-              class="h-4 w-4"
-            />
-            Projects
-          </RouterLink>
-          <RouterLink
-            :to="{ name: 'artifacts', query: { project: project.id } }"
-            class="ml-auto inline-flex shrink-0 items-center gap-2 rounded-lg border border-theme-700 px-3 py-2 text-sm text-theme-200 transition-colors hover:border-theme-600 hover:text-theme-100"
-          >
-            <Icon
-              icon="lucide:app-window"
-              class="h-4 w-4"
-            />
-            Artifacts
-          </RouterLink>
-          <button
-            type="button"
-            class="inline-flex shrink-0 items-center gap-2 rounded-lg accent-action bg-accent-500 px-3 py-2 text-sm font-semibold text-accent-on transition-colors hover:bg-accent-400"
-            @click="newChat"
-          >
-            <Icon
-              icon="lucide:message-circle-plus"
-              class="h-4 w-4"
-            />
-            New chat
-          </button>
-        </div>
-
-        <div class="mt-2 flex min-w-0 items-center gap-3">
-          <ProjectIcon
-            :project="project"
-            tile
-            class="h-12 w-12"
-          />
-          <div class="min-w-0">
-            <h1 class="flex items-center gap-2 break-words text-2xl font-bold leading-tight text-theme-100">
-              {{ project.name }}
-              <span
-                v-if="project.archived"
-                class="rounded bg-theme-800 px-1.5 py-0.5 text-xs font-medium text-ink-muted"
-              >Archived</span>
-            </h1>
-            <p
-              v-if="project.description"
-              class="mt-1 line-clamp-2 text-sm leading-relaxed text-ink-muted"
-            >
-              {{ project.description }}
-            </p>
-          </div>
-        </div>
-
+    <PageHeader
+      :title="project.name"
+      :description="project.description"
+      :back-to="{ name: 'projects' }"
+      back-label="Projects"
+    >
+      <template #actions>
+        <BaseButton
+          :to="{ name: 'library', query: { project: project.id } }"
+          icon="lucide:library"
+        >
+          Library
+        </BaseButton>
+        <BaseButton
+          variant="primary"
+          icon="lucide:message-circle-plus"
+          @click="newChat"
+        >
+          New chat
+        </BaseButton>
+      </template>
+      <template #icon>
+        <ProjectIcon
+          :project="project"
+          tile
+          class="h-12 w-12"
+        />
+      </template>
+      <template
+        v-if="project.archived"
+        #badge
+      >
+        <span class="rounded bg-theme-800 px-1.5 py-0.5 text-xs font-medium text-ink-muted">Archived</span>
+      </template>
+      <template #tabs>
         <TabBar
           v-model="activeTab"
           :tabs="tabs"
-          class="mt-4"
         />
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <!-- The board gets more room: its four lanes are what need the width. -->
     <main
@@ -329,29 +336,21 @@ onBeforeUnmount(stopWaitUpdates)
               v-if="!editingBrief"
               class="flex shrink-0 gap-1.5"
             >
-              <button
-                type="button"
-                class="inline-flex items-center gap-1.5 rounded-lg border border-theme-700 px-2.5 py-1.5 text-xs text-theme-300 hover:bg-theme-800"
+              <BaseButton
+                size="sm"
+                icon="lucide:history"
                 title="How the brief and project changed over time"
                 @click="activeTab = 'timeline'"
               >
-                <Icon
-                  icon="lucide:history"
-                  class="h-3.5 w-3.5"
-                />
                 History
-              </button>
-              <button
-                type="button"
-                class="inline-flex items-center gap-1.5 rounded-lg border border-theme-700 px-2.5 py-1.5 text-xs text-theme-300 hover:bg-theme-800"
+              </BaseButton>
+              <BaseButton
+                size="sm"
+                icon="lucide:pencil"
                 @click="startBriefEdit"
               >
-                <Icon
-                  icon="lucide:pencil"
-                  class="h-3.5 w-3.5"
-                />
                 Edit
-              </button>
+              </BaseButton>
             </div>
           </div>
 
@@ -360,28 +359,27 @@ onBeforeUnmount(stopWaitUpdates)
             class="space-y-3"
             @submit.prevent="saveBrief"
           >
-            <textarea
+            <TextAreaField
               v-model="briefDraft"
               rows="14"
               maxlength="6000"
               aria-label="Project brief"
-              class="w-full rounded-lg border border-theme-700 bg-theme-900 px-3 py-2 font-mono text-xs leading-relaxed text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
+              mono
             />
             <div class="flex justify-end gap-2">
-              <button
-                type="button"
-                class="rounded-lg px-3 py-1.5 text-sm text-theme-300 hover:bg-theme-800"
+              <BaseButton
+                variant="ghost"
                 @click="editingBrief = false"
               >
                 Cancel
-              </button>
-              <button
+              </BaseButton>
+              <BaseButton
                 type="submit"
-                class="rounded-lg accent-action bg-accent-500 px-3 py-1.5 text-sm font-semibold text-accent-on hover:bg-accent-400 disabled:opacity-50"
+                variant="primary"
                 :disabled="saving"
               >
                 Save brief
-              </button>
+              </BaseButton>
             </div>
           </form>
           <div
@@ -553,7 +551,7 @@ onBeforeUnmount(stopWaitUpdates)
             class="space-y-2 p-5 text-sm"
           >
             <h2 class="text-base font-semibold text-theme-100">
-              Scheduled jobs
+              Schedules
             </h2>
             <RouterLink
               v-for="job in cronJobs"
@@ -567,7 +565,7 @@ onBeforeUnmount(stopWaitUpdates)
                 :class="job.enabled ? 'text-status-info' : 'text-ink-faint'"
               />
               <span class="min-w-0 flex-1">
-                <span class="block truncate">{{ job.name || job.prompt || 'Scheduled job' }}</span>
+                <span class="block truncate">{{ job.name || job.prompt || 'Unnamed schedule' }}</span>
                 <span
                   class="block truncate text-[11px] text-ink-muted"
                   :title="job.schedule"
@@ -646,7 +644,7 @@ onBeforeUnmount(stopWaitUpdates)
         :project="project"
       />
 
-      <!-- Memories -->
+      <!-- Memory -->
       <ProjectMemoryTab
         v-else-if="activeTab === 'memories'"
         :project="project"
@@ -675,32 +673,8 @@ onBeforeUnmount(stopWaitUpdates)
           <form @submit.prevent="saveSettings">
             <ProjectForm
               v-model="settingsDraft"
-              mode="edit"
               show-instructions
             />
-            <div class="mt-5 flex flex-wrap items-center justify-end gap-3">
-              <p
-                v-if="error"
-                role="alert"
-                class="text-sm text-status-danger"
-              >
-                {{ error }}
-              </p>
-              <p
-                v-else-if="settingsSaved"
-                role="status"
-                class="text-sm text-status-success"
-              >
-                Project saved.
-              </p>
-              <button
-                type="submit"
-                class="rounded-lg accent-action bg-accent-500 px-4 py-2 text-sm font-semibold text-accent-on hover:bg-accent-400 disabled:opacity-50"
-                :disabled="saving || !settingsDraft.name.trim()"
-              >
-                {{ saving ? 'Saving…' : 'Save changes' }}
-              </button>
-            </div>
           </form>
         </BaseCard>
 
@@ -714,13 +688,9 @@ onBeforeUnmount(stopWaitUpdates)
                 Archived projects are hidden from the sidebar and the project picker. Their chats keep working.
               </p>
             </div>
-            <button
-              type="button"
-              class="rounded-lg border border-theme-700 px-3 py-2 text-sm text-theme-300 hover:bg-theme-800"
-              @click="toggleArchived"
-            >
+            <BaseButton @click="toggleArchived">
               {{ project.archived ? 'Restore' : 'Archive' }}
-            </button>
+            </BaseButton>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-3 border-t border-theme-800 pt-4">
             <div>
@@ -728,49 +698,28 @@ onBeforeUnmount(stopWaitUpdates)
                 Delete project
               </h3>
               <p class="mt-0.5 text-xs text-ink-muted">
-                Removes the project and its task board. Chats, scheduled jobs, and the memory folder are kept.
+                Removes the project and its task board. Chats, schedules, and the memory folder are kept.
               </p>
             </div>
-            <button
-              type="button"
-              class="rounded-lg border border-status-danger/40 px-3 py-2 text-sm text-status-danger hover:bg-status-danger/10"
-              @click="confirmDelete = true"
+            <BaseButton
+              variant="danger-soft"
+              @click="deleteProject"
             >
               Delete
-            </button>
+            </BaseButton>
           </div>
         </BaseCard>
+
+        <SaveBar
+          :dirty="settingsDirty"
+          :saving="saving && settingsDirty"
+          :error="error"
+          :problem="settingsDraft.name.trim() ? '' : 'Enter a name.'"
+          @save="saveSettings"
+          @discard="resetSettings"
+          @dismiss-error="error = ''"
+        />
       </div>
     </main>
-
-    <ModalDialog
-      :show="confirmDelete"
-      :title="`Delete ${project.name}?`"
-      icon="lucide:trash-2"
-      icon-color="red"
-      @close="confirmDelete = false"
-    >
-      <p class="text-sm text-theme-300">
-        The project and its {{ project.openTaskCount ?? 0 }} open tasks are removed. Its {{ project.conversationCount ?? 0 }} chats stay in your chat list, and the memory folder stays in Memory.
-      </p>
-      <template #actions>
-        <div class="flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            class="rounded-lg px-3 py-2 text-sm text-theme-300 hover:bg-theme-800"
-            @click="confirmDelete = false"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="rounded-lg bg-status-danger px-3 py-2 text-sm font-semibold text-white hover:opacity-90"
-            @click="deleteProject"
-          >
-            Delete project
-          </button>
-        </div>
-      </template>
-    </ModalDialog>
   </div>
 </template>

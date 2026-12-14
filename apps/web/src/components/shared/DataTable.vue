@@ -1,7 +1,10 @@
 <script setup lang="ts" generic="T extends { id: string }">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { CSSProperties } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
+import IconButton from './IconButton.vue'
+import PopoverPanel from './PopoverPanel.vue'
+import SelectionCheckbox from './SelectionCheckbox.vue'
+import { useSelection } from '../../composables/useSelection'
 
 export interface Column<TItem = unknown> {
   key: string
@@ -97,12 +100,8 @@ const emit = defineEmits<{
 const showSelectableColumn = computed(() => Boolean(props.selectable))
 const sortColumnKey = ref<string | null>(props.initialSortOnce ? null : props.initialSortKey)
 const sortDirection = ref<'asc' | 'desc'>(props.initialSortDirection)
-const selectionAnchorId = ref<string | null>(null)
 const editingCell = ref<{ itemId: string; columnKey: string } | null>(null)
 const editingAnchorEl = ref<HTMLElement | null>(null)
-const editorEl = ref<HTMLElement | null>(null)
-const editorStyle = ref<CSSProperties>({})
-const editorPlacement = ref<'top' | 'bottom'>('bottom')
 
 // Ensure fr-based column widths have a minimum so they don't collapse to 0
 // when the grid overflows its container (min-width: max-content doesn't expand fr units).
@@ -150,47 +149,6 @@ const gridMinWidth = computed(() => {
   const horizontalPadding = 40
   return `${widths.reduce((total, width) => total + width, 0) + gaps + horizontalPadding}px`
 })
-
-function toggleSelection(id: string, event?: MouseEvent) {
-  const item = props.items.find(candidate => candidate.id === id)
-  if (item && !isSelectable(item)) return
-
-  const current = new Set(props.selectedIds)
-  const anchorIndex = selectionAnchorId.value
-    ? visibleItems.value.findIndex(candidate => candidate.id === selectionAnchorId.value)
-    : -1
-  const clickedIndex = visibleItems.value.findIndex(candidate => candidate.id === id)
-
-  if (event?.shiftKey && anchorIndex >= 0 && clickedIndex >= 0) {
-    const start = Math.min(anchorIndex, clickedIndex)
-    const end = Math.max(anchorIndex, clickedIndex)
-    for (const rangeItem of visibleItems.value.slice(start, end + 1)) {
-      if (isSelectable(rangeItem)) current.add(rangeItem.id)
-    }
-  } else if (current.has(id)) {
-    current.delete(id)
-  } else {
-    current.add(id)
-  }
-
-  if (!event?.shiftKey || anchorIndex < 0) selectionAnchorId.value = id
-  const updated = [...current]
-  emit('update:selectedIds', updated)
-  emit('selection-change', updated)
-}
-
-function toggleSelectAll() {
-  const current = new Set(props.selectedIds)
-  const selectableItems = visibleItems.value.filter(isSelectable)
-  if (allSelected.value) {
-    for (const item of selectableItems) current.delete(item.id)
-  } else {
-    for (const item of selectableItems) current.add(item.id)
-  }
-  const updated = [...current]
-  emit('update:selectedIds', updated)
-  emit('selection-change', updated)
-}
 
 function handleRowClick(item: T, event: MouseEvent) {
   if (!props.rowClickable) return
@@ -242,10 +200,6 @@ function handleDrop(item: T, event: DragEvent) {
 
 function handleDragEnd(item: T, event: DragEvent) {
   emit('row-dragend', item, event)
-}
-
-function isSelected(id: string): boolean {
-  return props.selectedIds.includes(id)
 }
 
 function isSelectable(item: T): boolean {
@@ -381,9 +335,6 @@ const visibleItems = computed(() => {
   return sortedItems.value.slice(start, start + normalizedPageSize.value)
 })
 watch(visibleItems, items => emit('visible-items-change', items), { immediate: true })
-watch(() => props.selectedIds, selectedIds => {
-  if (selectedIds.length === 0) selectionAnchorId.value = null
-})
 const showPagination = computed(() => props.pagination && sortedItems.value.length > normalizedPageSize.value)
 const showTopPagination = computed(() => showPagination.value && (props.paginationPosition === 'top' || props.paginationPosition === 'both'))
 const showBottomPagination = computed(() => showPagination.value && (props.paginationPosition === 'bottom' || props.paginationPosition === 'both'))
@@ -398,11 +349,16 @@ watch([pageCount, () => props.page], () => {
   if (props.page !== currentPage.value) setPage(currentPage.value)
 }, { immediate: true })
 
-const selectableVisibleItems = computed(() => visibleItems.value.filter(isSelectable))
-const pageSelectedCount = computed(() => selectableVisibleItems.value.filter((item) => props.selectedIds.includes(item.id)).length)
-const allSelected = computed(() => pageSelectedCount.value === selectableVisibleItems.value.length && selectableVisibleItems.value.length > 0)
-const someSelected = computed(() => pageSelectedCount.value > 0 && pageSelectedCount.value < selectableVisibleItems.value.length)
-const anySelected = computed(() => props.selectedIds.length > 0)
+const { isSelected, toggle: toggleSelection, toggleAll: toggleSelectAll, allSelected, someSelected } = useSelection(
+  () => visibleItems.value.filter(isSelectable).map(item => item.id),
+  computed({
+    get: () => props.selectedIds,
+    set: (ids) => {
+      emit('update:selectedIds', ids)
+      emit('selection-change', ids)
+    },
+  }),
+)
 
 const editingItem = computed(() => {
   if (!editingCell.value) return null
@@ -416,33 +372,28 @@ const editingItems = computed(() => {
   if (!editingItem.value) return []
   if (!props.selectedIds.includes(editingItem.value.id)) return [editingItem.value]
   const ids = new Set(props.selectedIds)
-  return props.items.filter(item => ids.has(item.id))
+  // Selected rows that the filter hides are left alone.
+  return filteredItems.value.filter(item => ids.has(item.id))
 })
-
-function updateEditorPosition(): void {
-  const anchor = editingAnchorEl.value
-  if (!anchor) return
-  const rect = anchor.getBoundingClientRect()
-  const viewportPadding = 12
-  const gap = 6
-  const width = Math.min(Math.max(rect.width, 340), window.innerWidth - viewportPadding * 2)
-  const left = Math.min(Math.max(rect.left, viewportPadding), window.innerWidth - width - viewportPadding)
-  const roomBelow = window.innerHeight - rect.bottom
-  const roomAbove = rect.top
-  editorPlacement.value = roomBelow < 300 && roomAbove > roomBelow ? 'top' : 'bottom'
-  editorStyle.value = editorPlacement.value === 'bottom'
-    ? { position: 'fixed', left: `${left}px`, top: `${rect.bottom + gap}px`, width: `${width}px` }
-    : { position: 'fixed', left: `${left}px`, bottom: `${window.innerHeight - rect.top + gap}px`, width: `${width}px` }
-}
 
 function startEditing(item: T, column: Column<T>, event: MouseEvent | KeyboardEvent): void {
   if (!column.editable) return
   const target = event.target as HTMLElement
   if (event instanceof MouseEvent && target.closest('button, a, input, select, textarea, [role="button"], [role="combobox"]')) return
-  editingAnchorEl.value = event.currentTarget as HTMLElement
+  openEditor(item, column, event.currentTarget as HTMLElement)
+}
+
+function openEditor(item: T, column: Column<T>, anchor: HTMLElement): void {
+  editingAnchorEl.value = anchor
   editingCell.value = { itemId: item.id, columnKey: column.key }
-  nextTick(updateEditorPosition)
   emit('cell-edit-start', item, column, editingItems.value)
+}
+
+/** Edits a column of every selected item, from a button outside the table. */
+function editSelected(columnKey: string, anchor: HTMLElement): void {
+  const column = props.columns.find(candidate => candidate.key === columnKey)
+  const item = filteredItems.value.find(candidate => props.selectedIds.includes(candidate.id))
+  if (item && column?.editable) openEditor(item, column, anchor)
 }
 
 function handleCellKeydown(item: T, column: Column<T>, event: KeyboardEvent): void {
@@ -450,6 +401,11 @@ function handleCellKeydown(item: T, column: Column<T>, event: KeyboardEvent): vo
   event.preventDefault()
   event.stopPropagation()
   startEditing(item, column, event)
+}
+
+/** Straight to the field, past the close button. */
+function focusEditor(panel: HTMLElement): HTMLElement {
+  return panel.querySelector<HTMLElement>('input, textarea, [role="combobox"]') ?? panel
 }
 
 function closeEditor(saved = false): void {
@@ -460,36 +416,11 @@ function closeEditor(saved = false): void {
   editingAnchorEl.value = null
 }
 
-function handleDocumentPointerDown(event: MouseEvent): void {
-  if (!editingCell.value) return
-  const target = event.target as Node
-  if (editorEl.value?.contains(target) || editingAnchorEl.value?.contains(target)) return
-  closeEditor(false)
-}
-
-function handleWindowKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && editingCell.value) closeEditor(false)
-}
-
 watch([filteredItems, () => props.columns], () => {
   if (editingCell.value && (!editingItem.value || !editingColumn.value)) closeEditor(false)
 })
 
-onMounted(() => {
-  document.addEventListener('mousedown', handleDocumentPointerDown)
-  window.addEventListener('resize', updateEditorPosition)
-  window.addEventListener('scroll', updateEditorPosition, true)
-  window.addEventListener('keydown', handleWindowKeydown)
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('mousedown', handleDocumentPointerDown)
-  window.removeEventListener('resize', updateEditorPosition)
-  window.removeEventListener('scroll', updateEditorPosition, true)
-  window.removeEventListener('keydown', handleWindowKeydown)
-})
-
-defineExpose({ startEditing, closeEditor })
+defineExpose({ editSelected })
 </script>
 
 <template>
@@ -532,14 +463,12 @@ defineExpose({ startEditing, closeEditor })
           v-if="showSelectableColumn"
           class="flex items-center"
         >
-          <input
-            type="checkbox"
-            class="h-4 w-4 cursor-pointer rounded border-theme-600 bg-theme-900 text-accent-fg focus:outline-none focus:ring-0 focus-visible:ring-2 focus-visible:ring-accent-500/60 focus-visible:ring-offset-1 focus-visible:ring-offset-theme-950"
+          <SelectionCheckbox
             :checked="allSelected"
             :indeterminate="someSelected"
-            :aria-label="allSelected ? 'Deselect all visible rows' : 'Select all visible rows'"
-            @change="toggleSelectAll"
-          >
+            :label="allSelected ? 'Deselect all visible rows' : 'Select all visible rows'"
+            @toggle="toggleSelectAll"
+          />
         </div>
 
         <!-- Column Headers -->
@@ -598,15 +527,12 @@ defineExpose({ startEditing, closeEditor })
               class="flex items-center pt-1"
               @click.stop
             >
-              <input
+              <SelectionCheckbox
                 v-if="isSelectable(item)"
-                type="checkbox"
-                class="h-4 w-4 cursor-pointer rounded border-theme-600 bg-theme-900 text-accent-fg opacity-100 transition-opacity focus:outline-none focus:ring-0 focus-visible:ring-2 focus-visible:ring-accent-500/60 focus-visible:ring-offset-1 focus-visible:ring-offset-theme-950 sm:opacity-0 sm:group-hover:opacity-100"
-                :class="{ 'sm:!opacity-100': anySelected || isSelected(item.id) }"
                 :checked="isSelected(item.id)"
-                :aria-label="`${isSelected(item.id) ? 'Deselect' : 'Select'} row`"
-                @click.stop="toggleSelection(item.id, $event)"
-              >
+                :label="`${isSelected(item.id) ? 'Deselect' : 'Select'} row`"
+                @toggle="toggleSelection(item.id, $event)"
+              />
               <span
                 v-else
                 class="h-4 w-4"
@@ -696,16 +622,16 @@ defineExpose({ startEditing, closeEditor })
     </div>
   </div>
 
-  <Teleport to="body">
-    <div
-      v-if="editingItem && editingColumn"
-      ref="editorEl"
-      class="z-70 rounded-xl border border-theme-700 bg-theme-900 p-3 shadow-2xl"
-      :style="editorStyle"
-      role="dialog"
-      :aria-label="`Edit ${editingColumn.label}`"
-      @click.stop
-    >
+  <PopoverPanel
+    :open="Boolean(editingItem && editingColumn)"
+    :anchor="editingAnchorEl"
+    :label="`Edit ${editingColumn?.label ?? ''}`"
+    :initial-focus="focusEditor"
+    match-width
+    class="w-85 max-w-[calc(100vw-1rem)] p-3"
+    @close="closeEditor(false)"
+  >
+    <template v-if="editingItem && editingColumn">
       <div class="mb-2 flex items-center justify-between gap-3">
         <div class="min-w-0">
           <p class="truncate text-xs font-semibold text-theme-200">
@@ -718,29 +644,23 @@ defineExpose({ startEditing, closeEditor })
             Applies to {{ editingItems.length }} selected rows
           </p>
         </div>
-        <button
-          type="button"
-          class="shrink-0 rounded-md p-1 text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200"
-          aria-label="Close editor"
+        <IconButton
+          icon="lucide:x"
+          label="Close editor"
+          size="sm"
           @click="closeEditor(false)"
-        >
-          <Icon
-            icon="lucide:x"
-            class="h-3.5 w-3.5"
-          />
-        </button>
+        />
       </div>
       <slot
         :name="`edit-col-${editingColumn.key}`"
         :item="editingItem"
         :items="editingItems"
         :column="editingColumn"
-        :placement="editorPlacement"
         :finish="() => closeEditor(true)"
         :cancel="() => closeEditor(false)"
       />
-    </div>
-  </Teleport>
+    </template>
+  </PopoverPanel>
 </template>
 
 <style scoped>

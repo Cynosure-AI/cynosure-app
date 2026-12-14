@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Icon } from "@iconify/vue";
 import type { MemoryFileStatus, MemoryFolder } from "../../api/types";
+import BaseButton from "../shared/BaseButton.vue";
+import SelectionCheckbox from "../shared/SelectionCheckbox.vue";
 import DataTable, { type Column } from "../shared/DataTable.vue";
 import type { DocumentRow, ExplorerRow, GlobalDocumentRow } from "./memory-file-explorer-types";
 import { OPT_IN_MEMORY_FOLDER_HINT } from "../../utils/memory-folder-selection";
@@ -20,7 +22,6 @@ defineProps<{
   columns: Column<ExplorerRow>[];
   selectedFiles: Set<string>;
   selectedFolders: Set<string>;
-  selectedItemCount: number;
   highlightedFolderId: string | null;
   dropTargetFolderId: string | null;
   isRowSelectable: (item: ExplorerRow) => boolean;
@@ -44,7 +45,7 @@ const emit = defineEmits<{
   openFolder: [folder: MemoryFolder, event?: MouseEvent | KeyboardEvent];
   openDocument: [fileName: string, event?: MouseEvent | KeyboardEvent];
   openContextMenu: [kind: "folder" | "document", event: MouseEvent, item: MemoryFolder | MemoryFileStatus];
-  toggleGridSelection: [item: ExplorerRow, event: MouseEvent];
+  toggleGridSelection: [item: ExplorerRow, range: boolean];
   folderDragOver: [folder: MemoryFolder, event: DragEvent];
   folderDragLeave: [folder: MemoryFolder, event: DragEvent];
   folderDrop: [folder: MemoryFolder, event: DragEvent];
@@ -154,7 +155,7 @@ function onRowDrop(item: ExplorerRow, event: DragEvent): void {
     <template #col-status="{ item: file }">
       <span
         class="inline-flex items-center gap-1.5 text-xs"
-        :class="file.status === 'indexed' ? 'text-status-green' : 'text-ink-muted'"
+        :class="file.status === 'indexed' ? 'text-status-success' : 'text-ink-muted'"
       >
         <Icon
           :icon="statusIcon(file.status)"
@@ -179,28 +180,18 @@ function onRowDrop(item: ExplorerRow, event: DragEvent): void {
       Create a note, upload files, or drop files anywhere here.
     </p>
     <div class="mt-4 flex flex-wrap justify-center gap-2">
-      <button
-        type="button"
-        class="flex items-center gap-2 rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-sm text-theme-300 transition-colors hover:bg-table-hover"
+      <BaseButton
+        icon="lucide:file-plus-2"
         @click="emit('newFile')"
       >
-        <Icon
-          icon="lucide:file-plus-2"
-          class="h-4 w-4 text-accent-fg"
-        />
         New file
-      </button>
-      <button
-        type="button"
-        class="flex items-center gap-2 rounded-lg border border-theme-700/70 bg-control-surface px-3 py-1.5 text-sm text-theme-300 transition-colors hover:bg-table-hover"
+      </BaseButton>
+      <BaseButton
+        icon="lucide:upload"
         @click="emit('upload')"
       >
-        <Icon
-          icon="lucide:upload"
-          class="h-4 w-4"
-        />
         Upload
-      </button>
+      </BaseButton>
     </div>
   </div>
 
@@ -226,14 +217,12 @@ function onRowDrop(item: ExplorerRow, event: DragEvent): void {
       @dragleave="emit('folderDragLeave', folder, $event)"
       @drop="emit('folderDrop', folder, $event)"
     >
-      <input
-        type="checkbox"
-        class="absolute left-3 top-3 h-4 w-4 cursor-pointer rounded border-theme-600 bg-theme-900 text-accent-fg opacity-100 transition-opacity focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-        :class="{ 'sm:!opacity-100': selectedItemCount > 0 || selectedFolders.has(folder.id) }"
+      <SelectionCheckbox
+        class="absolute left-3 top-3"
         :checked="selectedFolders.has(folder.id)"
-        :aria-label="`${selectedFolders.has(folder.id) ? 'Deselect' : 'Select'} ${folder.name}`"
-        @click.stop="emit('toggleGridSelection', rowForFolder(folder), $event)"
-      >
+        :label="`${selectedFolders.has(folder.id) ? 'Deselect' : 'Select'} ${folder.name}`"
+        @toggle="emit('toggleGridSelection', rowForFolder(folder), $event)"
+      />
       <Icon
         icon="lucide:folder"
         class="mb-3 h-8 w-8 text-status-warning"
@@ -274,15 +263,13 @@ function onRowDrop(item: ExplorerRow, event: DragEvent): void {
       @dragstart.stop="emit('documentDragStart', $event, file.fileName)"
       @dragend="emit('documentDragEnd')"
     >
-      <input
+      <SelectionCheckbox
         v-if="file.supported"
-        type="checkbox"
-        class="absolute left-3 top-3 h-4 w-4 cursor-pointer rounded border-theme-600 bg-theme-900 text-accent-fg opacity-100 transition-opacity focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-        :class="{ 'sm:!opacity-100': selectedItemCount > 0 || selectedFiles.has(file.fileName) }"
+        class="absolute left-3 top-3"
         :checked="selectedFiles.has(file.fileName)"
-        :aria-label="`${selectedFiles.has(file.fileName) ? 'Deselect' : 'Select'} ${file.fileName}`"
-        @click.stop="emit('toggleGridSelection', rowForFile(file), $event)"
-      >
+        :label="`${selectedFiles.has(file.fileName) ? 'Deselect' : 'Select'} ${file.fileName}`"
+        @toggle="emit('toggleGridSelection', rowForFile(file), $event)"
+      />
       <Icon
         :icon="fileIcon(file.extension)"
         class="mb-3 h-8 w-8"
@@ -304,7 +291,7 @@ function onRowDrop(item: ExplorerRow, event: DragEvent): void {
       <span class="mt-1 text-xs text-ink-faint sm:text-sm">{{ formatFileSize(file.size) }}</span>
       <span
         class="mt-2 inline-flex items-center gap-1 text-xs sm:text-sm"
-        :class="isJobActive('reindex', file.fileName) ? 'text-status-warning' : file.status === 'indexed' ? 'text-status-green' : 'text-ink-muted'"
+        :class="isJobActive('reindex', file.fileName) ? 'text-status-warning' : file.status === 'indexed' ? 'text-status-success' : 'text-ink-muted'"
       >
         <Icon
           :icon="isJobActive('reindex', file.fileName) ? 'lucide:loader-2' : statusIcon(file.status)"
@@ -412,7 +399,7 @@ function onRowDrop(item: ExplorerRow, event: DragEvent): void {
       <span
         v-else
         class="inline-flex items-center gap-1.5 text-xs"
-        :class="item.status === 'indexed' ? 'text-status-green' : 'text-ink-muted'"
+        :class="item.status === 'indexed' ? 'text-status-success' : 'text-ink-muted'"
       ><Icon
         :icon="statusIcon(item.status)"
         class="h-3.5 w-3.5"

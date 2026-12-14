@@ -363,7 +363,7 @@ test.each([false, true])('message snapshots expose active compaction and clear i
     const directory = await mkdtemp(join(tmpdir(), 'cynosure-compaction-snapshot-'))
     process.env.CYNOSURE_DATA_DIR = directory
     const db = getDb()
-    db.prepare('INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)').run('compacting', 'Chat', 1, 1)
+    db.prepare('INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?)').run('compacting', 'Chat', 1, 1, 'other', 'Other', 1, 1)
     const app = Fastify()
     await app.register(registerConversationRoutes, { prefix: '/api/chat' })
     let settle!: () => void
@@ -382,6 +382,8 @@ test.each([false, true])('message snapshots expose active compaction and clear i
         expect(active.json().compactionInProgress).toBe(true)
         const other = await app.inject({ method: 'GET', url: '/api/chat/conversations/other/messages' })
         expect(other.json().compactionInProgress).toBe(false)
+        const missing = await app.inject({ method: 'GET', url: '/api/chat/conversations/missing/messages' })
+        expect(missing.statusCode).toBe(404)
         settle()
         await outcome
         const finished = await app.inject({ method: 'GET', url: '/api/chat/conversations/compacting/messages' })

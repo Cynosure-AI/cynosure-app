@@ -2,14 +2,20 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import ChatActionsMenu from '../chat/ChatActionsMenu.vue'
+import TextField from '../shared/TextField.vue'
 import AgentAvatar from '../shared/AgentAvatar.vue'
 import DreamingBadge from '../shared/DreamingBadge.vue'
+import { contextMenuAnchor, type PopoverAnchor } from '../shared/popover'
 import { api } from '../../api/client'
 import { wsConnected } from '../../api/http'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useAgentStore } from '../../stores/agent-runtime.store'
 import { useChatStore, type Conversation } from '../../stores/chat.store'
 import { useCynoStore } from '../../stores/cyno.store'
+import { useChatSelection } from '../../composables/useChatSelection'
+import { useDeleteChats } from '../../composables/useDeleteChats'
+import SelectionCheckbox from '../shared/SelectionCheckbox.vue'
 
 const cyno = useCynoStore()
 
@@ -34,6 +40,8 @@ const router = useRouter()
 const chatStore = useChatStore()
 const agentStore = useAgentStore()
 const agentDefs = useAgentDefinitionsStore()
+const selection = useChatSelection()
+const deleteChats = useDeleteChats()
 const conversations = ref<Conversation[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -41,7 +49,8 @@ const loadError = ref(false)
 const searchQuery = ref('')
 const activeQuery = ref('')
 const requestToken = ref(0)
-const openMenuId = ref<string | null>(null)
+const openMenu = ref<{ id: string; anchor: PopoverAnchor } | null>(null)
+const menuChat = computed(() => conversations.value.find((item) => item.id === openMenu.value?.id))
 const editingId = ref<string | null>(null)
 const editingTitle = ref('')
 const titleInputRef = ref<HTMLInputElement | null>(null)
@@ -165,7 +174,8 @@ async function load(reset = false, clearExisting = false): Promise<void> {
   loadError.value = false
   try {
     const response = await api.chat.listConversationsPaginated(
-      PAGE_SIZE,
+      // A refresh keeps what was scrolled into view, up to the server's limit.
+      reset ? Math.min(100, Math.max(PAGE_SIZE, conversations.value.length)) : PAGE_SIZE,
       reset ? 0 : conversations.value.length,
       'sidebar',
       activeQuery.value || undefined,
@@ -209,22 +219,24 @@ function onScroll(event: Event): void {
   if (element.scrollHeight - element.scrollTop - element.clientHeight < 100) void load()
 }
 
-async function selectConversation(conversation: Conversation): Promise<void> {
-  openMenuId.value = null
+async function openConversation(conversation: Conversation, event: MouseEvent | KeyboardEvent): Promise<void> {
+  closeMenu()
+  if (selection.handleClick(event, conversation, visibleConversations.value)) return
   await chatStore.selectConversation(conversation.id, conversation.agentId ?? null)
   await router.push({ name: 'conversation', params: { conversationId: conversation.id } })
 }
 
-async function togglePin(conversation: Conversation, event: Event): Promise<void> {
-  event.stopPropagation()
-  openMenuId.value = null
+/** A plain ref inside v-for would collect an array. */
+function setTitleInput(element: unknown): void {
+  titleInputRef.value = element as HTMLInputElement | null
+}
+
+async function togglePin(conversation: Conversation): Promise<void> {
   await chatStore.pinConversation(conversation.id, !conversation.pinned)
   conversation.pinned = !conversation.pinned
 }
 
-function startRename(conversation: Conversation, event: Event): void {
-  event.stopPropagation()
-  openMenuId.value = null
+function startRename(conversation: Conversation): void {
   editingId.value = conversation.id
   editingTitle.value = conversation.title
   void nextTick(() => titleInputRef.value?.select())
@@ -237,14 +249,6 @@ async function commitRename(conversation: Conversation): Promise<void> {
   if (!title || title === conversation.title) return
   await chatStore.renameConversation(conversation.id, title)
   conversation.title = title
-}
-
-async function deleteConversation(conversation: Conversation, event: Event): Promise<void> {
-  event.stopPropagation()
-  openMenuId.value = null
-  await chatStore.deleteConversation(conversation.id)
-  conversations.value = conversations.value.filter((item) => item.id !== conversation.id)
-  total.value = Math.max(0, total.value - 1)
 }
 
 function formatDate(timestamp: number): string {
@@ -269,39 +273,17 @@ function agentName(conversation: Conversation): string {
 }
 
 function closeMenu(): void {
-  openMenuId.value = null
+  openMenu.value = null
 }
 
-// The menu is teleported to <body> with fixed positioning so the scrolling
-// list can't clip it; it flips above the anchor when there's no room below.
-const MENU_WIDTH = 144
-const MENU_HEIGHT = 112
-const menuStyle = ref<Record<string, string>>({})
-
-function placeMenu(left: number, anchorTop: number, anchorBottom: number): void {
-  const fitsBelow = anchorBottom + 4 + MENU_HEIGHT <= window.innerHeight - 8
-  const top = fitsBelow ? anchorBottom + 4 : Math.max(8, anchorTop - 4 - MENU_HEIGHT)
-  menuStyle.value = {
-    top: `${top}px`,
-    left: `${Math.min(Math.max(8, left), window.innerWidth - MENU_WIDTH - 8)}px`,
-  }
+function toggleMenu(id: string, event: MouseEvent): void {
+  openMenu.value = openMenu.value?.id === id ? null : { id, anchor: event.currentTarget as HTMLElement }
 }
 
-function toggleMenu(conversationId: string, event: MouseEvent): void {
-  if (openMenuId.value === conversationId) {
-    openMenuId.value = null
-    return
-  }
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  placeMenu(rect.right - MENU_WIDTH, rect.top, rect.bottom)
-  openMenuId.value = conversationId
-}
-
-function openContextMenu(conversationId: string, event: MouseEvent): void {
+function openContextMenu(id: string, event: MouseEvent): void {
   event.stopPropagation()
   editingId.value = null
-  placeMenu(event.clientX, event.clientY, event.clientY)
-  openMenuId.value = conversationId
+  openMenu.value = { id, anchor: contextMenuAnchor(event) }
 }
 
 function scheduleRefresh(): void {
@@ -341,7 +323,8 @@ watch(() => chatStore.activeConversationId, (conversationId) => {
 watch(() => chatStore.activeProjectId, scheduleRefresh)
 
 // A saved incognito chat joins the history without changing the active chat.
-watch(() => chatStore.conversationListRevision, scheduleRefresh)
+// Changing several chats at once also counts, and that shows in search results too.
+watch(() => chatStore.conversationListRevision, () => void load(true))
 
 watch(() => props.activeConversationIds.join('|'), scheduleRefresh)
 
@@ -354,10 +337,6 @@ watch(wsConnected, (connected) => {
 
 onMounted(() => {
   disposed = false
-  document.addEventListener('click', closeMenu)
-  // A fixed menu would drift from its row when the list or sidebar scrolls.
-  document.addEventListener('scroll', closeMenu, true)
-  window.addEventListener('resize', closeMenu)
   liveCleanups.push(
     api.chat.onEvent((event) => {
       if (event.type === 'transcript-item' && event.item.type === 'message' || event.type === 'title-updated') scheduleRefresh()
@@ -376,32 +355,23 @@ onBeforeUnmount(() => {
   clearRetry()
   requestToken.value += 1
   liveCleanups.forEach((cleanup) => cleanup())
-  document.removeEventListener('click', closeMenu)
-  document.removeEventListener('scroll', closeMenu, true)
-  window.removeEventListener('resize', closeMenu)
 })
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
     <div class="px-2 pb-2">
-      <div class="relative">
-        <Icon
-          icon="lucide:search"
-          class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint"
-        />
-        <input
-          v-model="searchQuery"
-          type="search"
-          :placeholder="agentId === undefined
-            ? 'Filter all chats…'
-            : agentId === null
-              ? `Filter ${cyno.name} conversations…`
-              : 'Filter this agent’s chats…'"
-          aria-label="Filter recent chats"
-          class="w-full rounded-lg border border-theme-800 bg-theme-900/70 py-1.5 pl-8 pr-3 text-xs text-theme-300 outline-none transition placeholder:text-ink-faint focus:border-theme-600"
-        >
-      </div>
+      <TextField
+        v-model="searchQuery"
+        type="search"
+        :placeholder="agentId === undefined
+          ? 'Filter all chats…'
+          : agentId === null
+            ? `Filter ${cyno.name} conversations…`
+            : 'Filter this agent’s chats…'"
+        aria-label="Filter recent chats"
+        size="sm"
+      />
     </div>
 
     <div
@@ -416,13 +386,28 @@ onBeforeUnmount(() => {
         class="group relative cursor-pointer mb-0.5 h-11 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition hover:bg-theme-800/70"
         :class="{
           'bg-theme-800': conversation.id === chatStore.activeConversationId,
-          'bg-amber-500/20 hover:bg-amber-500/25': awaitingIds.has(conversation.id),
+          'bg-accent-500/10 hover:bg-accent-500/15': selection.isSelected(conversation.id),
+          'bg-status-warning/20 hover:bg-status-warning/25': awaitingIds.has(conversation.id),
         }"
-        @click="selectConversation(conversation)"
+        @click="openConversation(conversation, $event)"
+        @mousedown.shift.prevent
         @contextmenu.prevent="openContextMenu(conversation.id, $event)"
-        @keydown.enter.self.prevent="selectConversation(conversation)"
+        @keydown.enter.self.prevent="openConversation(conversation, $event)"
       >
-        <span class="relative flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-theme-800 text-ink-muted">
+        <span
+          v-if="selection.selecting.value"
+          class="flex h-5 w-5 shrink-0 items-center justify-center"
+        >
+          <SelectionCheckbox
+            :checked="selection.isSelected(conversation.id)"
+            :label="`Select ${conversation.title}`"
+            @toggle="selection.toggle(conversation, visibleConversations, $event)"
+          />
+        </span>
+        <span
+          v-else
+          class="relative flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-theme-800 text-ink-muted"
+        >
           <span
             v-if="conversation.agentId && agentDefs.get(conversation.agentId)"
             class="h-full w-full"
@@ -464,7 +449,7 @@ onBeforeUnmount(() => {
           </span>
           <span
             v-if="awaitingIds.has(conversation.id)"
-            class="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-theme-900 animate-pulse"
+            class="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-status-warning ring-2 ring-theme-900 animate-pulse"
             title="Waiting for your approval"
           />
           <DreamingBadge v-else-if="dreamingIds.has(conversation.id)" />
@@ -479,7 +464,7 @@ onBeforeUnmount(() => {
             />
             <input
               v-if="editingId === conversation.id"
-              ref="titleInputRef"
+              :ref="setTitleInput"
               v-model="editingTitle"
               class="min-w-0 flex-1 rounded border border-theme-600 bg-theme-900 px-1 py-0.5 text-xs text-theme-100 outline-none"
               aria-label="Conversation title"
@@ -491,7 +476,7 @@ onBeforeUnmount(() => {
             <span
               v-else
               class="truncate text-xs"
-              :class="awaitingIds.has(conversation.id) ? 'font-medium text-amber-200' : 'text-theme-300'"
+              :class="awaitingIds.has(conversation.id) ? 'font-medium text-status-warning' : 'text-theme-300'"
             >{{ conversation.title }}</span>
           </span>
           <span
@@ -517,8 +502,10 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="rounded-md p-1 text-ink-muted opacity-0 transition hover:bg-theme-700 hover:text-theme-200 group-hover:opacity-100 focus-visible:opacity-100"
-            :class="{ 'bg-theme-700 text-theme-200 opacity-100': openMenuId === conversation.id }"
+            :class="{ 'bg-theme-700 text-theme-200 opacity-100': openMenu?.id === conversation.id }"
             aria-label="Chat options"
+            aria-haspopup="menu"
+            :aria-expanded="openMenu?.id === conversation.id"
             @click.stop="toggleMenu(conversation.id, $event)"
           >
             <Icon
@@ -526,48 +513,19 @@ onBeforeUnmount(() => {
               class="h-3.5 w-3.5"
             />
           </button>
-          <Teleport to="body">
-            <span
-              v-if="openMenuId === conversation.id"
-              class="fixed z-200 w-36 overflow-hidden rounded-lg border border-theme-700 bg-theme-900 py-1 shadow-xl"
-              :style="menuStyle"
-              @click.stop
-            >
-              <button
-                type="button"
-                class="flex w-full items-center gap-2 px-3 py-2 text-xs text-theme-300 hover:bg-theme-800"
-                @click="togglePin(conversation, $event)"
-              >
-                <Icon
-                  :icon="conversation.pinned ? 'lucide:pin-off' : 'lucide:pin'"
-                  class="h-3.5 w-3.5 text-status-warning"
-                />
-                {{ conversation.pinned ? 'Unpin' : 'Pin' }}
-              </button>
-              <button
-                type="button"
-                class="flex w-full items-center gap-2 px-3 py-2 text-xs text-theme-300 hover:bg-theme-800"
-                @click="startRename(conversation, $event)"
-              >
-                <Icon
-                  icon="lucide:pencil"
-                  class="h-3.5 w-3.5"
-                /> Rename
-              </button>
-              <button
-                type="button"
-                class="flex w-full items-center gap-2 border-t border-theme-800 px-3 py-2 text-xs text-red-300 hover:bg-red-500/10"
-                @click="deleteConversation(conversation, $event)"
-              >
-                <Icon
-                  icon="lucide:trash-2"
-                  class="h-3.5 w-3.5"
-                /> Delete
-              </button>
-            </span>
-          </Teleport>
         </span>
       </div>
+
+      <ChatActionsMenu
+        :anchor="menuChat && openMenu ? openMenu.anchor : null"
+        :title="menuChat?.title"
+        :pinned="menuChat?.pinned"
+        @close="closeMenu"
+        @pin="togglePin(menuChat!)"
+        @rename="startRename(menuChat!)"
+        @select="selection.toggle(menuChat!)"
+        @delete="deleteChats([menuChat!])"
+      />
 
       <!-- Loading / reconnecting skeleton -->
       <div

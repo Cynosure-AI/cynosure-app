@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import type { ActivityMediaItem } from '../../api/types'
+import type { MediaItem } from '@shared/types'
 import { documentTypeStyle } from '../../utils/document-types'
+import BaseButton from './BaseButton.vue'
 import DocumentTypeArt from './DocumentTypeArt.vue'
 import ModalDialog from './ModalDialog.vue'
 
 const props = defineProps<{
-  item: ActivityMediaItem | null
+  item: MediaItem | null
+  /** Shown instead of the file name. */
+  title?: string
   createdAt?: number
   agentName?: string | null
   conversationTitle?: string | null
@@ -65,7 +68,7 @@ const formattedDate = computed(() => props.createdAt
 <template>
   <ModalDialog
     :show="Boolean(item)"
-    :title="item?.label || 'Library item preview'"
+    :title="title || item?.label || 'Library item preview'"
     :icon="icon"
     max-width="max-w-5xl"
     max-height="max-h-[94vh]"
@@ -181,13 +184,9 @@ const formattedDate = computed(() => props.createdAt
 
     <template #actions>
       <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <button
-          type="button"
-          class="rounded-xl bg-theme-800 px-4 py-2.5 text-sm font-medium text-theme-300 transition-colors hover:bg-theme-700 hover:text-theme-100"
-          @click="emit('close')"
-        >
+        <BaseButton @click="emit('close')">
           Close
-        </button>
+        </BaseButton>
         <a
           v-if="item"
           :href="item.href"

@@ -93,7 +93,7 @@ function onKeydown(event: KeyboardEvent): void {
         </span>
         <span
           class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border"
-          :class="avatarSource === tab.source ? 'border-accent-500 bg-accent-500 text-white' : 'border-theme-600'"
+          :class="avatarSource === tab.source ? 'border-accent-500 bg-accent-500 text-accent-on' : 'border-theme-600'"
           aria-hidden="true"
         >
           <Icon

@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -56,7 +56,7 @@ describe('AgentDetailView category warnings', () => {
       global: {
         plugins: [pinia],
         stubs: {
-          Icon: true, AgentGeneralTab: true, AgentToolsTab: true, AgentMemoryTab: true,
+          RouterLink: RouterLinkStub, Icon: true, AgentGeneralTab: true, AgentToolsTab: true, AgentMemoryTab: true,
           AgentSubAgentsTab: true, AgentAdvancedTab: true,
         },
       },
@@ -89,14 +89,15 @@ describe('AgentDetailView category warnings', () => {
       global: {
         plugins: [pinia],
         stubs: {
-          Icon: true, AgentGeneralTab: true, AgentToolsTab: true, AgentMemoryTab: true,
+          RouterLink: RouterLinkStub, Icon: true, AgentGeneralTab: true, AgentToolsTab: true, AgentMemoryTab: true,
           AgentSubAgentsTab: true, AgentAdvancedTab: true,
         },
       },
     })
     await flushPromises()
 
-    await wrapper.get('[aria-label="Back to chat"]').trigger('click')
-    expect(mocks.push).toHaveBeenCalledWith('/chat/conversation-1')
+    const back = wrapper.getComponent(RouterLinkStub)
+    expect(back.attributes('aria-label')).toBe('Back to Chat')
+    expect(back.props('to')).toBe('/chat/conversation-1')
   })
 })

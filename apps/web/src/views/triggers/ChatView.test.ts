@@ -69,7 +69,7 @@ describe('ChatView provider availability', () => {
   })
 
   test('replaces the chat and composer with provider setup guidance', async () => {
-    const wrapper = shallowMount(ChatView, { global: { stubs: { Icon: true } } })
+    const wrapper = shallowMount(ChatView, { global: { stubs: { Icon: true, BaseButton: false } } })
 
     expect(wrapper.get('[data-testid="chat-no-providers"]').text()).toContain('Set up an AI provider')
     expect(wrapper.findComponent(InputBar).exists()).toBe(false)

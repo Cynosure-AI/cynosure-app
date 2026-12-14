@@ -1,0 +1,14 @@
+/* Light: soft shadows that lift surfaces off the paper. */
+
+[data-theme="light"] .app-content {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .72), 0 16px 42px rgba(48, 91, 140, .08);
+}
+
+[data-theme="light"] .chat-composer {
+  border-color: rgba(173, 197, 226, .62);
+  backdrop-filter: blur(18px);
+}
+
+[data-theme="light"] .chat-user-message {
+  box-shadow: 0 8px 18px rgba(20, 100, 226, .18);
+}

@@ -2,11 +2,9 @@
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 
-export type SettingsPersistenceMode = 'auto' | 'manual'
 export type SettingsPersistenceState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error'
 
 const props = withDefaults(defineProps<{
-  mode: SettingsPersistenceMode
   state?: SettingsPersistenceState
   message?: string
 }>(), {
@@ -25,7 +23,7 @@ const content = computed(() => {
 const visible = computed(() => ['dirty', 'saving', 'error'].includes(props.state))
 
 const icon = computed(() => ({
-  idle: props.mode === 'auto' ? 'lucide:cloud-check' : 'lucide:save',
+  idle: 'lucide:cloud-check',
   dirty: 'lucide:circle-dot',
   saving: 'lucide:loader-2',
   saved: 'lucide:check-circle-2',

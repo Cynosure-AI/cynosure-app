@@ -31,7 +31,7 @@ function themeVariables(): MermaidConfig['themeVariables'] {
     }
     const surface = color('--color-theme-900')
     const vars = {
-        darkMode: isDark(surface),
+        darkMode: document.documentElement.dataset.scheme !== 'light',
         fontFamily: getComputedStyle(document.body).fontFamily,
         background: surface,
         mainBkg: color('--color-theme-800'),
@@ -53,12 +53,6 @@ function themeVariables(): MermaidConfig['themeVariables'] {
     }
     probe.remove()
     return vars
-}
-
-function isDark(rgb: string): boolean {
-    const [r, g, b] = (rgb.match(/\d+(\.\d+)?/g) ?? []).map(Number)
-    if (r === undefined || g === undefined || b === undefined) return true
-    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5
 }
 
 async function renderSvg(source: string, theme: string): Promise<string | null> {

@@ -3,6 +3,7 @@ import { Icon } from '@iconify/vue'
 import { useNotificationStore, type NotificationToast } from '../../stores/notification.store'
 import { useRouter } from 'vue-router'
 import { useChatStore } from '../../stores/chat.store'
+import IconButton from '../shared/IconButton.vue'
 
 const notificationStore = useNotificationStore()
 const chatStore = useChatStore()
@@ -24,7 +25,7 @@ function iconFor(priority: NotificationToast['priority']): string {
 
 <template>
   <div
-    class="pointer-events-none fixed right-4 top-4 z-[100] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2"
+    class="pointer-events-none fixed right-4 top-4 z-toast flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2"
     aria-live="polite"
     aria-label="Notifications"
   >
@@ -57,7 +58,7 @@ function iconFor(priority: NotificationToast['priority']): string {
           >
             <span
               class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-              :class="toast.priority === 'alert' ? 'bg-red-500/15 text-status-danger' : toast.priority === 'action' ? 'bg-amber-500/15 text-status-warning' : 'bg-accent-500/15 text-accent-fg'"
+              :class="toast.priority === 'alert' ? 'bg-status-danger/15 text-status-danger' : toast.priority === 'action' ? 'bg-status-warning/15 text-status-warning' : 'bg-accent-500/15 text-accent-fg'"
             >
               <Icon
                 :icon="iconFor(toast.priority)"
@@ -73,9 +74,9 @@ function iconFor(priority: NotificationToast['priority']): string {
             <div
               class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
               :class="toast.priority === 'alert'
-                ? 'bg-red-500/15 text-status-danger'
+                ? 'bg-status-danger/15 text-status-danger'
                 : toast.priority === 'action'
-                  ? 'bg-amber-500/15 text-status-warning'
+                  ? 'bg-status-warning/15 text-status-warning'
                   : 'bg-accent-500/15 text-accent-fg'"
             >
               <Icon
@@ -92,17 +93,12 @@ function iconFor(priority: NotificationToast['priority']): string {
               </p>
             </div>
           </template>
-          <button
-            type="button"
-            class="-mr-1 -mt-1 ml-2 shrink-0 rounded-md p-1.5 text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200 focus:outline-none focus:ring-1 focus:ring-accent-500"
-            :aria-label="`Dismiss ${toast.title}`"
+          <IconButton
+            icon="lucide:x"
+            :label="`Dismiss ${toast.title}`"
+            class="-mr-1 -mt-1 ml-2"
             @click="notificationStore.dismissToast(toast.id)"
-          >
-            <Icon
-              icon="lucide:x"
-              class="h-4 w-4"
-            />
-          </button>
+          />
         </div>
         <div class="toast-progress h-0.5 w-full origin-left bg-accent-500/70 motion-reduce:hidden" />
       </section>

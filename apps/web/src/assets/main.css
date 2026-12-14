@@ -10,7 +10,31 @@
 @import "./themes/industrial.css";
 @import "./themes/monochrome.css";
 @import "./theme-effects.css";
-@import "./theme-decorations.css";
+@import "./themes/artwork/light.css";
+@import "./themes/artwork/blackwall.css";
+@import "./themes/artwork/netrunner.css";
+@import "./themes/artwork/emerald.css";
+@import "./themes/artwork/monochrome.css";
+
+/*
+ * What lies on top of what, as `z-sticky`, `z-dialog` and so on. The first three
+ * order things within a page, which is a stacking context of its own; the others
+ * lie above the whole page. Dialogs count up from `dialog` in the order they open.
+ * Inside a single component use only z-0, z-1 and -z-1.
+ */
+@theme static {
+  --z-index-sticky: 20;    /* page headers and bars that stay while scrolling */
+  --z-index-floating: 30;  /* panels and bars that hover over the page */
+  --z-index-cover: 40;     /* what covers a whole page: drop areas, full screen */
+
+  --z-index-drawer: 100;   /* the sidebar on phones */
+  --z-index-dialog: 200;
+  --z-index-popover: 300;  /* menus and dropdowns, also inside dialogs */
+  --z-index-palette: 400;
+  --z-index-toast: 500;
+  --z-index-tooltip: 600;
+  --z-index-effect: 700;   /* theme effects across the window */
+}
 
 @theme {
   --color-theme-50: #fafafa;
@@ -44,9 +68,24 @@
   --color-status-success: #34d399;
   --color-status-warning: #fbbf24;
   --color-status-danger: #f87171;
-  --color-status-green: #4ade80;
-  --color-status-indigo: #818cf8;
-  --color-status-violet: #a78bfa;
+  /* Fills that carry white text. The same in every theme. */
+  --color-status-success-solid: #05825f;
+  --color-status-warning-solid: #b45309;
+  --color-status-danger-solid: #dc2626;
+  /* Tell kinds of things apart (file types, platforms); they carry no judgement. */
+  --color-hue-red: #fb7185;
+  --color-hue-orange: #fb923c;
+  --color-hue-amber: #fbbf24;
+  --color-hue-yellow: #facc15;
+  --color-hue-green: #34d399;
+  --color-hue-teal: #2dd4bf;
+  --color-hue-cyan: #22d3ee;
+  --color-hue-sky: #38bdf8;
+  --color-hue-blue: #60a5fa;
+  --color-hue-indigo: #929dfb;
+  --color-hue-violet: #a78bfa;
+  --color-hue-pink: #e879f9;
+  --color-hue-gray: #94a3b8;
   --color-quote-surface: color-mix(in srgb, var(--color-theme-800) 70%, var(--color-theme-900));
   --color-code-surface: var(--color-theme-900);
   --color-code-text: var(--color-theme-200);
@@ -73,7 +112,6 @@
   /* Project tab under the composer: its fill continues the composer's bottom edge. */
   --theme-composer-tab-background: var(--theme-composer-background);
   --theme-composer-tab-line: var(--color-theme-700);
-  --theme-composer-tab-focus-line: var(--color-accent-500);
   --theme-nav-active-color: var(--color-theme-100);
   --theme-nav-active-background: color-mix(in srgb, var(--color-accent-500) 10%, var(--color-theme-800));
   --theme-nav-active-shadow: inset 3px 0 0 var(--color-accent-500);
@@ -93,8 +131,8 @@
   --syntax-class: #e5c07b;
 }
 
-/* No theme attribute is the complete default Crimson presentation. */
-@custom-variant dark (&:where(:root:not([data-theme]), :root:not([data-theme]) *, [data-theme="dark"], [data-theme="dark"] *, [data-theme="blackwall"], [data-theme="blackwall"] *, [data-theme="crimson"], [data-theme="crimson"] *, [data-theme="netrunner"], [data-theme="netrunner"] *, [data-theme="emerald"], [data-theme="emerald"] *, [data-theme="industrial"], [data-theme="industrial"] *, [data-theme="monochrome"], [data-theme="monochrome"] *));
+/* Dark unless the theme's scheme is light; see src/themes/index.ts. */
+@custom-variant dark (&:not(:where([data-scheme="light"], [data-scheme="light"] *)));
 
 /* ── Global defaults ── */
 body {
@@ -109,6 +147,89 @@ html,
 body,
 #app {
   height: 100%;
+}
+
+/* The look shared by TextField, TextAreaField and SelectField. */
+@utility field {
+  border: 1px solid var(--color-theme-700);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-control-surface);
+  color: var(--color-theme-200);
+  outline: none;
+  transition: border-color 150ms, box-shadow 150ms;
+
+  &::placeholder,
+  & ::placeholder {
+    color: var(--color-ink-muted);
+  }
+  &:hover {
+    border-color: var(--color-theme-600);
+  }
+  &:focus-within,
+  &[aria-expanded="true"] {
+    border-color: var(--color-accent-500);
+    box-shadow: 0 0 0 1px var(--color-accent-500);
+  }
+  &[aria-invalid="true"],
+  &:has(> [aria-invalid="true"]) {
+    border-color: var(--color-status-danger);
+  }
+  &:disabled,
+  &:has(> input:disabled) {
+    opacity: 0.6;
+    border-color: var(--color-theme-700);
+  }
+}
+
+/* TextField has its own clear button. */
+input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* One checkbox look for every theme. With `accent-color` the browser picks the
+   check's color itself, which left it unreadable on the light accents.
+   `--checkbox-fill` and `--checkbox-mark` recolor a single checkbox. */
+@layer base {
+  input[type="checkbox"] {
+    appearance: none;
+    display: inline-grid;
+    grid-template: 100% / 100%;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    border: 1px solid var(--color-theme-500);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-control-surface);
+    cursor: pointer;
+    transition: border-color 150ms, background-color 150ms;
+
+    &::before {
+      content: "";
+      background-color: var(--checkbox-mark, var(--color-accent-on));
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E") center / contain no-repeat;
+      opacity: 0;
+    }
+    &:hover {
+      border-color: var(--checkbox-fill, var(--color-accent-500));
+    }
+    &:is(:checked, :indeterminate) {
+      border-color: var(--checkbox-fill, var(--color-accent-500));
+      background-color: var(--checkbox-fill, var(--color-accent-500));
+    }
+    &:is(:checked, :indeterminate)::before {
+      opacity: 1;
+    }
+    &:indeterminate::before {
+      mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M4 8h8'/%3E%3C/svg%3E");
+    }
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    @media (forced-colors: active) {
+      appearance: auto;
+    }
+  }
 }
 
 /* A consistent keyboard focus treatment across native and custom controls.
@@ -325,6 +446,7 @@ button:hover {
 .msg-markdown .hljs-section,
 .msg-markdown .hljs-link { color: var(--syntax-keyword); }
 .msg-markdown .hljs-string,
+.msg-markdown .hljs-regexp,
 .msg-markdown .hljs-title,
 .msg-markdown .hljs-name,
 .msg-markdown .hljs-type,
@@ -342,6 +464,10 @@ button:hover {
 .msg-markdown .hljs-built_in,
 .msg-markdown .hljs-doctag,
 .msg-markdown .hljs-number,
+.msg-markdown .hljs-attr,
+.msg-markdown .hljs-selector-class,
+.msg-markdown .hljs-selector-attr,
+.msg-markdown .hljs-selector-pseudo,
 .msg-markdown .hljs-params { color: var(--syntax-number); }
 .msg-markdown .hljs-title.class_,
 .msg-markdown .hljs-class .hljs-title { color: var(--syntax-class); }

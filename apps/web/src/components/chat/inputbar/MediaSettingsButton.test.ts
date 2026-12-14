@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { api } from '../../../api/client'
 import MediaSettingsButton from './MediaSettingsButton.vue'
+import { chooseOption, selectOptions } from '../../../test/fields'
 
 describe('MediaSettingsButton', () => {
   afterEach(() => { vi.restoreAllMocks() })
@@ -12,14 +13,18 @@ describe('MediaSettingsButton', () => {
       supported_aspect_ratios: ['16:9'], supported_frame_images: ['first_frame', 'last_frame'],
     }])
     const wrapper = mount(MediaSettingsButton, {
+      attachTo: document.body,
       props: { kind: 'video', providerId: 'p1', model: 'video-model', value: null },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
     await flushPromises()
     await wrapper.get('button[aria-label="Video generation settings"]').trigger('click')
-    expect(wrapper.text()).toContain('First and last frames')
-    expect(wrapper.findAll('select')[0].findAll('option').map((option) => option.text())).toEqual(['Default', '720p', '1080p'])
-    await wrapper.findAll('select')[2].setValue('8')
+    const fields = wrapper.findAll('[role="combobox"]')
+    await fields[0].trigger('click')
+    expect(selectOptions(fields[0]).map((option) => option.text())).toEqual(['Default', '720p', '1080p'])
+    await fields.at(-1)!.trigger('click')
+    expect(selectOptions(fields.at(-1)!).map((option) => option.text())).toContain('First and last frames')
+    await chooseOption(fields[2], 8)
     expect(wrapper.emitted('change')?.at(-1)?.[0]).toEqual({ kind: 'video', duration: 8 })
   })
 
@@ -32,13 +37,17 @@ describe('MediaSettingsButton', () => {
       },
     }])
     const wrapper = mount(MediaSettingsButton, {
+      attachTo: document.body,
       props: { kind: 'image', providerId: 'p1', model: 'image-model', value: null },
-      global: { stubs: { Icon: true } },
+      global: { stubs: { Icon: true, teleport: true } },
     })
     await flushPromises()
     await wrapper.get('button[aria-label="Image generation settings"]').trigger('click')
-    expect(wrapper.findAll('select')[2].findAll('option').map((option) => option.text())).toEqual(['Default', '1', '2'])
-    await wrapper.findAll('select')[2].setValue('2')
+    const count = wrapper.findAll('[role="combobox"]')[2]
+    await count.trigger('click')
+    expect(selectOptions(count).map((option) => option.text())).toEqual(['Default', '1', '2'])
+    await count.trigger('click')
+    await chooseOption(count, 2)
     expect(wrapper.emitted('change')?.at(-1)?.[0]).toEqual({ kind: 'image', n: 2 })
   })
 })

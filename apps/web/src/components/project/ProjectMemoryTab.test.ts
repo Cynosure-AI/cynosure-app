@@ -29,6 +29,8 @@ const replace = vi.fn((location: { query: Record<string, string | undefined> }) 
 })
 
 vi.mock('../../stores/chat.store', () => ({ useChatStore: () => chatStore }))
+const updateProject = vi.fn().mockResolvedValue(undefined)
+vi.mock('../../stores/projects.store', () => ({ useProjectsStore: () => ({ update: updateProject }) }))
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ replace }) }))
 
 function mountTab(memoryFolderId: string | null) {
@@ -51,12 +53,22 @@ describe('ProjectMemoryTab', () => {
     replace.mockClear()
   })
 
-  test('offers project settings when no memory folder is linked', async () => {
+  test('creates a memory folder in place, or leads to the settings to pick one', async () => {
     const wrapper = mountTab(null)
     await flushPromises()
-
     expect(wrapper.findComponent({ name: 'MemoryDocumentSection' }).exists()).toBe(false)
-    await wrapper.get('button').trigger('click')
+    const button = (label: string) => wrapper.findAll('button').find((item) => item.text() === label)!
+
+    await button('Create memory folder').trigger('click')
+    await flushPromises()
+    expect(updateProject).toHaveBeenCalledWith('project-1', { createMemoryFolder: true })
+
+    updateProject.mockRejectedValueOnce(new Error('No space left'))
+    await button('Create memory folder').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('No space left')
+
+    await button('Choose an existing folder').trigger('click')
     expect(wrapper.emitted('openSettings')).toHaveLength(1)
   })
 

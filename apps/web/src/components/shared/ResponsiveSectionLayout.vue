@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import BaseButton from './BaseButton.vue'
 
 withDefaults(defineProps<{
   detailOpen: boolean
@@ -27,17 +27,13 @@ const emit = defineEmits<{
       :class="detailOpen ? 'flex' : 'hidden lg:flex'"
     >
       <div class="shrink-0 border-b border-theme-800 bg-theme-950/95 px-3 py-2 lg:hidden">
-        <button
-          type="button"
-          class="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-ink-secondary transition-colors hover:bg-theme-800 hover:text-theme-100"
+        <BaseButton
+          variant="ghost"
+          icon="lucide:arrow-left"
           @click="emit('back')"
         >
-          <Icon
-            icon="lucide:arrow-left"
-            class="h-4 w-4"
-          />
           {{ mobileBackLabel }}
-        </button>
+        </BaseButton>
       </div>
 
       <div class="min-h-0 min-w-0 flex-1 overflow-hidden">

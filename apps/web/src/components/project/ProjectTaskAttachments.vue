@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { ProjectTaskAttachmentDto } from '@shared/types'
+import BaseButton from '../shared/BaseButton.vue'
 import DocumentTypeArt from '../shared/DocumentTypeArt.vue'
 import { api } from '../../api/client'
 import { formatBytes } from '../../utils/format-bytes'
@@ -122,19 +123,14 @@ watch(() => [props.projectId, props.taskId], () => {
           class="rounded bg-theme-800 px-1.5 py-0.5 text-[10px] text-ink-muted"
         >{{ attachments.length }}</span>
       </h3>
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 rounded-lg border border-theme-700 px-2.5 py-1 text-xs text-theme-300 hover:bg-theme-800 disabled:opacity-60"
-        :disabled="uploading > 0"
+      <BaseButton
+        size="sm"
+        icon="lucide:plus"
+        :loading="uploading > 0"
         @click="fileInput?.click()"
       >
-        <Icon
-          :icon="uploading ? 'lucide:loader-2' : 'lucide:plus'"
-          class="h-3.5 w-3.5"
-          :class="{ 'animate-spin': uploading }"
-        />
         {{ uploading ? 'Uploading…' : 'Add files' }}
-      </button>
+      </BaseButton>
       <input
         ref="fileInput"
         type="file"

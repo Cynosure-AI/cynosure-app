@@ -27,6 +27,11 @@ function errorMessage(method: string, path: string, res: Response, payload: unkn
     return `${method} ${path}: ${res.statusText || res.status}`
 }
 
+/** Whether a request failed because the thing it names does not exist. */
+export function isNotFound(error: unknown): boolean {
+    return (error as { status?: unknown } | null)?.status === 404
+}
+
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     const opts: RequestInit = { method, signal }
     if (body !== undefined) {
@@ -42,7 +47,7 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
         } catch {
             payload = undefined
         }
-        throw new Error(errorMessage(method, path, res, payload))
+        throw Object.assign(new Error(errorMessage(method, path, res, payload)), { status: res.status })
     }
 
     return readJson<T>(res)

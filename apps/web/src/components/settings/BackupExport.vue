@@ -2,6 +2,7 @@
 import { onMounted, ref, reactive } from 'vue'
 import { api } from '../../api/client'
 import { Icon } from '@iconify/vue'
+import BaseButton from '../shared/BaseButton.vue'
 
 const exportModules = reactive({
   agents: true,
@@ -23,7 +24,7 @@ const moduleLabels: Record<string, { label: string; icon: string; description: s
   agents: { label: 'Agents', icon: 'lucide:bot', description: 'Agent definitions, system prompts, and configuration files' },
   providers: { label: 'LLM Providers', icon: 'lucide:cpu', description: 'Provider configs and API keys' },
   mcp: { label: 'MCP Servers', icon: 'lucide:plug', description: 'MCP server configurations and connection settings' },
-  settings: { label: 'Settings', icon: 'lucide:sliders-horizontal', description: 'Tool approvals, cron jobs, and app settings' },
+  settings: { label: 'Settings', icon: 'lucide:sliders-horizontal', description: 'Tool approvals, schedules, and app settings' },
   channels: { label: 'Channels', icon: 'lucide:radio', description: 'Channel configurations (Telegram, etc.)' },
   memory: { label: 'Memory Folders', icon: 'lucide:book-open', description: 'Memory folder definitions, agent assignments, and document content (re-embedded on import)' },
   conversations: { label: 'Conversations & Media', icon: 'lucide:message-square', description: 'Chat history, generated media, and uploaded files (only restores for agents present in the DB)' },
@@ -112,7 +113,7 @@ async function doExport(): Promise<void> {
         <input
           v-model="exportModules[key as keyof typeof exportModules]"
           type="checkbox"
-          class="mt-0.5 h-4 w-4 accent-accent-600 shrink-0"
+          class="mt-0.5"
         >
         <div>
           <div class="flex items-center gap-1.5">
@@ -147,22 +148,16 @@ async function doExport(): Promise<void> {
       {{ exportWarning }}
     </div>
 
-    <button
+    <BaseButton
+      variant="primary"
+      size="lg"
+      icon="lucide:download"
+      :loading="exporting"
+      class="w-full"
       :disabled="exporting || !Object.values(exportModules).some(Boolean)"
-      class="w-full px-4 py-2.5 accent-action bg-accent-600 hover:bg-accent-500 disabled:bg-theme-700 disabled:text-ink-muted text-accent-on text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
       @click="doExport"
     >
-      <Icon
-        v-if="exporting"
-        icon="lucide:loader-2"
-        class="w-4 h-4 animate-spin"
-      />
-      <Icon
-        v-else
-        icon="lucide:download"
-        class="w-4 h-4"
-      />
       {{ exporting ? 'Exporting...' : 'Download Backup' }}
-    </button>
+    </BaseButton>
   </div>
 </template>

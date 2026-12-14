@@ -6,6 +6,7 @@ import type { AgentDefinition, LLMProviderConfig } from '../../api/types'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
 import { useProviderStore } from '../../stores/provider.store'
 import OnboardingAgent from './OnboardingAgent.vue'
+import { fieldByLabel } from '../../test/fields'
 
 const SlotStub = defineComponent({ template: '<div><slot /></div>' })
 
@@ -47,8 +48,8 @@ describe('OnboardingAgent', () => {
     const definitions = useAgentDefinitionsStore()
     definitions.create = vi.fn().mockResolvedValue({ id: 'agent-1' } as AgentDefinition)
     const wrapper = mountStep()
-    await wrapper.get('#onboarding-agent-name').setValue('Research Assistant')
-    await wrapper.get('#onboarding-agent-description').setValue('Finds reliable sources.')
+    await fieldByLabel(wrapper, 'Name').setValue('Research Assistant')
+    await fieldByLabel(wrapper, 'Description').setValue('Finds reliable sources.')
 
     await expect(wrapper.vm.createAgent()).resolves.toBe(true)
     expect(definitions.create).toHaveBeenCalledWith(expect.objectContaining({
@@ -88,7 +89,7 @@ describe('OnboardingAgent', () => {
     await template.trigger('click')
     await template.trigger('click')
 
-    expect(wrapper.get<HTMLInputElement>('#onboarding-agent-name').element.value).toBe('')
+    expect(fieldByLabel(wrapper, 'Name').element).toHaveProperty('value', '')
     expect(wrapper.emitted('draftChange')?.at(-1)).toEqual([{ hasDraft: false, valid: true }])
   })
 })

@@ -1,0 +1,600 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { Icon } from '@iconify/vue'
+import { api } from '../../../api/client'
+import { useMcpServers } from '../../../composables/useMcpServers'
+import { useAgentStore, type ToolInfo } from '../../../stores/agent-runtime.store'
+import ApprovalModeControl, { type ApprovalMode } from '../../shared/ApprovalModeControl.vue'
+import FormField from '../../shared/FormField.vue'
+import TextField from '../../shared/TextField.vue'
+import BaseButton from '../../shared/BaseButton.vue'
+import IconButton from '../../shared/IconButton.vue'
+import PageHeader from '../../shared/PageHeader.vue'
+import SaveBar from '../../shared/SaveBar.vue'
+import ToggleSwitch from '../../shared/ToggleSwitch.vue'
+import McpServerForm from './McpServerForm.vue'
+import McpServerIcon from './McpServerIcon.vue'
+import { configFromForm, emptyServerForm, formFromServer, serverFormProblem } from './mcp-server-form'
+import {
+  STATUS_DOT_CLASS,
+  STATUS_TEXT_CLASS,
+  TRANSPORT_LABEL,
+  displayServerName,
+  missingRequiredEnv,
+  originLabel,
+  originalServerName,
+  serverDescription,
+  serverEndpoint,
+  serverStatus,
+  serverTransport,
+  supportsReauth,
+} from './mcp-server-display'
+import { useMcpServerActions } from './useMcpServerActions'
+import { askConfirm, askRiskyTools } from '../../../composables/useConfirm'
+
+/** One MCP server's full settings: connection, tools and their approval, and removal. */
+const props = defineProps<{
+  serverId: string
+  /** The server list has been loaded. */
+  ready: boolean
+}>()
+const emit = defineEmits<{ 'dirty-change': [dirty: boolean]; close: [] }>()
+const agentStore = useAgentStore()
+const { servers, actionError, authInProgress, isLoading, setLoading, refreshAll } = useMcpServers()
+const { toggleServer, reconnectServer, reauthServer, startAuth, finishAuth, removeServer } = useMcpServerActions()
+
+const server = computed(() => servers.value.find(candidate => candidate.id === props.serverId) ?? null)
+const status = computed(() => server.value ? serverStatus(server.value) : null)
+const busy = computed(() => isLoading(props.serverId))
+
+// ── Editable settings ──
+const details = reactive({ name: '', description: '' })
+const form = ref(emptyServerForm())
+const saved = ref('')
+const saving = ref(false)
+const saveError = ref('')
+
+function snapshot(): string {
+  return JSON.stringify({ details, form: form.value })
+}
+
+function resetForm(): void {
+  if (!server.value) return
+  details.name = server.value.customName || ''
+  details.description = server.value.description || ''
+  form.value = formFromServer(server.value)
+  saved.value = snapshot()
+  saveError.value = ''
+}
+
+const dirty = computed(() => Boolean(saved.value) && snapshot() !== saved.value)
+const canSave = computed(() => dirty.value && !serverFormProblem(form.value) && !saving.value)
+
+// Load the form once the server is known, and again when another server opens;
+// background refreshes never overwrite edits in progress.
+let formLoadedFor: string | null = null
+watch(server, (current) => {
+  if (!current) return
+  if (formLoadedFor !== current.id || (!dirty.value && !saving.value)) {
+    resetForm()
+    formLoadedFor = current.id
+  }
+}, { immediate: true })
+
+async function save(): Promise<void> {
+  if (!server.value || !canSave.value) return
+  const id = server.value.id
+  saving.value = true
+  setLoading(id, true)
+  saveError.value = ''
+  try {
+    const { command, args, env } = configFromForm(form.value, details.name || server.value.originalName || '')
+    const result = await api.mcp.updateServer(id, {
+      customName: details.name.trim() || null,
+      description: details.description,
+      command,
+      args,
+      env,
+    })
+    saved.value = snapshot()
+    if (result.error) saveError.value = `Saved, but could not connect: ${result.error}`
+    await refreshAll()
+  } catch (error) {
+    saveError.value = `Changes were not saved: ${error instanceof Error ? error.message : String(error)}`
+  } finally {
+    saving.value = false
+    setLoading(id, false)
+  }
+}
+
+watch(dirty, value => emit('dirty-change', value))
+
+// ── Tools ──
+const tools = computed(() => agentStore.availableTools.filter(tool => tool.namespace.id === `mcp:${props.serverId}`))
+const toolFilter = ref('')
+const visibleTools = computed(() => {
+  const query = toolFilter.value.trim().toLowerCase()
+  return query ? tools.value.filter(tool => `${toolName(tool)} ${toolDescription(tool)}`.toLowerCase().includes(query)) : tools.value
+})
+const approvalPending = ref(false)
+const approvalError = ref<string | null>(null)
+const expandedTool = ref<string | null>(null)
+
+onMounted(() => {
+  if (!agentStore.toolsLoaded) void agentStore.loadTools().catch(() => undefined)
+})
+
+function toolName(tool: ToolInfo): string {
+  const separator = tool.name.indexOf('__')
+  return separator === -1 ? tool.name : tool.name.slice(separator + 2)
+}
+
+function toolDescription(tool: ToolInfo): string {
+  return tool.description.replace(/^\[MCP:\s*[^\]]*\]\s*/, '')
+}
+
+function toolMode(tool: ToolInfo): ApprovalMode {
+  if (tool.usesDefaultApproval) return 'default'
+  return tool.autoApprove ? 'allow' : 'ask'
+}
+
+const groupMode = computed<ApprovalMode | 'mixed'>(() => {
+  if (!tools.value.length) return 'mixed'
+  const first = toolMode(tools.value[0])
+  return tools.value.every(tool => toolMode(tool) === first) ? first : 'mixed'
+})
+const allowedCount = computed(() => tools.value.filter(tool => tool.autoApprove).length)
+
+async function setMode(target: ToolInfo[], mode: ApprovalMode): Promise<void> {
+  if (approvalPending.value || !target.length) return
+  if (mode === 'allow') {
+    const risky = target.filter(tool => !tool.autoApprove && tool.annotations?.readOnlyHint !== true)
+    if (risky.length > 1 && !await askRiskyTools(risky)) return
+  }
+  approvalPending.value = true
+  approvalError.value = null
+  try {
+    const names = target.map(tool => tool.executionName)
+    if (mode === 'default') await api.agent.resetToolApprovalsToDefaults(names)
+    else await api.agent.setToolApprovalsBulk(Object.fromEntries(names.map(name => [name, mode === 'allow'])))
+  } catch (error) {
+    approvalError.value = error instanceof Error ? error.message : 'Failed to update tool approvals.'
+  } finally {
+    await agentStore.loadTools().catch(() => undefined)
+    approvalPending.value = false
+  }
+}
+
+// ── Connection & removal ──
+const copied = ref(false)
+
+async function remove(): Promise<void> {
+  if (!server.value) return
+  const id = server.value.id
+  const removed = await askConfirm({
+    title: `Remove “${displayServerName(server.value)}”?`,
+    message: 'Agents lose its tools. This cannot be undone.',
+    confirmLabel: 'Remove server',
+    tone: 'danger',
+    action: () => removeServer(id),
+  })
+  if (!removed) return
+  saved.value = ''
+  // Settings must hear that nothing is unsaved before it is asked to leave.
+  await nextTick()
+  emit('close')
+}
+
+async function copyEndpoint(): Promise<void> {
+  if (!server.value) return
+  try {
+    await navigator.clipboard.writeText(serverEndpoint(server.value))
+    copied.value = true
+    setTimeout(() => { copied.value = false }, 1500)
+  } catch {
+    // Clipboard access can be denied; the text stays selectable.
+  }
+}
+
+const primaryAction = computed(() => {
+  const current = server.value
+  if (!current?.enabled || current.connected) return null
+  if (current.pendingAuthUrl && authInProgress.value !== current.id) return { label: 'Sign in', icon: 'lucide:log-in', run: () => startAuth(current) }
+  if (current.pendingAuthUrl) return { label: 'Reconnect', icon: 'lucide:refresh-cw', run: () => void finishAuth(current.id) }
+  return { label: 'Reconnect', icon: 'lucide:refresh-cw', run: () => void reconnectServer(current.id) }
+})
+</script>
+
+<template>
+  <div>
+    <PageHeader
+      embedded
+      :title="server ? displayServerName(server) : ready ? 'Server not found' : 'MCP server'"
+      :description="server
+        ? [originLabel(server.origin), serverDescription(server)].filter(Boolean).join(' · ')
+        : ready ? 'It may have been removed.' : undefined"
+      :back-to="{ name: 'settings-mcp' }"
+      back-label="MCP Servers"
+    >
+      <template
+        v-if="server"
+        #icon
+      >
+        <McpServerIcon
+          :server="server"
+          size="lg"
+        />
+      </template>
+      <template
+        v-if="server"
+        #actions
+      >
+        <span class="inline-flex items-center gap-2 text-sm text-theme-300">
+          {{ server.enabled ? 'Enabled' : 'Disabled' }}
+          <ToggleSwitch
+            :model-value="server.enabled"
+            :disabled="busy"
+            :label="server.enabled ? `Disable ${server.name}` : `Enable ${server.name}`"
+            size="md"
+            color="success"
+            @update:model-value="toggleServer(server.id)"
+          />
+        </span>
+        <BaseButton
+          v-if="primaryAction"
+          variant="primary"
+          :icon="primaryAction.icon"
+          :loading="busy"
+          @click="primaryAction.run()"
+        >
+          {{ busy ? 'Connecting…' : primaryAction.label }}
+        </BaseButton>
+      </template>
+    </PageHeader>
+
+    <div class="pb-20">
+      <div
+        v-if="!server && !ready"
+        class="h-24 animate-pulse rounded-2xl bg-theme-900/50"
+      />
+
+      <template v-else-if="server">
+        <div
+          v-if="actionError[server.id]"
+          class="mb-5 flex items-start gap-2 rounded-xl border border-status-danger/30 bg-status-danger/10 px-4 py-3 text-sm text-status-danger"
+          role="alert"
+        >
+          <Icon
+            icon="lucide:circle-alert"
+            class="mt-0.5 h-4 w-4 shrink-0"
+          />
+          <span class="whitespace-pre-wrap break-words">{{ actionError[server.id] }}</span>
+        </div>
+        <div
+          v-if="missingRequiredEnv(server).length"
+          class="mb-5 flex items-start gap-2 rounded-xl border border-status-warning/30 bg-status-warning/10 px-4 py-3 text-sm text-status-warning"
+        >
+          <Icon
+            icon="lucide:key-round"
+            class="mt-0.5 h-4 w-4 shrink-0"
+          />
+          <span>Add {{ missingRequiredEnv(server).join(', ') }} under Connection so the server can start.</span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_17rem]">
+          <div class="min-w-0 space-y-8">
+            <section aria-labelledby="mcp-general">
+              <h2
+                id="mcp-general"
+                class="detail-heading"
+              >
+                General
+              </h2>
+              <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <FormField label="Name">
+                  <TextField
+                    v-model="details.name"
+                    :placeholder="originalServerName(server)"
+                  />
+                </FormField>
+                <FormField label="Description">
+                  <TextField
+                    v-model="details.description"
+                    :placeholder="server.serverInfo?.description || 'What this MCP server is useful for'"
+                  />
+                </FormField>
+              </div>
+              <p class="mt-1.5 text-xs text-ink-muted">
+                Agents see the name and description when they decide which tools to use.
+              </p>
+            </section>
+
+            <section aria-labelledby="mcp-connection">
+              <h2
+                id="mcp-connection"
+                class="detail-heading"
+              >
+                Connection
+              </h2>
+              <fieldset
+                :disabled="saving"
+                class="rounded-xl border border-theme-800 bg-theme-900/35 p-4"
+              >
+                <McpServerForm
+                  v-model="form"
+                  :env-hints="server.envHints?.length ? server.envHints : null"
+                />
+              </fieldset>
+            </section>
+
+            <section aria-labelledby="mcp-tools">
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h2
+                  id="mcp-tools"
+                  class="detail-heading mb-0!"
+                >
+                  Tools
+                  <span class="ml-1 text-ink-muted">{{ tools.length }}</span>
+                </h2>
+                <div
+                  v-if="tools.length"
+                  class="flex items-center gap-2"
+                >
+                  <span class="hidden text-xs text-ink-muted sm:inline">All tools</span>
+                  <ApprovalModeControl
+                    :mode="groupMode"
+                    :default-allows="allowedCount === tools.length"
+                    label="Approval for all tools of this server"
+                    :disabled="approvalPending"
+                    @change="(mode) => setMode(tools, mode)"
+                  />
+                </div>
+              </div>
+              <p
+                v-if="approvalError"
+                class="mb-2 text-xs text-status-danger"
+                role="alert"
+              >
+                {{ approvalError }}
+              </p>
+              <div
+                v-if="!tools.length"
+                class="rounded-xl border border-dashed border-theme-700 px-4 py-8 text-center text-sm text-ink-muted"
+              >
+                {{ server.connected ? 'This server offers no tools.' : 'Connect the server to see its tools.' }}
+              </div>
+              <template v-else>
+                <TextField
+                  v-if="tools.length > 8"
+                  v-model="toolFilter"
+                  type="search"
+                  placeholder="Filter tools…"
+                  aria-label="Filter tools"
+                  class="mb-2"
+                />
+                <ul class="divide-y divide-theme-800/70 overflow-hidden rounded-xl border border-theme-800">
+                  <li
+                    v-for="tool in visibleTools"
+                    :key="tool.key"
+                    class="px-4 py-3"
+                  >
+                    <div class="flex items-start gap-3">
+                      <button
+                        type="button"
+                        class="min-w-0 flex-1 text-left"
+                        :aria-expanded="expandedTool === tool.key"
+                        @click="expandedTool = expandedTool === tool.key ? null : tool.key"
+                      >
+                        <span class="block truncate font-mono text-[13px] text-theme-100">{{ toolName(tool) }}</span>
+                        <span
+                          class="mt-0.5 block text-xs leading-relaxed text-ink-secondary"
+                          :class="expandedTool === tool.key ? 'whitespace-pre-wrap' : 'line-clamp-2'"
+                        >{{ toolDescription(tool) || 'No description.' }}</span>
+                      </button>
+                      <ApprovalModeControl
+                        :mode="toolMode(tool)"
+                        :default-allows="tool.autoApprove"
+                        :label="`Approval for ${toolName(tool)}`"
+                        :disabled="approvalPending"
+                        class="shrink-0"
+                        @change="(mode) => setMode([tool], mode)"
+                      />
+                    </div>
+                  </li>
+                </ul>
+              </template>
+            </section>
+
+            <section aria-labelledby="mcp-danger">
+              <h2
+                id="mcp-danger"
+                class="detail-heading"
+              >
+                Maintenance
+              </h2>
+              <div class="divide-y divide-theme-800/70 rounded-xl border border-theme-800">
+                <div
+                  v-if="server.enabled"
+                  class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div>
+                    <p class="text-sm text-theme-200">
+                      Reconnect
+                    </p>
+                    <p class="text-xs text-ink-muted">
+                      Restart the connection and reload the tool list.
+                    </p>
+                  </div>
+                  <BaseButton
+                    size="sm"
+                    :disabled="busy"
+                    @click="reconnectServer(server.id)"
+                  >
+                    {{ busy ? 'Connecting...' : 'Reconnect' }}
+                  </BaseButton>
+                </div>
+                <div
+                  v-if="server.enabled && !server.pendingAuthUrl && supportsReauth(server)"
+                  class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div>
+                    <p class="text-sm text-theme-200">
+                      Sign in again
+                    </p>
+                    <p class="text-xs text-ink-muted">
+                      Clear saved sign-in tokens, then authorize from scratch.
+                    </p>
+                  </div>
+                  <BaseButton
+                    size="sm"
+                    :disabled="busy"
+                    @click="reauthServer(server.id)"
+                  >
+                    Re-authorize
+                  </BaseButton>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  <div>
+                    <p class="text-sm text-theme-200">
+                      Remove server
+                    </p>
+                    <p class="text-xs text-ink-muted">
+                      Agents lose its tools. This cannot be undone.
+                    </p>
+                  </div>
+                  <BaseButton
+                    variant="danger-soft"
+                    size="sm"
+                    :disabled="busy"
+                    @click="remove"
+                  >
+                    Remove
+                  </BaseButton>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <aside class="space-y-5 text-sm lg:border-l lg:border-theme-800 lg:pl-6">
+            <div>
+              <h3 class="aside-label">
+                Status
+              </h3>
+              <p
+                v-if="status"
+                class="inline-flex items-center gap-1.5"
+                :class="STATUS_TEXT_CLASS[status.tone]"
+              >
+                <span
+                  class="h-2 w-2 rounded-full"
+                  :class="STATUS_DOT_CLASS[status.tone]"
+                />
+                {{ status.label }}
+              </p>
+            </div>
+            <div>
+              <h3 class="aside-label">
+                Transport
+              </h3>
+              <p class="text-theme-200">
+                {{ TRANSPORT_LABEL[serverTransport(server)] }}
+              </p>
+            </div>
+            <div>
+              <h3 class="aside-label">
+                {{ serverTransport(server) === 'stdio' ? 'Command' : 'URL' }}
+              </h3>
+              <div class="flex items-start gap-1.5">
+                <p class="min-w-0 flex-1 break-all font-mono text-xs leading-relaxed text-theme-300">
+                  {{ serverEndpoint(server) }}
+                </p>
+                <IconButton
+                  :icon="copied ? 'lucide:check' : 'lucide:copy'"
+                  :label="copied ? 'Copied' : 'Copy'"
+                  size="sm"
+                  @click="copyEndpoint"
+                />
+              </div>
+            </div>
+            <div>
+              <h3 class="aside-label">
+                Tools
+              </h3>
+              <p class="text-theme-200">
+                {{ server.toolCount }}<span
+                  v-if="tools.length"
+                  class="text-ink-muted"
+                > · {{ allowedCount }} run without asking</span>
+              </p>
+            </div>
+            <div>
+              <h3 class="aside-label">
+                Source
+              </h3>
+              <p class="text-theme-200">
+                {{ originLabel(server.origin) }}
+              </p>
+            </div>
+            <div v-if="details.name.trim() && originalServerName(server) !== details.name.trim()">
+              <h3 class="aside-label">
+                Original name
+              </h3>
+              <p class="text-theme-200">
+                {{ originalServerName(server) }}
+              </p>
+            </div>
+            <div v-if="server.serverInfo?.websiteUrl">
+              <h3 class="aside-label">
+                More info
+              </h3>
+              <a
+                :href="server.serverInfo.websiteUrl"
+                target="_blank"
+                rel="noopener"
+                class="inline-flex items-center gap-1 text-accent-fg hover:underline"
+              >
+                Website
+                <Icon
+                  icon="lucide:external-link"
+                  class="h-3 w-3"
+                />
+              </a>
+            </div>
+          </aside>
+        </div>
+      </template>
+    </div>
+
+    <SaveBar
+      v-if="server"
+      :dirty="dirty"
+      :saving="saving"
+      :error="saveError"
+      :problem="serverFormProblem(form)"
+      save-label="Save & reconnect"
+      @save="save"
+      @discard="resetForm"
+      @dismiss-error="saveError = ''"
+    />
+  </div>
+</template>
+
+<style scoped>
+.detail-heading {
+  margin-bottom: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-accent-fg, var(--color-theme-200));
+}
+
+.aside-label {
+  margin-bottom: 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+</style>

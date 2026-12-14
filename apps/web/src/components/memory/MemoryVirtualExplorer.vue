@@ -4,10 +4,14 @@ import { Icon } from "@iconify/vue";
 import { api } from "../../api/client";
 import { documentTypeStyle } from "../../utils/document-types";
 import type { MemoryDiffSegment, MemoryFileSearchResult, MemoryFolder, MemoryRevisionSummary } from "../../api/types";
+import TextField from "../shared/TextField.vue";
+import BaseButton from "../shared/BaseButton.vue";
+import IconButton from "../shared/IconButton.vue";
 import DataTable, { type Column } from "../shared/DataTable.vue";
 import ModalDialog from "../shared/ModalDialog.vue";
 import MemoryInlineDiff from "./MemoryInlineDiff.vue";
 import MemoryExplorerHeader from "./MemoryExplorerHeader.vue";
+import { askConfirm } from "../../composables/useConfirm";
 
 type DeletedMemory = { documentRef: string; folderId: string; fileName: string; revision: string; deletedAt: number };
 type RecentRow = MemoryFileSearchResult & { id: string };
@@ -33,10 +37,6 @@ const recent = ref<RecentRow[]>([]);
 const trash = ref<TrashRow[]>([]);
 const query = ref("");
 const restoringRef = ref("");
-const deletingRef = ref("");
-const pendingDelete = ref<TrashRow | null>(null);
-const showEmptyConfirmation = ref(false);
-const emptying = ref(false);
 const previewDocument = ref<VirtualRow | null>(null);
 const diffRevision = ref<MemoryRevisionSummary | null>(null);
 const diffSegments = ref<MemoryDiffSegment[]>([]);
@@ -171,34 +171,31 @@ async function restore(row: TrashRow): Promise<void> {
   }
 }
 
-async function permanentlyDelete(): Promise<void> {
-  const row = pendingDelete.value;
-  if (!row) return;
-  deletingRef.value = row.documentRef;
-  error.value = "";
-  try {
-    await api.memoryFolders.permanentlyDelete(row.documentRef);
-    trash.value = trash.value.filter(item => item.documentRef !== row.documentRef);
-    pendingDelete.value = null;
-  } catch (cause) {
-    error.value = (cause as Error).message || "Failed to permanently delete memory";
-  } finally {
-    deletingRef.value = "";
-  }
+function permanentlyDelete(row: TrashRow): void {
+  void askConfirm({
+    title: `Permanently delete “${row.fileName}”?`,
+    message: "The document and its revision history are gone for good.",
+    confirmLabel: "Delete forever",
+    tone: "danger",
+    action: async () => {
+      await api.memoryFolders.permanentlyDelete(row.documentRef);
+      trash.value = trash.value.filter(item => item.documentRef !== row.documentRef);
+    },
+  });
 }
 
-async function emptyTrash(): Promise<void> {
-  emptying.value = true;
-  error.value = "";
-  try {
-    await api.memoryFolders.emptyTrash();
-    trash.value = [];
-    showEmptyConfirmation.value = false;
-  } catch (cause) {
-    error.value = (cause as Error).message || "Failed to empty trash";
-  } finally {
-    emptying.value = false;
-  }
+function emptyTrash(): void {
+  const count = trash.value.length;
+  void askConfirm({
+    title: "Empty the memory trash?",
+    message: `${count === 1 ? "1 document is" : `All ${count} documents are`} permanently deleted, including the revision history.`,
+    confirmLabel: "Empty trash",
+    tone: "danger",
+    action: async () => {
+      await api.memoryFolders.emptyTrash();
+      trash.value = [];
+    },
+  });
 }
 
 watch(() => props.mode, () => {
@@ -226,33 +223,26 @@ onUnmounted(() => {
       @segment-click="$event === 0 && emit('home')"
     >
       <template #actions>
-        <button
+        <BaseButton
           v-if="mode === 'trash' && trash.length"
-          type="button"
-          class="inline-flex items-center gap-1.5 rounded-lg border border-red-500/25 px-3 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/10"
-          @click="showEmptyConfirmation = true"
+          variant="danger-soft"
+          size="sm"
+          icon="lucide:trash-2"
+          @click="emptyTrash"
         >
-          <Icon
-            icon="lucide:trash-2"
-            class="h-3.5 w-3.5"
-          /> Empty trash
-        </button>
+          Empty trash
+        </BaseButton>
       </template>
     </MemoryExplorerHeader>
 
     <div class="mb-3 flex items-center gap-2 rounded-lg border border-theme-800 bg-theme-950/30 p-2">
-      <div class="relative min-w-0 flex-1">
-        <Icon
-          icon="lucide:search"
-          class="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
-        />
-        <input
-          v-model="query"
-          type="text"
-          :placeholder="`Search ${title.toLocaleLowerCase()}…`"
-          class="w-full rounded-lg border border-theme-800 bg-theme-900/60 py-2 pl-9 pr-3 text-sm text-theme-200 placeholder:text-ink-muted focus:border-theme-600 focus:outline-none"
-        >
-      </div>
+      <TextField
+        v-model="query"
+        type="search"
+        :placeholder="`Search ${title.toLocaleLowerCase()}…`"
+        :aria-label="`Search ${title.toLocaleLowerCase()}…`"
+        class="flex-1"
+      />
       <div
         class="flex items-center rounded-lg border border-theme-800 bg-theme-900/60 p-0.5"
         aria-label="Explorer view"
@@ -282,23 +272,17 @@ onUnmounted(() => {
           />
         </button>
       </div>
-      <button
-        type="button"
-        class="flex h-8 w-8 items-center justify-center text-ink-secondary hover:text-theme-200"
-        title="Refresh"
+      <IconButton
+        icon="lucide:refresh-cw"
+        :loading="loading"
+        label="Refresh"
         @click="load"
-      >
-        <Icon
-          :icon="loading ? 'lucide:loader-2' : 'lucide:refresh-cw'"
-          class="h-3.5 w-3.5"
-          :class="{ 'animate-spin': loading }"
-        />
-      </button>
+      />
     </div>
 
     <p
       v-if="error"
-      class="mb-3 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300"
+      class="mb-3 rounded-lg bg-status-danger/10 px-3 py-2 text-sm text-status-danger"
     >
       {{ error }}
     </p>
@@ -323,43 +307,45 @@ onUnmounted(() => {
         <Icon
           :icon="mode === 'trash' ? 'lucide:file-x-2' : hasRecentDreamUpdate(row) ? 'lucide:moon' : documentTypeStyle(fileExtension(row.fileName)).icon"
           class="mb-3 h-10 w-10"
-          :class="mode === 'trash' ? 'text-status-danger' : hasRecentDreamUpdate(row) ? 'text-[#f4c072]' : documentTypeStyle(fileExtension(row.fileName)).text"
+          :class="mode === 'trash' ? 'text-status-danger' : hasRecentDreamUpdate(row) ? 'text-hue-amber' : documentTypeStyle(fileExtension(row.fileName)).text"
         />
         <span
           class="w-full truncate text-sm font-medium"
-          :class="hasRecentDreamUpdate(row) ? 'text-[#f4c072]' : 'text-theme-200'"
+          :class="hasRecentDreamUpdate(row) ? 'text-hue-amber' : 'text-theme-200'"
         >{{ row.fileName }}</span>
         <span class="mt-1 w-full truncate text-[11px] text-ink-faint">{{ row.folderName }}</span>
         <span class="mt-1 text-[11px] text-ink-muted">{{ new Date('deletedAt' in row ? row.deletedAt : row.modifiedAt).toLocaleString() }}</span>
         <div class="mt-3 flex gap-2">
           <template v-if="mode === 'trash' && 'deletedAt' in row">
-            <button
-              class="rounded-lg border border-theme-700 px-2.5 py-1.5 text-xs text-theme-300 hover:bg-theme-800"
+            <BaseButton
+              size="sm"
               @click.stop="open(row)"
             >
               Open
-            </button>
-            <button
-              class="rounded-lg accent-action bg-accent-600 px-2.5 py-1.5 text-xs font-medium text-accent-on hover:bg-accent-500 disabled:opacity-50"
+            </BaseButton>
+            <BaseButton
+              variant="primary"
+              size="sm"
               :disabled="restoringRef === row.documentRef"
               @click.stop="restore(row)"
             >
               Restore
-            </button>
-            <button
-              class="rounded-lg border border-red-500/25 px-2.5 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
-              @click.stop="pendingDelete = row"
+            </BaseButton>
+            <BaseButton
+              variant="danger-soft"
+              size="sm"
+              @click.stop="permanentlyDelete(row)"
             >
               Delete forever
-            </button>
+            </BaseButton>
           </template>
-          <button
+          <BaseButton
             v-else
-            class="rounded-lg border border-theme-700 px-2.5 py-1.5 text-xs text-theme-300 hover:bg-theme-800"
+            size="sm"
             @click.stop="open(row)"
           >
             Open
-          </button>
+          </BaseButton>
         </div>
       </article>
     </div>
@@ -382,10 +368,10 @@ onUnmounted(() => {
           <Icon
             :icon="mode === 'trash' ? 'lucide:file-x-2' : hasRecentDreamUpdate(row) ? 'lucide:moon' : documentTypeStyle(fileExtension(row.fileName)).icon"
             class="h-5 w-5 shrink-0"
-            :class="mode === 'trash' ? 'text-status-danger' : hasRecentDreamUpdate(row) ? 'text-[#f4c072]' : documentTypeStyle(fileExtension(row.fileName)).text"
+            :class="mode === 'trash' ? 'text-status-danger' : hasRecentDreamUpdate(row) ? 'text-hue-amber' : documentTypeStyle(fileExtension(row.fileName)).text"
           /><span
             class="truncate text-sm font-medium"
-            :class="hasRecentDreamUpdate(row) ? 'text-[#f4c072]' : 'text-theme-200'"
+            :class="hasRecentDreamUpdate(row) ? 'text-hue-amber' : 'text-theme-200'"
           >{{ row.fileName }}</span>
         </div>
       </template>
@@ -401,33 +387,37 @@ onUnmounted(() => {
           @click.stop
         >
           <template v-if="mode === 'trash' && 'deletedAt' in row">
-            <button
-              class="rounded px-2 py-1 text-xs text-theme-300 hover:bg-theme-800"
+            <BaseButton
+              variant="ghost"
+              size="sm"
               @click="open(row)"
             >
               Open
-            </button>
-            <button
-              class="rounded px-2 py-1 text-xs text-accent-fg hover:bg-accent-500/10 disabled:opacity-50"
+            </BaseButton>
+            <BaseButton
+              variant="ghost"
+              size="sm"
               :disabled="restoringRef === row.documentRef"
               @click="restore(row)"
             >
               Restore
-            </button>
-            <button
-              class="rounded px-2 py-1 text-xs text-red-300 hover:bg-red-500/10"
-              @click="pendingDelete = row"
+            </BaseButton>
+            <BaseButton
+              variant="danger-soft"
+              size="sm"
+              @click="permanentlyDelete(row)"
             >
               Delete forever
-            </button>
+            </BaseButton>
           </template>
-          <button
+          <BaseButton
             v-else
-            class="rounded px-2 py-1 text-xs text-theme-300 hover:bg-theme-800"
+            variant="ghost"
+            size="sm"
             @click="open(row)"
           >
             Open
-          </button>
+          </BaseButton>
         </div>
       </template>
     </DataTable>
@@ -468,7 +458,7 @@ onUnmounted(() => {
         </div>
         <p
           v-else-if="diffError"
-          class="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300"
+          class="rounded-lg bg-status-danger/10 px-3 py-2 text-sm text-status-danger"
         >
           {{ diffError }}
         </p>
@@ -482,58 +472,6 @@ onUnmounted(() => {
           class="min-h-0 flex-1"
         />
       </div>
-    </ModalDialog>
-
-    <ModalDialog
-      :show="Boolean(pendingDelete)"
-      title="Permanently delete document?"
-      icon="lucide:trash-2"
-      icon-color="red"
-      @close="pendingDelete = null"
-    >
-      <p class="leading-relaxed text-ink-secondary">
-        Permanently delete <strong class="text-theme-200">{{ pendingDelete?.fileName }}</strong> and all revision history? This cannot be undone.
-      </p>
-      <template #actions>
-        <button
-          class="w-full rounded-xl bg-red-600 px-4 py-3 font-medium text-white hover:bg-red-500 disabled:opacity-50"
-          :disabled="Boolean(deletingRef)"
-          @click="permanentlyDelete"
-        >
-          Delete forever
-        </button><button
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 font-medium text-theme-300 hover:bg-theme-700"
-          @click="pendingDelete = null"
-        >
-          Cancel
-        </button>
-      </template>
-    </ModalDialog>
-    <ModalDialog
-      :show="showEmptyConfirmation"
-      title="Empty memory trash?"
-      icon="lucide:trash-2"
-      icon-color="red"
-      @close="showEmptyConfirmation = false"
-    >
-      <p class="leading-relaxed text-ink-secondary">
-        Permanently delete all {{ trash.length }} trashed documents and their revision history? This cannot be undone.
-      </p>
-      <template #actions>
-        <button
-          class="w-full rounded-xl bg-red-600 px-4 py-3 font-medium text-white hover:bg-red-500 disabled:opacity-50"
-          :disabled="emptying"
-          @click="emptyTrash"
-        >
-          {{ emptying ? 'Emptying…' : 'Empty trash permanently' }}
-        </button><button
-          class="w-full rounded-xl bg-theme-800 px-4 py-3 font-medium text-theme-300 hover:bg-theme-700"
-          :disabled="emptying"
-          @click="showEmptyConfirmation = false"
-        >
-          Cancel
-        </button>
-      </template>
     </ModalDialog>
   </div>
 </template>

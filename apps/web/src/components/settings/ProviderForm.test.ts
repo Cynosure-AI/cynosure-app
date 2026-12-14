@@ -1,12 +1,13 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, expect, test, vi } from 'vitest'
 import ProviderForm from './ProviderForm.vue'
+import { chooseOption } from '../../test/fields'
 
 const mocks = vi.hoisted(() => ({ previewModels: vi.fn() }))
 vi.mock('../../api/client', () => ({ api: { provider: { previewModels: mocks.previewModels } } }))
 vi.mock('../../composables/useProviderLogos', () => ({ useProviderLogos: () => ({ providerLogos: {} }) }))
 
-const stubs = { Icon: true, CustomSelect: { props: ['modelValue'], template: '<div data-test="model-select">{{ modelValue }}</div>' } }
+const stubs = { Icon: true }
 
 function mountForm(props: Record<string, unknown> = {}) {
   return mount(ProviderForm, { props: { submitLabel: 'Add Provider', ...props }, global: { stubs } })
@@ -14,6 +15,8 @@ function mountForm(props: Record<string, unknown> = {}) {
 
 const submitButton = (wrapper: ReturnType<typeof mountForm>) => wrapper.get('button[type="submit"]')
 const loadButton = (wrapper: ReturnType<typeof mountForm>) => wrapper.findAll('button').find((button) => button.text().includes('Load models'))!
+/** Until models are loaded the default model is a text field; then it is the second dropdown. */
+const hasModelList = (wrapper: ReturnType<typeof mountForm>) => wrapper.findAll('[role="combobox"]').length === 2
 
 beforeEach(() => {
   mocks.previewModels.mockReset()
@@ -35,7 +38,7 @@ test('a hosted provider cannot be added without an API key', async () => {
 
 test('a local provider needs a base URL but no API key', async () => {
   const wrapper = mountForm()
-  await wrapper.get('select').setValue('ollama')
+  await chooseOption(wrapper.get('[role="combobox"]'), 'ollama')
 
   expect(wrapper.get('input[type="url"]').element).toHaveProperty('value', 'http://localhost:11434/v1')
   expect(loadButton(wrapper).attributes('disabled')).toBeUndefined()
@@ -46,7 +49,7 @@ test('a local provider needs a base URL but no API key', async () => {
 
 test('Unsloth Studio needs both a base URL and an API key', async () => {
   const wrapper = mountForm()
-  await wrapper.get('select').setValue('unsloth')
+  await chooseOption(wrapper.get('[role="combobox"]'), 'unsloth')
 
   expect(wrapper.get('input[type="url"]').element).toHaveProperty('value', 'http://localhost:8888/v1')
   expect(wrapper.text()).not.toContain('(optional)')
@@ -79,7 +82,7 @@ test('models are loaded from the unsaved draft and failures are explained', asyn
   expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   await loadButton(wrapper).trigger('click')
   await flushPromises()
-  expect(wrapper.find('[data-test="model-select"]').exists()).toBe(true)
+  expect(hasModelList(wrapper)).toBe(true)
 })
 
 test('a model list is dropped when the credentials it was loaded with change', async () => {
@@ -88,11 +91,11 @@ test('a model list is dropped when the credentials it was loaded with change', a
   await wrapper.get('input[type="password"]').setValue('sk-one')
   await loadButton(wrapper).trigger('click')
   await flushPromises()
-  expect(wrapper.find('[data-test="model-select"]').exists()).toBe(true)
+  expect(hasModelList(wrapper)).toBe(true)
 
   await wrapper.get('input[type="password"]').setValue('sk-two')
 
-  expect(wrapper.find('[data-test="model-select"]').exists()).toBe(false)
+  expect(hasModelList(wrapper)).toBe(false)
 })
 
 test('editing keeps the save button disabled until something changes', async () => {
@@ -112,7 +115,7 @@ test('with auto-loading, a pasted key is checked once typing settles', async () 
   try {
     mocks.previewModels.mockResolvedValue(['gpt-4o', 'gpt-4o-mini'])
     const wrapper = mountForm({ autoLoadModels: true, hideType: true })
-    expect(wrapper.find('select').exists()).toBe(false)
+    expect(wrapper.find('[role="combobox"]').exists()).toBe(false)
     expect(wrapper.get('a[href="https://platform.openai.com/api-keys"]').text()).toContain('Get an API key')
 
     await wrapper.get('input[type="password"]').setValue('sk-t')

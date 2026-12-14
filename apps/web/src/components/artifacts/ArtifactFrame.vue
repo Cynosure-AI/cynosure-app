@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '../../api/client'
 import { usePreferencesStore } from '../../stores/preferences.store'
-import { isDarkTheme } from '../../utils/theme-brightness'
 
 /**
  * Shows an artifact page in a sandboxed frame. The frame never gets
@@ -25,16 +24,10 @@ const SANDBOX = 'allow-scripts allow-forms allow-modals allow-popups allow-popup
 
 const prefs = usePreferencesStore()
 const frameRef = ref<HTMLIFrameElement | null>(null)
-const theme = ref<'light' | 'dark'>('dark')
 const loading = ref(true)
 
-function readTheme(): void {
-  theme.value = isDarkTheme() ? 'dark' : 'light'
-}
+const src = computed(() => api.artifacts.renderUrl(props.artifactId, props.version, prefs.activeTheme.scheme))
 
-const src = computed(() => api.artifacts.renderUrl(props.artifactId, props.version, theme.value))
-
-watch(() => prefs.theme, () => requestAnimationFrame(readTheme))
 watch([src, () => props.reloadKey], () => { loading.value = true })
 
 interface FrameMessage { source: 'cynosure-artifact'; type: string; message?: unknown; detail?: unknown }
@@ -59,10 +52,7 @@ function onMessage(event: MessageEvent): void {
   }
 }
 
-onMounted(() => {
-  readTheme()
-  window.addEventListener('message', onMessage)
-})
+onMounted(() => window.addEventListener('message', onMessage))
 onBeforeUnmount(() => window.removeEventListener('message', onMessage))
 
 defineExpose({ isFrameMessage })
@@ -78,8 +68,7 @@ defineExpose({ isFrameMessage })
       referrerpolicy="no-referrer"
       allow="clipboard-write; fullscreen"
       title="Artifact preview"
-      class="h-full w-full border-0"
-      :class="theme === 'dark' ? 'bg-theme-950' : 'bg-white'"
+      class="h-full w-full border-0 bg-white dark:bg-theme-950"
       @load="loading = false"
     />
     <div

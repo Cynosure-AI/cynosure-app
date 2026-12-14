@@ -2,21 +2,30 @@ import type { ToolDefinition, ToolResult } from '../../gateway/providers/base.pr
 import { mediaFileUrlToDataUrl, materializeAudioFiles, materializeImageFiles } from '../../media/media-files.js'
 
 /** Whether a tool's media is newly generated output rather than something it looked up. */
-export function toolReturnsGeneratedMedia(tool: ToolDefinition): boolean {
-    if (tool.execution?.readOnly === true) return false
+/** Names that say the tool makes new media; they outrank a server's own read-only hint. */
+const MEDIA_MAKER_NAME = /generate(?!d)|synthesi[sz]e|imagegen|text[_-]to[_-](?:image|speech|audio|video)/
+const CREATOR_NAME = /create(?!d)|render(?!ed)/
+const RETRIEVAL_NAME = /(?:^|[_-])(?:view|read|inspect|open|get|fetch|download|search|grep|find|list|retrieve|screenshot|capture)(?:[_-]|$)/
 
+export function isMediaMakerName(toolName: string): boolean {
+    return MEDIA_MAKER_NAME.test(toolName.toLowerCase())
+}
+
+/** Tools that hand back existing content, so nothing they name or return is new. */
+export function isRetrievalToolName(toolName: string): boolean {
+    const name = toolName.toLowerCase()
+    // attachment_export only copies what is already attached to the chat.
+    return name === 'attachment_export'
+        || (RETRIEVAL_NAME.test(name) && !MEDIA_MAKER_NAME.test(name) && !CREATOR_NAME.test(name))
+}
+
+export function toolReturnsGeneratedMedia(tool: ToolDefinition): boolean {
+    const name = (tool as ToolDefinition & { originalName?: string }).originalName || tool.name
+    if (isMediaMakerName(name)) return true
+    if (tool.execution?.readOnly === true) return false
     // Some MCP servers omit behavior annotations. Keep common inspection and
-    // retrieval tools out of generated files even when they return rich
-    // media, while recognizing explicit media-generation names first.
-    const originalName = (tool as ToolDefinition & { originalName?: string }).originalName || tool.name
-    const normalizedName = originalName.toLowerCase()
-    if (/(?:generate|create|render|synthesi[sz]e|imagegen|text[_-]to[_-](?:image|speech|audio|video))/.test(normalizedName)) {
-        return true
-    }
-    if (/(?:^|[_-])(?:view|read|inspect|open|get|fetch|download|search|list|retrieve|screenshot|capture)(?:[_-]|$)/.test(normalizedName)) {
-        return false
-    }
-    return true
+    // retrieval tools out of generated files even when they return rich media.
+    return !isRetrievalToolName(name)
 }
 
 export async function materializeToolImages(res: ToolResult | undefined, conversationId: string): Promise<string[] | undefined> {

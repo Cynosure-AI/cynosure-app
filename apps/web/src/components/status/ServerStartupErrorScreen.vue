@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { ServerStartupError } from '../../api/types'
 import { useAppUpdater } from '../../composables/useAppUpdater'
+import BaseButton from '../shared/BaseButton.vue'
 import AppUpdatePanel from '../settings/AppUpdatePanel.vue'
 
 const props = defineProps<{
@@ -48,7 +49,7 @@ async function copyDetails(): Promise<void> {
       class="w-full max-w-lg rounded-2xl border border-theme-800 bg-theme-900 p-6 shadow-2xl"
     >
       <div class="mb-4 flex items-center gap-3">
-        <div class="rounded-lg bg-red-500/20 p-2 text-status-danger">
+        <div class="rounded-lg bg-status-danger/20 p-2 text-status-danger">
           <Icon
             icon="lucide:database-zap"
             class="h-6 w-6"
@@ -108,21 +109,15 @@ async function copyDetails(): Promise<void> {
       </div>
 
       <div class="mt-6 flex flex-wrap justify-end gap-2">
-        <button
-          type="button"
-          class="rounded-lg border border-theme-700 bg-theme-800 px-4 py-2 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
-          @click="copyDetails"
-        >
+        <BaseButton @click="copyDetails">
           {{ copied ? 'Copied' : 'Copy details' }}
-        </button>
-        <button
+        </BaseButton>
+        <BaseButton
           v-if="electron?.quitApp"
-          type="button"
-          class="rounded-lg border border-theme-700 bg-theme-800 px-4 py-2 text-sm font-medium text-theme-200 transition hover:bg-theme-700"
           @click="electron.quitApp()"
         >
           Quit Cynosure
-        </button>
+        </BaseButton>
       </div>
     </div>
   </div>

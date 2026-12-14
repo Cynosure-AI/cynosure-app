@@ -4,6 +4,7 @@ import { Icon } from '@iconify/vue'
 import { useAgentStore } from '../../stores/agent-runtime.store'
 import type { PlanningTaskItem } from '../../api/types'
 import { PLANNING_ITEM_STATUS as statusMeta } from '../../utils/planning-status'
+import IconButton from '../shared/IconButton.vue'
 
 const agentStore = useAgentStore()
 defineEmits<{ close: [] }>()
@@ -15,7 +16,7 @@ const totalCount = computed(() => state.value?.items.length ?? 0)
 
 function itemClass(item: PlanningTaskItem): string {
   if (item.status === 'completed') return 'text-ink-secondary'
-  if (item.status === 'blocked') return 'text-amber-200'
+  if (item.status === 'blocked') return 'text-status-warning'
   if (item.status === 'cancelled') return 'text-ink-muted'
   return 'text-theme-200'
 }
@@ -26,9 +27,9 @@ function itemClass(item: PlanningTaskItem): string {
     v-if="shouldShow && state"
     role="dialog"
     aria-label="Planning tasks"
-    class="planning-task-panel absolute right-3 top-3 z-20 flex max-h-[min(24rem,calc(100%_-_1.5rem))] w-[min(24rem,calc(100%_-_1.5rem))] flex-col overflow-hidden rounded-xl border border-theme-700 bg-theme-950/95 shadow-2xl shadow-black/40 backdrop-blur"
+    class="floating-panel absolute right-3 top-3 z-sticky flex max-h-[min(24rem,calc(100%_-_1.5rem))] w-[min(24rem,calc(100%_-_1.5rem))] flex-col overflow-hidden rounded-xl border border-theme-700 bg-theme-950/95 shadow-2xl shadow-black/40 backdrop-blur"
   >
-    <div class="flex min-w-0 items-center gap-3 border-b border-theme-800 px-3 py-2.5">
+    <div class="floating-panel-header flex min-w-0 items-center gap-3 border-b border-theme-800 px-3 py-2.5">
       <span class="h-6 w-6 flex items-center justify-center rounded-md text-accent-fg shrink-0">
         <Icon
           icon="lucide:list-checks"
@@ -41,18 +42,12 @@ function itemClass(item: PlanningTaskItem): string {
           <span class="font-normal text-ink-muted"> · {{ state.objective }}</span>
         </div>
       </div>
-      <button
-        type="button"
-        class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-theme-800 hover:text-theme-200"
-        title="Close tasks"
-        aria-label="Close tasks"
+      <IconButton
+        icon="lucide:x"
+        label="Close tasks"
+        size="sm"
         @click="$emit('close')"
-      >
-        <Icon
-          icon="lucide:x"
-          class="h-3.5 w-3.5"
-        />
-      </button>
+      />
     </div>
 
     <div class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2">
