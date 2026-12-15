@@ -1130,11 +1130,13 @@ export class OpenRouterProvider extends BaseLLMProvider {
         return this.getOutputModalities(model).includes('decisions')
     }
 
-    /** Ask a decision model typed questions about `state` (POST /api/alpha/decisions). */
+    /**
+     * Ask a decision model typed questions about `state`. A question the provider
+     * declines comes back as a `refusal` without a probability.
+     * https://openrouter.ai/docs/guides/features/decisions
+     */
     async decide(request: DecisionsRequest, signal?: AbortSignal): Promise<DecisionsResponse> {
-        // The Decisions API lives beside, not under, the versioned /v1 API root.
-        const apiRoot = this.config.baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '')
-        return await this.requestOpenRouter<DecisionsResponse>(`${apiRoot}/alpha/decisions`, {
+        return await this.requestOpenRouter<DecisionsResponse>('/decisions', {
             method: 'POST',
             headers: {
                 'HTTP-Referer': 'https://cynosure-ai.github.io',

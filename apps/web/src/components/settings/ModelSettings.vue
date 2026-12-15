@@ -127,8 +127,11 @@ const jobs = computed<Job[]>(() => {
     {
       id: 'schedules',
       label: 'Schedule conditions',
-      description: 'Decides whether a scheduled run should notify you, if you set a condition.',
+      description: 'Decides whether a scheduled run should notify you, if you set a condition. OpenRouter decision models work too and are fast and cheap.',
       fallback: helperLabel.value,
+      selection: { providerId: run.conditionProviderId, model: run.conditionModel },
+      modelTypes: ['llm', 'decision'],
+      save: ({ providerId, model }) => saveRunSettings('schedules', { conditionProviderId: providerId, conditionModel: model }),
     },
     {
       id: 'summaries',

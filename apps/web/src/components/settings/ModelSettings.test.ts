@@ -10,6 +10,7 @@ import ModelSettings from './ModelSettings.vue'
 const settings: ChatRunSettings = {
   contextStrategy: 'compact', generateTitle: true, generateQuickResponses: false,
   helperProviderId: '', helperModel: '', titleProviderId: '', titleModel: '',
+  conditionProviderId: '', conditionModel: '',
   compactProviderId: '', compactModel: '', reviewProviderId: 'openai', reviewModel: 'careful',
 }
 let update: ReturnType<typeof vi.spyOn>
@@ -49,7 +50,7 @@ test('the single jobs stay folded until they are opened', async () => {
 test('shows which model each job uses, and follows the helper model', async () => {
   await mountSettings()
   expect(picker('titles').props('defaultLabel')).toBe('Helper model (chat model)')
-  expect(job('schedules').text()).toContain('Helper model (chat model)')
+  expect(picker('schedules').props()).toMatchObject({ defaultLabel: 'Helper model (chat model)', modelTypes: ['llm', 'decision'] })
   expect(picker('summaries').props('defaultLabel')).toBe('Chat model')
   expect(picker('review').props()).toMatchObject({ providerId: 'openai', modelValue: 'careful', defaultLabel: 'Chat model' })
   expect(job('quick-responses').text()).toContain('Off in Chat')
@@ -59,7 +60,7 @@ test('shows which model each job uses, and follows the helper model', async () =
   await flushPromises()
   expect(update).toHaveBeenCalledExactlyOnceWith({ helperProviderId: 'openai', helperModel: 'vendor/small' })
   expect(picker('titles').props('defaultLabel')).toBe('Helper model (small)')
-  expect(job('schedules').text()).toContain('Helper model (small)')
+  expect(picker('schedules').props('defaultLabel')).toBe('Helper model (small)')
   // Jobs where a weak model does harm do not follow the helper.
   expect(picker('summaries').props('defaultLabel')).toBe('Chat model')
   expect(picker('review').props('defaultLabel')).toBe('Chat model')
@@ -67,6 +68,7 @@ test('shows which model each job uses, and follows the helper model', async () =
 
 test.each([
   ['titles', { titleProviderId: 'openai', titleModel: 'x' }],
+  ['schedules', { conditionProviderId: 'openai', conditionModel: 'x' }],
   ['summaries', { compactProviderId: 'openai', compactModel: 'x' }],
   ['review', { reviewProviderId: 'openai', reviewModel: 'x' }],
 ])('saves an own model for %s only', async (id, changes) => {

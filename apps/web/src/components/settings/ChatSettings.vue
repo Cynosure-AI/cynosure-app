@@ -21,6 +21,8 @@ const runSettings = ref<ChatRunSettings>({
   helperModel: "",
   titleProviderId: "",
   titleModel: "",
+  conditionProviderId: "",
+  conditionModel: "",
   compactProviderId: "",
   compactModel: "",
   reviewProviderId: "",

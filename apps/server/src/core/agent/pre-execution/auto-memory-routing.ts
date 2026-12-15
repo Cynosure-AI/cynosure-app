@@ -1,12 +1,12 @@
 import { nanoid } from 'nanoid'
 import { executionScope, publishExecutionStep } from '../../chat/execution-events.js'
 import { getMemoryAggregator, type AggregatedMemory } from '../../memory/memory-aggregator.js'
-import { configuredModel } from '../../chat/configured-model.js'
+import { configuredModel, decisionProvider, MIN_DECISION_PROBABILITY } from '../../chat/configured-model.js'
 import type { LLMGateway } from '../../gateway/gateway.js'
 import type { ChatMessage, ToolDefinition } from '../../gateway/providers/base.provider.js'
 import type { MemoryRetrievalStatusDetails, RetrievedChunk } from '../../memory/parser.js'
 import { getMemoryReranker, type MemoryRerankerConfig } from '../../memory/reranker.js'
-import { OpenRouterProvider } from '../../gateway/providers/openrouter.provider.js'
+import type { OpenRouterProvider } from '../../gateway/providers/openrouter.provider.js'
 import { recordAuxiliaryModelUsage } from '../../usage-metering.js'
 import { getMemoryRetrievalOptions, type MemoryRetrievalOptions } from '../../memory/retrieval-options.js'
 import type { ContextEvidence } from '@shared/types'
@@ -20,8 +20,6 @@ const CANDIDATE_CHAR_LIMIT = 1_200
 const MIN_RELATIVE_RERANKER_SCORE = 0.65
 const RANK_FUSION_CONSTANT = 60
 const MEMORY_CONTEXT_SELECTION_TOOL_NAME = 'select_memory_context'
-/** A decision model's probability of "directly supports" needed to inject a candidate. */
-const MIN_DECISION_PROBABILITY = 0.5
 
 export interface ApplyAutoMemoryRoutingInput {
     enabled: boolean
@@ -345,15 +343,7 @@ async function resolveMemoryCurator(
 ): Promise<MemoryCurator> {
     const curator = configuredModel(gateway, config.curationProviderId, config.curationModel, router.providerId)
     if (!curator) return router
-    const provider = gateway.getProvider(curator.providerId)
-    try {
-        if (provider instanceof OpenRouterProvider && await provider.isDecisionModel(curator.model)) {
-            return { ...curator, decisionProvider: provider }
-        }
-    } catch (err) {
-        console.warn('[memory-router] Could not check whether the curation model is a decision model:', err)
-    }
-    return curator
+    return { ...curator, decisionProvider: await decisionProvider(gateway, curator) }
 }
 
 async function selectMemoryContext(input: {

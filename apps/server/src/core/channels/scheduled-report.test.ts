@@ -15,12 +15,13 @@ import { createAgent } from '../agents/agent-store.js'
 import { CYNO_AGENT_ID } from '../agent/execution-preset.js'
 import { registerActiveExecution, unregisterActiveExecution } from '../chat/active-executions.js'
 import { getGateway } from '../gateway/gateway.js'
+import { OpenRouterProvider } from '../gateway/providers/openrouter.provider.js'
 import { saveChatRunSettings } from '../chat/chat-run-settings.js'
 import { saveConversationSearchConfig } from '../chat/conversation-search-settings.js'
 import { buildConversationHistory } from '../chat/message-history.js'
 import { saveCynoProfile } from '../cyno/cyno-profile.js'
 import { resolveChannelTarget } from '../triggers/channel-target-resolver.js'
-import { createCronJob, startCronScheduler, stopCronScheduler, triggerCronJobNow } from '../triggers/cron-scheduler.js'
+import { createCronJob, getActiveCronRuns, startCronScheduler, stopCronScheduler, triggerCronJobNow } from '../triggers/cron-scheduler.js'
 import { findDeliveryConversation } from './channel-delivery.js'
 import { getChannelManager } from './channel-manager.js'
 import { archiveChannelConversation, findHomeConversation, isTargetBusy, resolveHomeConversation, withTargetLock, type ChannelSessionState } from './channel-session.js'
@@ -241,6 +242,7 @@ describe('conditional reports', () => {
     test.each([
         ['the model of the run by default', {}, ['run-provider', 'run-model']],
         ['the helper model once chosen', { helperProviderId: 'helper', helperModel: 'small' }, ['helper', 'small']],
+        ['an own model over the helper', { helperProviderId: 'helper', helperModel: 'small', conditionProviderId: 'judge', conditionModel: 'strict' }, ['judge', 'strict']],
     ])('the condition is checked by %s', async (_name, settings, expected) => {
         saveChatRunSettings(settings)
         resolveHomeConversation(session, 'room')
@@ -260,5 +262,40 @@ describe('conditional reports', () => {
             vi.restoreAllMocks()
         }
         expect(sent).toEqual([])
+    })
+
+    test.each([
+        ['stays silent on a no', { type: 'noul', noul: 0.1 }, []],
+        ['reports on a yes', { type: 'noul', noul: 0.9 }, ['News']],
+        ['reports when the model declines to answer', { type: 'refusal' }, ['News']],
+    ])('a decision model %s', async (_name, notify, expected) => {
+        saveChatRunSettings({ conditionProviderId: 'openrouter', conditionModel: 'typesafe/jev-1.14' })
+        resolveHomeConversation(session, 'room')
+        const decide = vi.fn().mockResolvedValue({ answers: { notify } })
+        const provider = Object.assign(Object.create(OpenRouterProvider.prototype) as OpenRouterProvider, {
+            config: { type: 'openrouter' }, isDecisionModel: async () => true, decide,
+        })
+        const gateway = getGateway()
+        vi.spyOn(gateway, 'getProvider').mockReturnValue(provider)
+        const complete = vi.spyOn(gateway, 'complete')
+        runTriggerExecution.mockResolvedValue({ conversationId: 'run', result: { content: 'News', images: [], provider: 'run-provider', model: 'run-model' } })
+        startCronScheduler(() => undefined)
+        try {
+            triggerCronJobNow(createCronJob({
+                agentId: '', schedule: '0 0 1 1 *', prompt: 'Run', outputChannelId: 'ch',
+                notificationMode: 'conditional', notificationCondition: 'Only for emergencies',
+            }).id)
+            await vi.waitFor(() => expect(decide).toHaveBeenCalledOnce())
+            await vi.waitFor(() => expect(getActiveCronRuns()).toEqual([]))
+        } finally {
+            await stopCronScheduler()
+            vi.restoreAllMocks()
+        }
+        expect(decide.mock.calls[0][0]).toMatchObject({
+            model: 'typesafe/jev-1.14',
+            state: { notification_condition: 'Only for emergencies', scheduled_run: expect.stringContaining('Full text') },
+        })
+        expect(complete).not.toHaveBeenCalled()
+        expect(sent).toEqual(expected.map((text) => expect.stringContaining(text)))
     })
 })

@@ -157,6 +157,9 @@ export interface ChatRunSettings {
   /** Empty uses the helper model. */
   titleProviderId: string
   titleModel: string
+  /** Checks the notification conditions of schedules; may be a decision model. Empty uses the helper model. */
+  conditionProviderId: string
+  conditionModel: string
   /** Summarizes long chats. Empty uses the conversation's model. */
   compactProviderId: string
   compactModel: string

@@ -40,6 +40,25 @@ async function collectStream(provider: OpenRouterProvider, model = 'test/model')
     return chunks
 }
 
+describe('OpenRouter decision models', () => {
+    test('recognizes them in the catalog and asks them through the Decisions API', async () => {
+        const fetch = vi.fn(async (url: string) => new Response(JSON.stringify(url.includes('/models')
+            ? { data: [
+                { id: 'typesafe/jev-1.14', architecture: { output_modalities: ['decisions'] } },
+                { id: 'vendor/chat', architecture: { output_modalities: ['text'] } },
+            ] }
+            : { answers: { ok: { type: 'noul', noul: 0.9 } } })))
+        vi.stubGlobal('fetch', fetch)
+        const provider = new OpenRouterProvider(config)
+
+        expect(await provider.isDecisionModel('typesafe/jev-1.14')).toBe(true)
+        expect(await provider.isDecisionModel('vendor/chat')).toBe(false)
+        const request = { model: 'typesafe/jev-1.14', state: 'All good', questions: { ok: { type: 'noul' as const, instructions: 'Is it ok?' } } }
+        expect((await provider.decide(request)).answers?.ok?.noul).toBe(0.9)
+        expect(fetch).toHaveBeenLastCalledWith('https://openrouter.ai/api/v1/decisions', expect.objectContaining({ method: 'POST', body: JSON.stringify(request) }))
+    })
+})
+
 describe('OpenRouter reranker model pricing', () => {
     test('adds billing SKUs omitted by the models endpoint', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({

@@ -1,4 +1,5 @@
 import type { LLMGateway } from '../gateway/gateway.js'
+import { OpenRouterProvider } from '../gateway/providers/openrouter.provider.js'
 import { getChatRunSettings } from './chat-run-settings.js'
 
 /**
@@ -34,4 +35,21 @@ export function configuredModel(
 export function helperModel(gateway: LLMGateway): ResolvedModel | undefined {
     const settings = getChatRunSettings()
     return configuredModel(gateway, settings.helperProviderId, settings.helperModel)
+}
+
+/** A decision model's probability of "yes" from which the answer counts as yes. */
+export const MIN_DECISION_PROBABILITY = 0.5
+
+/**
+ * The provider to ask when the model is a decision model, which answers typed
+ * questions and cannot chat. Undefined for chat models.
+ */
+export async function decisionProvider(gateway: LLMGateway, target: ResolvedModel): Promise<OpenRouterProvider | undefined> {
+    const provider = gateway.getProvider(target.providerId)
+    try {
+        if (provider instanceof OpenRouterProvider && await provider.isDecisionModel(target.model)) return provider
+    } catch (err) {
+        console.warn(`[models] Could not check whether ${target.model} is a decision model:`, err)
+    }
+    return undefined
 }
