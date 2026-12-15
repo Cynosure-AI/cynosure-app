@@ -10,7 +10,11 @@ import ProjectDetailView from './ProjectDetailView.vue'
 
 const mocks = vi.hoisted(() => ({ update: vi.fn() }))
 vi.mock('../api/client', () => ({ api: {
-  projects: { update: mocks.update },
+  projects: {
+    update: mocks.update,
+    context: async () => ({ warnings: ['Check board'], state: 'Board snapshot', memory: ['Garden'], tools: [], instructions: '' }),
+    previewBrief: async () => ({ brief: 'New brief', base: '', diff: [{ type: 'added', text: 'New brief' }] }),
+  },
   cronJobs: { list: vi.fn(async () => []) },
   chat: { listProjectConversations: vi.fn(async () => []), onWaitsChanged: () => () => {} },
 } }))
@@ -81,5 +85,22 @@ test('leaving with unsaved settings asks first', async () => {
   await left
   expect(router.currentRoute.value.path).toBe('/projects')
   expect(mocks.update).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
+
+test('brief refresh previews changes and waits for an explicit save', async () => {
+  const { wrapper, router } = await setup()
+  await router.push('/projects/p1')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Check board')
+  expect(wrapper.text()).toContain('Board snapshot')
+  await wrapper.findAll('button').find(button => button.text() === 'Refresh brief')!.trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Proposed changes')
+  expect(mocks.update).not.toHaveBeenCalled()
+  mocks.update.mockResolvedValue({ ...project, brief: 'New brief' })
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(mocks.update).toHaveBeenCalledWith('p1', { brief: 'New brief', expectedBrief: '' })
   wrapper.unmount()
 })

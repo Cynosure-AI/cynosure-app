@@ -278,15 +278,19 @@ The brief and open tasks enter each run as lower-authority, untrusted project-st
 
 An agent-written brief must contain **Goal**, **State**, **Decisions**, and **Next** headings and is limited to **6,000 characters**. Updates replace the whole brief. Concurrent changes are checked: a stale writer receives the current brief for merging instead of silently overwriting it.
 
-Tasks use `todo`, `in_progress`, `blocked`, and `done`. Initial context includes up to **15** open tasks, prioritizing in-progress and blocked work; tools can list the rest. Setting task status can link the current run's todo plan into its work log. Tasks can hold supporting attachments; project history and brief revisions support later review.
+Aim for 1,000–2,500 characters. Keep verified milestones, constraints and strategic priorities in the brief, exact work status on the board, and reusable procedures in memory. **Refresh brief** sends the current brief, project description and board summary to Cyno’s model. Review the proposed changes before saving. The overview flags board changes, copied task lists and potentially outdated references. A completed card alone does not verify the implementation.
+
+Tasks use `todo`, `in_progress`, `blocked`, and `done`. Each turn includes counts, up to 15 open tasks and five recent completions. A task ID in the request gets priority. The board keeps requirements, acceptance criteria, blockers and verified results separate. Agents use `project_task_get` for full notes, attachment metadata and paginated work plans. An agent must review an inactive claim before taking it over. A competing live conversation cannot take over an active claim.
 
 ### 6.3 What a project adds to a run
 
-The server automatically adds `project_brief_update`, `project_task_list`, `project_task_create`, and `project_task_update`. These tools are system auto-approved, including in Read Only mode.
+The server automatically adds `project_brief_update`, `project_task_list`, `project_task_get`, `project_task_create`, and `project_task_update`. These tools are system auto-approved, including in Read Only mode.
 
 Cyno receives project-lead guidance to maintain the brief/board and pick up important open work when asked to continue. Specialists receive common project context for their part of the work.
 
-Project memory merges into the run's scope, except when the chat explicitly selects no folders. Sub-agents share the parent conversation ID and inherit project context.
+New project chats start with the agent’s folders plus the project folder. Agents with no assignments start with just the project folder. Cyno keeps an explicitly empty profile selection off. Inspect the default selection and the generated state under **Context for agents**.
+
+The chat’s folder picker controls access. Selecting a parent includes its descendants. Clearing the picker disables retrieval, memory tools and Dream for this chat. Delegates can use only their own and project folders within that selection. Existing chats keep saved selections, including empty ones. Automatic memory controls retrieval separately. Changing folders does not erase excerpts already in conversation history.
 
 Native file tools may access the project root within that conversation's execution scope. Shell defaults to that directory. This project grant does not authorize unrelated conversations or constrain a shell process to the directory.
 

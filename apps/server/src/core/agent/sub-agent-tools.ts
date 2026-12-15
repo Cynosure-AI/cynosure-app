@@ -8,7 +8,7 @@ import { executionScope, publishExecutionStep } from '../chat/execution-events.j
 import { assembleExecutionMessages } from '../chat/message-history.js'
 import { getGateway } from '../gateway/gateway.js'
 import type { ChatMessage, ContentPart, ToolDefinition, ToolResult } from '../gateway/providers/base.provider.js'
-import { getAssignedMemoryFolders } from '../memory/memory-folder-scope.js'
+import type { MemoryFolderRef } from '../memory/memory-folder-scope.js'
 import { AgentExecutor } from './agent-executor.js'
 import { prepareAgentExecution } from './prepare-execution.js'
 import { listRoutableToolKeys, resolveExecutionToolPolicy, stripAutomaticallyManagedMemoryToolKeys } from './pre-execution/execution-planner.js'
@@ -30,6 +30,7 @@ const createInvocationSuffix = customAlphabet('23456789abcdefghjkmnpqrstuvwxyz',
 type BroadcastFn = (event: string, data: unknown) => void
 
 interface SubAgentToolOptions {
+    parentMemoryScope?: MemoryFolderRef[]
     /** Sub-agent assignments from the orchestrator agent */
     subAgents: SubAgentAssignment[]
     /** Conversation ID for attribution and streaming */
@@ -234,7 +235,7 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
             // Follow-ups such as "now do the same for Y" need the private session transcript to route.
             recentMessages: history.slice(0, -1),
             autoMemory: agentData.autoMemory === true,
-            memoryFolderOverrides: getAssignedMemoryFolders(agentData.id),
+            parentMemoryScope: options.parentMemoryScope,
             eventMeta,
             signal: subAgentSignal,
         })

@@ -36,6 +36,7 @@ vi.mock('../tools/builtin/memory-organize-tools.js', () => {
     return { makeMemoryListTool: make('memory_list'), makeMemoryMoveTool: make('memory_move') }
 })
 import { closeDb, getDb } from '../../db/database.js'
+import { createProject, createProjectTask } from '../projects/project-store.js'
 import { saveUserSettings } from '../user-settings.js'
 import { getDreamConfig, saveDreamConfig, listDreamRuns, buildDreamBatch, type DreamInput } from './dream-store.js'
 import { startDreamWorker, sweepDream, settleDreamWork, settleDreamRun, cancelDreamRun, cancelAllDreamRuns, invalidateDreamConversation, DREAM_IDLE_MS, DREAM_SWEEP_MS, DREAM_RETRY_BASE_MS, resolveDreamCategories, isDreamEligibleConversation } from './dream-worker.js'
@@ -202,7 +203,7 @@ describe('Dream worker', () => {
         mocks.agent.mockImplementation((id: string) => id === 'dreaming-agent' ? { dreamingEnabled: true } : { dreamingEnabled: false })
         for (const id of ['active', 'free-chat', 'opted-out-agent', 'cron', 'channel']) {
             const agentId = id === 'opted-out-agent' ? 'ordinary-agent' : id === 'channel' ? 'dreaming-agent' : null
-            conversation(id, {}, id === 'cron' ? 'cron' : id === 'channel' ? 'channel' : 'chat', agentId)
+            conversation(id, { memoryFolderIds: ['uncategorized'] }, id === 'cron' ? 'cron' : id === 'channel' ? 'channel' : 'chat', agentId)
             message(`${id}-m`, id)
         }
         mocks.active = ['active']
@@ -247,15 +248,48 @@ describe('Dream worker', () => {
         expect(resolveDreamCategories({ id: 'x', agent_id: 'agent-with-space', execution_config_json: '{"autoMemory":false}' })).toEqual([
             expect.objectContaining({ id: 'assigned', name: 'Assigned' }),
         ])
-        expect(resolveDreamCategories({ id: 'x', agent_id: 'agent-without-space', execution_config_json: '{"memoryFolderIds":[],"autoMemory":false}' })).toEqual([
-            { id: 'uncategorized', name: 'Uncategorized', description: 'Memories that do not yet have a folder', folderPath: '' },
-            { id: 'assigned', name: 'Assigned', folderPath: 'Assigned' },
-        ])
+        expect(resolveDreamCategories({ id: 'x', agent_id: 'agent-without-space', execution_config_json: '{"memoryFolderIds":[],"autoMemory":false}' })).toEqual([])
         expect(resolveDreamCategories({ id: 'x', agent_id: null, execution_config_json: '{"memoryFolderIds":["missing"]}' })).toEqual([])
         expect(resolveDreamCategories({ id: 'x', agent_id: null, execution_config_json: '{}' })).toEqual([
             { id: 'uncategorized', name: 'Uncategorized', description: 'Memories that do not yet have a folder', folderPath: '' },
             { id: 'assigned', name: 'Assigned', folderPath: 'Assigned' },
         ])
+    })
+    test('reviews named assistants against the current board and skips project chats with memory off', async () => {
+        enable()
+        mocks.agent.mockReturnValue({ name: 'Researcher', dreamingEnabled: true })
+        const project = createProject({ name: 'Project', instructions: 'Be concise.' })
+        createProjectTask(project.id, { title: 'Bread', status: 'done' })
+        conversation('on', {}, 'chat', 'researcher')
+        conversation('off', { memoryFolderIds: [] }, 'chat', 'researcher')
+        getDb().prepare('UPDATE conversations SET project_id = ?').run(project.id)
+        vi.setSystemTime(Date.now() + 1)
+        message('first', 'on')
+        message('second', 'off')
+        vi.setSystemTime(Date.now() + DREAM_IDLE_MS)
+        stop = startDreamWorker(broadcast)
+        await settleDreamWork()
+        expect(mocks.run).toHaveBeenCalledTimes(1)
+        const payload = JSON.parse(mocks.run.mock.calls[0][1][1].content)
+        expect(payload).toMatchObject({
+            assistant: 'Researcher', conversationId: 'on', project: {
+                memoryFolderId: project.memoryFolderId, instructions: 'Be concise.',
+                board: { completed: [{ title: 'Bread', status: 'done' }] },
+            },
+        })
+    })
+    test('does not backfill memory-off turns as excerpts or earlier context after re-enabling', async () => {
+        enable()
+        conversation('chat', { memoryFolderIds: [] })
+        message('private', 'chat', 'excluded turn')
+        getDb().prepare("UPDATE conversations SET execution_config_json = '{}'").run()
+        message('public', 'chat', 'review this')
+        vi.setSystemTime(Date.now() + DREAM_IDLE_MS)
+        stop = startDreamWorker(broadcast)
+        await settleDreamWork()
+        const payload = mocks.run.mock.calls[0][1][1].content
+        expect(payload).toContain('review this')
+        expect(payload).not.toContain('excluded turn')
     })
     test('serializes sweeps and reviews oldest conversations first', async () => {
         enable()

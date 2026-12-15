@@ -13,6 +13,8 @@ import { generateTitle } from '../agent/post-execution.js'
 import { getAgent } from '../agents/agent-store.js'
 import { getCynoProfile } from '../cyno/cyno-profile.js'
 import { cynoExecutionConfig } from '../cyno/cyno-run.js'
+import { getProjectForConversation } from '../projects/project-store.js'
+import { defaultMemorySelection } from '../memory/memory-folder-scope.js'
 import { resolveRunSettings } from '../agent/run-settings.js'
 import { getToolRegistry } from '../tools/tool-registry.js'
 import { getEventBus } from '../telemetry/event-bus.js'
@@ -217,10 +219,6 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
     const startedAt = Date.now()
     const storedImageUrls = await storeInputMedia('image', media.imageDataUrls, conversationId)
     const storedAudioUrls = await storeInputMedia('audio', media.audioDataUrls, conversationId)
-    persistUserTurn(getDb(), state.broadcast, {
-        conversationId, content: displayText, images: storedImageUrls, audio: storedAudioUrls, createdAt: startedAt,
-    })
-
     const cyno = isCyno(agentId)
     const agent = cyno ? null : getAgent(agentId)
     if (!cyno && !agent) {
@@ -230,7 +228,14 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
     }
     // Cyno runs without an agent, with the settings of its profile.
     const cynoConfig = agent ? undefined : cynoExecutionConfig()
-    const settings = resolveRunSettings(agent, cynoConfig)
+    const project = getProjectForConversation(conversationId)
+    const memoryFolderIds = defaultMemorySelection(agent?.id ?? null, project?.memoryFolderId)
+    const settings = resolveRunSettings(agent, { ...cynoConfig, memoryFolderIds })
+    persistUserTurn(getDb(), state.broadcast, {
+        memoryFolderIds,
+        conversationId, content: displayText, images: storedImageUrls, audio: storedAudioUrls, createdAt: startedAt,
+    })
+
     const inlineAttachmentTextLimit = await resolveInlineAttachmentTextLimit({
         gateway: getGateway(), baseProviderId: agent?.providerId, baseModel: agent?.model,
         providerOverride: settings.plan.providerOverride, modelOverride: settings.plan.modelOverride,

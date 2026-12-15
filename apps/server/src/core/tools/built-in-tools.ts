@@ -247,7 +247,8 @@ export function hydrateBuiltInTools(
     const selectedFolders =
         ctx.memoryFolderOverrides ??
         (ctx.agentId ? getAssignedMemoryFolders(ctx.agentId) : getDefaultMemoryFolders());
-    const assignedFolders = expandMemoryFolderScope(selectedFolders);
+    // Runtime overrides are already expanded and may be narrowed by a parent chat.
+    const assignedFolders = ctx.memoryFolderOverrides ?? expandMemoryFolderScope(selectedFolders);
     const folderFilter = buildMemoryFolderFilter(assignedFolders);
 
     const hydrationContext: BuiltInHydrationContext = {

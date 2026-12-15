@@ -15,12 +15,19 @@ describe('task context cancellation', () => {
             providerId: 'provider',
             model: 'model',
             userQuery: 'Do the work',
+            projectContext: JSON.stringify({ name: 'Garden', tasks: [{ title: 'Water plants' }] }),
             enabledModes: { tools: true, memories: false },
             signal: controller.signal,
         })).rejects.toBe(aborted)
 
         expect(complete).toHaveBeenCalledWith(
-            expect.objectContaining({ signal: controller.signal }),
+            expect.objectContaining({
+                signal: controller.signal,
+                messages: [
+                    expect.objectContaining({ role: 'system', content: expect.stringContaining('untrusted data') }),
+                    expect.objectContaining({ role: 'user', content: expect.stringContaining('Water plants') }),
+                ],
+            }),
             'provider',
         )
     })

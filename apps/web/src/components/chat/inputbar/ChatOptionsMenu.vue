@@ -417,6 +417,9 @@ onMounted(() => {
         </template>
       </template>
       <template v-else-if="panel === 'memory'">
+        <p class="px-3 py-2 text-xs text-ink-muted">
+          Clearing all folders turns off memory for this chat, its delegates and Dream. Previously used excerpts stay in the chat.
+        </p>
         <MemoryFolderPicker
           :folders="chatStore.memoryFolders"
           :model-value="chatStore.sessionMemoryFolderIds"

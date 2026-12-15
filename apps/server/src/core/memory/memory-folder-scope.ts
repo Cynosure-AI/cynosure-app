@@ -1,3 +1,4 @@
+import { getCynoProfile } from '../cyno/cyno-profile.js'
 import { getDb } from '../../db/database.js'
 import type Database from 'better-sqlite3'
 import { lanceDbInFilter } from './lancedb-filter.js'
@@ -69,6 +70,13 @@ export function getAssignedMemoryFolders(agentId: string): MemoryFolderRef[] {
 export function getAssignedMemoryFolderIds(agentId: string, db: Database.Database = getDb()): string[] {
     return (db.prepare('SELECT category_id FROM agent_memory_folders WHERE agent_id = ?').all(agentId) as Array<{ category_id: string }>)
         .map((row) => row.category_id)
+}
+
+/** Defaults for new sessions. Explicit selections bypass these defaults, including an empty selection. */
+export function defaultMemorySelection(agentId: string | null, projectFolder?: string | null): string[] {
+    const ids = agentId ? getAssignedMemoryFolderIds(agentId)
+        : getCynoProfile().memoryFolders ?? [getDefaultMemoryFolder()?.id ?? ''].filter(Boolean)
+    return projectFolder && (agentId || ids.length) && !ids.includes(projectFolder) ? [...ids, projectFolder] : ids
 }
 
 /** Expand folder grants to every currently registered descendant. */

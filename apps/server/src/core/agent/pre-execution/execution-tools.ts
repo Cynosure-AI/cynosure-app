@@ -140,6 +140,7 @@ export async function resolveExecutionTools(input: ResolveExecutionToolsInput): 
             ...tools,
             ...buildSubAgentTools({
                 subAgents: effectiveSubAgents,
+                parentMemoryScope: memoryFolderOverrides,
                 conversationId,
                 broadcast,
                 signal,

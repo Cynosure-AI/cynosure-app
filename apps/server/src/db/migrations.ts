@@ -1000,6 +1000,29 @@ const MIGRATIONS: SchemaMigration[] = [
             `)
         },
     },
+    {
+        version: 52,
+        description: 'Add task handoff fields and exclude memory-off messages from Dream review',
+        up: (db) => {
+            db.exec(`
+                DROP TRIGGER IF EXISTS dream_message_insert;
+                CREATE TRIGGER dream_message_insert AFTER INSERT ON messages
+                WHEN NOT EXISTS (
+                    SELECT 1 FROM conversations WHERE id = NEW.conversation_id
+                    AND CASE WHEN json_valid(execution_config_json)
+                        THEN json_extract(execution_config_json, '$.memoryFolderIds') = '[]' ELSE 1 END
+                ) BEGIN
+                    INSERT INTO dream_message_events(message_id) VALUES (NEW.id);
+                END;
+            `)
+            const columns = db.pragma('table_info(project_tasks)') as { name: string }[]
+            for (const column of ['acceptance_criteria', 'blocked_reason', 'completion_summary']) {
+                if (!columns.some(row => row.name === column)) {
+                    db.exec(`ALTER TABLE project_tasks ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`)
+                }
+            }
+        },
+    },
 ]
 
 /**

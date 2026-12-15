@@ -37,6 +37,8 @@ import { resolveInlineAttachmentTextLimit } from '../core/chat/attachment-contex
 import { getChatRunSettings, readChatRunSettings, saveChatRunSettings } from '../core/chat/chat-run-settings.js'
 import { configuredModel } from '../core/chat/configured-model.js'
 import { attachPreviousGeneratedImageToActiveUser, buildConversationHistory, buildRecentImageFilesHint, insertTurnLocalContext } from '../core/chat/message-history.js'
+import { getProjectForConversation } from '../core/projects/project-store.js'
+import { defaultMemorySelection } from '../core/memory/memory-folder-scope.js'
 import { resolveRunSettings } from '../core/agent/run-settings.js'
 import { listChatEvents, publishChatEvent } from '../core/chat/transcript.js'
 import { publishExecutionFailure } from '../core/chat/execution-events.js'
@@ -260,6 +262,7 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
       // durable file links; other connected clients receive it as a new message.
       const { createdAt: now } = persistUserTurn(db, executionBroadcast, {
         conversationId,
+        memoryFolderIds: reqMemoryFolderIds,
         id: providedMsgId && /^[A-Za-z0-9_-]{6,36}$/.test(providedMsgId) ? providedMsgId : undefined,
         content: normalizedContent,
         images: storedImageUrls,
@@ -294,7 +297,7 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
       }
 
       // The conversation's agent (null for Cyno) answers; its settings apply unless the chat overrides them.
-      const convRow = db.prepare('SELECT agent_id FROM conversations WHERE id = ?').get(conversationId) as { agent_id: string | null } | undefined
+      const convRow = db.prepare('SELECT agent_id, execution_config_json FROM conversations WHERE id = ?').get(conversationId) as { agent_id: string | null; execution_config_json: string } | undefined
       const agentId: string | null = convRow?.agent_id || null
       const history = buildConversationHistory({
         db,
@@ -326,7 +329,8 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
         allowedTools,
         systemPrompt,
         subAgents: reqSubAgents,
-        memoryFolderIds: reqMemoryFolderIds,
+        memoryFolderIds: reqMemoryFolderIds ?? JSON.parse(convRow?.execution_config_json || '{}').memoryFolderIds
+          ?? defaultMemorySelection(agentId, getProjectForConversation(conversationId)?.memoryFolderId),
         thinkingEnabled: reqThinkingEnabled,
         reasoningEffort: reqReasoningEffort,
         autoToolRouting: typeof reqAutoToolRouting === 'boolean' ? reqAutoToolRouting : undefined,

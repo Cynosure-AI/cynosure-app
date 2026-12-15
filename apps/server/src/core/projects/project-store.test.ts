@@ -3,6 +3,8 @@ import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { customAlphabet } from 'nanoid'
+import { registerActiveExecution, unregisterActiveExecution } from '../chat/active-executions.js'
+import { projectSnapshot } from './project-snapshot.js'
 import { closeDb, getDb } from '../../db/database.js'
 import {
     BriefConflictError,
@@ -224,7 +226,7 @@ describe('project execution context', () => {
         expect(mergeProjectMemoryScope({ overrides: undefined, projectFolders, assignedFolders: assigned, isCyno: false })!.map((f) => f.id))
             .toEqual(['project', 'assigned'])
         expect(mergeProjectMemoryScope({ overrides: [folder('chosen'), folder('project')], projectFolders, assignedFolders: assigned, isCyno: false })!.map((f) => f.id))
-            .toEqual(['project', 'chosen'])
+            .toEqual(['chosen', 'project'])
         expect(mergeProjectMemoryScope({ overrides: [folder('chosen')], projectFolders: [], assignedFolders: assigned, isCyno: false })!.map((f) => f.id))
             .toEqual(['chosen'])
     })
@@ -240,10 +242,13 @@ describe('project execution context', () => {
         expect(context.systemPrompt).toContain('## Project: Launch')
         expect(context.systemPrompt).toContain('Answer in German.')
         expect(context.memoryFolders[0].id).toBe(project.memoryFolderId)
+        const disabled = resolveProjectExecutionContext('in-project', undefined, 'worker', { scope: [] })!
+        expect(disabled.memoryFolders).toEqual([])
+        expect(disabled.systemPrompt).not.toContain('Project knowledge lives')
         expect(context.stateMessage?.content).toContain('Goal: ship v1.')
         expect(context.stateMessage?.content).toContain('[in_progress] Draft release notes')
         expect(context.stateMessage?.metadata).toMatchObject({ contextKind: 'project-state', untrusted: true })
-        expect(context.tools.map((tool) => tool.name)).toEqual(['project_brief_update', 'project_task_list', 'project_task_create', 'project_task_update'])
+        expect(context.tools.map((tool) => tool.name)).toEqual(['project_brief_update', 'project_task_list', 'project_task_get', 'project_task_create', 'project_task_update'])
         expect(context.tools.every((tool) => isSystemAutoApprovedTool(tool.name))).toBe(true)
     })
 
@@ -291,7 +296,7 @@ describe('project execution context', () => {
         applyTodoUpdate(plan.runId, { tasks: [{ title: 'Gather data', status: 'completed' }, { title: 'Draft', status: 'in_progress' }] })
         await tools.project_task_update.execute({ taskId: task.id, notes: 'Renaming is not work' })
         expect(listProjectTaskPlans(task.id)).toEqual([])
-        await tools.project_task_update.execute({ taskId: task.id, status: 'blocked', notes: 'Waiting for numbers' })
+        await tools.project_task_update.execute({ taskId: task.id, status: 'blocked', blockedReason: 'Waiting for numbers' })
         await tools.project_task_update.execute({ taskId: task.id, status: 'blocked' })
         closePlanningRun(plan.runId, 'error', { error: 'Waiting for numbers' })
 
@@ -432,3 +437,56 @@ describe('project history', () => {
     })
 })
 
+
+describe('project handoffs', () => {
+    test('delegates inherit project memory within the parent selection, including off', () => {
+        const project = createProject({ name: 'Scope' })
+        const folders = getProjectMemoryFolders(project)
+        const extra = { id: 'outside', name: 'Outside' }
+        const defaults = { overrides: undefined, projectFolders: folders, assignedFolders: () => [], isCyno: false }
+        expect(mergeProjectMemoryScope(defaults)).toEqual(folders)
+        expect(mergeProjectMemoryScope({ ...defaults, parentScope: [] })).toEqual([])
+        expect(mergeProjectMemoryScope({ ...defaults, parentScope: folders, assignedFolders: () => [extra] })).toEqual(folders)
+        expect(mergeProjectMemoryScope({ ...defaults, overrides: [extra] })).toEqual([extra])
+    })
+
+    test('pins a requested task, marks short previews and reconciles stale references even in a newer brief', () => {
+        const project = createProject({ name: 'Fresh' })
+        for (let i = 0; i < 16; i++) createProjectTask(project.id, { title: 'Earlier ' + i })
+        const late = createProjectTask(project.id, { title: 'Read this', notes: 'x'.repeat(250) })
+        const done = createProjectTask(project.id, { title: 'Last milestone', status: 'done' })
+        const current = updateProject(project.id, { brief: structuredBrief('Task ' + done.id + ' in progress. Task z9zz99 missing.') })!
+        const snapshot = projectSnapshot(current, 'id=' + late.id)
+        expect(snapshot.board.open).toHaveLength(15)
+        expect(snapshot.routing.tasks[0].title).toBe('Read this')
+        expect(snapshot.state).toContain('notes truncated')
+        expect(snapshot.state).toContain('Last milestone')
+        expect(snapshot.state).toContain(done.id + ' is complete')
+        expect(snapshot.state).toContain('Unknown task reference z9zz99')
+    })
+
+    test('guards notes, competing claims and completion across chats', async () => {
+        const project = createProject({ name: 'Claims' })
+        for (const id of ['one', 'two']) insertConversation(id, project.id)
+        const task = createProjectTask(project.id, { title: 'Verify', notes: 'x'.repeat(400), acceptanceCriteria: 'Tests pass' })
+        const worker = (conversationId: string) => Object.fromEntries(makeProjectTools({ projectId: project.id, conversationId }).map(tool => [tool.name, tool]))
+        const one = worker('one')
+        const two = worker('two')
+        const claim = { taskId: task.id, status: 'in_progress' }
+        expect((await one.project_task_update.execute({ ...claim, notes: 'lost' })).success).toBe(false)
+        expect((await one.project_task_update.execute(claim)).success).toBe(true)
+        expect((await two.project_task_update.execute(claim)).success).toBe(false)
+        expect(() => updateProjectTask(project.id, task.id, { expectedUpdatedAt: task.updatedAt, notes: 'stale' })).toThrow(/changed/)
+        const details = await two.project_task_get.execute({ taskId: task.id })
+        expect(JSON.parse(String(details.output))).toMatchObject({ notes: task.notes, acceptanceCriteria: 'Tests pass', attachments: [], workLog: [] })
+        registerActiveExecution({ id: 'run', origin: 'chat', conversationId: 'one', agentId: null, model: null, startedAt: Date.now() }, new AbortController())
+        try {
+            expect((await two.project_task_update.execute({ ...claim, takeover: true })).success).toBe(false)
+        } finally { unregisterActiveExecution('run') }
+        expect((await two.project_task_update.execute({ ...claim, takeover: true })).success).toBe(true)
+        expect((await two.project_task_update.execute({ taskId: task.id, status: 'done', completionSummary: 'All passed' })).success).toBe(true)
+        expect(listProjectTasks(project.id)[0]).toMatchObject({ notes: task.notes, completionSummary: 'All passed', conversationId: 'two' })
+        const outside = createProjectTask(createProject({ name: 'Other' }).id, { title: 'Other task' })
+        expect((await two.project_task_get.execute({ taskId: outside.id })).success).toBe(false)
+    })
+})

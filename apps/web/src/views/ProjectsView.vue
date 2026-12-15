@@ -178,7 +178,7 @@ onMounted(() => {
           v-if="!showArchived"
           class="mx-auto mt-1 max-w-md text-sm text-ink-muted"
         >
-          Create one for work that spans several chats, such as a trip, a codebase, or a research topic. Every agent working in it sees the project instructions, its brief and open tasks, its memory folder, and its working folder.
+          Create one for work that spans several chats, such as a trip, a codebase, or a research topic. Agents share project instructions, a brief, a task board and a working folder. New chats include project memory by default.
         </p>
       </div>
 

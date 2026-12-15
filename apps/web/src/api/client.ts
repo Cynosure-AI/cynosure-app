@@ -47,7 +47,7 @@ export type ProjectInput = Partial<Pick<ProjectDto, 'name' | 'description' | 'in
   expectedBrief?: string
 }
 
-export type ProjectTaskInput = Partial<Pick<ProjectTaskDto, 'title' | 'notes' | 'status' | 'sortOrder' | 'assigneeAgentId' | 'conversationId'>>
+export type ProjectTaskInput = Partial<Pick<ProjectTaskDto, 'title' | 'notes' | 'status' | 'sortOrder' | 'assigneeAgentId' | 'conversationId' | 'acceptanceCriteria' | 'blockedReason' | 'completionSummary'>> & { expectedUpdatedAt?: number }
 
 function memoryFolderPathId(id: string): string {
   return encodeURIComponent(encodeURIComponent(id))
@@ -575,6 +575,11 @@ export const api = {
     update: (id: string, input: ProjectInput) => put<ProjectDto>(`/api/projects/${encodeURIComponent(id)}`, input),
     remove: (id: string) => del<{ success: boolean }>(`/api/projects/${encodeURIComponent(id)}`),
     reorder: (ids: string[]) => put<{ success: boolean }>('/api/projects/reorder', { ids }),
+    context: (id: string, agentId: string) =>
+      get<{ state: string; warnings: string[]; instructions: string; memory: string[]; tools: string[]; estimatedTokens: number }>(
+        `/api/projects/${encodeURIComponent(id)}/context?agentId=${encodeURIComponent(agentId)}`,
+      ),
+    previewBrief: (id: string) => post<{ brief: string; base: string; diff: ProjectDiffSegment[] }>(`/api/projects/${encodeURIComponent(id)}/brief/preview`, {}),
     listTasks: (id: string, statuses?: ProjectTaskStatus[]) =>
       get<ProjectTaskDto[]>(`/api/projects/${encodeURIComponent(id)}/tasks${statuses?.length ? `?status=${statuses.join(',')}` : ''}`),
     createTask: (id: string, input: ProjectTaskInput & { title: string }) =>

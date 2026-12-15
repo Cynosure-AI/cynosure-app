@@ -28,7 +28,7 @@ describe('run settings', () => {
 
         expect(settings.plan).toMatchObject({
             providerOverride: undefined, modelOverride: undefined, systemPrompt: undefined,
-            memoryFolderOverrides: [], selectedToolKeys: undefined, hasExplicitToolAllowlist: false,
+            memoryFolderOverrides: undefined, selectedToolKeys: undefined, hasExplicitToolAllowlist: false,
             autoToolRouting: false, autoMemory: true, thinkingEnabled: false, reasoningEffort: 'high',
         })
         expect(settings).toMatchObject({ hitl: false, thinkingEnabled: false, reasoningEffort: 'high', maxContextTokens: 8192 })

@@ -6,7 +6,8 @@ import { getDb } from '../../db/database.js'
 import { isCyno } from '../agent/execution-preset.js'
 import { resolveRunSettings } from '../agent/run-settings.js'
 import { getAgent } from '../agents/agent-store.js'
-import { cynoExecutionConfig } from '../cyno/cyno-run.js'
+import { defaultMemorySelection } from '../memory/memory-folder-scope.js'
+import { getProjectForConversation } from '../projects/project-store.js'
 import { isConversationHistoryAvailable } from '../tools/builtin/conversation-history-tools.js'
 
 /** Enough to recognize the report and answer a simple question about it. */
@@ -41,7 +42,8 @@ function canReadRun(home: { conversationId: string; agentId: string }, sourceCon
         if (!agent || source?.agent_id !== agent.id) return false
     }
     // The history tools come with memory.
-    const { plan } = resolveRunSettings(agent, cyno ? cynoExecutionConfig() : undefined)
+    const project = getProjectForConversation(home.conversationId)
+    const { plan } = resolveRunSettings(agent, { memoryFolderIds: defaultMemorySelection(agent?.id ?? null, project?.memoryFolderId) })
     return plan.memoryFolderOverrides ? plan.memoryFolderOverrides.length > 0 : plan.autoMemory === true
 }
 

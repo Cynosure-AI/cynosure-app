@@ -3,9 +3,10 @@ import { existsSync, promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import Fastify from 'fastify'
+import { getGateway } from '../gateway/gateway.js'
 import { closeDb } from '../../db/database.js'
 import { registerProjectRoutes } from '../../routes/projects.js'
-import { createProject, createProjectTask, deleteProject, deleteProjectTask } from './project-store.js'
+import { createProject, createProjectTask, deleteProject, deleteProjectTask, getProject } from './project-store.js'
 import {
     addTaskAttachment,
     countTaskAttachments,
@@ -102,6 +103,10 @@ describe('project task attachments', () => {
         const app = Fastify()
         try {
             await app.register((instance) => registerProjectRoutes(instance, vi.fn()), { prefix: '/api/projects' })
+            const context = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/context` })
+            expect(context.statusCode).toBe(200)
+            expect(context.json().state).toContain('"attachments":2')
+            expect(context.json().tools).toContain('project_task_get')
             const list = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/tasks` })
             expect(list.statusCode).toBe(200)
             expect(list.json()).toEqual(expect.arrayContaining([
@@ -115,6 +120,27 @@ describe('project task attachments', () => {
             expect(created.statusCode).toBe(200)
             expect(created.json()).toMatchObject({ attachmentCount: 0, imageAttachmentId: null })
         } finally {
+            await app.close()
+        }
+    })
+
+    test('preview drafts against the live board without saving and rejects incomplete proposals', async () => {
+        const { project } = setup()
+        const app = Fastify()
+        const brief = '## Goal\nShip.\n## State\nIn review.\n## Decisions\nNone.\n## Next\nReview.'
+        const complete = vi.spyOn(getGateway(), 'complete')
+            .mockResolvedValueOnce({ content: brief } as Awaited<ReturnType<ReturnType<typeof getGateway>['complete']>>)
+            .mockResolvedValueOnce({ content: 'partial' } as Awaited<ReturnType<ReturnType<typeof getGateway>['complete']>>)
+        try {
+            await app.register((instance) => registerProjectRoutes(instance, vi.fn()), { prefix: '/api/projects' })
+            const request = { method: 'POST' as const, url: `/api/projects/${project.id}/brief/preview` }
+            const result = await app.inject(request)
+            expect(result.json()).toMatchObject({ brief, base: '', diff: [{ type: 'added', text: brief }] })
+            expect(complete.mock.calls[0][0].messages[1].content).toContain('Fix the header')
+            expect((await app.inject(request)).statusCode).toBe(422)
+            expect(getProject(project.id)?.brief).toBe('')
+        } finally {
+            complete.mockRestore()
             await app.close()
         }
     })

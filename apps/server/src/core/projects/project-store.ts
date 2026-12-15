@@ -42,6 +42,9 @@ interface ProjectRow {
 }
 
 interface ProjectTaskRow {
+    acceptance_criteria: string
+    blocked_reason: string
+    completion_summary: string
     id: string
     project_id: string
     title: string
@@ -87,7 +90,13 @@ export class BriefConflictError extends Error {
     }
 }
 
+export class TaskConflictError extends Error {}
+
 export interface ProjectTaskInput {
+    expectedUpdatedAt?: number
+    acceptanceCriteria?: string
+    blockedReason?: string
+    completionSummary?: string
     title?: string
     notes?: string
     status?: ProjectTaskStatus
@@ -131,6 +140,9 @@ function rowToTask(row: ProjectTaskRow): ProjectTaskDto {
         projectId: row.project_id,
         title: row.title,
         notes: row.notes,
+        acceptanceCriteria: row.acceptance_criteria,
+        blockedReason: row.blocked_reason,
+        completionSummary: row.completion_summary,
         status: row.status,
         sortOrder: row.sort_order,
         assigneeAgentId: row.assignee_agent_id,
@@ -382,10 +394,12 @@ export function createProjectTask(projectId: string, input: ProjectTaskInput & {
     const sortOrder = input.sortOrder ?? ((db.prepare('SELECT MAX(sort_order) AS n FROM project_tasks WHERE project_id = ? AND status = ?').get(projectId, status) as { n: number | null }).n ?? 0) + 1
     const id = newTaskId()
     const now = Date.now()
-    db.prepare(`INSERT INTO project_tasks (id, project_id, title, notes, status, sort_order, assignee_agent_id, conversation_id, created_by, created_at, updated_at, completed_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    db.prepare(`INSERT INTO project_tasks (id, project_id, title, notes, status, sort_order, assignee_agent_id, conversation_id, created_by, created_at, updated_at, completed_at, acceptance_criteria, blocked_reason, completion_summary)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
         id, projectId, title, input.notes?.trim() ?? '', status, sortOrder, assertAgent(input.assigneeAgentId), input.conversationId ?? null,
         input.createdBy ?? 'user', now, now, status === 'done' ? now : null,
+        input.acceptanceCriteria?.trim() ?? '', status === 'blocked' ? input.blockedReason?.trim() ?? '' : '',
+        status === 'done' ? input.completionSummary?.trim() ?? '' : '',
     )
     recordTaskEvent(projectId, { kind: 'task_created', taskId: id, taskTitle: title, toStatus: status }, context)
     return getProjectTask(projectId, id)!
@@ -397,9 +411,13 @@ export function updateProjectTask(projectId: string, taskId: string, input: Proj
     const status = assertStatus(input.status) ?? existing.status
     const title = input.title !== undefined ? input.title.trim() : existing.title
     if (!title) throw new Error('Task title is required.')
-    const now = Date.now()
-    getDb().prepare(`UPDATE project_tasks SET title = ?, notes = ?, status = ?, sort_order = ?, assignee_agent_id = ?, conversation_id = ?, updated_at = ?, completed_at = ?
-        WHERE id = ? AND project_id = ?`).run(
+    const now = Math.max(Date.now(), existing.updatedAt + 1)
+    const result = getDb().prepare(`UPDATE project_tasks SET
+        acceptance_criteria = ?, blocked_reason = ?, completion_summary = ?, title = ?, notes = ?, status = ?, sort_order = ?, assignee_agent_id = ?, conversation_id = ?, updated_at = ?, completed_at = ?
+        WHERE id = ? AND project_id = ? AND updated_at = ?`).run(
+        input.acceptanceCriteria?.trim() ?? existing.acceptanceCriteria ?? '',
+        status === 'blocked' ? input.blockedReason?.trim() ?? existing.blockedReason ?? '' : '',
+        status === 'done' ? input.completionSummary?.trim() ?? existing.completionSummary ?? '' : '',
         title,
         input.notes !== undefined ? input.notes.trim() : existing.notes,
         status,
@@ -410,7 +428,9 @@ export function updateProjectTask(projectId: string, taskId: string, input: Proj
         status === 'done' ? (existing.completedAt ?? now) : null,
         taskId,
         projectId,
+        input.expectedUpdatedAt ?? existing.updatedAt,
     )
+    if (!result.changes) throw new TaskConflictError('Task changed since you read it. Reload the task and merge your changes.')
     // Reordering within a column is not history; status and wording changes are.
     if (status !== existing.status || title !== existing.title) {
         recordTaskEvent(projectId, { kind: 'task_updated', taskId, taskTitle: title, fromStatus: existing.status, toStatus: status }, context)

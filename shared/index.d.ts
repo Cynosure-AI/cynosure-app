@@ -433,6 +433,9 @@ export interface ProjectDto {
 }
 
 export interface ProjectTaskDto {
+  acceptanceCriteria?: string
+  blockedReason?: string
+  completionSummary?: string
   id: string
   projectId: string
   title: string

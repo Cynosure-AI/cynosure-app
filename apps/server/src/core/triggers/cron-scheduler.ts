@@ -18,6 +18,8 @@ import type { OpenRouterProvider } from '../gateway/providers/openrouter.provide
 import { parseExecutionConfig, runConfigFromExecutionConfig } from '../chat/run-config.js'
 import { enqueueChatMessage, runNextQueuedMessage, whenChatQueueReady } from '../chat/message-queue.js'
 import { cancelExecutionsByConversation, getExecutionIdsByConversation } from '../chat/active-executions.js'
+import { getProject } from '../projects/project-store.js'
+import { defaultMemorySelection } from '../memory/memory-folder-scope.js'
 import { cynoExecutionConfig } from '../cyno/cyno-run.js'
 import { waitMessageHeading } from './wait-message.js'
 
@@ -461,6 +463,9 @@ async function runCronJob(jobId: string, opts?: { force?: boolean; scheduledAt?:
     // A job without an agent runs as Cyno with its current settings; older ones keep the chat settings frozen into them.
     const executionConfig = agent ? undefined : (job.executionConfig ?? cynoExecutionConfig())
 
+    if (executionConfig && !job.executionConfig && job.projectId) {
+        executionConfig.memoryFolderIds = defaultMemorySelection(null, getProject(job.projectId)?.memoryFolderId)
+    }
     activeCronRuns.set(jobId, { jobId, agentId: job.agentId, conversationId: '', startedAt: Date.now() })
 
     const abortController = new AbortController()

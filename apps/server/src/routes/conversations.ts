@@ -18,7 +18,7 @@ import {
 import { deleteSessionContent } from '../core/tools/session-content.js'
 import { collectOrphanedAttachmentAssets, preserveReferencedAttachmentAssets } from '../core/media/attachment-store.js'
 import { discardStagedChatAttachments, listStagedChatAttachments } from '../core/media/staged-attachments.js'
-import { getAssignedMemoryFolders } from '../core/memory/memory-folder-scope.js'
+import { defaultMemorySelection } from '../core/memory/memory-folder-scope.js'
 import { buildInitialExecutionConfig, parseExecutionConfig } from '../core/chat/run-config.js'
 import type { ContentBlock, ConversationExecutionConfig, McpElicitation, MessageToolCall, PermissionMode } from '@shared/types'
 import { getPermissionMode, isPermissionMode, setPermissionMode } from '../core/chat/permission-mode.js'
@@ -147,7 +147,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
         const id = nanoid()
         const now = Date.now()
         const agent = agentId ? getAgent(agentId) : null
-        const memoryFolderIds = agentId ? getAssignedMemoryFolders(agentId).map((space) => space.id) : []
+        const memoryFolderIds = defaultMemorySelection(agentId ?? null, projectId ? getProject(projectId)?.memoryFolderId : null)
         const initialExecutionConfig = executionConfig ?? buildInitialExecutionConfig({ agent, memoryFolderIds })
         db.prepare(
             'INSERT INTO conversations (id, title, agent_id, ma_workspace_id, project_id, origin, temporary, execution_config_json, metadata_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -860,8 +860,21 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
     // PATCH /api/chat/conversations/:id/project — move into a project or out of one (null)
     app.patch<{ Params: { id: string }; Body: { projectId: string | null } }>('/conversations/:id/project', async (req, reply) => {
         try {
+            const db = getDb()
+            const row = db.prepare('SELECT agent_id, project_id, execution_config_json FROM conversations WHERE id = ?')
+                .get(req.params.id) as { agent_id: string | null; project_id: string | null; execution_config_json: string } | undefined
+            if (!row) return reply.status(404).send({ error: 'Conversation not found' })
+            const config = JSON.parse(row.execution_config_json || '{}')
+            const previous = defaultMemorySelection(row.agent_id, row.project_id ? getProject(row.project_id)?.memoryFolderId : null)
+            const selected = config.memoryFolderIds
+            const followsDefaults = selected === undefined || (Array.isArray(selected) && selected.length > 0
+                && selected.length === previous.length && previous.every(id => selected.includes(id)))
             if (!setConversationProject(req.params.id, req.body?.projectId || null)) {
                 return reply.status(404).send({ error: 'Conversation not found' })
+            }
+            if (followsDefaults) {
+                config.memoryFolderIds = defaultMemorySelection(row.agent_id, req.body?.projectId ? getProject(req.body.projectId)?.memoryFolderId : null)
+                db.prepare('UPDATE conversations SET execution_config_json = ? WHERE id = ?').run(JSON.stringify(config), req.params.id)
             }
         } catch (error) {
             return reply.status(404).send({ error: (error as Error).message })

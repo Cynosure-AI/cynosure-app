@@ -87,6 +87,7 @@ export interface PrepareExecutionInput {
 
     /** Memory folder overrides for the run (bypasses the agent's assigned folders) */
     memoryFolderOverrides?: MemoryFolderRef[]
+    parentMemoryScope?: MemoryFolderRef[]
     /** Agent id used during built-in tool hydration. Defaults to agent.id. */
     hydrationAgentId?: string
     /** Extra metadata to merge into emitted EventBus events during pre-execution routing (e.g. maCodename for sub-agents). */
@@ -135,20 +136,22 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         rawInput.broadcast,
         isCyno(rawInput.preset) ? undefined : rawInput.preset.id,
         // Cyno (no agent) leads the projects it works in; specialist agents work on their part.
-        { lead: isCyno(rawInput.preset) },
+        {
+            lead: isCyno(rawInput.preset), request: rawInput.userQuery,
+            scope: rawInput.memoryFolderOverrides ?? rawInput.parentMemoryScope,
+        },
     )
-    const input: PrepareExecutionInput = project
-        ? {
-            ...rawInput,
-            memoryFolderOverrides: mergeProjectMemoryScope({
-                overrides: rawInput.memoryFolderOverrides,
-                projectFolders: project.memoryFolders,
-                assignedFolders: () => getAssignedMemoryFolders(rawInput.preset.id),
-                isCyno: isCyno(rawInput.preset),
-            }),
-            systemPromptSuffix: [rawInput.systemPromptSuffix, project.systemPrompt].filter(Boolean).join('\n\n'),
-        }
-        : rawInput
+    const scope = mergeProjectMemoryScope({
+        overrides: rawInput.memoryFolderOverrides,
+        parentScope: rawInput.parentMemoryScope,
+        projectFolders: project?.memoryFolders ?? [],
+        assignedFolders: () => getAssignedMemoryFolders(rawInput.preset.id),
+        isCyno: isCyno(rawInput.preset),
+    })
+    const input: PrepareExecutionInput = { ...rawInput, memoryFolderOverrides: scope }
+    if (project) {
+        input.systemPromptSuffix = [rawInput.systemPromptSuffix, project.systemPrompt].filter(Boolean).join('\n\n')
+    }
     const {
         preset,
         conversationId,
@@ -203,6 +206,10 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         userQuery: input.userQuery,
         recentMessages: input.recentMessages,
         enabledModes: autoModes,
+        projectContext: project ? JSON.stringify({
+            ...project.routing,
+            memory: project.memoryFolders[0]?.name,
+        }) : undefined,
         userName: userSettings.name,
         toolsets: buildToolsetCandidates(
             routingCandidateTools,
