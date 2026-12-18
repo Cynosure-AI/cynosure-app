@@ -196,21 +196,6 @@
   border-radius: 0;
 }
 
-[data-theme="netrunner"] .chat-composer::after {
-  content: "";
-  position: absolute;
-  top: -1px;
-  right: -1px;
-  width: 32px;
-  height: 4px;
-  background: repeating-linear-gradient(
-    120deg,
-    var(--nr-cyan) 0 3px,
-    transparent 3px 6px
-  );
-  pointer-events: none;
-}
-
 [data-theme="netrunner"] .chat-composer:focus-within {
   border-color: var(--nr-cyan);
   box-shadow:

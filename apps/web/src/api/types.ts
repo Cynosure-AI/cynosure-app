@@ -612,7 +612,7 @@ export interface MetricsSummary {
         estimatedCost: number | null
     }[]
     auxiliaryModelUsage: {
-        kind: 'embedding' | 'reranker' | 'deep-research' | 'task-context' | 'memory-router' | 'tool-router' | 'dreaming'
+        kind: 'embedding' | 'reranker' | 'deep-research' | 'task-context' | 'memory-router' | 'tool-router' | 'approval-review' | 'dreaming'
         provider: string
         model: string
         requestCount: number
@@ -648,7 +648,7 @@ export interface MemoryRerankerConfig {
     enabled: boolean
     providerId?: string
     model: string
-    /** Curates memory when reranking is off; empty uses the conversation model. */
+    /** Picks memories when reranking is off; empty uses the helper model. */
     curationProviderId?: string
     curationModel: string
 }

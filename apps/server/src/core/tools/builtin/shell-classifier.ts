@@ -1,6 +1,6 @@
 /**
  * Decides whether a shell command only reads, so it may run without approval
- * while the shell tool follows default approval.
+ * while the shell tool follows default approval, and at all in a Read Only chat.
  *
  * This is an allowlist: a command is read-only only when every simple command
  * in it is a known reader with no writing options, and it neither redirects
@@ -33,11 +33,16 @@ const READ_ONLY_COMMANDS = new Set([
 const WRITING_OPTIONS: Record<string, RegExp> = {
     find: /^-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)$/,
     fd: /^(-x|-X|--exec|--exec-batch)$/,
-    sort: /^(-o|--output)/,
-    rg: /^--pre(=|$)/,
+    sort: /^(-[a-zA-Z]*o|--o|--c(o|$))/,
+    rg: /^--(pre|hostname-bin)(=|$)/,
+    tree: /^(-[a-zA-Z]*o|--output)/,
+    file: /^(-[a-zA-Z]*C|--compile)/,
     date: /^(-s|--set)/,
     hostname: /^[^-]/,
 }
+
+/** Variables that change which program runs, or make a reader run another one. */
+const PROGRAM_VARIABLES = /^(PATH|PATHEXT|COMSPEC|IFS|ENV|PAGER|LESS\w*|BASH\w*|SHELL\w*|LD_\w+|DYLD_\w+|GIT_\w+|RIPGREP_CONFIG_PATH)\+?=/i
 
 /** Keywords that may precede a command in the same segment. */
 const LEADING_KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{'])
@@ -70,7 +75,12 @@ export function reviewShellCommand(command: string, platform: NodeJS.Platform = 
             // Patterns like `a)` cannot be told apart from commands, so the whole statement asks.
             return { readOnly: false, reasons: [...reasons, 'it uses a `case` statement'] }
         }
-        // Leading NAME=value assignments only set the environment of the command.
+        const variable = segment.slice(start).find((word) => PROGRAM_VARIABLES.test(word))
+        if (variable && (first === 'export' || /^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(first))) {
+            const reason = `setting \`${variable.split(/\+?=/)[0]}\` can change which programs run`
+            if (!reasons.includes(reason)) reasons.push(reason)
+        }
+        // Other leading NAME=value assignments only set the environment of the command.
         while (start < segment.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(segment[start])) start++
         if (start === segment.length) continue
         const reason = reviewSimpleCommand(segment.slice(start))
@@ -93,6 +103,7 @@ function reviewSimpleCommand(argv: string[]): string | { unlisted: string } | nu
     if (args.length === 1 && args[0] === '--version') return null
     if (name === 'git') return reviewGit(args)
     if (!READ_ONLY_COMMANDS.has(name)) return { unlisted: name }
+    if (name === 'uniq' && args.filter((arg) => !arg.startsWith('-')).length > 1) return '`uniq` with two files writes the second one'
     const writing = WRITING_OPTIONS[name]
     const option = writing && args.find((arg) => writing.test(arg))
     return option ? `\`${name} ${option}\` can write or run other programs` : null
@@ -103,7 +114,7 @@ function reviewGit(args: string[]): string | { unlisted: string } | null {
     const subcommand = args[0]
     if (!subcommand || !READ_ONLY_GIT.has(subcommand)) return { unlisted: subcommand ? `git ${subcommand}` : 'git' }
     const rest = args.slice(1)
-    if (rest.some((arg) => /^--(output|ext-diff|textconv)/.test(arg))) return `\`git ${subcommand}\` with these options can write or run other programs`
+    if (rest.some((arg) => /^--(ou|ext-diff|textconv)/.test(arg))) return `\`git ${subcommand}\` with these options can write or run other programs`
     // branch, tag and remote only read when listing.
     if ((subcommand === 'branch' || subcommand === 'tag') && rest.some((arg) => !arg.startsWith('-') || /^-(d|D|m|M|c|C|f)$|^--(delete|move|copy|force|set-upstream|unset-upstream|edit-description)/.test(arg))) {
         return `\`git ${subcommand}\` with these arguments changes the repository`

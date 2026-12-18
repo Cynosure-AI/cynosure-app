@@ -5,6 +5,8 @@ import { IncompleteModelResponseError, type CompletionRequest, type StreamChunk,
 import { getEventBus } from '../telemetry/event-bus.js'
 import type { ChatEventDraft } from '@shared/types'
 
+vi.mock('../chat/permission-mode.js', () => ({ getPermissionMode: () => 'ask' }))
+
 describe('AgentExecutor cancellation', () => {
   test('passes cancellation to an in-flight tool and stops before another model round', async () => {
     let toolSignal: AbortSignal | undefined

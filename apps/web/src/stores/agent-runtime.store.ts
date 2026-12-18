@@ -40,6 +40,8 @@ export interface ToolCallDisplay {
   fileAccess?: { path: string; folder: string; toolName: string }
   /** Server review of a shell_execute call. */
   shell?: ShellApprovalDisplay
+  /** Why the automatic review of Auto mode asks for this call. */
+  reviewReason?: string
   /** A question from an MCP server instead of a tool approval. */
   elicitation?: McpElicitation
 }

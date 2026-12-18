@@ -8,6 +8,7 @@ import { useChatStore } from './chat.store'
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.spyOn(api.chat, 'subscribeLiveConversations').mockImplementation(() => {})
+  vi.spyOn(api.projects, 'list').mockResolvedValue([{ id: 'project-1', memoryFolderId: 'garden' } as import('@shared/types').ProjectDto])
   vi.spyOn(api.memoryFolders, 'list').mockResolvedValue([])
   vi.spyOn(api.chat, 'getPendingWait').mockResolvedValue(null)
 })
@@ -48,6 +49,7 @@ test('a chat started in a project is created in it, and moving it updates the se
 
   await store.startNewChat({ projectId: 'project-1' })
   expect(store.activeProjectId).toBe('project-1')
+  expect(store.sessionMemoryFolderIds).toContain('garden')
   await store.createConversation()
   expect(create).toHaveBeenCalledWith(undefined, undefined, undefined, 'project-1', false, undefined)
   expect(store.conversations[0].projectId).toBe('project-1')
@@ -73,6 +75,7 @@ test('resetting to defaults takes the chat out of its project, before and after 
   await store.startNewChat({ projectId: 'project-1' })
   await store.resetToDefaults()
   expect(store.activeProjectId).toBeNull()
+  expect(store.sessionMemoryFolderIds).not.toContain('garden')
   expect(setProject).not.toHaveBeenCalled()
 
   await store.startNewChat({ projectId: 'project-1' })
@@ -241,7 +244,7 @@ test('leaving a loading conversation clears its queue and releases live events f
 
   // The abandoned history request must not restore the previous chat's state.
   resolveHistory({
-    messages: [], conversationAgentId: null, latestEventSequence: 0, lastContextTokens: null, permissionMode: 'auto',
+    messages: [], conversationAgentId: null, latestEventSequence: 0, lastContextTokens: null, permissionMode: 'ask',
     executionConfig: {
       allowedTools: [], subAgents: [], memoryFolderIds: [], systemPrompt: '', model: '', providerId: '',
       thinkingEnabled: false, reasoningEffort: 'medium', autoToolRouting: false, autoMemory: false,

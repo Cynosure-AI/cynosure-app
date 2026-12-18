@@ -26,8 +26,8 @@ const autoRouterLeadingSelections = [
   {
     providerId: AGENT_ROUTER_PROVIDER,
     model: AGENT_ROUTER_MODEL,
-    label: "Use agent model",
-    iconName: "lucide:bot",
+    label: "Use helper model",
+    iconName: "lucide:sparkles",
   },
 ];
 
@@ -147,7 +147,7 @@ function onMaxCtxSliderInput(event: Event) {
       <p class="text-xs text-ink-muted leading-relaxed">
         Override the provider and model used to prepare context for automatic tool discovery
         and memory retrieval. Those features are enabled independently in the Tools and Memory tabs.
-        By default, uses the current agent / selected chat model.
+        By default, uses the helper model from Settings → Models.
       </p>
 
       <FormField
@@ -159,7 +159,7 @@ function onMaxCtxSliderInput(event: Event) {
           :model-value="agent.autoRouterModel || AGENT_ROUTER_MODEL"
           :providers="providerStore.providers"
           :leading-selections="autoRouterLeadingSelections"
-          placeholder="Use agent model"
+          placeholder="Use helper model"
           @change="onAutoRouterSelection"
         />
       </FormField>

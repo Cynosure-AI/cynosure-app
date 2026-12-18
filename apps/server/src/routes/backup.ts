@@ -5,6 +5,7 @@ import multipart from '@fastify/multipart'
 import archiver from 'archiver'
 import AdmZip from 'adm-zip'
 import { ensureDefaultMemoryFolder, getDb } from '../db/database.js'
+import { SCHEMA_VERSION } from '../db/migrations.js'
 import { getAppDataDir, getDefaultMemoryFolderDir, getMemoryFoldersRootDir } from '../core/data-dir.js'
 import { getGateway } from '../core/gateway/gateway.js'
 import { loadSavedProviders } from './providers.js'
@@ -69,6 +70,8 @@ interface BackupSummaryModule extends ManifestModule {
 interface BackupManifest {
     version: 1
     createdAt: string
+    /** Database schema the rows were exported from; missing in backups from before version 51. */
+    schemaVersion?: number
     modules: Record<string, ManifestModule>
     /** Non-fatal problems found while exporting, e.g. attachment files missing from disk. */
     warnings?: string[]
@@ -94,6 +97,7 @@ interface RestoreContext {
     agentIds: Set<string>
     conversationIds: Set<string>
     messageIds: Set<string>
+    schemaVersion: number
 }
 
 /**
@@ -161,7 +165,13 @@ const BACKUP_TABLES: Record<string, BackupTable[]> = {
         {
             table: 'conversations',
             // Only restore conversations for agents present in the DB, including freshly restored ones.
-            prepare: (row, ctx) => (row.agent_id && !ctx.agentIds.has(String(row.agent_id)) ? null : row),
+            prepare: (row, ctx) => {
+                if (row.agent_id && !ctx.agentIds.has(String(row.agent_id))) return null
+                // Before version 51, "auto" meant what "ask" means now, and "edit" no longer exists.
+                return ctx.schemaVersion < 51 && (row.permission_mode === 'auto' || row.permission_mode === 'edit')
+                    ? { ...row, permission_mode: 'ask' }
+                    : row
+            },
             restored: (row, ctx) => {
                 ctx.conversationIds.add(String(row.id))
                 getDb().prepare('DELETE FROM chat_events WHERE conversation_id = ?').run(row.id)
@@ -887,6 +897,7 @@ export async function registerBackupRoutes(app: FastifyInstance, broadcast?: Bro
             const manifest: BackupManifest = {
                 version: 1,
                 createdAt: new Date().toISOString(),
+                schemaVersion: SCHEMA_VERSION,
                 modules: {}
             }
 
@@ -1077,7 +1088,7 @@ export async function registerBackupRoutes(app: FastifyInstance, broadcast?: Bro
             results[module] = res
             emitRestoreProgress(module, res.errors.length > 0 ? 'failed' : 'completed', res.errors)
         }
-        const ctx: RestoreContext = { agentIds: new Set(), conversationIds: new Set(), messageIds: new Set() }
+        const ctx: RestoreContext = { agentIds: new Set(), conversationIds: new Set(), messageIds: new Set(), schemaVersion: manifest.schemaVersion ?? 0 }
 
         await restore('agents', (res) => {
             restoreTables(zip, 'agents', ctx, res)

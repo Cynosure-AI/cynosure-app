@@ -16,6 +16,7 @@ import { getGateway } from '../gateway/gateway.js'
 import type { LLMGateway } from '../gateway/gateway.js'
 import { publishChatEvent } from '../chat/transcript.js'
 import { getChatRunSettings } from '../chat/chat-run-settings.js'
+import { configuredModel, helperModel, type ResolvedModel } from '../chat/configured-model.js'
 
 
 type BroadcastFn = (event: string, data: unknown) => void
@@ -150,7 +151,7 @@ export async function generateQuickResponses(opts: GenerateQuickResponsesOpts): 
     const signal = startAction(conversationId, 'generating-quick-responses', broadcast)
     try {
         const gateway = getGateway()
-        const target = resolveTitleTarget(gateway, providerId, model)
+        const target = helperModel(gateway) ?? resolveChatModel(gateway, providerId, model)
         const result = await gateway.complete({
             messages: [
                 {
@@ -233,7 +234,7 @@ export interface GenerateTitleOpts {
     userMessage: string
     assistantResponse: string
     broadcast: BroadcastFn
-    /** The conversation's model, used unless the chat settings name a title model. */
+    /** The conversation's model, used when neither a title model nor a helper model is set. */
     providerId?: string
     model?: string
 }
@@ -267,9 +268,10 @@ export async function generateTitle(opts: GenerateTitleOpts): Promise<void> {
 
     const signal = startAction(conversationId, 'generating-title', broadcast)
     try {
-        const titleTarget = settings.titleProviderId
-            ? resolveTitleTarget(gateway, settings.titleProviderId, settings.titleModel || undefined)
-            : resolveTitleTarget(gateway, providerId, settings.titleModel || model)
+        const chatModel = resolveChatModel(gateway, providerId, model)
+        const titleTarget = configuredModel(gateway, settings.titleProviderId, settings.titleModel, chatModel.providerId)
+            ?? helperModel(gateway)
+            ?? chatModel
 
         const result = await gateway.complete({
             messages: buildTitleMessages(userMessage),
@@ -370,11 +372,7 @@ function isUsableTitle(title: string): boolean {
     return true
 }
 
-function resolveTitleTarget(
-    gateway: LLMGateway,
-    providerId?: string,
-    model?: string
-): { providerId: string; model: string } {
+function resolveChatModel(gateway: LLMGateway, providerId?: string, model?: string): ResolvedModel {
     const provider = providerId
         ? gateway.getProvider(providerId) || gateway.getLastUsedProvider()
         : gateway.getLastUsedProvider()

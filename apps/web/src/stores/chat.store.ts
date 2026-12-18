@@ -1,3 +1,4 @@
+import { useProjectsStore } from './projects.store'
 import { useAgentHealthStore } from './agent-health.store'
 import { useCynoStore } from './cyno.store'
 import { defineStore, acceptHMRUpdate } from 'pinia'
@@ -98,7 +99,7 @@ export const useChatStore = defineStore('chat', () => {
   /** The empty new chat will be created as an incognito chat. */
   const incognitoPending = ref(false)
   /** Tool approval for the active chat, or for the empty new chat once it is created. */
-  const permissionMode = ref<PermissionMode>('auto')
+  const permissionMode = ref<PermissionMode>('ask')
   /** Bumped when a chat joins the history without changing identity, so lists refetch. */
   const conversationListRevision = ref(0)
   const messages = ref<DisplayMessage[]>([])
@@ -261,7 +262,8 @@ export const useChatStore = defineStore('chat', () => {
     resetStreaming()
   }
 
-  const agentConfig = useChatAgentConfig(activeConversationId, messages, conversations, loadConversations)
+  const agentConfig = useChatAgentConfig(activeConversationId, messages, conversations, loadConversations,
+    () => activeProjectId.value ? useProjectsStore().get(activeProjectId.value)?.memoryFolderId ?? null : null)
 
   async function loadMemoryFolders(): Promise<void> {
     try {
@@ -308,7 +310,7 @@ export const useChatStore = defineStore('chat', () => {
       undefined,
       activeProjectId.value,
       incognitoPending.value,
-      permissionMode.value === 'auto' ? undefined : permissionMode.value,
+      permissionMode.value === 'ask' ? undefined : permissionMode.value,
     )
     conversations.value.unshift({
       id: conv.id,
@@ -404,7 +406,7 @@ export const useChatStore = defineStore('chat', () => {
       // This prevents a flash where the agent defaults are briefly shown.
       const cfg = response.executionConfig
       agentConfig.restoreConversationConfig(cfg)
-      permissionMode.value = response.permissionMode ?? 'auto'
+      permissionMode.value = response.permissionMode ?? 'ask'
 
       const lastContextTokens = response.lastContextTokens
       messages.value = response.messages.map((item) => toDisplayMessage(item))
@@ -645,6 +647,7 @@ export const useChatStore = defineStore('chat', () => {
    * created; omit it to start outside any project.
    */
   async function startNewChat(options: { projectId?: string | null } = {}): Promise<void> {
+    if (options.projectId) await useProjectsStore().ensureLoaded()
     activeProjectId.value = options.projectId ?? null
     const previousConversationId = activeConversationId.value
     // Incognito is chosen per chat, so every new chat starts saved.
@@ -671,12 +674,12 @@ export const useChatStore = defineStore('chat', () => {
 
   // ── Tool permissions ──
 
-  // Full access is granted per chat; every new chat starts on auto.
+  // Full access is granted per chat; every new chat starts on ask.
   watch(activeConversationId, (id) => {
-    if (!id) permissionMode.value = 'auto'
+    if (!id) permissionMode.value = 'ask'
   })
 
-  /** Set what the active chat's runs may do with tools: read-only tools, saved policy (auto), or every tool (full). */
+  /** Set what the active chat's runs may do with tools. */
   async function setPermissionMode(mode: PermissionMode): Promise<void> {
     const conversationId = activeConversationId.value
     const previous = permissionMode.value
@@ -773,19 +776,28 @@ export const useChatStore = defineStore('chat', () => {
     await api.chat.setProject(id, projectId)
     const conversation = conversations.value.find((candidate) => candidate.id === id)
     if (conversation) conversation.projectId = projectId
-    if (activeConversationId.value === id) activeProjectId.value = projectId
+    if (activeConversationId.value === id) changeProjectScope(projectId)
+  }
+
+  function changeProjectScope(projectId: string | null): void {
+    const changed = agentConfig.activeAgentId.value ? agentConfig.agentOverrideFields : agentConfig.cynoOverrideFields
+    const followDefaults = !changed.value.includes('Memory')
+      && (!activeConversationId.value || agentConfig.sessionMemoryFolderIds.value.length > 0)
+    activeProjectId.value = projectId
+    if (followDefaults) agentConfig.resetChangedField('Memory')
   }
 
   /** Move the active chat into a project (or out of one); a new chat applies it on creation. */
   async function setConversationProject(projectId: string | null): Promise<void> {
+    if (projectId) await useProjectsStore().ensureLoaded()
     if (activeConversationId.value) await moveConversation(activeConversationId.value, projectId)
-    activeProjectId.value = projectId
+    else changeProjectScope(projectId)
   }
 
   /** Restore the agent's default settings and take the chat out of its project. */
   async function resetToDefaults(): Promise<void> {
-    agentConfig.resetToDefaults()
     if (activeProjectId.value) await setConversationProject(null)
+    agentConfig.resetToDefaults()
   }
 
   async function deleteAllConversations(allConversations = false): Promise<void> {

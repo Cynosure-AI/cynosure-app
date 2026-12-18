@@ -18,7 +18,7 @@ vi.mock('../../db/database.js', () => ({
 }))
 vi.mock('../gateway/gateway.js', () => ({ getGateway: () => ({}) }))
 vi.mock('../tools/tool-registry.js', () => ({ getToolRegistry: () => ({}) }))
-vi.mock('../memory/memory-folder-scope.js', () => ({ getAssignedMemoryFolders: () => [], getAssignedMemoryFolderIds: () => [] }))
+vi.mock('../memory/memory-folder-scope.js', () => ({ getAssignedMemoryFolders: () => [], getAssignedMemoryFolderIds: () => [], defaultMemorySelection: () => [], expandMemoryFolderScope: () => [] }))
 vi.mock('../agents/agent-store.js', () => ({
     getAgent: (id: string) => id === 'agent' ? { id, name: 'Agent' } : null,
 }))

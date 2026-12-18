@@ -217,13 +217,19 @@ function onCardMouseDown(event: MouseEvent): void {
 function saveEditor(): void {
   const task = editing.value
   if (!task || !task.title.trim()) return
-  editing.value = null
-  void run(() => projectsStore.updateTask(props.project.id, task.id, {
-    title: task.title,
-    notes: task.notes,
-    status: task.status,
-    assigneeAgentId: task.assignee || null,
-  }))
+  void run(async () => {
+    await projectsStore.updateTask(props.project.id, task.id, {
+      expectedUpdatedAt: task.updatedAt,
+      acceptanceCriteria: task.acceptanceCriteria,
+      blockedReason: task.blockedReason,
+      completionSummary: task.completionSummary,
+      title: task.title,
+      notes: task.notes,
+      status: task.status,
+      assigneeAgentId: task.assignee || null,
+    })
+    if (editing.value === task) editing.value = null
+  })
 }
 
 function deleteTask(task: ProjectTaskDto): void {
@@ -660,6 +666,12 @@ onBeforeUnmount(() => {
         class="min-w-0 space-y-5 pr-1"
         @submit.prevent="saveEditor"
       >
+        <p
+          v-if="error"
+          class="text-sm text-status-error"
+        >
+          {{ error }}
+        </p>
         <FormField
           label="Title"
           :hint="editingMeta"
@@ -710,6 +722,36 @@ onBeforeUnmount(() => {
               class="max-h-[50vh] min-h-48"
             />
           </FormField>
+          <div class="min-w-0 space-y-4">
+            <FormField label="Acceptance criteria">
+              <TextAreaField
+                v-model="editing.acceptanceCriteria"
+                rows="2"
+                maxlength="2000"
+                placeholder="How to verify the result"
+              />
+            </FormField>
+            <FormField
+              v-if="editing.status === 'blocked'"
+              label="Blocked reason"
+            >
+              <TextAreaField
+                v-model="editing.blockedReason"
+                rows="2"
+                maxlength="1000"
+              />
+            </FormField>
+            <FormField
+              v-if="editing.status === 'done'"
+              label="Completion summary"
+            >
+              <TextAreaField
+                v-model="editing.completionSummary"
+                rows="3"
+                maxlength="2000"
+              />
+            </FormField>
+          </div>
           <div class="min-w-0 space-y-5 md:col-start-2 md:row-span-2 md:row-start-1">
             <section
               aria-label="Task details"

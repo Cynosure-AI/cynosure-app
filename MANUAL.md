@@ -102,7 +102,7 @@ Open `/chat`, choose Cyno or an agent, and confirm the provider/model selection.
 
 > Help me plan tomorrow. Ask for any information you need, then make a short checklist.
 
-You do not need to create a specialist agent first. Start with **Auto** permissions unless you have a reason to choose another mode. Add memory and tool integrations when the task calls for them.
+You do not need to create a specialist agent first. Start with **Ask** permissions unless you have a reason to choose another mode. Add memory and tool integrations when the task calls for them.
 
 ### 2.5 Start the desktop development app
 
@@ -130,8 +130,9 @@ The router provides these main destinations. Navigation presentation can vary wi
 | Schedules, `/schedules` | Recurring and one-off schedules, and waits |
 | Activity, `/activity` | Active work and histories including chat, cron, memory, and Dream |
 | Usage, `/usage` | Usage reporting |
-| Settings, `/settings` | Profile, appearance, providers, MCP servers, tools, memory, chat, voice, channels, file access, backup, reset, and About |
+| Settings, `/settings` | Profile, appearance, providers, models, MCP servers, tools, memory, chat, voice, channels, file access, backup, reset, and About |
 | Settings → MCP Servers, `/settings/mcp` | MCP server configuration and discovery |
+| Settings → Models | Which model does each job beside the replies, see [15.6](#156-which-model-does-what) |
 | Settings → Tools, `/settings/tools` | Per-tool approval behavior |
 
 **Selecting several items.** Schedules, Agents, Memory, the Library and project tasks have a checkbox on every item. Shift-click another checkbox to select everything in between. A bar shows what you can do with the selection; Escape or **×** clears it. For chats in the sidebar, choose **Select** in a chat's menu, or Ctrl-click (Cmd on a Mac) a chat; then pin, move or delete them together. Pinned chats are skipped when deleting. In the Library, generated files can be downloaded together and artifacts deleted together.
@@ -226,7 +227,7 @@ Create an agent in Agents, then open its detail editor. Its sections are **Gener
 | Memory folders and automatic memory | Available knowledge and automatic retrieval behavior |
 | Sub-agents | Other agents this one may delegate to |
 | Auto-Approve All Tools | Bypass the normal per-tool HITL gate for this agent's execution |
-| Context Routing Model | Override the auxiliary automatic-context model |
+| Context Routing Model | Model that plans tools and memory for this agent; the [helper model](#156-which-model-does-what) by default |
 | Max Context Tokens | Cap effective context in the app chat path |
 | Dream eligibility | Permit background review when Dream is globally configured |
 
@@ -277,15 +278,19 @@ The brief and open tasks enter each run as lower-authority, untrusted project-st
 
 An agent-written brief must contain **Goal**, **State**, **Decisions**, and **Next** headings and is limited to **6,000 characters**. Updates replace the whole brief. Concurrent changes are checked: a stale writer receives the current brief for merging instead of silently overwriting it.
 
-Tasks use `todo`, `in_progress`, `blocked`, and `done`. Initial context includes up to **15** open tasks, prioritizing in-progress and blocked work; tools can list the rest. Setting task status can link the current run's todo plan into its work log. Tasks can hold supporting attachments; project history and brief revisions support later review.
+Aim for 1,000–2,500 characters. Keep verified milestones, constraints and strategic priorities in the brief, exact work status on the board, and reusable procedures in memory. **Refresh brief** sends the current brief, project description and board summary to Cyno’s model. Review the proposed changes before saving. The overview flags board changes, copied task lists and potentially outdated references. A completed card alone does not verify the implementation.
+
+Tasks use `todo`, `in_progress`, `blocked`, and `done`. Each turn includes counts, up to 15 open tasks and five recent completions. A task ID in the request gets priority. The board keeps requirements, acceptance criteria, blockers and verified results separate. Agents use `project_task_get` for full notes, attachment metadata and paginated work plans. An agent must review an inactive claim before taking it over. A competing live conversation cannot take over an active claim.
 
 ### 6.3 What a project adds to a run
 
-The server automatically adds `project_brief_update`, `project_task_list`, `project_task_create`, and `project_task_update`. These tools are system auto-approved, including in Read Only mode.
+The server automatically adds `project_brief_update`, `project_task_list`, `project_task_get`, `project_task_create`, and `project_task_update`. These tools are system auto-approved, including in Read Only mode.
 
 Cyno receives project-lead guidance to maintain the brief/board and pick up important open work when asked to continue. Specialists receive common project context for their part of the work.
 
-Project memory merges into the run's scope, except when the chat explicitly selects no folders. Sub-agents share the parent conversation ID and inherit project context.
+New project chats start with the agent’s folders plus the project folder. Agents with no assignments start with just the project folder. Cyno keeps an explicitly empty profile selection off. Inspect the default selection and the generated state under **Context for agents**.
+
+The chat’s folder picker controls access. Selecting a parent includes its descendants. Clearing the picker disables retrieval, memory tools and Dream for this chat. Delegates can use only their own and project folders within that selection. Existing chats keep saved selections, including empty ones. Automatic memory controls retrieval separately. Changing folders does not erase excerpts already in conversation history.
 
 Native file tools may access the project root within that conversation's execution scope. Shell defaults to that directory. This project grant does not authorize unrelated conversations or constrain a shell process to the directory.
 
@@ -329,7 +334,7 @@ flowchart LR
 
 A parent selection includes registered descendants. The root selection is **All Memory**, while uncategorized files live at the memory root. A folder can be made **opt-in**, excluding it from All Memory; explicit selection of it or an applicable non-root parent grants it normally.
 
-Memory settings separately configure embeddings, reranking/curation, and Dream. When reranking is off, automatic retrieval uses a configured curation model or the conversation model. Choosing another embedding model probes its dimensions and can offer **Re-Embed All Memories** or **Drop & Save**. Re-embedding stages and verifies a replacement index before activation; dropping removes derived vectors, not the canonical source files, which can be reindexed.
+Memory settings separately configure embeddings, reranking, and Dream. When reranking is off, the **Memory selection** model from **Settings → Models** picks the memories. Without one, the model that planned the turn's context does: the agent's Context Routing Model, the helper model, or the chat's model. Choosing another embedding model probes its dimensions and can offer **Re-Embed All Memories** or **Drop & Save**. Re-embedding stages and verifies a replacement index before activation; dropping removes derived vectors, not the canonical source files, which can be reindexed.
 
 An explicit empty folder selection suppresses turn-time automatic retrieval and runtime memory tools, including automatic addition of project memory. Turning off automatic memory alone is different: selected folders can still make runtime memory tools available.
 
@@ -450,28 +455,40 @@ Choose a mode from the composer permission selector:
 
 | UI label | API value | Behavior |
 | --- | --- | --- |
-| Read Only | `read-only` | Offers read-only tools and defined internal/project exceptions; an active HITL gate rejects other calls |
-| Auto | `auto` | Uses system rules, saved per-tool choices, annotations, and session approvals |
+| Read Only | `read-only` | Offers read-only tools, shell commands recognized as read-only, and defined internal/project exceptions; rejects other calls |
+| Ask (default) | `ask` | Uses system rules, saved per-tool choices, annotations, and session approvals; asks for the rest |
+| Auto | `auto` | Like Ask, but local changes run and a model reviews the rest, asking you when in doubt |
 | Full Access | `full` | Bypasses the normal tool approval gate for the conversation |
 
 **Read Only has deliberate exceptions.** Internal planning, retrieval, attachment reads, discovery, sub-agent delegation, and project brief/task updates remain available. Project tools can therefore change the brief and board. Sub-agents share the parent conversation mode.
 
-A run without a saved mode defaults to Auto. Permissions regulate tools, not the correctness of an answer.
+A run without a saved mode defaults to Ask. Permissions regulate tools, not the correctness of an answer.
 
 ### 9.2 Human-in-the-loop (HITL)
 
 When approval is needed, execution pauses and presents the requested action. The web dialog supports **Allow**, **Deny Request**, an optional denial reason, **Allow in this Session**, and **Allow All Tools in this Session**. The all-tools option changes the conversation to Full Access through the server approval handler. Channels offer platform-specific approve/deny buttons.
 
-For normal Auto mode, the gate applies these rules:
+In Ask mode, the gate applies these rules:
 
 1. Internal and project tools are system auto-approved.
 2. An explicit per-tool choice takes precedence over annotation defaults.
 3. `readOnlyHint: true` is allowed by default unless `destructiveHint: true` conflicts.
-4. Other tools need approval unless already approved for the conversation.
+4. Shell commands recognized as read-only run, unless the shell tool has a saved choice.
+5. Other tools need approval unless already approved for the conversation.
+
+Auto adds to these rules:
+
+1. Native file tools run unless they delete or overwrite. Other tools run if they declare themselves non-destructive and local (`destructiveHint: false`, `openWorldHint: false`).
+2. Every other call that would need approval goes to the **automatic review**, including shell commands and tools that reach other services. The reviewer sees the call, the working folders, and your last messages, not tool output or the assistant's replies. It can allow a call or ask you; the approval then shows its reason.
+3. You are always asked for tools set to **Ask**, for installing or changing MCP servers, and when the review fails, times out (30 seconds), or the call is too large for it.
+
+The review uses the **Automatic review** model from **Settings → Models**, which applies to all chats, agents and sub-agents. By default, and when the chosen provider was removed, the run's own model reviews, never the helper model. A change applies from the next review, also in a running chat. Choose a model that is reliable at tool calls. It costs one extra request per round of tool calls that needs it, listed as **Approval review** under auto routing in the usage metrics. A model's judgement is not a sandbox: choose Ask where a wrong decision would be costly.
+
+Each shell command comes with a one-sentence purpose written by the assistant. It labels the command in the activity list and the approval. It is a claim, which the automatic review checks against the command.
 
 Tool Policy offers **Allow**, **Ask**, and **Default**. Session approvals are persisted against the conversation and survive page reload; “session” does not mean only the current browser tab.
 
-An agent's **Auto-Approve All Tools** disables its normal HITL gate. Consider it when a run does not ask despite an Ask policy. Read Only still filters tools prepared for the run.
+An agent's **Auto-Approve All Tools** skips approvals and the automatic review. The permission selector then shows Full Access, set by the agent. Read Only still applies.
 
 ### 9.3 Folder permission is separate
 
@@ -481,7 +498,7 @@ Full Access and agent auto-approval do not populate the folder allowlist. File p
 
 Pending approvals have no surviving executor after restart and are cleared at database startup. Restarting work requires a new execution rather than answering an old prompt.
 
-Sources: [selector](../apps/web/src/components/chat/inputbar/PermissionModeSelect.vue), [policy](../apps/server/src/core/tools/tool-policy.ts), [HITL gate](../apps/server/src/core/agent/hitl-gate.ts), [dialog](../apps/web/src/components/agent/HITLDialog.vue), [folder checks](../apps/server/src/core/tools/builtin/file-access-policy.ts), [server approval handler](../apps/server/src/index.ts).
+Sources: [selector](../apps/web/src/components/chat/inputbar/PermissionModeSelect.vue), [policy](../apps/server/src/core/tools/tool-policy.ts), [HITL gate](../apps/server/src/core/agent/hitl-gate.ts), [automatic review](../apps/server/src/core/agent/approval-review.ts), [dialog](../apps/web/src/components/agent/HITLDialog.vue), [folder checks](../apps/server/src/core/tools/builtin/file-access-policy.ts), [server approval handler](../apps/server/src/index.ts).
 
 ## 10. Sub-agents
 
@@ -542,7 +559,7 @@ Successful one-offs are disabled rather than deleted. Inspect Activity and the r
 
 ### 11.2 Delivery and unattended operation
 
-Choose an output channel in the editor. Delivery can be unconditional or conditional. Conditional mode makes an auxiliary model judgment against the saved condition; evaluator errors permit notification rather than suppressing it silently.
+Choose an output channel in the editor. Delivery can be unconditional or conditional. Conditional mode makes an auxiliary model judgment against the saved condition, with the **Schedule conditions** model from **Settings → Models** (the [helper model](#156-which-model-does-what) by default); evaluator errors permit notification rather than suppressing it silently.
 
 The scheduler chooses the **most recently active conversation target** for that integration, also right after `/new`. Send a bot message first to establish a target; Telegram falls back to the first allowed user ID. The output-channel field selects a Cynosure integration, not a fixed arbitrary recipient ID.
 
@@ -774,6 +791,26 @@ Web chat starts title work after saving the first user message, before planning/
 
 Dream is an independent idle background reviewer, not an unconditional last step. See [Dream Mode](#75-dream-mode-background-memory-review).
 
+### 15.6 Which model does what
+
+The chat, its agent or the schedule decides which model replies. Other jobs are set in **Settings → Models**, for the whole server. The **helper model** does the small ones; a fast, inexpensive model that supports tool calls is enough. Until you choose one, the chat's model does them.
+
+| Job | Model by default | Own model |
+| --- | --- | --- |
+| Chat titles | Helper | Settings → Models |
+| Quick responses | Helper | — |
+| Planning which tools and memories a message needs | Helper | Per agent, as Context Routing Model |
+| Picking memories, when reranking is off | Same as the planning | Settings → Models |
+| Checking a schedule's notification condition | Helper | Settings → Models |
+| Summarizing long chats | The chat's | Settings → Models |
+| Automatic review in Auto mode | The chat's | Settings → Models |
+| Dream | None: off until chosen | Settings → Memory |
+| Embedding, reranking, transcription | None | Settings → Memory and Voice |
+
+**Memory selection** and **Schedule conditions** also accept OpenRouter's **decision models**: filter by **Decision** in the model picker. They answer yes/no questions with a probability instead of writing text, which is fast and cheap. A memory is used, or a report sent, from 50% on. They cannot do jobs that need text or tool calls, so they are not offered as the helper model. For memories, they also cannot suggest a second search when nothing fits.
+
+The helper model receives parts of every chat, including chats that use a local model. Choose a local helper model if those must not leave your computer. If the provider of a chosen model is removed, the job returns to its default.
+
 Sources: [preset](../apps/server/src/core/agent/execution-preset.ts), [planner](../apps/server/src/core/agent/pre-execution/execution-planner.ts), [preparation](../apps/server/src/core/agent/prepare-execution.ts), [task context](../apps/server/src/core/agent/pre-execution/task-context.ts), [memory routing](../apps/server/src/core/agent/pre-execution/auto-memory-routing.ts), [tool routing](../apps/server/src/core/agent/pre-execution/auto-tool-routing.ts), [executor](../apps/server/src/core/agent/agent-executor.ts) and [its parts](../apps/server/src/core/agent/execution/), [post-actions](../apps/server/src/core/agent/post-execution.ts).
 
 ## 16. Context limits and compaction
@@ -818,7 +855,7 @@ Automatic compaction summarizes earlier content and preserves the active request
 
 A stored marker contains the summary and covered-history boundary. Future calls replay the summary plus later rows. Original messages remain stored; the bookkeeping marker is not forwarded verbatim. The generated summary enters as **untrusted conversation data**, not system instructions.
 
-Recorded summaries remain effective after changing strategy. A separate compaction model can be configured; otherwise it uses the response provider/model. Summary failure notifies the UI and leaves fitting to the remaining execution path.
+Recorded summaries remain effective after changing strategy. A separate model can be chosen under **Settings → Models**; otherwise it uses the response provider/model, not the helper model. Summary failure notifies the UI and leaves fitting to the remaining execution path.
 
 App chat resolves model window and optional smaller agent cap. Channels have their own fitting helper. Cron's trigger executor and the current sub-agent executor receive no context-window options, so behavior differs across entry points. Unknown model metadata can also prevent automatic window-based fitting.
 
@@ -837,7 +874,7 @@ Sources: [trimmer](../apps/server/src/core/agent/context-trimmer.ts), [compactor
 | Dream review | Available | Global configuration plus assistant eligibility |
 | File tools and shell | Available | File roots; separate server process permissions for shell |
 | MCP stdio/HTTP/SSE | Available | External server/runtime and credentials/OAuth |
-| Three permission modes and HITL | Available | Policies and documented exceptions |
+| Four permission modes and HITL | Available | Policies and documented exceptions |
 | Sub-agent spawn/continue | Available | Assigned specialist, same parent conversation |
 | Recurring and one-off jobs | Available | Running server, server-local schedule |
 | Conversation waits | Available | Saved chat, 1–60 minutes |
@@ -902,7 +939,7 @@ Use opt-in folders for explicit selection. The curator may correctly select no e
 
 ### 18.4 Read Only architecture review
 
-**Outcome:** review local code without ordinary write or shell tools.
+**Outcome:** review local code without ordinary write tools; only read-only shell commands run.
 
 1. Configure a review agent with reading/search tools and a tool-capable model.
 2. Choose **Read Only** and authorize the repository for native file tools.
@@ -1306,7 +1343,7 @@ This checkout reports 1.0.2 and schema 34. The older changelog is historical, no
 | MCP | Model Context Protocol for external tools |
 | Memory folder | Filesystem-backed scope including descendants |
 | Namespace | Group identifying tool source/category |
-| Permission mode | Read Only, Auto, or Full Access |
+| Permission mode | Read Only, Ask, Auto, or Full Access |
 | Project | Shared work context, tasks, memory, optional root |
 | Provider | Hosted API or local model connection |
 | RAG | Retrieval-augmented generation |

@@ -46,6 +46,7 @@ vi.mock('../projects/project-context.js', () => ({
     mergeProjectMemoryScope: () => undefined,
 }))
 vi.mock('../chat/permission-mode.js', () => ({ getPermissionMode: () => 'default' }))
+vi.mock('../chat/chat-run-settings.js', () => ({ getChatRunSettings: () => ({ helperProviderId: '', helperModel: '' }) }))
 vi.mock('../user-settings.js', () => ({ getUserSettings: () => ({ name: '', instructions: '' }) }))
 vi.mock('../memory/memory-folder-scope.js', () => ({ getAssignedMemoryFolders: () => [] }))
 vi.mock('../memory/memory-folder-directories.js', () => ({ userMemoryFolder: () => '' }))

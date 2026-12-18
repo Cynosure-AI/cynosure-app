@@ -136,11 +136,12 @@ export interface ChatEventDraft {
 export type ContextStrategy = 'sliding-window' | 'truncate-middle' | 'compact' | 'none'
 
 /**
- * What a chat's runs may do with tools: only read-only tools (read-only),
- * non-destructive writes without asking (edit), saved approval policy (auto),
- * or every tool without asking (full).
+ * What a chat's runs may do with tools, from strict to free: only read (read-only);
+ * ask before anything that changes something, unless the user allowed the tool (ask);
+ * make local changes and have a model review the rest, asking when in doubt (auto);
+ * or run every tool without asking (full).
  */
-export type PermissionMode = 'read-only' | 'edit' | 'auto' | 'full'
+export type PermissionMode = 'read-only' | 'ask' | 'auto' | 'full'
 
 export type ReasoningEffort ='minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
@@ -150,11 +151,21 @@ export interface ChatRunSettings {
   generateTitle: boolean
   /** Suggest up to three user follow-ups after each chat turn. */
   generateQuickResponses: boolean
-  /** Empty provider and model use the conversation's model. */
+  /** Does small jobs beside the replies. Empty uses the conversation's model. */
+  helperProviderId: string
+  helperModel: string
+  /** Empty uses the helper model. */
   titleProviderId: string
   titleModel: string
+  /** Checks the notification conditions of schedules; may be a decision model. Empty uses the helper model. */
+  conditionProviderId: string
+  conditionModel: string
+  /** Summarizes long chats. Empty uses the conversation's model. */
   compactProviderId: string
   compactModel: string
+  /** Reviews tool calls of chats in Auto mode. Empty uses the conversation's model. */
+  reviewProviderId: string
+  reviewModel: string
 }
 
 export type ContextEvidenceKind = 'memory-chunk' | 'attachment-chunk'
@@ -422,6 +433,9 @@ export interface ProjectDto {
 }
 
 export interface ProjectTaskDto {
+  acceptanceCriteria?: string
+  blockedReason?: string
+  completionSummary?: string
   id: string
   projectId: string
   title: string

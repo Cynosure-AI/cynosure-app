@@ -89,6 +89,16 @@ describe('sub-agent execution', () => {
         })
     })
 
+    test('forwards a disabled parent scope without treating unassigned folders as an override', async () => {
+        const [spawn] = buildSubAgentTools({
+            subAgents: [{ agentId: 'worker' }], conversationId: 'conversation', broadcast: vi.fn(), parentMemoryScope: [],
+        })
+        await spawn.execute({ internalName: 'worker', instructions: 'Continue' })
+        const input = mocks.prepareAgentExecution.mock.calls[0][0]
+        expect(input.parentMemoryScope).toEqual([])
+        expect(input.memoryFolderOverrides).toBeUndefined()
+    })
+
     test('combines the tool-scoped signal with the sub-agent execution timeout', async () => {
         const parent = new AbortController()
         const toolScope = new AbortController()

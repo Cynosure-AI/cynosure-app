@@ -25,11 +25,11 @@ vi.mock('../../db/database.js', () => ({
 }))
 
 const { permissionModes } = vi.hoisted(() => ({
-  permissionModes: new Map<string, 'read-only' | 'edit' | 'auto' | 'full'>(),
+  permissionModes: new Map<string, 'read-only' | 'ask' | 'auto' | 'full'>(),
 }))
 
 vi.mock('../chat/permission-mode.js', () => ({
-  getPermissionMode: (conversationId?: string) => (conversationId && permissionModes.get(conversationId)) || 'auto',
+  getPermissionMode: (conversationId?: string) => (conversationId && permissionModes.get(conversationId)) || 'ask',
 }))
 
 import { HITLGate } from './hitl-gate.js'
@@ -155,35 +155,82 @@ describe('HITLGate permission mode', () => {
     }
   })
 
-  test('edit runs declared non-destructive writes and asks for destructive or unannotated tools', async () => {
-    const gate = new HITLGate()
-    permissionModes.set('conv-1', 'edit')
-    const tool = (name: string, annotations?: Record<string, boolean>) => ({ name, description: '', parameters: {}, timeout: 1_000, execute: async () => ({ success: true, output: '' }), annotations })
-    const tools = [
-      tool('mcp_write', { readOnlyHint: false, destructiveHint: false }),
-      tool('mcp_drop', { readOnlyHint: false, destructiveHint: true }),
-      tool('mcp_unknown'),
-      tool('mcp_unknown_write', { readOnlyHint: false }),
-    ]
-    const asked: string[] = []
+  const tool = (name: string, annotations?: Record<string, boolean>, namespaceId?: string) => ({ name, namespaceId, originalName: name, description: '', parameters: {}, timeout: 1_000, execute: async () => ({ success: true, output: '' }), annotations })
+  const tools = [
+    tool('mcp_note', { readOnlyHint: false, destructiveHint: false, openWorldHint: false }),
+    tool('mcp_mail', { readOnlyHint: false, destructiveHint: false, openWorldHint: true }),
+    tool('mcp_drop', { readOnlyHint: false, destructiveHint: true }),
+    tool('mcp_unknown'),
+    tool('manage_mcp', { readOnlyHint: false, destructiveHint: true }),
+    tool('shell_execute', { readOnlyHint: false, destructiveHint: true }, 'builtin:shell'),
+  ]
+  const shellCall = (command: string) => ({ ...call('shell_execute'), function: { name: 'shell_execute', arguments: JSON.stringify({ command, explanation: 'x' }) } })
+  type Asked = { function: { name: string }; reviewReason?: string }
+
+  async function collectAsked(run: () => Promise<unknown>): Promise<Asked[]> {
+    const asked: Asked[] = []
     const unsubscribe = getEventBus().on('hitl:request', (event) => {
-      const request = event as { toolCalls: Array<{ function: { name: string } }>; resolve: (result: { approved: boolean }) => void }
-      asked.push(...request.toolCalls.map((toolCall) => toolCall.function.name))
+      const request = event as { toolCalls: Asked[]; resolve: (result: { approved: boolean }) => void }
+      asked.push(...request.toolCalls)
       request.resolve({ approved: true })
     })
+    try { await run() } finally { unsubscribe() }
+    return asked
+  }
+  const names = (asked: Asked[]) => asked.map((toolCall) => toolCall.function.name)
 
-    try {
-      await gate.requestApproval('task-1', [call('mcp_write')], undefined, 'conv-1', tools)
-      expect(asked).toEqual([])
-      await gate.requestApproval('task-2', [call('mcp_write'), call('mcp_drop'), call('mcp_unknown'), call('mcp_unknown_write')], undefined, 'conv-1', tools)
-      expect(asked).toEqual(['mcp_drop', 'mcp_unknown', 'mcp_unknown_write'])
-      asked.length = 0
-      approvalRows.set('mcp_write', 0)
-      await gate.requestApproval('task-3', [call('mcp_write')], undefined, 'conv-1', tools)
-      expect(asked).toEqual(['mcp_write'])
-    } finally {
-      unsubscribe()
-    }
+  test('ask asks for every change and never calls the reviewer', async () => {
+    const gate = new HITLGate()
+    const review = vi.fn()
+    const asked = await collectAsked(() => gate.requestApproval('task', [call('mcp_note'), call('mcp_mail')], undefined, 'conv-1', tools, { review }))
+    expect(names(asked)).toEqual(['mcp_note', 'mcp_mail'])
+    expect(review).not.toHaveBeenCalled()
+  })
+
+  test('auto runs local changes, has the rest reviewed and asks only for what the reviewer does not allow', async () => {
+    const gate = new HITLGate()
+    permissionModes.set('conv-1', 'auto')
+    const review = vi.fn(async (calls: Array<{ id: string; name: string }>) => new Map(calls.map(({ id, name }) =>
+      [id, name === 'mcp_drop' ? { allow: false, reason: 'Drops the users table' } : { allow: true, reason: '' }])))
+    const asked = await collectAsked(() => gate.requestApproval('task', [call('mcp_note'), call('mcp_mail'), call('mcp_drop'), shellCall('npm test')], undefined, 'conv-1', tools, { review }))
+    expect(review.mock.calls[0][0].map(({ name }) => name)).toEqual(['mcp_mail', 'mcp_drop', 'shell_execute'])
+    expect(asked).toEqual([expect.objectContaining({ function: expect.objectContaining({ name: 'mcp_drop' }), reviewReason: 'Drops the users table' })])
+  })
+
+  test('auto does not spend a review on read-only commands', async () => {
+    const gate = new HITLGate()
+    permissionModes.set('conv-1', 'auto')
+    const review = vi.fn()
+    expect(await collectAsked(() => gate.requestApproval('task', [shellCall('git status')], undefined, 'conv-1', tools, { review }))).toEqual([])
+    expect(review).not.toHaveBeenCalled()
+  })
+
+  test('auto leaves tools set to Ask and new MCP servers to the user', async () => {
+    const gate = new HITLGate()
+    permissionModes.set('conv-1', 'auto')
+    approvalRows.set('mcp_note', 0)
+    approvalRows.set('mcp_mail', 0)
+    const review = vi.fn()
+    const asked = await collectAsked(() => gate.requestApproval('task', [call('mcp_note'), call('mcp_mail'), call('manage_mcp')], undefined, 'conv-1', tools, { review }))
+    expect(names(asked)).toEqual(['mcp_note', 'mcp_mail', 'manage_mcp'])
+    expect(review).not.toHaveBeenCalled()
+  })
+
+  test('auto asks without a reviewer, or when it has no verdict', async () => {
+    const gate = new HITLGate()
+    permissionModes.set('conv-1', 'auto')
+    expect(names(await collectAsked(() => gate.requestApproval('task-1', [call('mcp_drop')], undefined, 'conv-1', tools)))).toEqual(['mcp_drop'])
+    expect(names(await collectAsked(() => gate.requestApproval('task-2', [call('mcp_drop')], undefined, 'conv-1', tools, { review: async () => new Map() })))).toEqual(['mcp_drop'])
+  })
+
+  test('an agent that approves its own tools is still held to Read Only', async () => {
+    const gate = new HITLGate()
+    const options = { autoApprove: true }
+    await expect(gate.requestApproval('task-1', [call('mcp_drop')], undefined, 'conv-1', tools, options)).resolves.toEqual({ approved: true })
+    permissionModes.set('conv-1', 'read-only')
+    await expect(gate.requestApproval('task-2', [shellCall('git log')], undefined, 'conv-1', tools, options)).resolves.toEqual({ approved: true })
+    await expect(gate.requestApproval('task-3', [shellCall('npm test')], undefined, 'conv-1', tools, options))
+      .resolves.toMatchObject({ approved: false, reason: expect.stringContaining('`npm` is not on the read-only list') })
   })
 
   test.each(['memory_create', 'memory_patch', 'memory_move', 'memory_delete', 'memory_folder'])('read only blocks %s even with saved approval', async (name) => {

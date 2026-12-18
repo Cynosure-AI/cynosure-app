@@ -84,6 +84,14 @@ test.each(['mcp', 'tools'])('searching "%s" lists the MCP and tool sections as l
   wrapper.unmount()
 })
 
+test.each(['helper model', 'title model', 'curation model', 'reviewer model'])('searching "%s" finds the Models page', async (search) => {
+  route.query = { category: 'general', search }
+  const wrapper = mountSettings()
+  await flushPromises()
+  expect(wrapper.get('main section').attributes('id')).toBe('settings-models')
+  wrapper.unmount()
+})
+
 test('asks before leaving an edited server for another part of Settings', async () => {
   route.query = { category: 'mcp', server: 'github' }
   const wrapper = mountSettings()

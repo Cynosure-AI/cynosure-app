@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const dbHolder = vi.hoisted(() => ({ current: null as unknown as Database.Database }))
+vi.mock('../chat/permission-mode.js', () => ({ getPermissionMode: () => 'ask' }))
 vi.mock('../../db/database.js', () => ({
   getDb: () => dbHolder.current,
 }))

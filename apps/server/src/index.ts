@@ -502,6 +502,7 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
         annotations?: ToolBehaviorAnnotations
         fileAccess?: { path: string; folder: string; toolName: string }
         shell?: ShellApprovalDetails
+        reviewReason?: string
         elicitation?: McpElicitation
       }>
       resolve: (result: ApprovalResult) => void
@@ -524,6 +525,7 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
         annotations: tc.annotations,
         fileAccess: tc.fileAccess,
         shell: tc.shell,
+        reviewReason: tc.reviewReason,
         elicitation: tc.elicitation,
       }))),
       Date.now()
@@ -538,6 +540,7 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
         annotations: toolCall.annotations,
         fileAccess: toolCall.fileAccess,
         shell: toolCall.shell,
+        reviewReason: toolCall.reviewReason,
         elicitation: toolCall.elicitation,
       }))
     })

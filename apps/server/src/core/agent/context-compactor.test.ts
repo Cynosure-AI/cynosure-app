@@ -239,6 +239,26 @@ describe('manual compaction', () => {
         expect(fitted.messages.at(-1)?.content).toBe('next request')
     })
 
+    test.each([
+        ['the model of the chat, whatever the helper model is', { helperProviderId: 'helper', helperModel: 'small' }, ['chat', 'chat-model']],
+        ['the default model of a provider chosen without a model', { compactProviderId: 'summaries' }, ['summaries', 'summaries-default']],
+        ['the model of the chat when the chosen provider was removed', { compactProviderId: 'removed', compactModel: 'gone' }, ['chat', 'chat-model']],
+    ])('summarizes with %s', async (_name, settings, expected) => {
+        const db = settingsDatabase('compact')
+        db.prepare('UPDATE settings SET value_json = ?').run(JSON.stringify(settings))
+        const complete = vi.fn(async (_request: { model?: string }, _providerId?: string) => ({ content: 'summary', toolCalls: undefined }))
+        const gateway = {
+            complete,
+            getProvider: (id: string) => id === 'removed' ? undefined : { config: { id, defaultModel: `${id}-default` } },
+        } as unknown as LLMGateway
+        await applyContextStrategy({
+            ...history(db, [row('old', 'user', 'x'.repeat(8_000), 10), row('old-answer', 'assistant', 'old answer', 20), row('active', 'user', 'active request', 30)]),
+            contextWindow: 2_000, requestedOutputTokens: 100, tools: [], gateway, providerId: 'chat', responseModel: 'chat-model',
+            conversationId: 'conversation', db, broadcast: vi.fn(),
+        })
+        expect(complete.mock.calls.map(([request, providerId]) => [providerId, request.model])).toEqual([expected])
+    })
+
     test('refuses when nothing was said since the last compaction', async () => {
         const db = database()
         const complete = vi.fn(async () => ({ content: 'summary', toolCalls: undefined }))

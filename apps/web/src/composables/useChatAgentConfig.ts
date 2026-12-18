@@ -1,5 +1,5 @@
 import { ref, computed, watch, type Ref, type ComputedRef } from 'vue'
-import { useAgentStore, type ToolInfo } from '../stores/agent-runtime.store'
+import { useAgentStore } from '../stores/agent-runtime.store'
 import { useAgentDefinitionsStore } from '../stores/agent-definitions.store'
 import type { Conversation, DisplayMessage } from '../stores/chat.store'
 import { useCynoStore } from '../stores/cyno.store'
@@ -118,6 +118,7 @@ export function useChatAgentConfig(
     messages: Ref<DisplayMessage[]>,
     conversations: Ref<Conversation[]>,
     loadConversations: () => Promise<void>,
+    projectFolder: () => string | null = () => null,
 ): ChatAgentConfigApi {
     const agentStore = useAgentStore()
     // Cyno's profile holds the defaults for chats without an agent ("Cyno chats").
@@ -181,12 +182,17 @@ export function useChatAgentConfig(
         }
     }, { deep: true })
 
+    function defaultFolders(ids: string[]): string[] {
+        const folder = projectFolder()
+        return folder && !ids.includes(folder) ? [...ids, folder] : [...ids]
+    }
+
     /** Cyno's defaults, with unset tools and memory as the server resolved them. */
     function cynoDefaultPreset(profile: CynoProfileView | null = cyno.profile): ChatPreset {
         return {
             tools: cynoDefaultToolKeys(profile),
             subAgentIds: profile?.subAgents.map((assignment) => assignment.agentId) ?? [],
-            memoryFolderIds: [...(profile?.effective.memoryFolders ?? [])],
+            memoryFolderIds: profile?.memoryFolders?.length === 0 ? [] : defaultFolders(profile?.effective.memoryFolders ?? []),
             systemPrompt: profile?.systemPrompt ?? '',
             thinkingEnabled: profile?.thinkingEnabled ?? true,
             reasoningEffort: profile?.reasoningEffort ?? 'medium',
@@ -252,7 +258,7 @@ export function useChatAgentConfig(
             preset: {
                 tools: agent?.tools?.length ? comparableAgentTools(agent.tools) : [],
                 subAgentIds: agent?.subAgents?.map(s => s.agentId) ?? [],
-                memoryFolderIds: agent?.memoryFolders?.length ? [...agent.memoryFolders] : [],
+                memoryFolderIds: defaultFolders(agent?.memoryFolders ?? []),
                 systemPrompt: agent?.systemPrompt || '',
                 thinkingEnabled: agent?.thinkingEnabled !== false,
                 reasoningEffort: agent?.reasoningEffort || 'medium',

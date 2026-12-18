@@ -45,6 +45,15 @@ All notable changes to Cynosure are documented in this file.
   the requested shape, with the elapsed time, instead of the text "Generating
   image...". It works with OpenRouter's image and video models, OpenAI's image
   generation and Gemini image models.
+- **Settings → Models** shows which model does which job beside the replies. Choose
+  one **helper model** for chat titles, quick responses, finding tools and
+  memories, and schedule conditions; until then the chat's model does them. The
+  models for titles, memory selection, summaries and the automatic review moved
+  there, and existing choices are kept. Summaries and the review use the chat's
+  model unless you choose another, never the helper model.
+- **Decision models for schedule conditions:** whether a scheduled run should
+  notify you can be checked by a model of its own under **Settings → Models**,
+  including OpenRouter's fast, cheap decision models, as for memory selection.
 - **The assistant can keep memory in order itself.** `memory_list` shows folders
   and files, `memory_move` moves or renames a file with its history and index,
   and `memory_folder` creates, describes, moves and removes folders. Nothing is
@@ -56,6 +65,21 @@ All notable changes to Cynosure are documented in this file.
 
 ### Changed
 
+- **Clearer tool permissions: Read Only, Ask, Auto, Full Access.**
+  - **Ask** is the former Auto: it asks before every change. It is the default.
+  - **Auto** is new and replaces Edit. Local changes run; a model reviews shell
+    commands, deletions, overwrites and anything that reaches other services, and
+    asks you when in doubt, with its reason. Choose its model under
+    **Settings → Models**; by default it is the chat's model.
+  - **Read Only** can now run read-only shell commands such as `git log`.
+  - Agents that auto-approve all tools are held to Read Only during a run too, and
+    the selector shows that they otherwise have Full Access.
+
+  Chats in the former Auto and Edit modes become Ask chats. The API value `auto`
+  has the new meaning, `ask` is new and `edit` is gone. Older backups are
+  converted on restore. Schema migration `v51`.
+- **Stricter read-only check for shell commands:** options and variables that make
+  a reading command write files or run other programs now ask.
 - **More of a chat is read from the provider's prompt cache**, which makes long
   chats cheaper:
   - OpenRouter gets the chat's ID as `session_id`, so a chat stays with one
@@ -186,6 +210,9 @@ All notable changes to Cynosure are documented in this file.
 
 ### Fixed
 
+- **Summaries of long chats** failed when the provider chosen for them was
+  removed, or when only its default model was chosen. They now use the chat's
+  model or that default.
 - **The Activity Log keeps its place while you scroll.** Every few seconds it
   shrank back to its first entries and jumped up, and **Refresh** spun on its own.
   Filtered to one type, such as Chats, it also ended after 30 entries, and the

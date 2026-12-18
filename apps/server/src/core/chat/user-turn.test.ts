@@ -63,6 +63,14 @@ describe('what the model sees', () => {
 })
 
 describe('saving the message', () => {
+    test('persists memory choices before recording review eligibility', () => {
+        const db = getDb()
+        persistUserTurn(db, vi.fn(), { id: 'excluded', conversationId: 'chat', content: 'private', memoryFolderIds: [] })
+        persistUserTurn(db, vi.fn(), { id: 'included', conversationId: 'chat', content: 'public', memoryFolderIds: ['uncategorized'] })
+        expect(db.prepare('SELECT message_id FROM dream_message_events').all()).toEqual([{ message_id: 'included' }])
+    })
+
+
     test('saves it with its files, touches the chat, and publishes it to open clients', async () => {
         const [file] = await materializeFileAttachments([{ name: 'notes.txt', content: 'file body' }], 'chat')
         const broadcast = vi.fn()

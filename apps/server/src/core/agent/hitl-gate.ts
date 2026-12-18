@@ -1,10 +1,11 @@
 import type { ToolBehaviorAnnotations, ToolCall, ToolDefinition } from '../gateway/providers/base.provider.js'
 import { getEventBus } from '../telemetry/event-bus.js'
 import { getDb } from '../../db/database.js'
-import { isAnnotationAutoApprovedTool, isEditModeTool, isReadOnlyModeTool, isSystemAutoApprovedTool } from '../tools/tool-policy.js'
+import { isAnnotationAutoApprovedTool, isAutoModeTool, isReadOnlyModeTool, isSystemAutoApprovedTool, needsUserApproval } from '../tools/tool-policy.js'
 import { fileToolNeedsFolderApproval, runInFileAccessScope } from '../tools/builtin/file-access-policy.js'
 import { getPermissionMode } from '../chat/permission-mode.js'
 import { reviewShellCommand, type ShellCommandReview } from '../tools/builtin/shell-classifier.js'
+import type { ReviewCall, ReviewVerdict } from './approval-review.js'
 
 type NamespacedTool = ToolDefinition & { namespaceId?: string; originalName?: string }
 
@@ -34,6 +35,13 @@ export interface ApprovalResult {
   reason?: string
   /** Values the user entered when an MCP server asked a question. */
   content?: Record<string, unknown>
+}
+
+export interface ApprovalOptions {
+  /** The agent approves all its tools itself. Read Only still applies. */
+  autoApprove?: boolean
+  /** Decides in Auto mode which calls run without the user. Without it, the user is asked. */
+  review?: (calls: ReviewCall[]) => Promise<Map<string, ReviewVerdict>>
 }
 
 export class HITLGate {
@@ -131,7 +139,8 @@ export class HITLGate {
     toolCalls: ToolCall[],
     signal?: AbortSignal,
     conversationId?: string,
-    tools: ToolDefinition[] = []
+    tools: ToolDefinition[] = [],
+    options: ApprovalOptions = {},
   ): Promise<ApprovalResult> {
     const permissionMode = getPermissionMode(conversationId)
     if (permissionMode === 'full') return { approved: true }
@@ -152,13 +161,17 @@ export class HITLGate {
         return {
           approved: false,
           denied: true,
-          reason: `This chat is in Read Only mode, so only read-only tools and project planning can run (blocked: ${[...new Set(blocked.map((tc) => tc.function.name))].join(', ')})`,
+          reason: `This chat is in Read Only mode, so only read-only tools and project planning can run (blocked: ${[...new Set(blocked.map((tc) => {
+            const reasons = shellReviews.get(tc.id)?.reasons
+            return reasons?.length ? `${tc.function.name}, because ${reasons.join(' and ')}` : tc.function.name
+          }))].join('; ')})`,
         }
       }
     }
+    if (options.autoApprove) return { approved: true }
 
     // A folder card authorizes that file tool invocation, read-only shell
-    // commands need no card, and Edit runs non-destructive calls. All other
+    // commands need no card, and Auto runs local, non-destructive calls. All other
     // calls use the normal tool approval policy.
     const sessionSet = conversationId ? this.getSessionApprovals(conversationId) : undefined
     const specificallyApprovedCalls = new Set<string>()
@@ -172,8 +185,8 @@ export class HITLGate {
       const tool = toolsByName.get(tc.function.name)
       let args: Record<string, unknown>
       try { args = JSON.parse(tc.function.arguments) as Record<string, unknown> } catch { continue /* The executor reports invalid arguments. */ }
-      // A tool the user set to Ask still asks in Edit.
-      if (permissionMode === 'edit' && tool && isEditModeTool(tool, args) && this.getSavedChoice(tc.function.name) !== false) {
+      // A tool the user set to Ask still asks in Auto.
+      if (permissionMode === 'auto' && tool && isAutoModeTool(tool, args) && this.getSavedChoice(tc.function.name) !== false) {
         specificallyApprovedCalls.add(tc.id)
       }
       if (tool?.namespaceId !== 'builtin:files') continue
@@ -181,12 +194,27 @@ export class HITLGate {
         specificallyApprovedCalls.add(tc.id)
       }
     }
-    const needsApproval = toolCalls.filter(
+    const unapproved = toolCalls.filter(
       (tc) => !specificallyApprovedCalls.has(tc.id)
         && !isSystemAutoApprovedTool(tc.function.name)
         && !this.isAutoApproved(tc.function.name, annotationsByName.get(tc.function.name))
         && !sessionSet?.has(tc.function.name)
     )
+
+    // In Auto, a model reviews what is left, except where only the user may decide.
+    const reviewable = permissionMode === 'auto' && options.review
+      ? unapproved.filter((tc) => !needsUserApproval(tc.function.name) && this.getSavedChoice(tc.function.name) !== false)
+      : []
+    const verdicts = reviewable.length
+      ? await options.review!(reviewable.map((tc) => ({
+        id: tc.id,
+        name: tc.function.name,
+        arguments: tc.function.arguments,
+        annotations: annotationsByName.get(tc.function.name),
+        shellReasons: shellReviews.get(tc.id)?.reasons,
+      })))
+      : undefined
+    const needsApproval = unapproved.filter((tc) => !verdicts?.get(tc.id)?.allow)
 
     // All calls either have an invocation-specific review or follow saved policy.
     if (needsApproval.length === 0) {
@@ -220,6 +248,7 @@ export class HITLGate {
         ...toolCall,
         annotations: annotationsByName.get(toolCall.function.name),
         shell: shellReviews.get(toolCall.id),
+        reviewReason: verdicts?.get(toolCall.id)?.reason || undefined,
       }))
 
       this.eventBus.emit('hitl:request', {

@@ -10,7 +10,7 @@
  */
 import { getDb } from '../../db/database.js'
 import { getToolRegistry, type ToolRegistry } from '../tools/tool-registry.js'
-import { getAssignedMemoryFolderIds, getAssignedMemoryFolders } from '../memory/memory-folder-scope.js'
+import { defaultMemorySelection } from '../memory/memory-folder-scope.js'
 import { buildPersistedChatConfig, resolveMemoryFolderOverrides, resolveToolSelection } from '../chat/run-config.js'
 import { defaultAutoModes } from './execution-preset.js'
 import type { AgentData } from '../agents/agent-store.js'
@@ -50,7 +50,7 @@ export function resolveRunSettings(
         : null
     const memoryFolderOverrides = Array.isArray(choices.memoryFolderIds)
         ? resolveMemoryFolderOverrides(getDb(), choices.memoryFolderIds)
-        : (agent ? getAssignedMemoryFolders(agent.id) : undefined)
+        : undefined
 
     return {
         agent,
@@ -76,7 +76,7 @@ export function resolveRunSettings(
         persistedConfig: (responseModel, responseProvider) => buildPersistedChatConfig({
             selectedToolKeys: tools?.selectedToolKeys ?? agent?.tools ?? [],
             requestedSubAgents: choices.subAgents ?? agent?.subAgents ?? [],
-            requestedMemoryFolderIds: choices.memoryFolderIds ?? (agent ? getAssignedMemoryFolderIds(agent.id) : []),
+            requestedMemoryFolderIds: choices.memoryFolderIds ?? defaultMemorySelection(agent?.id ?? null),
             // Only the editable base prompt belongs in session settings; runs add their own instructions.
             systemPrompt: choices.systemPrompt ?? agent?.systemPrompt ?? '',
             responseModel,

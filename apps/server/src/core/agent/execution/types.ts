@@ -18,7 +18,7 @@ export interface AgentExecutorConfig {
     providerId?: string
     /** Model override */
     model?: string
-    /** Whether to require HITL approval for tool calls (default: false) */
+    /** Whether tool calls follow the approval policy (default: false). Read Only chats are enforced either way. */
     hitl?: boolean
     /** Tool-calling rounds per budget; unfinished task lists may continue (default: 50). */
     maxRounds?: number

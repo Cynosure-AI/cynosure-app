@@ -7,6 +7,7 @@ import {
     trimMessagesToContextLimit,
 } from './context-trimmer.js'
 import { getChatRunSettings } from '../chat/chat-run-settings.js'
+import { configuredModel } from '../chat/configured-model.js'
 import type { LLMGateway } from '../gateway/gateway.js'
 import { isCurrentTurnContext, isTurnLocalContextMessage, type ChatMessage, type ContentPart, type ToolDefinition } from '../gateway/providers/base.provider.js'
 import type { ContextStrategy, ReasoningEffort } from '@shared/types'
@@ -428,11 +429,12 @@ export async function applyContextStrategy(
     if (!contextWindow) return { messages: replayCompactedHistory(input).messages }
     const { contextStrategy: strategy, compactProviderId, compactModel } = getChatRunSettings(input.db)
     if (strategy === 'compact') {
+        const summarizer = configuredModel(input.gateway, compactProviderId, compactModel, input.providerId)
         const compacted = await applyCompactStrategy({
             ...input,
             contextWindow,
-            compactProviderId: compactProviderId || undefined,
-            compactModel: compactModel || undefined,
+            compactProviderId: summarizer?.providerId,
+            compactModel: summarizer?.model,
         })
         return { ...compacted, strategy }
     }

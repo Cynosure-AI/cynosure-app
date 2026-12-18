@@ -4,6 +4,8 @@ import { getGateway } from '../gateway/gateway.js'
 import { runConversationTurn, type TurnOutcome } from '../chat/conversation-turn.js'
 import { registerActiveExecution, unregisterActiveExecution, updateActiveExecution } from '../chat/active-executions.js'
 import type { AgentExecutorResult } from '../agent/agent-executor.js'
+import { getProject } from '../projects/project-store.js'
+import { defaultMemorySelection } from '../memory/memory-folder-scope.js'
 import { resolveRunSettings } from '../agent/run-settings.js'
 import { getToolRegistry } from '../tools/tool-registry.js'
 import type { AgentData } from '../agents/agent-store.js'
@@ -97,7 +99,9 @@ export async function runTriggerExecution(config: TriggerRunConfig): Promise<Tri
                 signal: turnAbort.signal,
                 gateway,
                 toolRegistry: getToolRegistry(),
-                settings: resolveRunSettings(agent, executionConfig),
+                settings: resolveRunSettings(agent, agent && projectId && !executionConfig?.memoryFolderIds
+                    ? { ...executionConfig, memoryFolderIds: defaultMemorySelection(agent.id, getProject(projectId)?.memoryFolderId) }
+                    : executionConfig),
                 agentId: agent?.id ?? null,
                 messages: [{ role: 'user', content: userContent }],
                 userText: userContent,

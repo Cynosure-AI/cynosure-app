@@ -5,11 +5,13 @@ import { useChatStore, type PendingComposerFile } from '../stores/chat.store'
 import { SK_CHAT_DRAFT_PREFIX } from '../utils/storage-keys'
 
 /** Composer text that hands a board task to the agent. */
-export function taskDraft(task: Pick<ProjectTaskDto, 'id' | 'title' | 'notes'>): string {
+export function taskDraft(task: Pick<ProjectTaskDto, 'id' | 'title' | 'notes' | 'acceptanceCriteria' | 'blockedReason'>): string {
   return [
     `Work on the project task "${task.title}" (id=${task.id}).`,
     task.notes ? `\nNotes: ${task.notes}` : '',
-    '\nMark it in_progress when you start and done when finished.',
+    task.acceptanceCriteria ? '\nAcceptance criteria: ' + task.acceptanceCriteria : '',
+    task.blockedReason ? '\nBlocked reason: ' + task.blockedReason : '',
+    '\nRead project_task_get, claim in_progress before work, then mark done with a verified completion summary.',
   ].join('')
 }
 

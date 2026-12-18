@@ -512,7 +512,6 @@ function pricingFromCost(cost: NonNullable<ReturnType<typeof getModelMetadata>>[
   }
 }
 
-/** Decision models (typed judgments instead of text) are an OpenRouter catalog. */
 /** Matches the TTL OpenRouter and Requesty already use for their own model caches. */
 const MODEL_LIST_CACHE_TTL_MS = 10 * 60 * 1000
 const MODEL_INFO_CACHE_TTL_MS = 10 * 60 * 1000
@@ -532,6 +531,7 @@ function isLocalProviderType(type: LLMProviderConfig['type']): boolean {
   return type === 'ollama' || type === 'lmstudio' || type === 'unsloth'
 }
 
+/** Decision models (typed judgments instead of text) are an OpenRouter catalog. */
 function supportsDecisionModels(provider: BaseLLMProvider): boolean {
   return provider.config.type === 'openrouter'
 }

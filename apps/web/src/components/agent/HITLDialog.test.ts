@@ -152,6 +152,25 @@ describe('HITLDialog', () => {
     scrollHeight.mockRestore()
   })
 
+  test('shows the reviewer\'s reason instead of the command rules, and the command rules without one', () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const shell = { command: 'rm -rf dist', explanation: 'Clean the build', readOnly: false, reasons: ['`rm` is not on the read-only list'] }
+    useAgentStore().handleHITLRequest({
+      taskId: 'reviewed',
+      toolCalls: [
+        { name: 'shell_execute', arguments: '{}', shell, reviewReason: 'Deletes dist, which is not in git' },
+        { name: 'send_mail', arguments: '{}', reviewReason: 'Sends an email you did not ask for' },
+        { name: 'shell_execute', arguments: '{}', shell },
+      ],
+    })
+    const wrapper = mount(HITLDialog, { global: { plugins: [pinia], stubs: { Icon: true } } })
+    expect(wrapper.findAll('.hitl-reasons li').map(item => item.text())).toEqual([
+      'Deletes dist, which is not in git', 'Sends an email you did not ask for', '`rm` is not on the read-only list',
+    ])
+    expect(wrapper.find('.hitl-shell-explanation').text()).toBe('Clean the build')
+  })
+
   test('offers session and saved approvals for shell commands', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)

@@ -1,19 +1,19 @@
 import { getDb } from '../../db/database.js'
 import type { PermissionMode } from '@shared/types'
 
-const MODES: readonly PermissionMode[] = ['read-only', 'edit', 'auto', 'full']
+const MODES: readonly PermissionMode[] = ['read-only', 'ask', 'auto', 'full']
 
 export function isPermissionMode(value: unknown): value is PermissionMode {
     return MODES.includes(value as PermissionMode)
 }
 
-/** A chat's tool permission mode. Runs without a saved chat use auto. */
+/** A chat's tool permission mode. Runs without a saved chat ask. */
 export function getPermissionMode(conversationId: string | undefined): PermissionMode {
-    if (!conversationId) return 'auto'
+    if (!conversationId) return 'ask'
     const row = getDb()
         .prepare('SELECT permission_mode FROM conversations WHERE id = ?')
         .get(conversationId) as { permission_mode: string } | undefined
-    return isPermissionMode(row?.permission_mode) ? row.permission_mode : 'auto'
+    return isPermissionMode(row?.permission_mode) ? row.permission_mode : 'ask'
 }
 
 export function setPermissionMode(conversationId: string, mode: PermissionMode): void {

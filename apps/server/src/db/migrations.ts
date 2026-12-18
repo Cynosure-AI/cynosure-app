@@ -720,7 +720,7 @@ const MIGRATIONS: SchemaMigration[] = [
             // SQLite cannot change a CHECK constraint, so swap the column for one with the new list.
             db.exec(`
                 ALTER TABLE conversations ADD COLUMN permission_mode_next TEXT NOT NULL DEFAULT 'auto' CHECK(permission_mode_next IN ('read-only', 'edit', 'auto', 'full'));
-                UPDATE conversations SET permission_mode_next = permission_mode;
+                UPDATE conversations SET permission_mode_next = permission_mode WHERE permission_mode IN ('read-only', 'edit', 'auto', 'full');
                 ALTER TABLE conversations DROP COLUMN permission_mode;
                 ALTER TABLE conversations RENAME COLUMN permission_mode_next TO permission_mode;
             `)
@@ -985,6 +985,42 @@ const MIGRATIONS: SchemaMigration[] = [
         up: (db) => {
             const columns = db.pragma('table_info(messages)') as Array<{ name: string }>
             if (!columns.some((column) => column.name === 'turn_context_json')) db.exec('ALTER TABLE messages ADD COLUMN turn_context_json TEXT')
+        },
+    },
+    {
+        version: 51,
+        description: 'Rename the auto permission mode to ask; auto now runs reviewed tool calls',
+        up: (db) => {
+            // Chats in the former edit mode ask too: nobody chose the review that the new auto mode relies on.
+            db.exec(`
+                ALTER TABLE conversations ADD COLUMN permission_mode_next TEXT NOT NULL DEFAULT 'ask' CHECK(permission_mode_next IN ('read-only', 'ask', 'auto', 'full'));
+                UPDATE conversations SET permission_mode_next = CASE WHEN permission_mode IN ('read-only', 'full') THEN permission_mode ELSE 'ask' END;
+                ALTER TABLE conversations DROP COLUMN permission_mode;
+                ALTER TABLE conversations RENAME COLUMN permission_mode_next TO permission_mode;
+            `)
+        },
+    },
+    {
+        version: 52,
+        description: 'Add task handoff fields and exclude memory-off messages from Dream review',
+        up: (db) => {
+            db.exec(`
+                DROP TRIGGER IF EXISTS dream_message_insert;
+                CREATE TRIGGER dream_message_insert AFTER INSERT ON messages
+                WHEN NOT EXISTS (
+                    SELECT 1 FROM conversations WHERE id = NEW.conversation_id
+                    AND CASE WHEN json_valid(execution_config_json)
+                        THEN json_extract(execution_config_json, '$.memoryFolderIds') = '[]' ELSE 1 END
+                ) BEGIN
+                    INSERT INTO dream_message_events(message_id) VALUES (NEW.id);
+                END;
+            `)
+            const columns = db.pragma('table_info(project_tasks)') as { name: string }[]
+            for (const column of ['acceptance_criteria', 'blocked_reason', 'completion_summary']) {
+                if (!columns.some(row => row.name === column)) {
+                    db.exec(`ALTER TABLE project_tasks ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`)
+                }
+            }
         },
     },
 ]

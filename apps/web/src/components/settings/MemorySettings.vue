@@ -9,6 +9,7 @@ import ModalDialog from '../shared/ModalDialog.vue'
 import ProviderModelSelect from '../shared/ProviderModelSelect.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
+import ModelSettingsLink from './ModelSettingsLink.vue'
 import SettingsSubheading from './SettingsSubheading.vue'
 import SettingsPersistenceStatus, { type SettingsPersistenceState } from './SettingsPersistenceStatus.vue'
 import {
@@ -82,8 +83,7 @@ const loadingEmbeddingConfig = ref(true)
 
 const embConfigured = computed(() => Boolean(savedEmbedding.value.providerId))
 
-// Reranker state. The curation model is used instead while reranking is off; empty = conversation model.
-const rerank = ref({ enabled: false, providerId: '', model: '', curationProviderId: '', curationModel: '' })
+const rerank = ref({ enabled: false, providerId: '', model: '' })
 const savedRerank = ref({ ...rerank.value })
 const rerankLoaded = ref(false)
 const rerankError = ref('')
@@ -184,8 +184,6 @@ function rerankFrom(config: Awaited<ReturnType<typeof api.memory.getRerankerConf
     enabled: config.enabled,
     providerId: config.providerId || openRouterProviders.value.find((provider) => provider.enabled !== false)?.id || '',
     model: config.model,
-    curationProviderId: config.curationProviderId || '',
-    curationModel: config.curationModel || '',
   }
 }
 
@@ -206,11 +204,7 @@ async function changeReranker(change: Partial<typeof rerank.value>) {
   if (rerankIncomplete.value || JSON.stringify(rerank.value) === JSON.stringify(savedRerank.value)) return
   rerankStatus.value = 'saving'
   try {
-    savedRerank.value = rerankFrom(await api.memory.configureReranker({
-      ...rerank.value,
-      providerId: rerank.value.providerId || undefined,
-      curationProviderId: rerank.value.curationProviderId || undefined,
-    }))
+    savedRerank.value = rerankFrom(await api.memory.configureReranker(rerank.value))
     rerankStatus.value = 'saved'
   } catch (error) {
     rerankError.value = `Could not save: ${errorText(error)}`
@@ -487,24 +481,10 @@ function cancelDrop() {
         </FormField>
       </div>
 
-      <FormField
+      <ModelSettingsLink
         v-else
-        label="Curation Model"
-        hint="Without a reranker, this model reviews the retrieved candidates and picks the memories to inject. OpenRouter decision models are listed too: they judge each candidate directly and are fast and cheap, but cannot suggest a retry query."
-      >
-        <ProviderModelSelect
-          :provider-id="rerank.curationProviderId"
-          :model-value="rerank.curationModel"
-          :disabled="!rerankLoaded || rerankStatus === 'saving'"
-          :providers="providerStore.providers"
-          :model-types="['llm', 'decision']"
-          :include-provider-default="false"
-          include-default
-          default-label="Use conversation model"
-          placeholder="Use conversation model"
-          @change="changeReranker({ curationProviderId: $event.providerId, curationModel: $event.model })"
-        />
-      </FormField>
+        text="Without a reranker, the helper model picks the memories unless memory selection has its own model."
+      />
 
       <p
         v-if="rerankError"

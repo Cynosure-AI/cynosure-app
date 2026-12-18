@@ -29,7 +29,7 @@ import { ARTIFACTS_PROMPT, isArtifactToolName } from '../artifacts/artifact-tool
 import { isConversationHistoryToolName } from '../tools/builtin/conversation-history-tool-names.js'
 import { mergeProjectMemoryScope, resolveProjectExecutionContext } from '../projects/project-context.js'
 import { getPermissionMode } from '../chat/permission-mode.js'
-import { isReadOnlyModeTool } from '../tools/tool-policy.js'
+import { isOfferedInReadOnlyMode } from '../tools/tool-policy.js'
 import { resolveMediaOutput } from '../media/media-output.js'
 import { buildMcpInstructionsPrompt } from '../tools/mcp/mcp-instructions.js'
 
@@ -72,10 +72,6 @@ export interface PrepareExecutionInput {
     autoToolRouting?: boolean
     /** Enable automatic memory retrieval for this execution. */
     autoMemory?: boolean
-    /** Optional provider override for the auto router pass. */
-    autoRouterProviderId?: string
-    /** Optional model override for the auto router pass. */
-    autoRouterModel?: string
     // ── Sub-agents ──
 
     /** Whether to include sub-agent delegation tools (default: true) */
@@ -91,6 +87,7 @@ export interface PrepareExecutionInput {
 
     /** Memory folder overrides for the run (bypasses the agent's assigned folders) */
     memoryFolderOverrides?: MemoryFolderRef[]
+    parentMemoryScope?: MemoryFolderRef[]
     /** Agent id used during built-in tool hydration. Defaults to agent.id. */
     hydrationAgentId?: string
     /** Extra metadata to merge into emitted EventBus events during pre-execution routing (e.g. maCodename for sub-agents). */
@@ -139,20 +136,22 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         rawInput.broadcast,
         isCyno(rawInput.preset) ? undefined : rawInput.preset.id,
         // Cyno (no agent) leads the projects it works in; specialist agents work on their part.
-        { lead: isCyno(rawInput.preset) },
+        {
+            lead: isCyno(rawInput.preset), request: rawInput.userQuery,
+            scope: rawInput.memoryFolderOverrides ?? rawInput.parentMemoryScope,
+        },
     )
-    const input: PrepareExecutionInput = project
-        ? {
-            ...rawInput,
-            memoryFolderOverrides: mergeProjectMemoryScope({
-                overrides: rawInput.memoryFolderOverrides,
-                projectFolders: project.memoryFolders,
-                assignedFolders: () => getAssignedMemoryFolders(rawInput.preset.id),
-                isCyno: isCyno(rawInput.preset),
-            }),
-            systemPromptSuffix: [rawInput.systemPromptSuffix, project.systemPrompt].filter(Boolean).join('\n\n'),
-        }
-        : rawInput
+    const scope = mergeProjectMemoryScope({
+        overrides: rawInput.memoryFolderOverrides,
+        parentScope: rawInput.parentMemoryScope,
+        projectFolders: project?.memoryFolders ?? [],
+        assignedFolders: () => getAssignedMemoryFolders(rawInput.preset.id),
+        isCyno: isCyno(rawInput.preset),
+    })
+    const input: PrepareExecutionInput = { ...rawInput, memoryFolderOverrides: scope }
+    if (project) {
+        input.systemPromptSuffix = [rawInput.systemPromptSuffix, project.systemPrompt].filter(Boolean).join('\n\n')
+    }
     const {
         preset,
         conversationId,
@@ -189,8 +188,6 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         preset,
         fallbackProviderId: providerModel.providerId,
         fallbackModel: providerModel.model,
-        requestRouterProviderId: input.autoRouterProviderId,
-        requestRouterModel: input.autoRouterModel,
     })
     // The planning call also picks toolsets, which saves a separate selector call before tool routing.
     const routingCandidateTools = autoModes.tools
@@ -199,7 +196,7 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
             toolRegistry,
             preferredToolKeys: input.preferredToolKeys,
             routingToolKeys: input.routingToolKeys,
-        }).filter((tool) => !readOnlyTools || isReadOnlyModeTool(tool))
+        }).filter((tool) => !readOnlyTools || isOfferedInReadOnlyMode(tool))
         : []
     const taskContext = await buildTaskContext({
         conversationId,
@@ -209,6 +206,10 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         userQuery: input.userQuery,
         recentMessages: input.recentMessages,
         enabledModes: autoModes,
+        projectContext: project ? JSON.stringify({
+            ...project.routing,
+            memory: project.memoryFolders[0]?.name,
+        }) : undefined,
         userName: userSettings.name,
         toolsets: buildToolsetCandidates(
             routingCandidateTools,
@@ -278,7 +279,7 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         ...(project?.stateMessage ? [project.stateMessage] : []),
         ...memoryContext.messages,
     ]
-    const projectTools = (project?.tools ?? []).filter((tool) => !readOnlyTools || isReadOnlyModeTool(tool))
+    const projectTools = (project?.tools ?? []).filter((tool) => !readOnlyTools || isOfferedInReadOnlyMode(tool))
     const projectToolNames = new Set(projectTools.map((tool) => tool.name))
 
     return {

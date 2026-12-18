@@ -82,7 +82,7 @@ test('navigation restores distinct tool rounds and continues the current live re
   emit(7, { type: 'stream-reset', streamId: 'execution', scope: 'main' })
   emit(8, { type: 'content-delta', streamId: 'execution', scope: 'main', block: { type: 'text', text: 'Final' } })
   vi.spyOn(api.chat, 'getMessages').mockResolvedValue({
-    messages: [first, second], conversationAgentId: null, latestEventSequence: 6, lastContextTokens: null, permissionMode: 'auto',
+    messages: [first, second], conversationAgentId: null, latestEventSequence: 6, lastContextTokens: null, permissionMode: 'ask',
     executionConfig: {
       allowedTools: [], subAgents: [], memoryFolderIds: [], systemPrompt: '', model: '', providerId: '',
       thinkingEnabled: false, reasoningEffort: 'medium', autoToolRouting: false, autoMemory: false,
@@ -155,7 +155,7 @@ test.each(['compact-event', 'compact-error'] as const)('reopening a compacting c
   store.activeConversationId = 'conversation'
   const { emit, stop } = listen()
   const snapshot = {
-    messages: [], conversationAgentId: null, latestEventSequence: 0, lastContextTokens: null, permissionMode: 'auto' as const,
+    messages: [], conversationAgentId: null, latestEventSequence: 0, lastContextTokens: null, permissionMode: 'ask' as const,
     executionConfig: {
       allowedTools: [], subAgents: [], memoryFolderIds: [], systemPrompt: '', model: '', providerId: '',
       thinkingEnabled: false, reasoningEffort: 'medium' as const, autoToolRouting: false, autoMemory: false,

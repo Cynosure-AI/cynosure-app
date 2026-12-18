@@ -15,6 +15,7 @@ import FileAccessSettings from '../../components/settings/FileAccessSettings.vue
 import BackupSettings from '../../components/settings/BackupSettings.vue'
 import ResetDataSettings from '../../components/settings/ResetDataSettings.vue'
 import AboutSettings from '../../components/settings/AboutSettings.vue'
+import ModelSettings from '../../components/settings/ModelSettings.vue'
 import McpSettings from '../../components/settings/McpSettings.vue'
 import ToolSettings from '../../components/settings/ToolSettings.vue'
 import ResponsiveSectionLayout from '../../components/shared/ResponsiveSectionLayout.vue'
@@ -23,7 +24,7 @@ import { THEMES } from '../../themes'
 import { askDiscard } from '../../composables/useConfirm'
 import { useDialog } from '../../composables/useDialog'
 
-type SettingsCategoryId = 'providers' | 'mcp' | 'tools' | 'memory' | 'chat' | 'speech-to-text' | 'channels' | 'general' | 'appearance' | 'file-access' | 'desktop-application' | 'backup' | 'reset-data' | 'about'
+type SettingsCategoryId = 'providers' | 'models' | 'mcp' | 'tools' | 'memory' | 'chat' | 'speech-to-text' | 'channels' | 'general' | 'appearance' | 'file-access' | 'desktop-application' | 'backup' | 'reset-data' | 'about'
 
 interface SettingsCategory {
   id: SettingsCategoryId
@@ -104,6 +105,13 @@ const categories: SettingsCategory[] = [
     component: ProviderSettings
   },
   {
+    id: 'models',
+    label: 'Models',
+    description: 'See and choose which model does which job beside your chats.',
+    icon: 'lucide:sparkles',
+    component: ModelSettings
+  },
+  {
     id: 'mcp',
     label: 'MCP Servers',
     description: 'Connect apps and services that give your agents extra tools.',
@@ -114,7 +122,7 @@ const categories: SettingsCategory[] = [
   {
     id: 'tools',
     label: 'Tools',
-    description: 'Choose which MCP and built-in tools agents may use without asking you.',
+    description: 'Choose which tools agents may use without asking you.',
     icon: 'lucide:shield-check',
     component: ToolSettings,
     fullPage: true
@@ -221,6 +229,20 @@ const sections: SettingsSection[] = [
     terms: ['tools', 'tool policy', 'approval', 'approvals', 'approve', 'allow', 'ask', 'permissions', 'auto approve', 'built-in tools']
   },
   {
+    id: 'helper-model',
+    categoryId: 'models',
+    label: 'Helper Model',
+    description: 'Choose one model for the small jobs around your chats.',
+    terms: ['helper', 'helper model', 'small model', 'fast model', 'cheap model', 'background model', 'task model', 'auxiliary']
+  },
+  {
+    id: 'job-models',
+    categoryId: 'models',
+    label: 'Model for Each Job',
+    description: 'See which model titles, memory selection, summaries and the automatic review use, or choose another.',
+    terms: ['title model', 'summarization model', 'compaction model', 'curation model', 'context routing model', 'reviewer', 'reviewer model', 'automatic review', 'auto mode', 'schedule conditions']
+  },
+  {
     id: 'embedding-model',
     categoryId: 'memory',
     label: 'Embedding Model',
@@ -239,7 +261,7 @@ const sections: SettingsSection[] = [
     categoryId: 'chat',
     label: 'Generate Chat Titles',
     description: 'Generate a descriptive title as a pre-response action on the first turn.',
-    terms: ['generate chat titles', 'titles', 'chat titles', 'conversation titles', 'title model', 'pre-response action']
+    terms: ['generate chat titles', 'titles', 'chat titles', 'conversation titles', 'pre-response action']
   },
   {
     id: 'quick-responses',

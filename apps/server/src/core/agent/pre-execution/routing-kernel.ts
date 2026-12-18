@@ -62,7 +62,7 @@ export async function selectRoutingCandidates<T>(input: {
     providerId?: string
     model?: string
     signal?: AbortSignal
-    usageKind: Extract<AuxiliaryUsageKind, 'task-context' | 'tool-router' | 'memory-router'>
+    usageKind: Extract<AuxiliaryUsageKind, 'task-context' | 'tool-router' | 'memory-router' | 'approval-review'>
     toolName: string
     request: Parameters<LLMGateway['complete']>[0]
     parse: (raw: string) => T | null

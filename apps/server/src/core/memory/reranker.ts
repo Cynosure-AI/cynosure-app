@@ -8,7 +8,7 @@ export interface MemoryRerankerConfig {
   enabled: boolean
   providerId?: string
   model: string
-  /** Curates memory when reranking is off; unset falls back to the conversation model. */
+  /** Curates memory when reranking is off; unset falls back to the model that plans the context. */
   curationProviderId?: string
   curationModel: string
 }
@@ -49,8 +49,9 @@ export class MemoryReranker {
     }
   }
 
+  /** Merge a partial update, so the settings pages for reranking and curation do not undo each other. */
   saveConfig(config: Partial<MemoryRerankerConfig>): MemoryRerankerConfig {
-    const normalized = normalizeConfig(config)
+    const normalized = normalizeConfig({ ...this.getConfig(), ...config })
     const db = getDb()
     db.prepare('INSERT OR REPLACE INTO settings (key, value_json) VALUES (?, ?)').run(SETTINGS_KEY, JSON.stringify(normalized))
     return normalized

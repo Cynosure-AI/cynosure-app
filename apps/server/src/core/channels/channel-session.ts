@@ -240,7 +240,7 @@ export async function withTargetLock<K extends ChannelTargetId>(
 export interface ChannelHITLRequest {
     taskId: string
     conversationId: string
-    toolCalls: { id: string; function: { name: string; arguments: string }; annotations?: ToolBehaviorAnnotations; elicitation?: McpElicitation }[]
+    toolCalls: { id: string; function: { name: string; arguments: string }; annotations?: ToolBehaviorAnnotations; elicitation?: McpElicitation; reviewReason?: string }[]
     resolve: (result: { approved: boolean; reason?: string }) => void
 }
 
@@ -343,16 +343,17 @@ export function describeChannelApproval(request: ChannelHITLRequest): string {
         const title = inline(toolDisplayName(tc.function.name, tc.annotations?.title), 70)
         // A provider title can hide what actually runs; name the tool then.
         const tool = tc.annotations?.title ? ` (\`${code(tc.function.name, 64)}\`)` : ''
+        const reason = tc.reviewReason && `⚠️ ${inline(tc.reviewReason, 300)}`
         const shell = shellCallDetails(tc.function.arguments)
         if (shell) {
             // A shell approval is only meaningful with the command itself, so it is shown in full up to a sane length.
             const command = shell.command.replace(/```/g, '\'\'\'')
             const shown = command.length > 600 ? `${command.slice(0, 600)}…` : command
-            return [`• **${title}**${tool}`, shell.explanation && `   ${inline(shell.explanation, 200)}`, '```', shown, '```']
+            return [`• **${title}**${tool}`, shell.explanation && `   ${inline(shell.explanation, 200)}`, '```', shown, '```', reason]
                 .filter(Boolean).join('\n')
         }
         const target = toolCallTarget(tc.function.arguments)
-        return `• **${title}**${tool}${target ? `\n   \`${code(target, 130)}\`` : ''}`
+        return `• **${title}**${tool}${target ? `\n   \`${code(target, 130)}\`` : ''}${reason ? `\n${reason}` : ''}`
     })
     if (request.toolCalls.length > 6) lines.push(`…and ${request.toolCalls.length - 6} more actions. Review the full request in Cynosure before approving.`)
     return lines.join('\n')

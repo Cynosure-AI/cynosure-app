@@ -88,6 +88,8 @@ export interface UserTurnInput {
   createdAt?: number
   /** The execution the message starts, when known. */
   executionId?: string
+  /** Save the selection before the Dream event trigger runs, even if planning later fails. */
+  memoryFolderIds?: string[]
   /** More writes that must commit together with the message. */
   alsoInTransaction?: (messageId: string) => void
 }
@@ -100,6 +102,11 @@ export function persistUserTurn(db: Database.Database, broadcast: BroadcastFn, i
   const images = input.images?.length ? input.images : undefined
   const audio = input.audio?.length ? input.audio : undefined
   db.transaction(() => {
+    if (input.memoryFolderIds !== undefined) {
+      db.prepare(`UPDATE conversations SET execution_config_json = json_set(
+        CASE WHEN json_valid(execution_config_json) THEN execution_config_json ELSE '{}' END,
+        '$.memoryFolderIds', json(?)) WHERE id = ?`).run(JSON.stringify(input.memoryFolderIds), conversationId)
+    }
     db.prepare('INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(id, conversationId, 'user', content, messageContentJson({ id, content, imageDataUrls: images, audioDataUrls: audio }), createdAt)
     if (files.length) persistMessageFileAttachments(db, id, conversationId, files, createdAt)

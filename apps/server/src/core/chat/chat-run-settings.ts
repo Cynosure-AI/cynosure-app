@@ -9,10 +9,16 @@ export const DEFAULT_CHAT_RUN_SETTINGS: ChatRunSettings = {
     contextStrategy: 'compact',
     generateTitle: true,
     generateQuickResponses: false,
+    helperProviderId: '',
+    helperModel: '',
     titleProviderId: '',
     titleModel: '',
+    conditionProviderId: '',
+    conditionModel: '',
     compactProviderId: '',
     compactModel: '',
+    reviewProviderId: '',
+    reviewModel: '',
 }
 
 /** Settings saved on the server, and whether any were saved yet. */
@@ -46,9 +52,15 @@ function normalizeChatRunSettings(input: unknown, fallback: ChatRunSettings): Ch
             : fallback.contextStrategy,
         generateTitle: typeof value.generateTitle === 'boolean' ? value.generateTitle : fallback.generateTitle,
         generateQuickResponses: typeof value.generateQuickResponses === 'boolean' ? value.generateQuickResponses : fallback.generateQuickResponses,
+        helperProviderId: text('helperProviderId'),
+        helperModel: text('helperModel'),
         titleProviderId: text('titleProviderId'),
         titleModel: text('titleModel'),
+        conditionProviderId: text('conditionProviderId'),
+        conditionModel: text('conditionModel'),
         compactProviderId: text('compactProviderId'),
         compactModel: text('compactModel'),
+        reviewProviderId: text('reviewProviderId'),
+        reviewModel: text('reviewModel'),
     }
 }

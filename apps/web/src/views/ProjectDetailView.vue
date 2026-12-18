@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import AgentSelect from '../components/shared/AgentSelect.vue'
 import TextAreaField from '../components/shared/TextAreaField.vue'
 import BaseButton from '../components/shared/BaseButton.vue'
 import PageHeader from '../components/shared/PageHeader.vue'
@@ -136,7 +137,38 @@ function resumeLabel(row: ConversationRow): string {
   return `Waiting. Resumes at ${new Date(row.wait_until!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
 }
 
+const context = ref<Awaited<ReturnType<typeof api.projects.context>>>()
+const preview = ref<Awaited<ReturnType<typeof api.projects.previewBrief>>>()
+const inspectedAgent = ref('')
+watch([projectId, () => project.value?.defaultAgentId], () => {
+  inspectedAgent.value = project.value?.defaultAgentId ?? ''
+}, { immediate: true })
+let contextRequest = 0
+watch([project, () => projectsStore.tasksByProject[projectId.value], activeTab, inspectedAgent], async () => {
+  const request = ++contextRequest
+  if (!project.value || activeTab.value !== 'overview') return
+  try {
+    const result = await api.projects.context(projectId.value, inspectedAgent.value)
+    if (request === contextRequest) context.value = result
+  } catch {
+    if (request === contextRequest) context.value = undefined
+  }
+}, { immediate: true })
+
+async function refreshBrief(): Promise<void> {
+  const id = projectId.value
+  await guarded(async () => {
+    const proposal = await api.projects.previewBrief(id)
+    if (id !== projectId.value || editingBrief.value) return
+    preview.value = proposal
+    briefBase.value = proposal.base
+    briefDraft.value = proposal.brief
+    editingBrief.value = true
+  })
+}
+
 function startBriefEdit(): void {
+  preview.value = undefined
   briefDraft.value = project.value?.brief ?? ''
   briefBase.value = briefDraft.value
   editingBrief.value = true
@@ -218,6 +250,7 @@ watch(activeTab, (tab) => {
 })
 
 watch(projectId, () => {
+  context.value = undefined
   editingBrief.value = false
   resetSettings()
   void loadRelated()
@@ -320,13 +353,13 @@ onBeforeUnmount(stopWaitUpdates)
         class="grid gap-6 lg:grid-cols-3"
       >
         <BaseCard class="p-5 lg:col-span-2">
-          <div class="mb-3 flex items-start justify-between gap-3">
+          <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 class="text-base font-semibold text-theme-100">
                 Brief
               </h2>
               <p class="mt-0.5 text-xs text-ink-muted">
-                The current picture: goal, state, decisions, and next steps. Every agent in this project reads it; agents keep it up to date, and you can edit it.
+                Agents read this summary alongside the live board.
                 <template v-if="project.briefUpdatedAt">
                   Updated {{ formatRelativeTime(project.briefUpdatedAt) }}.
                 </template>
@@ -336,6 +369,15 @@ onBeforeUnmount(stopWaitUpdates)
               v-if="!editingBrief"
               class="flex shrink-0 gap-1.5"
             >
+              <BaseButton
+                size="sm"
+                icon="lucide:refresh-cw"
+                :disabled="saving"
+                title="Ask Cyno’s model to draft a revision from the brief and board for your review"
+                @click="refreshBrief"
+              >
+                {{ saving ? 'Preparing…' : 'Refresh brief' }}
+              </BaseButton>
               <BaseButton
                 size="sm"
                 icon="lucide:history"
@@ -354,11 +396,33 @@ onBeforeUnmount(stopWaitUpdates)
             </div>
           </div>
 
+          <div
+            v-if="context?.warnings.length"
+            class="mb-3 rounded-lg border border-theme-700 p-3 text-xs text-status-warning"
+          >
+            {{ context.warnings.join(' ') }}
+          </div>
           <form
             v-if="editingBrief"
             class="space-y-3"
             @submit.prevent="saveBrief"
           >
+            <details
+              v-if="preview && preview.brief === briefDraft"
+              open
+              class="text-sm"
+            >
+              <summary class="cursor-pointer">
+                Proposed changes · review before saving
+              </summary>
+              <div class="my-3 max-h-72 overflow-auto whitespace-pre-wrap break-words">
+                <span
+                  v-for="(segment, index) in preview.diff"
+                  :key="index"
+                  :class="{ 'text-status-success underline': segment.type === 'added', 'text-status-error line-through': segment.type === 'removed' }"
+                >{{ segment.text }}</span>
+              </div>
+            </details>
             <TextAreaField
               v-model="briefDraft"
               rows="14"
@@ -401,6 +465,33 @@ onBeforeUnmount(stopWaitUpdates)
             <h2 class="text-base font-semibold text-theme-100">
               Context for agents
             </h2>
+            <details
+              v-if="context"
+              class="my-3 text-xs text-ink-muted"
+            >
+              <summary class="cursor-pointer">
+                Inspect new chat context
+              </summary>
+              <AgentSelect
+                v-model="inspectedAgent"
+                :agents="agentDefs.agents"
+                include-default
+                :default-label="cyno.name"
+                size="sm"
+                class="mt-2"
+                aria-label="Preview agent"
+              />
+              <p class="mt-2">
+                Project instructions and state · ~{{ context.estimatedTokens }} tokens
+              </p>
+              <p class="mt-2">
+                Default memory selection · {{ context.memory.join(', ') || 'Off' }}
+              </p>
+              <p class="mt-2 break-words">
+                Project tools · {{ context.tools.join(', ') }}
+              </p>
+              <pre class="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words">{{ [context.instructions, context.state].join('\n\n') }}</pre>
+            </details>
             <dl class="mt-1 divide-y divide-theme-700/60">
               <div class="relative py-4 pl-12">
                 <dt class="font-medium text-ink-muted">
@@ -443,7 +534,7 @@ onBeforeUnmount(stopWaitUpdates)
                         aria-label="About memory folders"
                       />
                       <template #content>
-                        Lasting facts and knowledge; agents add to it automatically
+                        Available by default in new project chats. Check the chat’s memory selection for access.
                       </template>
                     </HoverTooltip>
                   </span>
