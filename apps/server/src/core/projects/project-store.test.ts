@@ -4,13 +4,15 @@ import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { customAlphabet } from 'nanoid'
 import { registerActiveExecution, unregisterActiveExecution } from '../chat/active-executions.js'
-import { projectSnapshot } from './project-snapshot.js'
+import { dropRepeatedTurnContext } from '../chat/turn-context.js'
+import { briefWarnings, projectSnapshot } from './project-snapshot.js'
 import { closeDb, getDb } from '../../db/database.js'
 import {
     BriefConflictError,
     createProject,
     createProjectTask,
     deleteProject,
+    deleteProjectTask,
     getProject,
     getProjectForConversation,
     listProjectTasks,
@@ -20,7 +22,7 @@ import {
     updateProjectTask,
 } from './project-store.js'
 import {
-    buildProjectStateMessage,
+    buildProjectStateMessages,
     getProjectMemoryFolders,
     mergeProjectMemoryScope,
     resolveProjectExecutionContext,
@@ -245,16 +247,18 @@ describe('project execution context', () => {
         const disabled = resolveProjectExecutionContext('in-project', undefined, 'worker', { scope: [] })!
         expect(disabled.memoryFolders).toEqual([])
         expect(disabled.systemPrompt).not.toContain('Project knowledge lives')
-        expect(context.stateMessage?.content).toContain('Goal: ship v1.')
-        expect(context.stateMessage?.content).toContain('[in_progress] Draft release notes')
-        expect(context.stateMessage?.metadata).toMatchObject({ contextKind: 'project-state', untrusted: true })
+        const [brief, board] = context.stateMessages
+        expect(brief.content).toContain('Goal: ship v1.')
+        expect(brief.metadata).toMatchObject({ contextKind: 'project-brief', untrusted: true })
+        expect(board.content).toContain('[in_progress] Draft release notes')
+        expect(board.metadata).toMatchObject({ contextKind: 'project-state', untrusted: true })
         expect(context.tools.map((tool) => tool.name)).toEqual(['project_brief_update', 'project_task_list', 'project_task_get', 'project_task_create', 'project_task_update'])
         expect(context.tools.every((tool) => isSystemAutoApprovedTool(tool.name))).toBe(true)
     })
 
     test('an empty project asks the agent to write a brief', () => {
         const project = createProject({ name: 'Empty', createMemoryFolder: false })
-        expect(buildProjectStateMessage(project)?.content).toContain('brief is empty')
+        expect(buildProjectStateMessages(project)[0].content).toContain('brief is empty')
     })
 
     test('project tools update the brief and board and broadcast changes', async () => {
@@ -371,6 +375,23 @@ describe('project brief rules', () => {
     })
 })
 
+describe('agent brief limits', () => {
+    test('agents cannot save long briefs or task IDs, while the user can', async () => {
+        const project = createProject({ name: 'Limits', createMemoryFolder: false })
+        const task = createProjectTask(project.id, { title: 'Ship the API' })
+        const [briefTool] = makeProjectTools({ projectId: project.id, conversationId: 'conv' })
+        const long = structuredBrief('x'.repeat(4000))
+
+        const rejected = await briefTool.execute({ brief: `${long}\nSee ${task.id}.` })
+        expect(rejected.success).toBe(false)
+        expect(rejected.output).toContain('at most 2,500 characters')
+        expect(rejected.output).toContain(`${task.id} (Ship the API)`)
+        expect(getProject(project.id)?.brief).toBe('')
+        expect(updateProject(project.id, { brief: long })?.brief).toBe(long)
+        expect((await briefTool.execute({ brief: structuredBrief('The API is next.') })).success).toBe(true)
+    })
+})
+
 describe('project lead', () => {
     test('Cyno leads projects; specialist agents get the plain project prompt', () => {
         const project = createProject({ name: 'Lead', createMemoryFolder: false })
@@ -461,8 +482,30 @@ describe('project handoffs', () => {
         expect(snapshot.routing.tasks[0].title).toBe('Read this')
         expect(snapshot.state).toContain('notes truncated')
         expect(snapshot.state).toContain('Last milestone')
-        expect(snapshot.state).toContain(done.id + ' is complete')
-        expect(snapshot.state).toContain('Unknown task reference z9zz99')
+        expect(snapshot.state).toContain(`${done.id} (done), z9zz99 (unknown)`)
+    })
+
+    test('a moved task sends the board again but not the unchanged brief', () => {
+        const project = createProject({ name: 'Split', brief: structuredBrief('Stable.'), createMemoryFolder: false })
+        const task = createProjectTask(project.id, { title: 'Move me' })
+        const current = () => buildProjectStateMessages(getProject(project.id)!)
+        const earlier = current().map((message) => ({ ...message, metadata: { ...message.metadata, replayed: true } }))
+        expect(dropRepeatedTurnContext([...earlier, ...current()])).toHaveLength(2)
+
+        updateProjectTask(project.id, task.id, { status: 'done' })
+        const sent = dropRepeatedTurnContext([...earlier, ...current()]).slice(2)
+        expect(sent.map((message) => message.metadata?.contextKind)).toEqual(['project-state'])
+        // A task change alone is no reason for an agent to rewrite the brief.
+        expect(sent[0].content).not.toContain('update the brief')
+    })
+
+    test('only real task IDs count as references, also those of deleted tasks', () => {
+        const project = createProject({ name: 'References', createMemoryFolder: false })
+        const open = createProjectTask(project.id, { title: 'Still open' })
+        const gone = createProjectTask(project.id, { title: 'Removed' })
+        deleteProjectTask(project.id, gone.id)
+        expect(briefWarnings(project.id, 'Uses `base64`, `sha256` and `oauth2` on `node22`; the task node22 covers it.')).toEqual([])
+        expect(briefWarnings(project.id, `See \`${open.id}\` and \`${gone.id}\`.`)).toEqual([`The brief refers to outdated tasks by ID: ${gone.id} (deleted).`])
     })
 
     test('guards notes, competing claims and completion across chats', async () => {

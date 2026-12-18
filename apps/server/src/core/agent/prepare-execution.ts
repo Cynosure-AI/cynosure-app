@@ -281,7 +281,7 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
 
     const systemMessages = [
         ...promptMessages,
-        ...(project?.stateMessage ? [project.stateMessage] : []),
+        ...(project?.stateMessages ?? []),
         ...memoryContext.messages,
     ]
     const projectTools = (project?.tools ?? []).filter((tool) => !readOnlyTools || isOfferedInReadOnlyMode(tool))

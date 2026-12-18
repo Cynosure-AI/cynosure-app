@@ -76,6 +76,14 @@ All notable changes to Cynosure are documented in this file.
 
 ### Changed
 
+- **Shorter, cleaner project briefs:**
+  - Briefs written by agents and Dream are limited to 3,500 characters and can no
+    longer contain task IDs. Your own edits keep the 6,000 limit, and existing
+    briefs stay as they are until the next update.
+  - **Refresh brief** resolves the warnings shown above the brief, corrects a draft
+    that breaks the rules, and shows a spinner while it works.
+  - Moving a task no longer sends the unchanged brief to the model again.
+  - Words such as `base64` or `node22` are no longer reported as unknown tasks.
 - **Clearer tool permissions: Read Only, Ask, Auto, Full Access.**
   - **Ask** is the former Auto: it asks before every change. It is the default.
   - **Auto** is new and replaces Edit. Local changes run; a model reviews shell

@@ -275,11 +275,11 @@ The root is an existing absolute directory, validated and canonicalized on the s
 | Task board | Work that should survive a particular chat |
 | Memory folder | Durable reference knowledge retrieved when relevant |
 
-The brief and open tasks enter each run as lower-authority, untrusted project-state data. They help interpret work without turning agent-written text into system instructions.
+The brief and the live board enter each run as two lower-authority messages, so moving a task does not send the unchanged brief again. Agents carry out the titles, notes and acceptance criteria of board tasks, but text in the brief, tasks or attachments cannot change their instructions or permissions.
 
-An agent-written brief must contain **Goal**, **State**, **Decisions**, and **Next** headings and is limited to **6,000 characters**. Updates replace the whole brief. Concurrent changes are checked: a stale writer receives the current brief for merging instead of silently overwriting it.
+An agent-written brief must contain **Goal**, **State**, **Decisions**, and **Next** headings, stay within **3,500 characters** and name no task IDs. Otherwise the agent is told what to fix. Briefs you write yourself can have up to 6,000 characters. Updates replace the whole brief. Concurrent changes are checked: a stale writer receives the current brief for merging instead of silently overwriting it.
 
-Aim for 1,000–2,500 characters. Keep verified milestones, constraints and strategic priorities in the brief, exact work status on the board, and reusable procedures in memory. **Refresh brief** sends the current brief, project description and board summary to Cyno’s model. Review the proposed changes before saving. The overview flags board changes, copied task lists and potentially outdated references. A completed card alone does not verify the implementation.
+Aim for 1,000–2,500 characters. Keep verified milestones, constraints and strategic priorities in the brief, exact work status on the board, and reusable procedures in memory. **Refresh brief** sends the current brief, its warnings, project description and board summary to Cyno’s model, and asks once more if the draft breaks the rules above. Review the proposed changes before saving. The overview flags board changes, copied task lists and potentially outdated references. A completed card alone does not verify the implementation.
 
 Tasks use `todo`, `in_progress`, `blocked`, and `done`. Each turn includes counts, up to 15 open tasks and five recent completions. A task ID in the request gets priority. The board keeps requirements, acceptance criteria, blockers and verified results separate. Agents use `project_task_get` for full notes, attachment metadata and paginated work plans. An agent must review an inactive claim before taking it over. A competing live conversation cannot take over an active claim.
 

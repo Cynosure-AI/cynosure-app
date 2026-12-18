@@ -278,6 +278,26 @@ describe('Dream worker', () => {
             },
         })
     })
+    test('a brief that was rejected and then corrected does not fail the review', async () => {
+        enable()
+        mocks.agent.mockReturnValue({ name: 'Researcher', dreamingEnabled: true })
+        const project = createProject({ name: 'Project' })
+        conversation('on', {}, 'chat', 'researcher')
+        getDb().prepare('UPDATE conversations SET project_id = ?').run(project.id)
+        const brief = (state: string) => `## Goal\nShip.\n## State\n${state}\n## Decisions\nNone.\n## Next\nReview.`
+        const outcomes: boolean[] = []
+        mocks.run.mockImplementation(async (config: AgentExecutorConfig) => {
+            const tool = config.tools.find(({ name }) => name === 'project_brief_update')!
+            for (const state of ['x'.repeat(4000), 'Shipped.']) outcomes.push((await tool.execute({ brief: brief(state) })).success)
+        })
+        vi.setSystemTime(Date.now() + 1)
+        message('first', 'on')
+        vi.setSystemTime(Date.now() + DREAM_IDLE_MS)
+        stop = startDreamWorker(broadcast)
+        await settleDreamWork()
+        expect(outcomes).toEqual([false, true])
+        expect(listDreamRuns()[0].status).toBe('completed')
+    })
     test('does not backfill memory-off turns as excerpts or earlier context after re-enabling', async () => {
         enable()
         conversation('chat', { memoryFolderIds: [] })

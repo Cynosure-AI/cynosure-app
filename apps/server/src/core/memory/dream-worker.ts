@@ -143,6 +143,8 @@ async function executeReview(run: DreamRun, conversation: Conversation, folders:
     const inFlight = new Set<Promise<unknown>>()
     let searched = false
     let failedMutation = false
+    /** A rejected brief says what to fix, so only the last attempt counts. */
+    let briefRejected = false
     const readRevisions = new Map<string, string>()
     const scope = {
         assignedFolders: folders, folderFilter: buildMemoryFolderFilter(folders),
@@ -191,11 +193,12 @@ async function executeReview(run: DreamRun, conversation: Conversation, folders:
                 try {
                     const result = await tool.execute(params, signal)
                     if (tool.name === 'memory_search' && result.success) searched = true
+                    if (tool.name === 'project_brief_update') briefRejected = !result.success
                     if (mutation && result.success) {
                         changes.push({ key, tool: tool.name, output: result.output })
                         getDb().prepare('UPDATE dream_runs SET changes_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(changes), Date.now(), run.id)
                         emit(run.id)
-                    } else if (mutation) failedMutation = true
+                    } else if (mutation && tool.name !== 'project_brief_update') failedMutation = true
                     return result
                 } catch (error) {
                     if (mutation) failedMutation = true
@@ -237,7 +240,7 @@ async function executeReview(run: DreamRun, conversation: Conversation, folders:
         guard()
         // A review that hit a limit has not seen everything it was given.
         if (result?.limitReached) throw new Error('The memory review ended at its limit before it was finished; it will be retried')
-        if (failedMutation) throw new Error('One or more memory changes failed; review will be retried')
+        if (failedMutation || briefRejected) throw new Error('One or more memory changes failed; review will be retried')
         getDb().transaction(() => {
             getDb().prepare('UPDATE dream_progress SET last_sequence = ?, message_offset = ? WHERE conversation_id = ? AND window_id = ?').run(input.endSequence, input.endOffset, conversation.id, run.window_id)
             const retainedInput = { ...input, context: '', sources: input.sources.map(source => ({ ...source, content: '' })) }
