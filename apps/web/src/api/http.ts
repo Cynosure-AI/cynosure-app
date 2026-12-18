@@ -27,6 +27,9 @@ function errorMessage(method: string, path: string, res: Response, payload: unkn
     return `${method} ${path}: ${res.statusText || res.status}`
 }
 
+/** The server asks for its password. AppRoot then shows the login. */
+export const loginRequired = ref(false)
+
 /** Whether a request failed because the thing it names does not exist. */
 export function isNotFound(error: unknown): boolean {
     return (error as { status?: unknown } | null)?.status === 404
@@ -47,6 +50,7 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
         } catch {
             payload = undefined
         }
+        if (res.status === 401 && (payload as { loginRequired?: boolean } | undefined)?.loginRequired) loginRequired.value = true
         throw Object.assign(new Error(errorMessage(method, path, res, payload)), { status: res.status })
     }
 

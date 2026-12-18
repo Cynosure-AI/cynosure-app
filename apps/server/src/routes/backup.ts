@@ -6,6 +6,7 @@ import archiver from 'archiver'
 import AdmZip from 'adm-zip'
 import { ensureDefaultMemoryFolder, getDb } from '../db/database.js'
 import { SCHEMA_VERSION } from '../db/migrations.js'
+import { LOGIN_SETTING_KEY } from '../core/login.js'
 import { getAppDataDir, getDefaultMemoryFolderDir, getMemoryFoldersRootDir } from '../core/data-dir.js'
 import { getGateway } from '../core/gateway/gateway.js'
 import { loadSavedProviders } from './providers.js'
@@ -366,7 +367,7 @@ function getProviderRows(): LLMProviderConfig[] {
 
 function getSettingsRows(): Record<string, unknown> {
     const db = getDb()
-    const rows = db.prepare('SELECT key, value_json FROM settings').all() as {
+    const rows = db.prepare('SELECT key, value_json FROM settings WHERE key <> ?').all(LOGIN_SETTING_KEY) as {
         key: string
         value_json: string
     }[]
@@ -468,7 +469,8 @@ function resetSettings(db = getDb()): void {
     db.prepare('DELETE FROM tool_approvals').run()
     db.prepare('DELETE FROM session_tool_approvals').run()
     db.prepare('DELETE FROM cron_jobs').run()
-    db.prepare('DELETE FROM settings').run()
+    // Resetting data must not open a protected server to everyone who can reach it.
+    db.prepare('DELETE FROM settings WHERE key <> ?').run(LOGIN_SETTING_KEY)
     db.prepare('DELETE FROM tool_router_embeddings').run()
     db.prepare('DELETE FROM tool_router_tool_embeddings').run()
 }
@@ -1131,7 +1133,7 @@ export async function registerBackupRoutes(app: FastifyInstance, broadcast?: Bro
         await restore('settings', (res) => {
             try {
                 const settings = readArchiveJson<Record<string, unknown>>(zip, 'settings/settings.json') ?? {}
-                addResult(res, insertRows('settings', Object.entries(settings).map(([key, value]) => ({ key, value_json: JSON.stringify(value) }))))
+                addResult(res, insertRows('settings', Object.entries(settings).filter(([key]) => key !== LOGIN_SETTING_KEY).map(([key, value]) => ({ key, value_json: JSON.stringify(value) }))))
                 const approvals = readArchiveJson<{ toolName: string; autoApprove: boolean }[]>(zip, 'settings/tool_approvals.json') ?? []
                 addResult(res, insertRows('tool_approvals', approvals.map((approval) => ({ tool_name: approval.toolName, auto_approve: approval.autoApprove }))))
                 restoreTables(zip, 'settings', ctx, res)

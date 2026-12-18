@@ -16,7 +16,7 @@ import type {
   UserProfile,
 } from './types'
 import type { WsHandler } from './http'
-import type { ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationMessagesResponse, LibraryEntry, LibraryKind, McpElicitation, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto, RemoteAccessStatus, StorageUsage } from '@shared/types'
+import type { ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationMessagesResponse, LibraryEntry, LibraryKind, McpElicitation, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto, LoginStatus, RemoteAccessStatus, StorageUsage } from '@shared/types'
 
 export interface ConversationRow {
   id: string
@@ -69,6 +69,13 @@ export const api = {
         `/api/file-access/directories${qs ? `?${qs}` : ''}`
       )
     },
+  },
+  login: {
+    status: (signal?: AbortSignal) => get<LoginStatus>('/api/login', signal),
+    signIn: (password: string) => post<LoginStatus>('/api/login', { password }),
+    signOut: () => post<{ success: boolean }>('/api/login/sign-out'),
+    setPassword: (password: string | null, currentPassword?: string) =>
+      put<LoginStatus>('/api/login/password', { password, currentPassword }),
   },
   remoteAccess: {
     get: () => get<RemoteAccessStatus>('/api/remote-access'),

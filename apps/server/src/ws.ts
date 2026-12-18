@@ -70,6 +70,12 @@ export function addClient(ws: WebSocket): void {
   ws.on('close', () => clients.delete(ws))
 }
 
+/** Drops every connection, so that each has to prove again that it is signed in. */
+export function closeAllClients(): void {
+  for (const ws of clients.keys()) ws.terminate()
+  clients.clear()
+}
+
 export function removeClient(ws: WebSocket): void {
   clients.delete(ws)
 }

@@ -1,4 +1,5 @@
-import { app, BrowserWindow, shell, protocol, net, ipcMain, Tray, Menu, nativeImage, globalShortcut, screen, dialog } from 'electron'
+import { randomBytes } from 'node:crypto'
+import { app, BrowserWindow, shell, protocol, net, ipcMain, Tray, Menu, nativeImage, globalShortcut, screen, dialog, session } from 'electron'
 import { spawn, execSync, type ChildProcess } from 'child_process'
 import { createServer } from 'net'
 import { join } from 'path'
@@ -33,6 +34,12 @@ let isQuitting = false
 let activeTasks = 0
 let trayWs: WebSocket | null = null
 
+// ── Login ─────────────────────────────────────────────────────────────────────
+// The server may ask browsers for a password. This app starts the server, so a
+// secret shared at launch signs it in instead.
+const DESKTOP_TOKEN_HEADER = 'x-cynosure-desktop-token'
+const DESKTOP_HEADERS = { [DESKTOP_TOKEN_HEADER]: randomBytes(32).toString('hex') }
+
 // ── Tray icon helpers ─────────────────────────────────────────────────────────
 
 const trayNormalIcon = nativeImage.createFromPath(appIcon).resize({ width: 16, height: 16 })
@@ -47,7 +54,8 @@ function connectTrayMonitor(): void {
     if (trayWs) return
 
     const wsUrl = `ws://127.0.0.1:${serverPort}/ws`
-    const ws = new WebSocket(wsUrl)
+    // Node accepts headers here; the DOM types do not know about it.
+    const ws = new WebSocket(wsUrl, { headers: DESKTOP_HEADERS } as unknown as string[])
     trayWs = ws
 
     ws.addEventListener('message', (ev: MessageEvent) => {
@@ -227,7 +235,8 @@ function startServer(): Promise<void> {
             ...process.env,
             PATH: getFullPath(),
             CYNOSURE_DATA_DIR: getDataDir(),
-            NODE_ENV: is.dev ? 'development' : 'production'
+            NODE_ENV: is.dev ? 'development' : 'production',
+            CYNOSURE_DESKTOP_TOKEN: DESKTOP_HEADERS[DESKTOP_TOKEN_HEADER]
         }
 
         if (useElectronAsNode) {
@@ -297,6 +306,14 @@ function startServer(): Promise<void> {
     })
 }
 
+/** The page opens its WebSocket directly, and in development its API requests go past the app protocol. */
+function signInWindowRequests(): void {
+    const urls = [`ws://127.0.0.1:${serverPort}/ws`, ...(is.dev ? ['http://localhost:5180/api/*'] : [])]
+    session.defaultSession.webRequest.onBeforeSendHeaders({ urls }, (details, callback) => {
+        callback({ requestHeaders: { ...details.requestHeaders, ...DESKTOP_HEADERS } })
+    })
+}
+
 // ── Custom protocol for serving web files in production ────────────────────────
 
 function registerAppProtocol(): void {
@@ -318,9 +335,12 @@ function registerAppProtocol(): void {
             const hasBody = request.body !== null && request.method !== 'GET' && request.method !== 'HEAD'
             const body = hasBody ? Buffer.from(await request.arrayBuffer()) : undefined
 
+            const headers = new Headers(request.headers)
+            for (const [name, value] of Object.entries(DESKTOP_HEADERS)) headers.set(name, value)
+
             return net.fetch(serverUrl, {
                 method: request.method,
-                headers: request.headers,
+                headers,
                 body
             })
         }
@@ -633,6 +653,7 @@ app.whenReady().then(async () => {
     initializeUpdater()
 
     registerAppProtocol()
+    signInWindowRequests()
 
     // On unless the user has explicitly turned the shortcut off.
     hotkeyEnabled = desktopSettingsStore.get('globalHotkeyEnabled') !== false

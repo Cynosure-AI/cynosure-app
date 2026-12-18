@@ -6,13 +6,16 @@ import { parseAllowedOrigins, registerRequestGuard } from './request-guard.js'
 const REMOTE = 'https://pi.example.ts.net'
 const TAILNET_HOST = 'pc.example.ts.net'
 let app: FastifyInstance
+let passwordSet = false
 const write = vi.fn(() => ({ saved: true }))
 
 beforeEach(async () => {
   write.mockClear()
+  passwordSet = false
   app = Fastify()
   await registerRequestGuard(app, {
     listenHost: 'cyno-box', allowedOrigins: [REMOTE], isRemoteHost: async (host) => host === TAILNET_HOST,
+    isLoginRequired: () => passwordSet,
   })
   await app.register(fastifyWebsocket)
   app.post('/api/settings', write)
@@ -62,12 +65,14 @@ describe('request guard', () => {
     expect((await post('evil.example.ts.net', 'https://evil.example.ts.net')).statusCode).toBe(403)
   })
 
-  test.each([TAILNET_HOST, '127.0.0.1:3099'])('refuses public Funnel requests for %s', async (host) => {
-    const response = await app.inject({
+  test.each([TAILNET_HOST, new URL(REMOTE).host, '127.0.0.1:3099'])('refuses public Funnel requests for %s without a password', async (host) => {
+    const request = () => app.inject({
       method: 'POST', url: '/api/settings', headers: { host, 'tailscale-funnel-request': '?1' },
     })
-    expect(response.statusCode).toBe(403)
+    expect((await request()).statusCode).toBe(403)
     expect(write).not.toHaveBeenCalled()
+    passwordSet = true
+    expect((await request()).statusCode).toBe(200)
   })
 
   test('answers preflights only for trusted origins', async () => {

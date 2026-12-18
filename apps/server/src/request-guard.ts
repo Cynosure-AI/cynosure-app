@@ -10,6 +10,7 @@ interface RequestGuardOptions {
   allowedOrigins: string[]
   /** Whether a `host[:port]` is this server's own private address in the user's Tailscale network. */
   isRemoteHost?: (host: string) => Promise<boolean>
+  isLoginRequired?: () => boolean
 }
 
 /** Parse CYNOSURE_ALLOWED_ORIGINS, a comma-separated list such as `https://pi.example.ts.net`. */
@@ -36,15 +37,16 @@ function isLoopback(hostname: string): boolean {
 }
 
 /**
- * Keep websites from using the server through the visitor's browser. There is no
- * login, so reaching the API or WebSocket is enough to run shell commands.
+ * Keep websites from using the server through the visitor's browser. Reaching the
+ * API or WebSocket is enough to run shell commands, and the login is optional.
  *
  * CORS alone only hides responses: form posts and WebSocket connections still
  * go through. Both are refused here unless they come from a trusted page. The Host
  * check stops DNS rebinding, where a website points its own name at this server
  * to look same-origin; IP addresses cannot be abused that way.
  *
- * Requests without an Origin (navigation, CLI tools) pass: this is not a login.
+ * Requests without an Origin (navigation, CLI tools) pass: the login is separate,
+ * in login-guard.ts.
  */
 export async function registerRequestGuard(app: FastifyInstance, options: RequestGuardOptions): Promise<void> {
   const allowedOrigins = new Set([DESKTOP_ORIGIN, ...options.allowedOrigins])
@@ -69,10 +71,10 @@ export async function registerRequestGuard(app: FastifyInstance, options: Reques
     const host = hostHeader ? parseUrl(`http://${hostHeader}`) : null
 
     // Tailscale sets this header on requests from the public internet, whose Host can be anything.
-    if (request.headers['tailscale-funnel-request'] && !(host && allowedHosts.has(host.host))) {
+    if (request.headers['tailscale-funnel-request'] && !options.isLoginRequired?.()) {
       return reply.code(403).send({
         error: 'Forbidden',
-        message: 'Cynosure does not accept requests from the public internet through Tailscale Funnel.',
+        message: 'Cynosure accepts requests from the public internet only after a login password is set under Settings → Remote Access.',
       })
     }
     if (hostHeader && !(host && (isTrustedHost(host) || await options.isRemoteHost?.(host.host)))) {

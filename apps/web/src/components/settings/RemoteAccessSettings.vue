@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { RemoteAccessStatus } from '@shared/types'
 import { api } from '../../api/client'
 import { askConfirm } from '../../composables/useConfirm'
+import { useLoginStatus } from '../../composables/useLoginStatus'
 import BaseButton from '../shared/BaseButton.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import IconButton from '../shared/IconButton.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
+import LoginPasswordSettings from './LoginPasswordSettings.vue'
 import SettingsSubheading from './SettingsSubheading.vue'
 
 /** Ways that work without support from Cynosure. Each `code` is a command or an environment variable. */
@@ -19,17 +21,17 @@ const alternatives = [
   },
   {
     name: 'Cloudflare Tunnel',
-    description: 'Puts Cynosure on the public internet, so protect the address with a Cloudflare Access login first. Then point the tunnel to http://localhost:3099 and allow the address:',
+    description: 'Puts Cynosure on the public internet, so set a login password above first, and better also a Cloudflare Access login. Then point the tunnel to http://localhost:3099 and allow the address:',
     code: 'CYNOSURE_ALLOWED_ORIGINS=https://cynosure.example.com',
   },
   {
     name: 'Reverse proxy, such as Caddy, nginx or Traefik',
-    description: 'Let it add HTTPS and a login, and forward WebSockets too. Point it to http://127.0.0.1:3099 and allow its address:',
+    description: 'Set a login password above. Let the proxy add HTTPS and forward WebSockets. Point it to http://127.0.0.1:3099 and allow its address:',
     code: 'CYNOSURE_ALLOWED_ORIGINS=https://cynosure.example.com',
   },
   {
     name: 'Other VPNs, such as WireGuard, ZeroTier or NetBird',
-    description: 'Open http://, this computer’s VPN address and :3099. This setting also opens Cynosure to your local network. Without HTTPS, attaching files, voice input and copy buttons do not work.',
+    description: 'Open http://, this computer’s VPN address and :3099. This setting also opens Cynosure to your local network, so set a login password above. Without HTTPS, attaching files, voice input and copy buttons do not work.',
     code: 'HOST=0.0.0.0',
   },
 ]
@@ -78,7 +80,12 @@ async function copy(text: string): Promise<void> {
   }
 }
 
+const { status: login } = useLoginStatus()
+const funnelCommand = computed(() => `tailscale funnel --bg ${status.value?.port ?? 3099}`)
+
 onMounted(refresh)
+// A public address is only usable with a password.
+watch(() => login.value?.passwordSet, (_now, before) => { if (before !== undefined) void refresh() })
 </script>
 
 <template>
@@ -90,7 +97,7 @@ onMounted(refresh)
             Remote access with Tailscale
           </h3>
           <p class="mt-0.5 text-xs text-ink-muted">
-            Open Cynosure on your phone or another computer through your private Tailscale network. It is not visible on the public internet.
+            Open Cynosure on your phone or another computer through your private Tailscale network.
           </p>
         </div>
         <ToggleSwitch
@@ -101,12 +108,15 @@ onMounted(refresh)
         />
       </div>
 
-      <p class="flex items-start gap-2 text-xs text-status-warning">
+      <p
+        v-if="login && !login.passwordSet"
+        class="flex items-start gap-2 text-xs text-status-warning"
+      >
         <Icon
           icon="lucide:triangle-alert"
           class="mt-px h-3.5 w-3.5 shrink-0"
         />
-        Cynosure has no login yet. Anyone your Tailscale network lets connect to this computer can read your chats and API keys and run commands as you.
+        No login password is set. Anyone your Tailscale network lets connect to this computer can read your chats and API keys and run commands as you.
       </p>
 
       <div
@@ -114,7 +124,7 @@ onMounted(refresh)
         class="space-y-2 rounded-lg border border-theme-800 bg-theme-900/50 p-4"
       >
         <p class="text-xs text-ink-muted">
-          Open this address on a device that is signed in to the same Tailscale network. The first visit can take a few seconds.
+          {{ status.public ? 'This address is public: it opens in any browser, also without Tailscale.' : 'Open this address on a device that is signed in to the same Tailscale network.' }} The first visit can take a few seconds.
         </p>
         <div class="flex items-center gap-2">
           <a
@@ -180,6 +190,46 @@ onMounted(refresh)
         class="text-xs text-ink-muted"
       >
         Asking Tailscale…
+      </p>
+    </BaseCard>
+
+    <LoginPasswordSettings />
+
+    <BaseCard class="space-y-3 p-5">
+      <div>
+        <h3 class="text-sm font-medium text-theme-200">
+          Public access without Tailscale on the other device
+        </h3>
+        <p class="mt-0.5 text-xs text-ink-muted">
+          Tailscale Funnel can open the same address to the whole internet. Only do this if you need it: the password is then the only protection. Cynosure refuses public connections until all of this is done:
+        </p>
+      </div>
+      <ol class="list-decimal space-y-2 pl-5 text-sm text-theme-200">
+        <li>
+          Set a login password above. Make it long and use it nowhere else.
+          <span
+            v-if="login?.passwordSet"
+            class="text-status-success"
+          >Done</span>
+        </li>
+        <li>
+          Turn on remote access above.
+          <span
+            v-if="status?.enabled"
+            class="text-status-success"
+          >Done</span>
+        </li>
+        <li>
+          Run this on the computer with Cynosure. If Tailscale asks you to allow Funnel, follow its link.
+          <span
+            v-if="status?.public"
+            class="text-status-success"
+          >Done</span>
+          <code class="mt-1 block select-all break-all font-mono text-xs text-theme-300">{{ funnelCommand }}</code>
+        </li>
+      </ol>
+      <p class="text-xs text-ink-muted">
+        To make it private again, turn remote access off and on.
       </p>
     </BaseCard>
 

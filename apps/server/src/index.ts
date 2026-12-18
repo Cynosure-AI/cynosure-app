@@ -48,12 +48,13 @@ import { registerFileRoutes } from './routes/files.js'
 import { registerArtifactRoutes } from './routes/artifacts.js'
 import { registerLibraryRoutes } from './routes/library.js'
 import { registerFileAccessRoutes } from './routes/file-access.js'
+import { registerLoginRoutes } from './routes/login.js'
 import { registerRemoteAccessRoutes } from './routes/remote-access.js'
 import { registerUserSettingsRoutes } from './routes/user-settings.js'
 import { registerCynoRoutes } from './routes/cyno.js'
 import { registerModelFavoritesRoutes } from './routes/model-favorites.js'
 import { registerProjectRoutes } from './routes/projects.js'
-import { addClient, broadcast, setClientConversationSubscriptions, startHeartbeat, startToolRegistryUpdates } from './ws.js'
+import { addClient, broadcast, closeAllClients, setClientConversationSubscriptions, startHeartbeat, startToolRegistryUpdates } from './ws.js'
 import { compactAllSettledChatEvents } from './core/chat/transcript.js'
 import { RUN_STATE_EVENT } from './core/chat/active-executions.js'
 import { pauseAllChatQueuesOnStartup } from './core/chat/message-queue.js'
@@ -65,6 +66,8 @@ import { registerBuiltInTools } from './core/tools/built-in-tools.js'
 import { getChannelManager } from './core/channels/channel-manager.js'
 import { ensurePricingLoaded } from './core/model-dev-fetcher.js'
 import { pruneCatalogCache } from './core/catalog-cache.js'
+import { isPasswordSet, removePassword } from './core/login.js'
+import { registerLoginGuard } from './login-guard.js'
 import { createRemoteAccess } from './core/remote-access.js'
 import { createStartupStatus } from './startup-status.js'
 import { parseAllowedOrigins, registerRequestGuard } from './request-guard.js'
@@ -72,7 +75,7 @@ import { parseAllowedOrigins, registerRequestGuard } from './request-guard.js'
 const APP_NAME = 'cynosure-server'
 const APP_VERSION = packageJson.version
 const DEFAULT_PORT = 3099
-// There is no login, so other devices only get access when the user asks for it.
+// The login is optional, so other devices only get access when the user asks for it.
 const DEFAULT_HOST = '127.0.0.1'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -80,6 +83,7 @@ interface CliOptions {
   host?: string
   port?: number
   dataDir?: string
+  resetPassword: boolean
   showHelp: boolean
   showVersion: boolean
 }
@@ -132,6 +136,7 @@ function parsePort(value: string, source: string): number {
 
 function parseCliArgs(argv: string[]): CliOptions {
   const options: CliOptions = {
+    resetPassword: false,
     showHelp: false,
     showVersion: false
   }
@@ -154,6 +159,11 @@ function parseCliArgs(argv: string[]): CliOptions {
 
     if (arg === '--version' || arg === '-v') {
       options.showVersion = true
+      continue
+    }
+
+    if (arg === '--reset-password') {
+      options.resetPassword = true
       continue
     }
 
@@ -208,6 +218,7 @@ Options:
   --host <host>          Bind to a specific host (default: env HOST or ${DEFAULT_HOST})
   --port <port>          Bind to a specific port (default: env PORT or ${DEFAULT_PORT})
   --data-dir <path>      Override CYNOSURE_DATA_DIR for SQLite, LanceDB, and logs
+  --reset-password       Remove a forgotten login password, then exit
 
 Examples:
   ${executable}
@@ -411,8 +422,14 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
 
   const startedAt = new Date().toISOString()
   const app = Fastify({ bodyLimit: 50 * 1024 * 1024 })
-  const remoteAccess = createRemoteAccess(options.port)
-  await registerRequestGuard(app, { listenHost, allowedOrigins, isRemoteHost: remoteAccess.isRemoteHost })
+  const remoteAccess = createRemoteAccess(options.port, isPasswordSet)
+  await registerRequestGuard(app, {
+    listenHost, allowedOrigins, isRemoteHost: remoteAccess.isRemoteHost, isLoginRequired: isPasswordSet,
+  })
+  const desktopToken = process.env.CYNOSURE_DESKTOP_TOKEN
+  // Shell commands and MCP servers inherit the environment and must not see it.
+  delete process.env.CYNOSURE_DESKTOP_TOKEN
+  const login = registerLoginGuard(app, { port: options.port, desktopToken })
   const startup = createStartupStatus(app)
   await app.register(fastifyWebsocket)
 
@@ -622,14 +639,16 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
   app.register(registerArtifactRoutes, { prefix: '/api/artifacts' })
   app.register(registerLibraryRoutes, { prefix: '/api/library' })
   app.register(registerFileAccessRoutes, { prefix: '/api/file-access' })
+  app.register(async (instance) => registerLoginRoutes(instance, login, closeAllClients), { prefix: '/api/login' })
   app.register(async (instance) => registerRemoteAccessRoutes(instance, remoteAccess), { prefix: '/api/remote-access' })
   app.register(registerUserSettingsRoutes, { prefix: '/api/user-settings' })
   app.register(registerCynoRoutes, { prefix: '/api/cyno' })
   app.register(registerModelFavoritesRoutes, { prefix: '/api/model-favorites' })
   app.register(async (instance) => registerProjectRoutes(instance, broadcast), { prefix: '/api/projects' })
 
-  app.get('/api/health', async (_request, reply) => {
+  app.get('/api/health', async (request, reply) => {
     reply.code(startup.ready ? 200 : 503).header('Cache-Control', 'no-store')
+    if (!login.isSignedIn(request)) return { status: startup.ready ? 'ok' : 'starting', name: APP_NAME, loginRequired: true }
     return {
       status: startup.ready ? 'ok' : 'starting',
       name: APP_NAME,
@@ -772,6 +791,15 @@ async function runCli(): Promise<void> {
 
   if (options.showHelp) {
     printHelp()
+    return
+  }
+
+  if (options.resetPassword) {
+    if (options.dataDir) process.env.CYNOSURE_DATA_DIR = options.dataDir
+    const wasSet = isPasswordSet()
+    removePassword()
+    closeDb()
+    console.log(wasSet ? 'Login password removed. Set a new one under Settings → Remote Access.' : 'No login password is set.')
     return
   }
 

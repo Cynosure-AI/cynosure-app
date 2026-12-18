@@ -38,15 +38,15 @@ interface Reading {
   name?: string
   serve?: ServeConfig
   /** HTTPS port that forwards to this server. */
-  port?: number
-  /** `host[:port]` that requests may use, when it is private. */
+  httpsPort?: number
+  /** `host[:port]` that requests may use. */
   trustedHost: string | null
 }
 
 export interface RemoteAccess {
   status(): Promise<RemoteAccessStatus>
   setEnabled(enabled: boolean): Promise<RemoteAccessStatus>
-  /** Whether Tailscale forwards this `host[:port]` to this server, for this tailnet only. */
+  /** Whether Tailscale forwards this `host[:port]` to this server. A public one counts only with a login. */
   isRemoteHost(host: string): Promise<boolean>
 }
 
@@ -96,10 +96,6 @@ function forwardsTo(proxy: string | undefined, port: number): boolean {
   return ['127.0.0.1', 'localhost'].includes(url.hostname) && Number(url.port) === port && url.pathname === '/'
 }
 
-function unavailable(problem: RemoteAccessProblem): Reading {
-  return { status: { available: false, enabled: false, url: null, problem }, trustedHost: null }
-}
-
 /** Turn what `tailscale serve` printed into the one thing the user has to do. */
 function describeFailure(result: TailscaleResult): RemoteAccessProblem {
   const output = `${result.stdout}\n${result.stderr}\n`
@@ -120,8 +116,11 @@ function describeFailure(result: TailscaleResult): RemoteAccessProblem {
  * Tailscale keeps the forwarding itself, across restarts, so its configuration is
  * the only record of whether remote access is on.
  */
-export function createRemoteAccess(serverPort: number, run: RunTailscale = runTailscale): RemoteAccess {
+export function createRemoteAccess(serverPort: number, isLoginRequired: () => boolean, run: RunTailscale = runTailscale): RemoteAccess {
+  const off = { enabled: false, url: null, public: false, port: serverPort }
+  const unavailable = (problem: RemoteAccessProblem): Reading => ({ status: { ...off, available: false, problem }, trustedHost: null })
   let trustedHost: string | null = null
+  let isPublic = false
   let checkedAt = -Infinity
   let lookup: Promise<Reading> | null = null
 
@@ -141,33 +140,33 @@ export function createRemoteAccess(serverPort: number, run: RunTailscale = runTa
     const port = Object.keys(serve.TCP ?? {}).map(Number).find((candidate) =>
       serve.TCP?.[candidate]?.HTTPS && forwardsTo(serve.Web?.[`${name}:${candidate}`]?.Handlers?.['/']?.Proxy, serverPort))
     if (port === undefined) {
-      return { status: { available: true, enabled: false, url: null, problem: null }, name, serve, trustedHost: null }
+      return { status: { ...off, available: true, problem: null }, name, serve, trustedHost: null }
     }
 
     const host = port === HTTPS_PORT ? name : `${name}:${port}`
-    const isPublic = serve.AllowFunnel?.[`${name}:${port}`] === true
+    const funnel = serve.AllowFunnel?.[`${name}:${port}`] === true
     return {
       status: {
         available: true,
         enabled: true,
         url: `https://${host}`,
-        problem: isPublic
-          ? {
-              message: 'Tailscale Funnel makes this address public, so Cynosure refuses connections through it. Turn Funnel off to use it.',
-              command: `tailscale funnel --https=${port} off`,
-            }
+        public: funnel,
+        port: serverPort,
+        problem: funnel && !isLoginRequired()
+          ? { message: 'Tailscale Funnel makes this address public. Cynosure refuses all connections through it until you set a login password.' }
           : null,
       },
       name,
       serve,
-      port,
-      trustedHost: isPublic ? null : host,
+      httpsPort: port,
+      trustedHost: host,
     }
   }
 
   async function refresh(): Promise<Reading> {
     const reading = await readTailscale()
     trustedHost = reading.trustedHost
+    isPublic = reading.status.public
     checkedAt = Date.now()
     return reading
   }
@@ -195,10 +194,10 @@ export function createRemoteAccess(serverPort: number, run: RunTailscale = runTa
   }
 
   async function disable(): Promise<RemoteAccessStatus> {
-    const { status, port } = await refresh()
-    if (port === undefined) return status
+    const { status, httpsPort } = await refresh()
+    if (httpsPort === undefined) return status
 
-    const result = await run(['serve', `--https=${port}`, '--set-path=/', 'off'])
+    const result = await run([status.public ? 'funnel' : 'serve', `--https=${httpsPort}`, '--set-path=/', 'off'])
     const after = (await refresh()).status
     return after.enabled ? { ...after, problem: describeFailure(result) } : after
   }
@@ -213,7 +212,7 @@ export function createRemoteAccess(serverPort: number, run: RunTailscale = runTa
         lookup ??= refresh().finally(() => { lookup = null })
         await lookup
       }
-      return host === trustedHost
+      return host === trustedHost && (!isPublic || isLoginRequired())
     },
   }
 }

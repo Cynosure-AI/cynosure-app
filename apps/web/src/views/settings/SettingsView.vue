@@ -195,6 +195,13 @@ const sections: SettingsSection[] = [
     terms: ['remote', 'remote access', 'tailscale', 'expose', 'share', 'web', 'network', 'phone', 'mobile', 'other devices', 'vpn', 'url', 'https', 'hostname']
   },
   {
+    id: 'login-password',
+    categoryId: 'remote-access',
+    label: 'Login Password',
+    description: 'Ask for a password before anyone can use Cynosure, and what public access needs.',
+    terms: ['login', 'password', 'sign in', 'sign out', 'log out', 'lock', 'security', 'protect', 'master password', 'funnel', 'public', 'internet']
+  },
+  {
     id: 'remote-alternatives',
     categoryId: 'remote-access',
     label: 'Other Ways to Connect',

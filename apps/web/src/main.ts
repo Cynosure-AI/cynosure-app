@@ -6,7 +6,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { addCollection } from '@iconify/vue'
 import iconCollections from 'virtual:bundled-icons'
-import App from './App.vue'
+import AppRoot from './AppRoot.vue'
 import router from './router'
 import { restorePrefsFromElectron } from './utils/electron-prefs'
 
@@ -17,7 +17,7 @@ restorePrefsFromElectron()
 
 iconCollections.forEach(collection => addCollection(collection))
 
-const app = createApp(App)
+const app = createApp(AppRoot)
 app.use(createPinia())
 app.use(router)
 app.mount('#app')

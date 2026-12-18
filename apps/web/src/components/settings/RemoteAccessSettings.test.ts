@@ -5,15 +5,16 @@ import { api } from '../../api/client'
 import { mountConfirmDialog } from '../../test/confirm'
 import RemoteAccessSettings from './RemoteAccessSettings.vue'
 
-const off: RemoteAccessStatus = { available: true, enabled: false, url: null, problem: null }
-const on: RemoteAccessStatus = { available: true, enabled: true, url: 'https://pc.example.ts.net', problem: null }
+const off: RemoteAccessStatus = { available: true, enabled: false, url: null, public: false, port: 3099, problem: null }
+const on: RemoteAccessStatus = { ...off, enabled: true, url: 'https://pc.example.ts.net' }
 
 afterEach(() => {
   vi.restoreAllMocks()
   document.body.innerHTML = ''
 })
 
-async function open(status: RemoteAccessStatus) {
+async function open(status: RemoteAccessStatus, passwordSet = false) {
+  vi.spyOn(api.login, 'status').mockResolvedValue({ passwordSet, signedIn: true, desktop: false })
   vi.spyOn(api.remoteAccess, 'get').mockResolvedValue(status)
   const wrapper = mount(RemoteAccessSettings, { global: { stubs: { Icon: true } } })
   await flushPromises()
@@ -58,4 +59,15 @@ test('asks before cutting off the page it is used from', async () => {
   expect(setEnabled).not.toHaveBeenCalled()
   await question.click('Turn off')
   expect(setEnabled).toHaveBeenCalledWith(false)
+})
+
+test('warns without a password and lists what public access needs', async () => {
+  const unprotected = await open(on)
+  expect(unprotected.text()).toContain('No login password is set')
+  expect(unprotected.text()).toContain('tailscale funnel --bg 3099')
+  unprotected.unmount()
+  const open443 = await open({ ...on, public: true }, true)
+  expect(open443.text()).not.toContain('No login password is set')
+  expect(open443.text()).toContain('This address is public')
+  expect(open443.findAll('ol li').every(step => step.text().includes('Done'))).toBe(true)
 })

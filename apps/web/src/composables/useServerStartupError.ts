@@ -1,5 +1,5 @@
 import { readonly, ref, watch } from 'vue'
-import { BASE_URL, reconnectWsNow, wsConnected } from '../api/http'
+import { BASE_URL, loginRequired, reconnectWsNow, wsConnected } from '../api/http'
 import type { ServerStartupError } from '../api/types'
 import type { ServerStartupProgress } from '@shared/types'
 
@@ -19,8 +19,10 @@ export async function checkServerHealth(): Promise<void> {
   try {
     const res = await fetch(`${BASE_URL}/api/health`, { signal: AbortSignal.timeout(5000), cache: 'no-store' })
     const body = await res.json() as {
-      status?: string; version?: string; startupError?: ServerStartupError; startupProgress?: ServerStartupProgress
+      status?: string; version?: string; startupError?: ServerStartupError; startupProgress?: ServerStartupProgress; loginRequired?: boolean
     }
+    // The WebSocket cannot tell why it was refused, for example after the password was changed elsewhere.
+    if (body.loginRequired) loginRequired.value = true
     serverVersion.value = body.version ?? ''
     startupError.value = body.startupError ?? null
     if (body.status === 'starting') {

@@ -634,5 +634,17 @@ export interface RemoteAccessStatus {
   enabled: boolean
   /** Address to open on other devices while enabled. */
   url: string | null
+  /** Tailscale Funnel opens the address to the whole internet. */
+  public: boolean
+  /** Port of this server, for commands. */
+  port: number
   problem: RemoteAccessProblem | null
+}
+
+export interface LoginStatus {
+  passwordSet: boolean
+  /** Also true while no password is set. */
+  signedIn: boolean
+  /** The desktop app, which needs no password. */
+  desktop: boolean
 }
