@@ -8,12 +8,12 @@ import { mountConfirmDialog } from '../test/confirm'
 import { fieldByLabel } from '../test/fields'
 import ProjectDetailView from './ProjectDetailView.vue'
 
-const mocks = vi.hoisted(() => ({ update: vi.fn() }))
+const mocks = vi.hoisted(() => ({ update: vi.fn(), previewBrief: vi.fn() }))
 vi.mock('../api/client', () => ({ api: {
   projects: {
     update: mocks.update,
     context: async () => ({ warnings: ['Check board'], state: 'Board snapshot', memory: ['Garden'], tools: [], instructions: '' }),
-    previewBrief: async () => ({ brief: 'New brief', base: '', diff: [{ type: 'added', text: 'New brief' }] }),
+    previewBrief: mocks.previewBrief,
   },
   cronJobs: { list: vi.fn(async () => []) },
   chat: { listProjectConversations: vi.fn(async () => []), onWaitsChanged: () => () => {} },
@@ -28,7 +28,12 @@ const project = {
   defaultAgentId: null, color: '', icon: '', archived: false, sortOrder: 0, createdAt: 1, updatedAt: 1,
 } as unknown as ProjectDto
 
-beforeEach(() => { mocks.update.mockReset() })
+const proposal = { brief: 'New brief', base: '', diff: [{ type: 'added', text: 'New brief' }] }
+
+beforeEach(() => {
+  mocks.update.mockReset()
+  mocks.previewBrief.mockReset().mockResolvedValue(proposal)
+})
 
 async function setup() {
   const pinia = createPinia()
@@ -102,5 +107,22 @@ test('brief refresh previews changes and waits for an explicit save', async () =
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   expect(mocks.update).toHaveBeenCalledWith('p1', { brief: 'New brief', expectedBrief: '' })
+  wrapper.unmount()
+})
+
+test('brief refresh shows it is working until the proposal or an error arrives', async () => {
+  const { wrapper, router } = await setup()
+  await router.push('/projects/p1')
+  await flushPromises()
+  let fail!: (cause: Error) => void
+  mocks.previewBrief.mockReturnValue(new Promise((_, reject) => { fail = reject }))
+  await wrapper.findAll('button').find(button => button.text() === 'Refresh brief')!.trigger('click')
+  const busy = wrapper.findAll('button').find(button => button.text() === 'Preparing…')!
+  expect(busy.attributes('aria-busy')).toBe('true')
+
+  fail(new Error('Model unavailable'))
+  await flushPromises()
+  expect(wrapper.get('[role="alert"]').text()).toBe('Model unavailable')
+  expect(wrapper.findAll('button').find(button => button.text() === 'Refresh brief')!.attributes('aria-busy')).toBeUndefined()
   wrapper.unmount()
 })

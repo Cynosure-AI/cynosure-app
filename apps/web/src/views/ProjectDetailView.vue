@@ -62,6 +62,7 @@ const settingsBase = ref<ProjectDraft | null>(null)
 const settingsDirty = computed(() => JSON.stringify(settingsDraft.value) !== JSON.stringify(settingsBase.value))
 const briefDirty = computed(() => editingBrief.value && briefDraft.value !== briefBase.value)
 const saving = ref(false)
+const refreshingBrief = ref(false)
 const error = ref('')
 
 const memoryFolder = computed(() => chatStore.memoryFolders.find((folder) => folder.id === project.value?.memoryFolderId))
@@ -157,6 +158,7 @@ watch([project, () => projectsStore.tasksByProject[projectId.value], activeTab, 
 
 async function refreshBrief(): Promise<void> {
   const id = projectId.value
+  refreshingBrief.value = true
   await guarded(async () => {
     const proposal = await api.projects.previewBrief(id)
     if (id !== projectId.value || editingBrief.value) return
@@ -165,6 +167,7 @@ async function refreshBrief(): Promise<void> {
     briefDraft.value = proposal.brief
     editingBrief.value = true
   })
+  refreshingBrief.value = false
 }
 
 function startBriefEdit(): void {
@@ -372,11 +375,12 @@ onBeforeUnmount(stopWaitUpdates)
               <BaseButton
                 size="sm"
                 icon="lucide:refresh-cw"
+                :loading="refreshingBrief"
                 :disabled="saving"
                 title="Ask Cyno’s model to draft a revision from the brief and board for your review"
                 @click="refreshBrief"
               >
-                {{ saving ? 'Preparing…' : 'Refresh brief' }}
+                {{ refreshingBrief ? 'Preparing…' : 'Refresh brief' }}
               </BaseButton>
               <BaseButton
                 size="sm"
