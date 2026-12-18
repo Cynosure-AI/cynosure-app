@@ -56,7 +56,12 @@ const ENABLE_LINK = /https:\/\/login\.tailscale\.com\/\S+(?=\s)/
 function runTailscale(args: string[]): Promise<TailscaleResult> {
   const command = INSTALL_PATHS[process.platform]?.find((path) => existsSync(path)) ?? 'tailscale'
   return new Promise((resolve) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    const child = spawn(command, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      // On macOS the command is the app itself, which may open its window when not run from a terminal.
+      env: { ...process.env, TAILSCALE_BE_CLI: '1' },
+    })
     let stdout = ''
     let stderr = ''
     const timer = setTimeout(() => child.kill(), COMMAND_TIMEOUT_MS)

@@ -32,7 +32,7 @@ All notable changes to Cynosure are documented in this file.
 - **Remote access:** **Settings → Remote Access** opens Cynosure to your other
   devices through your private Tailscale network and shows the address. No
   environment variable is needed, and public Tailscale Funnel connections are
-  refused.
+  refused. The page also lists other ways, such as an SSH tunnel.
 - **Desktop shortcut switch:** the global new-chat shortcut can be turned off
   under **Settings → Desktop Application**. It stays on by default, and the
   chosen key combination is kept while it is off.

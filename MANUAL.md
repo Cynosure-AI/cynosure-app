@@ -1052,6 +1052,15 @@ The first time, Tailscale may need two permissions, and the page shows what to d
 
 Every device and person your Tailscale network lets connect to this computer can use Cynosure. Connections through `tailscale funnel`, which is public, are refused unless you list the address in `CYNOSURE_ALLOWED_ORIGINS`; do not do that. Complete MCP sign-ins on the server machine, because their callback goes to `127.0.0.1`.
 
+Other services work too, but the switch does not control them:
+
+| Service | Setup |
+| --- | --- |
+| SSH tunnel | Private, no change in Cynosure. Run `ssh -L 3099:127.0.0.1:3099 user@this-computer` on the other computer and open `http://localhost:3099` there |
+| Cloudflare Tunnel | Public, so add a Cloudflare Access login first. Point it to `http://localhost:3099` and put the address in `CYNOSURE_ALLOWED_ORIGINS` |
+| Reverse proxy (Caddy, nginx, Traefik) | Let it add HTTPS and a login and forward WebSockets. Point it to `http://127.0.0.1:3099` and put its address in `CYNOSURE_ALLOWED_ORIGINS` |
+| Other VPNs (WireGuard, ZeroTier, NetBird) | Set `HOST=0.0.0.0`, which also opens Cynosure to your local network, and open `http://<VPN address>:3099`. Without HTTPS, attaching files, voice input and copy buttons do not work |
+
 ### 19.3 Data location
 
 | Platform | Default config root |

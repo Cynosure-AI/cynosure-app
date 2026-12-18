@@ -195,6 +195,13 @@ const sections: SettingsSection[] = [
     terms: ['remote', 'remote access', 'tailscale', 'expose', 'share', 'web', 'network', 'phone', 'mobile', 'other devices', 'vpn', 'url', 'https', 'hostname']
   },
   {
+    id: 'remote-alternatives',
+    categoryId: 'remote-access',
+    label: 'Other Ways to Connect',
+    description: 'Use an SSH tunnel, Cloudflare Tunnel, reverse proxy or another VPN.',
+    terms: ['ssh', 'tunnel', 'cloudflare', 'reverse proxy', 'caddy', 'nginx', 'traefik', 'wireguard', 'zerotier', 'netbird', 'vpn', 'allowed origins', 'host']
+  },
+  {
     id: 'user-profile',
     categoryId: 'general',
     label: 'User Profile',

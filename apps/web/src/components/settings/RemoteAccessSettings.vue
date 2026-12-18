@@ -8,6 +8,31 @@ import BaseButton from '../shared/BaseButton.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import IconButton from '../shared/IconButton.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
+import SettingsSubheading from './SettingsSubheading.vue'
+
+/** Ways that work without support from Cynosure. Each `code` is a command or an environment variable. */
+const alternatives = [
+  {
+    name: 'SSH tunnel',
+    description: 'Private, and nothing to change in Cynosure. This computer needs an SSH server. Run this on the other computer, then open http://localhost:3099 there.',
+    code: 'ssh -L 3099:127.0.0.1:3099 user@this-computer',
+  },
+  {
+    name: 'Cloudflare Tunnel',
+    description: 'Puts Cynosure on the public internet, so protect the address with a Cloudflare Access login first. Then point the tunnel to http://localhost:3099 and allow the address:',
+    code: 'CYNOSURE_ALLOWED_ORIGINS=https://cynosure.example.com',
+  },
+  {
+    name: 'Reverse proxy, such as Caddy, nginx or Traefik',
+    description: 'Let it add HTTPS and a login, and forward WebSockets too. Point it to http://127.0.0.1:3099 and allow its address:',
+    code: 'CYNOSURE_ALLOWED_ORIGINS=https://cynosure.example.com',
+  },
+  {
+    name: 'Other VPNs, such as WireGuard, ZeroTier or NetBird',
+    description: 'Open http://, this computer’s VPN address and :3099. This setting also opens Cynosure to your local network. Without HTTPS, attaching files, voice input and copy buttons do not work.',
+    code: 'HOST=0.0.0.0',
+  },
+]
 
 const status = ref<RemoteAccessStatus | null>(null)
 const busy = ref(false)
@@ -57,103 +82,129 @@ onMounted(refresh)
 </script>
 
 <template>
-  <BaseCard class="space-y-4 p-5">
-    <div class="flex items-center justify-between gap-4">
-      <div>
-        <h3 class="text-sm font-medium text-theme-200">
-          Remote access with Tailscale
-        </h3>
-        <p class="mt-0.5 text-xs text-ink-muted">
-          Open Cynosure on your phone or another computer through your private Tailscale network. It is not visible on the public internet.
-        </p>
+  <div class="space-y-6">
+    <BaseCard class="space-y-4 p-5">
+      <div class="flex items-center justify-between gap-4">
+        <div>
+          <h3 class="text-sm font-medium text-theme-200">
+            Remote access with Tailscale
+          </h3>
+          <p class="mt-0.5 text-xs text-ink-muted">
+            Open Cynosure on your phone or another computer through your private Tailscale network. It is not visible on the public internet.
+          </p>
+        </div>
+        <ToggleSwitch
+          :model-value="status?.enabled ?? false"
+          label="Remote access with Tailscale"
+          :disabled="busy || !status || (!status.available && !status.enabled)"
+          @update:model-value="toggle"
+        />
       </div>
-      <ToggleSwitch
-        :model-value="status?.enabled ?? false"
-        label="Remote access with Tailscale"
-        :disabled="busy || !status || (!status.available && !status.enabled)"
-        @update:model-value="toggle"
-      />
-    </div>
 
-    <p class="flex items-start gap-2 text-xs text-status-warning">
-      <Icon
-        icon="lucide:triangle-alert"
-        class="mt-px h-3.5 w-3.5 shrink-0"
-      />
-      Cynosure has no login yet. Anyone your Tailscale network lets connect to this computer can read your chats and API keys and run commands as you.
-    </p>
-
-    <div
-      v-if="status?.url && !status.problem"
-      class="space-y-2 rounded-lg border border-theme-800 bg-theme-900/50 p-4"
-    >
-      <p class="text-xs text-ink-muted">
-        Open this address on a device that is signed in to the same Tailscale network. The first visit can take a few seconds.
+      <p class="flex items-start gap-2 text-xs text-status-warning">
+        <Icon
+          icon="lucide:triangle-alert"
+          class="mt-px h-3.5 w-3.5 shrink-0"
+        />
+        Cynosure has no login yet. Anyone your Tailscale network lets connect to this computer can read your chats and API keys and run commands as you.
       </p>
-      <div class="flex items-center gap-2">
+
+      <div
+        v-if="status?.url && !status.problem"
+        class="space-y-2 rounded-lg border border-theme-800 bg-theme-900/50 p-4"
+      >
+        <p class="text-xs text-ink-muted">
+          Open this address on a device that is signed in to the same Tailscale network. The first visit can take a few seconds.
+        </p>
+        <div class="flex items-center gap-2">
+          <a
+            :href="status.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="min-w-0 break-all font-mono text-sm text-accent-fg hover:underline"
+          >{{ status.url }}</a>
+          <IconButton
+            :icon="copied === status.url ? 'lucide:check' : 'lucide:copy'"
+            :label="copied === status.url ? 'Copied' : 'Copy address'"
+            @click="copy(status.url)"
+          />
+        </div>
+      </div>
+
+      <div
+        v-if="status?.problem"
+        role="alert"
+        class="space-y-3 rounded-lg border border-theme-800 bg-theme-900/50 p-4"
+      >
+        <p class="text-sm text-theme-200">
+          {{ status.problem.message }}
+        </p>
+        <div
+          v-if="status.problem.command"
+          class="flex items-center gap-2"
+        >
+          <code class="min-w-0 break-all font-mono text-xs text-theme-200">{{ status.problem.command }}</code>
+          <IconButton
+            :icon="copied === status.problem.command ? 'lucide:check' : 'lucide:copy'"
+            :label="copied === status.problem.command ? 'Copied' : 'Copy command'"
+            @click="copy(status.problem.command)"
+          />
+        </div>
         <a
-          :href="status.url"
+          v-if="status.problem.link"
+          :href="status.problem.link"
           target="_blank"
           rel="noopener noreferrer"
-          class="min-w-0 break-all font-mono text-sm text-accent-fg hover:underline"
-        >{{ status.url }}</a>
-        <IconButton
-          :icon="copied === status.url ? 'lucide:check' : 'lucide:copy'"
-          :label="copied === status.url ? 'Copied' : 'Copy address'"
-          @click="copy(status.url)"
-        />
+          class="block break-all text-sm text-accent-fg hover:underline"
+        >{{ status.problem.link }}</a>
+        <BaseButton
+          v-if="!status.available || status.enabled"
+          size="sm"
+          :loading="busy"
+          @click="refresh"
+        >
+          Check again
+        </BaseButton>
       </div>
-    </div>
 
-    <div
-      v-if="status?.problem"
-      role="alert"
-      class="space-y-3 rounded-lg border border-theme-800 bg-theme-900/50 p-4"
-    >
-      <p class="text-sm text-theme-200">
-        {{ status.problem.message }}
+      <p
+        v-if="error"
+        role="alert"
+        class="text-sm text-status-danger"
+      >
+        {{ error }}
       </p>
-      <div
-        v-if="status.problem.command"
-        class="flex items-center gap-2"
+      <p
+        v-if="busy"
+        role="status"
+        class="text-xs text-ink-muted"
       >
-        <code class="min-w-0 break-all font-mono text-xs text-theme-200">{{ status.problem.command }}</code>
-        <IconButton
-          :icon="copied === status.problem.command ? 'lucide:check' : 'lucide:copy'"
-          :label="copied === status.problem.command ? 'Copied' : 'Copy command'"
-          @click="copy(status.problem.command)"
-        />
-      </div>
-      <a
-        v-if="status.problem.link"
-        :href="status.problem.link"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="block break-all text-sm text-accent-fg hover:underline"
-      >{{ status.problem.link }}</a>
-      <BaseButton
-        v-if="!status.available || status.enabled"
-        size="sm"
-        :loading="busy"
-        @click="refresh"
-      >
-        Check again
-      </BaseButton>
-    </div>
+        Asking Tailscale…
+      </p>
+    </BaseCard>
 
-    <p
-      v-if="error"
-      role="alert"
-      class="text-sm text-status-danger"
-    >
-      {{ error }}
-    </p>
-    <p
-      v-if="busy"
-      role="status"
-      class="text-xs text-ink-muted"
-    >
-      Asking Tailscale…
-    </p>
-  </BaseCard>
+    <div class="space-y-4">
+      <SettingsSubheading label="Other ways to connect" />
+      <BaseCard class="p-5">
+        <p class="text-xs text-ink-muted">
+          The switch above only controls Tailscale. These work too, but you set them up yourself. Names in capitals are environment variables: set them where Cynosure starts, then restart it.
+        </p>
+        <ul class="mt-4 divide-y divide-theme-800">
+          <li
+            v-for="option in alternatives"
+            :key="option.name"
+            class="space-y-1 py-4 first:pt-0 last:pb-0"
+          >
+            <h4 class="text-sm font-medium text-theme-200">
+              {{ option.name }}
+            </h4>
+            <p class="text-xs text-ink-muted">
+              {{ option.description }}
+            </p>
+            <code class="block select-all break-all pt-1 font-mono text-xs text-theme-300">{{ option.code }}</code>
+          </li>
+        </ul>
+      </BaseCard>
+    </div>
+  </div>
 </template>
