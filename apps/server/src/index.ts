@@ -48,6 +48,7 @@ import { registerFileRoutes } from './routes/files.js'
 import { registerArtifactRoutes } from './routes/artifacts.js'
 import { registerLibraryRoutes } from './routes/library.js'
 import { registerFileAccessRoutes } from './routes/file-access.js'
+import { registerRemoteAccessRoutes } from './routes/remote-access.js'
 import { registerUserSettingsRoutes } from './routes/user-settings.js'
 import { registerCynoRoutes } from './routes/cyno.js'
 import { registerModelFavoritesRoutes } from './routes/model-favorites.js'
@@ -64,6 +65,7 @@ import { registerBuiltInTools } from './core/tools/built-in-tools.js'
 import { getChannelManager } from './core/channels/channel-manager.js'
 import { ensurePricingLoaded } from './core/model-dev-fetcher.js'
 import { pruneCatalogCache } from './core/catalog-cache.js'
+import { createRemoteAccess } from './core/remote-access.js'
 import { createStartupStatus } from './startup-status.js'
 import { parseAllowedOrigins, registerRequestGuard } from './request-guard.js'
 
@@ -409,7 +411,8 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
 
   const startedAt = new Date().toISOString()
   const app = Fastify({ bodyLimit: 50 * 1024 * 1024 })
-  await registerRequestGuard(app, { listenHost, allowedOrigins })
+  const remoteAccess = createRemoteAccess(options.port)
+  await registerRequestGuard(app, { listenHost, allowedOrigins, isRemoteHost: remoteAccess.isRemoteHost })
   const startup = createStartupStatus(app)
   await app.register(fastifyWebsocket)
 
@@ -619,6 +622,7 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
   app.register(registerArtifactRoutes, { prefix: '/api/artifacts' })
   app.register(registerLibraryRoutes, { prefix: '/api/library' })
   app.register(registerFileAccessRoutes, { prefix: '/api/file-access' })
+  app.register(async (instance) => registerRemoteAccessRoutes(instance, remoteAccess), { prefix: '/api/remote-access' })
   app.register(registerUserSettingsRoutes, { prefix: '/api/user-settings' })
   app.register(registerCynoRoutes, { prefix: '/api/cyno' })
   app.register(registerModelFavoritesRoutes, { prefix: '/api/model-favorites' })

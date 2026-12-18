@@ -617,3 +617,22 @@ export interface StorageUsage {
   /** Names of the larger files and folders counted as "other", largest first. */
   otherEntries: string[]
 }
+
+/** What the user has to do before remote access works. */
+export interface RemoteAccessProblem {
+  message: string
+  /** To run in a terminal on the server's computer. */
+  command?: string
+  /** Page to open. */
+  link?: string
+}
+
+/** Access from the user's other devices through Tailscale. */
+export interface RemoteAccessStatus {
+  /** Tailscale is installed and connected. */
+  available: boolean
+  enabled: boolean
+  /** Address to open on other devices while enabled. */
+  url: string | null
+  problem: RemoteAccessProblem | null
+}

@@ -16,7 +16,7 @@ import type {
   UserProfile,
 } from './types'
 import type { WsHandler } from './http'
-import type { ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationMessagesResponse, LibraryEntry, LibraryKind, McpElicitation, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto, StorageUsage } from '@shared/types'
+import type { ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationMessagesResponse, LibraryEntry, LibraryKind, McpElicitation, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto, RemoteAccessStatus, StorageUsage } from '@shared/types'
 
 export interface ConversationRow {
   id: string
@@ -69,6 +69,10 @@ export const api = {
         `/api/file-access/directories${qs ? `?${qs}` : ''}`
       )
     },
+  },
+  remoteAccess: {
+    get: () => get<RemoteAccessStatus>('/api/remote-access'),
+    setEnabled: (enabled: boolean) => put<RemoteAccessStatus>('/api/remote-access', { enabled }),
   },
   modelFavorites: {
     get: () => get<{ favorites: Array<{ providerId: string; model: string; modelType: ModelListType; label: string }>; initialized: boolean }>('/api/model-favorites'),

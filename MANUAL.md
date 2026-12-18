@@ -134,6 +134,7 @@ The router provides these main destinations. Navigation presentation can vary wi
 | Settings → MCP Servers, `/settings/mcp` | MCP server configuration and discovery |
 | Settings → Models | Which model does each job beside the replies, see [15.6](#156-which-model-does-what) |
 | Settings → Tools, `/settings/tools` | Per-tool approval behavior |
+| Settings → Remote Access | Use Cynosure from other devices, see [19.2](#192-environment-and-cli) |
 
 **Selecting several items.** Schedules, Agents, Memory, the Library and project tasks have a checkbox on every item. Shift-click another checkbox to select everything in between. A bar shows what you can do with the selection; Escape or **×** clears it. For chats in the sidebar, choose **Select** in a chat's menu, or Ctrl-click (Cmd on a Mac) a chat; then pin, move or delete them together. Pinned chats are skipped when deleting. In the Library, generated files can be downloaded together and artifacts deleted together.
 
@@ -1013,7 +1014,7 @@ Client preferences include appearance and voice behavior. Electron mirrors UI pr
 | `--host`, `HOST` | Bind host; default `127.0.0.1` (this computer only) |
 | `--port`, `PORT` | Server port; default `3099` |
 | `--data-dir`, `CYNOSURE_DATA_DIR` | Override root; persistent data is in its `data/` child |
-| `CYNOSURE_ALLOWED_ORIGINS` | Extra browser addresses to accept, comma-separated, e.g. `https://my-pc.my-tailnet.ts.net` |
+| `CYNOSURE_ALLOWED_ORIGINS` | Extra browser addresses to accept, comma-separated, e.g. `https://cynosure.example.com`; not needed for Tailscale |
 | `CYNOSURE_WEB_DIST` | Built web directory containing `index.html` |
 | `CYNOSURE_API_PROXY_TARGET` | Vite API destination; default `http://localhost:3099` |
 | `CYNOSURE_WS_PROXY_TARGET` | Vite WebSocket destination; otherwise derived from API target |
@@ -1043,16 +1044,13 @@ CYNOSURE_API_PROXY_TARGET=http://localhost:4000 pnpm dev:web
 
 **Network access.** The server listens on `127.0.0.1` by default, so only this computer can reach it. There is no login: anyone who can connect can read provider credentials and run shell commands as the server's user. Set `HOST=0.0.0.0` only on a network you trust, and never expose the port to the internet.
 
-Browser requests and WebSocket connections are accepted from the server's own address, loopback pages (such as the Vite dev server), and the desktop app. Other websites get `403`. To open Cynosure by a name instead of an IP address, add that address to `CYNOSURE_ALLOWED_ORIGINS`. This protects against websites in your browser; it is not a login.
+Browser requests and WebSocket connections are accepted from the server's own address, loopback pages (such as the Vite dev server), and the desktop app. Other websites get `403`. To open Cynosure by a name instead of an IP address, add that address to `CYNOSURE_ALLOWED_ORIGINS`; the Tailscale address below is accepted automatically. This protects against websites in your browser; it is not a login.
 
-**From other devices.** A private network such as Tailscale keeps the server on `127.0.0.1`. After `pnpm build`:
+**From other devices.** Install [Tailscale](https://tailscale.com/download) on this computer and the other device, sign in to the same network on both, and turn on **Settings → Remote Access**. It shows the address to open; type it with `https://`. The server stays on `127.0.0.1`, and Tailscale forwards to it until you turn the switch off, also after a restart. Cynosure must be running, and from source it needs a current `pnpm build:web`, because other devices get the built interface.
 
-```bash
-tailscale serve --bg 3099
-CYNOSURE_ALLOWED_ORIGINS=https://my-pc.my-tailnet.ts.net node apps/server/dist/index.js
-```
+The first time, Tailscale may need two permissions, and the page shows what to do: HTTPS for your network, and on Linux `sudo tailscale set --operator=<user>` so that Cynosure may change the forwarding. If Tailscale already uses the address for something else, Cynosure leaves that alone and tells you. `tailscale serve --bg 3099` in a terminal does the same as the switch.
 
-Use the address that `tailscale serve` prints. Do not use `tailscale funnel`, which makes it public. Complete MCP sign-ins on the server machine, because their callback goes to `127.0.0.1`.
+Every device and person your Tailscale network lets connect to this computer can use Cynosure. Connections through `tailscale funnel`, which is public, are refused unless you list the address in `CYNOSURE_ALLOWED_ORIGINS`; do not do that. Complete MCP sign-ins on the server machine, because their callback goes to `127.0.0.1`.
 
 ### 19.3 Data location
 

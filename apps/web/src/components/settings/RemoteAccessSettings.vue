@@ -1,0 +1,159 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { Icon } from '@iconify/vue'
+import type { RemoteAccessStatus } from '@shared/types'
+import { api } from '../../api/client'
+import { askConfirm } from '../../composables/useConfirm'
+import BaseButton from '../shared/BaseButton.vue'
+import BaseCard from '../shared/BaseCard.vue'
+import IconButton from '../shared/IconButton.vue'
+import ToggleSwitch from '../shared/ToggleSwitch.vue'
+
+const status = ref<RemoteAccessStatus | null>(null)
+const busy = ref(false)
+const error = ref('')
+const copied = ref('')
+
+async function run(request: () => Promise<RemoteAccessStatus>): Promise<void> {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    status.value = await request()
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  } finally {
+    busy.value = false
+  }
+}
+
+const refresh = () => run(() => api.remoteAccess.get())
+
+async function toggle(enabled: boolean): Promise<void> {
+  const url = status.value?.url
+  if (!enabled && url && new URL(url).host === window.location.host) {
+    const confirmed = await askConfirm({
+      title: 'Turn off remote access?',
+      message: 'You are using it right now, so this page stops working. You can only turn it on again at the computer that runs Cynosure.',
+      confirmLabel: 'Turn off',
+      tone: 'warning',
+    })
+    if (!confirmed) return
+  }
+  await run(() => api.remoteAccess.setEnabled(enabled))
+}
+
+async function copy(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text)
+    copied.value = text
+    setTimeout(() => { copied.value = '' }, 1500)
+  } catch {
+    // Clipboard access can be denied; the text stays selectable.
+  }
+}
+
+onMounted(refresh)
+</script>
+
+<template>
+  <BaseCard class="space-y-4 p-5">
+    <div class="flex items-center justify-between gap-4">
+      <div>
+        <h3 class="text-sm font-medium text-theme-200">
+          Remote access with Tailscale
+        </h3>
+        <p class="mt-0.5 text-xs text-ink-muted">
+          Open Cynosure on your phone or another computer through your private Tailscale network. It is not visible on the public internet.
+        </p>
+      </div>
+      <ToggleSwitch
+        :model-value="status?.enabled ?? false"
+        label="Remote access with Tailscale"
+        :disabled="busy || !status || (!status.available && !status.enabled)"
+        @update:model-value="toggle"
+      />
+    </div>
+
+    <p class="flex items-start gap-2 text-xs text-status-warning">
+      <Icon
+        icon="lucide:triangle-alert"
+        class="mt-px h-3.5 w-3.5 shrink-0"
+      />
+      Cynosure has no login yet. Anyone your Tailscale network lets connect to this computer can read your chats and API keys and run commands as you.
+    </p>
+
+    <div
+      v-if="status?.url && !status.problem"
+      class="space-y-2 rounded-lg border border-theme-800 bg-theme-900/50 p-4"
+    >
+      <p class="text-xs text-ink-muted">
+        Open this address on a device that is signed in to the same Tailscale network. The first visit can take a few seconds.
+      </p>
+      <div class="flex items-center gap-2">
+        <a
+          :href="status.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="min-w-0 break-all font-mono text-sm text-accent-fg hover:underline"
+        >{{ status.url }}</a>
+        <IconButton
+          :icon="copied === status.url ? 'lucide:check' : 'lucide:copy'"
+          :label="copied === status.url ? 'Copied' : 'Copy address'"
+          @click="copy(status.url)"
+        />
+      </div>
+    </div>
+
+    <div
+      v-if="status?.problem"
+      role="alert"
+      class="space-y-3 rounded-lg border border-theme-800 bg-theme-900/50 p-4"
+    >
+      <p class="text-sm text-theme-200">
+        {{ status.problem.message }}
+      </p>
+      <div
+        v-if="status.problem.command"
+        class="flex items-center gap-2"
+      >
+        <code class="min-w-0 break-all font-mono text-xs text-theme-200">{{ status.problem.command }}</code>
+        <IconButton
+          :icon="copied === status.problem.command ? 'lucide:check' : 'lucide:copy'"
+          :label="copied === status.problem.command ? 'Copied' : 'Copy command'"
+          @click="copy(status.problem.command)"
+        />
+      </div>
+      <a
+        v-if="status.problem.link"
+        :href="status.problem.link"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="block break-all text-sm text-accent-fg hover:underline"
+      >{{ status.problem.link }}</a>
+      <BaseButton
+        v-if="!status.available || status.enabled"
+        size="sm"
+        :loading="busy"
+        @click="refresh"
+      >
+        Check again
+      </BaseButton>
+    </div>
+
+    <p
+      v-if="error"
+      role="alert"
+      class="text-sm text-status-danger"
+    >
+      {{ error }}
+    </p>
+    <p
+      v-if="busy"
+      role="status"
+      class="text-xs text-ink-muted"
+    >
+      Asking Tailscale…
+    </p>
+  </BaseCard>
+</template>

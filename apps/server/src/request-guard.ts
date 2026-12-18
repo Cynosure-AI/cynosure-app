@@ -8,6 +8,8 @@ const DESKTOP_ORIGIN = 'app://cynosure'
 interface RequestGuardOptions {
   listenHost: string
   allowedOrigins: string[]
+  /** Whether a `host[:port]` is this server's own private address in the user's Tailscale network. */
+  isRemoteHost?: (host: string) => Promise<boolean>
 }
 
 /** Parse CYNOSURE_ALLOWED_ORIGINS, a comma-separated list such as `https://pi.example.ts.net`. */
@@ -66,7 +68,14 @@ export async function registerRequestGuard(app: FastifyInstance, options: Reques
     const { host: hostHeader, origin } = request.headers
     const host = hostHeader ? parseUrl(`http://${hostHeader}`) : null
 
-    if (hostHeader && (!host || !isTrustedHost(host))) {
+    // Tailscale sets this header on requests from the public internet, whose Host can be anything.
+    if (request.headers['tailscale-funnel-request'] && !(host && allowedHosts.has(host.host))) {
+      return reply.code(403).send({
+        error: 'Forbidden',
+        message: 'Cynosure does not accept requests from the public internet through Tailscale Funnel.',
+      })
+    }
+    if (hostHeader && !(host && (isTrustedHost(host) || await options.isRemoteHost?.(host.host)))) {
       return reply.code(403).send({
         error: 'Forbidden',
         message: `Cynosure does not accept requests for '${hostHeader}'. To use this address, add its full origin (for example https://${hostHeader}) to CYNOSURE_ALLOWED_ORIGINS and restart the server.`,
