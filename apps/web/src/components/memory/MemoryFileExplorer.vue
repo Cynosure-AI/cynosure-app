@@ -373,7 +373,7 @@ const selectedExplorerIds = computed({
 const columns: Column<ExplorerRow>[] = [
   { key: "name", label: "Name", minWidth: "220px", grow: 3, sortable: true, sortValue: (item) => item.name },
   { key: "modifiedAt", label: "Modified", minWidth: "104px", sortable: true, sortValue: (file) => file.modifiedAt },
-  { key: "chunkCount", label: "Items / Chunks", minWidth: "90px", grow: 0, sortable: true, sortValue: (item) => item.kind !== "file" ? item.chunkCount : item.status === "indexed" ? (item.chunkCount || 0) : (item.estimatedChunkCount || 0) },
+  { key: "chunkCount", label: "Contents", minWidth: "96px", grow: 0, sortable: true, sortValue: (item) => item.kind !== "file" ? item.chunkCount : item.status === "indexed" ? (item.chunkCount || 0) : (item.estimatedChunkCount || 0) },
   {
     key: "status",
     label: "Indexed",
@@ -1177,7 +1177,7 @@ defineExpose({ ingestFiles, moveDocumentsToFolder, openDocument, leaveEditor });
       v-if="!editorFileName"
       v-model:query="searchQuery"
       v-model:semantic="semanticSearch"
-      :description="currentSpace?.description"
+      :description="currentSpace?.isUncategorized ? 'Everything your agents remember, sorted into folders. Files that do not fit a folder are kept here.' : currentSpace?.description"
       :search-loading="globalSearchLoading"
       :uploading="uploading"
       :upload-progress="uploadProgress"

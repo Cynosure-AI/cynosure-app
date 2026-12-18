@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, test, vi } from 'vitest'
 import type { AgentDefinition } from '../../api/types'
-import AgentGeneralTab from './AgentGeneralTab.vue'
+import AgentAdvancedTab from './AgentAdvancedTab.vue'
 
 vi.mock('../../stores/cyno.store', () => ({ useCynoStore: () => ({ defaults: null }) }))
 vi.mock('../../stores/provider.store', () => ({
@@ -9,13 +9,13 @@ vi.mock('../../stores/provider.store', () => ({
 }))
 
 function mountTab(thinkingEnabled: boolean, reasoningEffort: AgentDefinition['reasoningEffort']) {
-  return mount(AgentGeneralTab, {
+  return mount(AgentAdvancedTab, {
     props: { agent: { thinkingEnabled, reasoningEffort } as AgentDefinition },
     global: { stubs: { ToggleSwitch: true, ProviderModelSelect: true, IconUpload: true, PromptSmartTagPicker: true } },
   })
 }
 
-describe('AgentGeneralTab reasoning slider', () => {
+describe('AgentAdvancedTab reasoning slider', () => {
   test('turns reasoning off while retaining the saved effort', async () => {
     const wrapper = mountTab(true, 'high')
     const select = wrapper.get<HTMLInputElement>('#agent-reasoning-level')

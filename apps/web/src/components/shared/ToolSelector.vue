@@ -223,7 +223,7 @@ onMounted(() => {
         class="min-w-0 flex-1 basis-60"
       />
       <span class="text-xs tabular-nums text-ink-muted">
-        {{ modelValue.length }}/{{ selectableToolCount }} enabled
+        {{ modelValue.length }}/{{ selectableToolCount }} selected
       </span>
       <div class="ml-auto flex items-center gap-1">
         <BaseButton
@@ -231,14 +231,14 @@ onMounted(() => {
           size="sm"
           @click="selectAllTools"
         >
-          Enable all
+          Select all
         </BaseButton>
         <BaseButton
           variant="ghost"
           size="sm"
           @click="clearAllTools"
         >
-          Disable all
+          Clear
         </BaseButton>
       </div>
     </div>
@@ -297,7 +297,7 @@ onMounted(() => {
                     :class="isBuiltInNamespaceId(group.namespace.id) ? 'text-accent-fg' : 'text-theme-200'"
                   >{{ group.namespace.label }}</span>
                   <span class="shrink-0 text-xs tabular-nums text-ink-muted sm:ml-auto">
-                    <template v-if="selectableCount(group)">{{ selectedCount(group) }}/{{ selectableCount(group) }} enabled</template><template v-if="selectableCount(group) && autoManagedCount(group)"> · </template><template v-if="autoManagedCount(group)">{{ autoManagedCount(group) }} automatic</template>
+                    <template v-if="selectableCount(group)">{{ selectedCount(group) }}/{{ selectableCount(group) }} selected</template><template v-if="selectableCount(group) && autoManagedCount(group)"> · </template><template v-if="autoManagedCount(group)">{{ autoManagedCount(group) }} automatic</template>
                   </span>
                 </span>
                 <Icon

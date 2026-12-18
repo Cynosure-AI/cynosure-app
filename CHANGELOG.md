@@ -76,6 +76,24 @@ All notable changes to Cynosure are documented in this file.
 
 ### Changed
 
+- **Simpler settings, with the rare ones folded away:**
+  - The Settings menu has four groups: Personal, AI, Tools & connections, and
+    Access & data. **Tools** is now **Tool permissions**.
+  - Options few people need are under **Advanced**, which shows how many you
+    changed. The settings search still finds and opens them, also by their
+    technical names.
+  - **Agents:** the General tab shows name, avatar, description, instructions and
+    model. The reasoning level and internal name moved to Advanced. Tools are a
+    choice between **Automatic** and **Only tools I choose**.
+  - **Memory:** the page shows whether memory search is ready, and the model only
+    when you want to change it.
+  - **Voice:** one line shows whether the model is downloaded. Model size and
+    precision are under Advanced.
+  - The chat's **+** menu has the switches for automatic tools and memory on its
+    Tools and Memory pages, and each permission mode says what it does.
+  - Plainer names, such as **Instructions** (was System Prompt), **Improve memory
+    search results** (was Retrieval Reranker) and **When a chat gets too long**
+    (was Context Strategy). Nothing you set has changed.
 - **Shorter, cleaner project briefs:**
   - Briefs written by agents and Dream are limited to 3,500 characters and can no
     longer contain task IDs. Your own edits keep the 6,000 limit, and existing
@@ -229,6 +247,9 @@ All notable changes to Cynosure are documented in this file.
 
 ### Fixed
 
+- Cyno's Advanced tab was empty; it now has the reasoning level.
+- Two column headers in the Memory list overlapped, and the top folder was
+  described as holding only unsorted files.
 - **Summaries of long chats** failed when the provider chosen for them was
   removed, or when only its default model was chosen. They now use the chat's
   model or that default.

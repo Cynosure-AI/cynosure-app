@@ -705,7 +705,7 @@ onUnmounted(() => {
         <FormField
           label="Instructions"
           optional
-          hint="Without instructions, the agent follows its own system prompt."
+          hint="Without instructions, the agent only follows its own."
         >
           <TextAreaField
             v-model="cronPrompt"

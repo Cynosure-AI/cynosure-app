@@ -7,10 +7,10 @@ import FormField from '../shared/FormField.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import ModalDialog from '../shared/ModalDialog.vue'
 import ProviderModelSelect from '../shared/ProviderModelSelect.vue'
+import AdvancedSection from '../shared/AdvancedSection.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
 import ModelSettingsLink from './ModelSettingsLink.vue'
-import SettingsSubheading from './SettingsSubheading.vue'
 import SettingsPersistenceStatus, { type SettingsPersistenceState } from './SettingsPersistenceStatus.vue'
 import {
   defaultEmbeddingModelForProviderId,
@@ -26,10 +26,6 @@ const props = withDefaults(defineProps<{
 
 function showSection(id: string): boolean {
   return props.visibleSections.length === 0 || props.visibleSections.includes(id)
-}
-
-function showAnySection(ids: string[]): boolean {
-  return ids.some(showSection)
 }
 
 // Everything here saves as soon as it changes. A choice that is still incomplete waits.
@@ -82,6 +78,14 @@ const embProbing = ref(false)
 const loadingEmbeddingConfig = ref(true)
 
 const embConfigured = computed(() => Boolean(savedEmbedding.value.providerId))
+
+/** A provider that was removed leaves its model behind, which then cannot be used. */
+const embReady = computed(() => embConfigured.value
+  && providerStore.providers.some(provider => provider.id === savedEmbedding.value.providerId))
+const embEditing = ref(false)
+/** Once memory search works, its model is only shown on request. */
+const embExpanded = computed(() => !loadingEmbeddingConfig.value
+  && (!embReady.value || embEditing.value || props.visibleSections.includes('embedding-model')))
 
 const rerank = ref({ enabled: false, providerId: '', model: '' })
 const savedRerank = ref({ ...rerank.value })
@@ -317,12 +321,7 @@ function cancelDrop() {
 
 <template>
   <div class="space-y-4">
-    <SettingsSubheading
-      v-if="showAnySection(['embedding-model', 'reranker'])"
-      label="Retrieval"
-    />
-
-    <!-- Embedding Model -->
+    <!-- Memory search -->
     <BaseCard
       v-if="showSection('embedding-model')"
       class="p-5 space-y-4"
@@ -330,22 +329,43 @@ function cancelDrop() {
       <div class="flex items-start gap-3">
         <div class="w-9 h-9 rounded-lg bg-theme-900 flex items-center justify-center shrink-0">
           <Icon
-            icon="lucide:layers"
+            icon="lucide:file-search"
             class="w-5 h-5 text-ink-secondary"
           />
         </div>
-        <div>
-          <h3 class="text-sm font-medium text-theme-200">
-            Embedding Model
+        <div class="min-w-0 flex-1">
+          <h3 class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-theme-200">
+            Memory search
+            <span
+              v-if="!loadingEmbeddingConfig"
+              class="rounded-full px-2 py-0.5 text-[11px] font-normal"
+              :class="embReady ? 'bg-status-success/10 text-status-success' : 'bg-status-warning/10 text-status-warning'"
+            >{{ embReady ? 'Ready' : 'Needs setup' }}</span>
           </h3>
           <p class="text-xs text-ink-muted mt-0.5">
-            Select the model for vector embeddings. Changing the model will offer to re-embed existing memories or drop them.
-            For local embeddings, <span class="text-theme-300 font-medium">mxbai-embed-large</span> gives the best retrieval quality.
+            <template v-if="embReady && !embExpanded">
+              Your agents can find what is in your notes. Uses <span class="text-theme-300">{{ savedEmbedding.model }}</span>.
+            </template>
+            <template v-else-if="embReady">
+              The model that makes your notes searchable. After a change, your notes have to be prepared again.
+            </template>
+            <template v-else>
+              Choose a model that makes your notes searchable. Until then, agents cannot find anything in memory.
+            </template>
           </p>
         </div>
+        <BaseButton
+          v-if="embReady && !visibleSections.includes('embedding-model')"
+          size="sm"
+          :aria-expanded="embExpanded"
+          :disabled="embSaving || embProbing"
+          @click="embEditing = !embEditing"
+        >
+          {{ embEditing ? 'Close' : 'Change model' }}
+        </BaseButton>
       </div>
 
-      <div>
+      <div v-if="embExpanded">
         <div class="flex items-center justify-between gap-3 mb-1">
           <label class="block text-xs text-ink-secondary">Model</label>
           <span
@@ -386,7 +406,7 @@ function cancelDrop() {
           v-if="hasLocalProvider"
           class="mt-1.5 text-xs text-ink-muted"
         >
-          Local providers only list models they have installed. Add an embedding model there, then refresh.
+          Local providers only list models they have installed. Add an embedding model there, such as mxbai-embed-large, then refresh.
         </p>
       </div>
 
@@ -418,89 +438,6 @@ function cancelDrop() {
       </div>
     </BaseCard>
 
-    <!-- Reranking -->
-    <BaseCard
-      v-if="showSection('reranker')"
-      class="p-5 space-y-4"
-    >
-      <div class="flex items-center justify-between">
-        <div class="flex items-start gap-3 min-w-0">
-          <div class="w-9 h-9 rounded-lg bg-theme-900 flex items-center justify-center shrink-0">
-            <Icon
-              icon="lucide:list-filter"
-              class="w-5 h-5 text-ink-secondary"
-            />
-          </div>
-          <div>
-            <h3 class="text-sm font-medium text-theme-200">
-              Retrieval Reranker
-            </h3>
-            <p class="text-xs text-ink-muted mt-0.5">
-              Optionally send the best hybrid-search candidates to an OpenRouter rerank model before memory is injected into chat context.
-              This can improve relevance at the cost of one extra search request.
-            </p>
-          </div>
-        </div>
-        <ToggleSwitch
-          :model-value="rerank.enabled"
-          label="Enable memory reranking"
-          :disabled="!rerankLoaded || rerankStatus === 'saving'"
-          class="shrink-0 ml-4"
-          @update:model-value="changeReranker({ enabled: $event })"
-        />
-      </div>
-
-      <div
-        v-if="rerank.enabled"
-        class="space-y-3"
-      >
-        <FormField label="OpenRouter Provider / Model">
-          <ProviderModelSelect
-            :provider-id="rerank.providerId"
-            :model-value="rerank.model"
-            :disabled="rerankStatus === 'saving'"
-            :providers="openRouterProviders"
-            model-type="reranker"
-            :include-provider-default="false"
-            placeholder="Select OpenRouter rerank model"
-            only-show-available-models
-            @change="changeReranker($event)"
-          />
-          <p
-            v-if="openRouterProviders.length === 0"
-            class="text-xs text-status-warning mt-1"
-          >
-            Add an OpenRouter provider before enabling reranking.
-          </p>
-          <p
-            v-else-if="rerankIncomplete"
-            class="text-xs text-status-warning mt-1"
-          >
-            Choose a model to turn reranking on.
-          </p>
-        </FormField>
-      </div>
-
-      <ModelSettingsLink
-        v-else
-        text="Without a reranker, the helper model picks the memories unless memory selection has its own model."
-      />
-
-      <p
-        v-if="rerankError"
-        role="alert"
-        class="text-xs text-status-danger"
-      >
-        {{ rerankError }}
-      </p>
-      <SettingsPersistenceStatus :state="rerankStatus" />
-    </BaseCard>
-
-    <SettingsSubheading
-      v-if="showAnySection(['dream-mode', 'conversation-search'])"
-      label="Building Knowledge"
-    />
-
     <!-- Past conversation search -->
     <BaseCard
       v-if="showSection('conversation-search')"
@@ -513,12 +450,11 @@ function cancelDrop() {
               icon="lucide:messages-square"
               class="w-5 h-5"
             />
-            Past Conversations
+            Past conversations
           </h3>
           <p class="text-xs text-ink-muted mt-1">
-            Gives models two read-only tools to search your earlier conversations and read the messages around a match,
-            so they can pick up what was discussed before. Cyno can search all conversations; an agent only its own.
-            Only offered in chats with memory enabled. Incognito chats are never searched and never get these tools.
+            Lets the assistant search your earlier chats, so it can pick up what you discussed before.
+            Cyno can search all of them, an agent only its own. Works in chats with memory; incognito chats are left out.
           </p>
         </div>
         <ToggleSwitch
@@ -548,10 +484,8 @@ function cancelDrop() {
           Dream Mode
         </h3>
         <p class="text-xs text-white/75 mt-1">
-          Automatically reviews new conversations to learn useful facts and update memory. Whether a conversation is reviewed follows the
-          Dreaming option of its agent or the default chat, which scheduled runs and projects inherit.
-          Checks every minute after a conversation has been inactive for 5 minutes, while the server is running.
-          Uses model requests and may incur provider costs. Existing history is used only as context.
+          Learns from your chats: once a chat has been quiet for 5 minutes, a model saves useful facts to memory.
+          You can turn this off for single agents in their Memory tab. The extra requests may cause provider costs.
         </p>
       </div>
       <ProviderModelSelect
@@ -574,19 +508,98 @@ function cancelDrop() {
       </p>
       <SettingsPersistenceStatus :state="dreamStatus" />
     </BaseCard>
-    
+
+    <AdvancedSection
+      v-if="showSection('reranker')"
+      :open="visibleSections.includes('reranker')"
+      :changed="savedRerank.enabled ? 1 : 0"
+    >
+      <BaseCard class="p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-lg bg-theme-900 flex items-center justify-center shrink-0">
+              <Icon
+                icon="lucide:list-filter"
+                class="w-5 h-5 text-ink-secondary"
+              />
+            </div>
+            <div>
+              <h3 class="text-sm font-medium text-theme-200">
+                Improve memory search results
+              </h3>
+              <p class="text-xs text-ink-muted mt-0.5">
+                A ranking model from OpenRouter puts the best matches first. Adds one request to each search.
+              </p>
+            </div>
+          </div>
+          <ToggleSwitch
+            :model-value="rerank.enabled"
+            label="Enable memory reranking"
+            :disabled="!rerankLoaded || rerankStatus === 'saving'"
+            class="shrink-0 ml-4"
+            @update:model-value="changeReranker({ enabled: $event })"
+          />
+        </div>
+
+        <div
+          v-if="rerank.enabled"
+          class="space-y-3"
+        >
+          <FormField label="Ranking model">
+            <ProviderModelSelect
+              :provider-id="rerank.providerId"
+              :model-value="rerank.model"
+              :disabled="rerankStatus === 'saving'"
+              :providers="openRouterProviders"
+              model-type="reranker"
+              :include-provider-default="false"
+              placeholder="Select a ranking model"
+              only-show-available-models
+              @change="changeReranker($event)"
+            />
+            <p
+              v-if="openRouterProviders.length === 0"
+              class="text-xs text-status-warning mt-1"
+            >
+              This needs an OpenRouter provider. Add one under Providers.
+            </p>
+            <p
+              v-else-if="rerankIncomplete"
+              class="text-xs text-status-warning mt-1"
+            >
+              Choose a model to turn this on.
+            </p>
+          </FormField>
+        </div>
+
+        <ModelSettingsLink
+          v-else
+          text="When off, the helper model picks the memories, unless another model is chosen for it."
+        />
+
+        <p
+          v-if="rerankError"
+          role="alert"
+          class="text-xs text-status-danger"
+        >
+          {{ rerankError }}
+        </p>
+        <SettingsPersistenceStatus :state="rerankStatus" />
+      </BaseCard>
+    </AdvancedSection>
+
     <!-- Model change confirmation modal -->
     <ModalDialog
       :show="showDropConfirm"
-      title="Embedding Model Changed"
+      title="Use another memory model?"
       icon="lucide:alert-triangle"
       icon-color="warning"
       @close="cancelDrop"
     >
       <p class="text-ink-secondary leading-relaxed">
-        Changing the embedding provider or model makes existing vectors incompatible.
-        You can <strong class="text-theme-200">re-embed</strong> all stored memories with the new model to preserve your data,
-        or <strong class="text-theme-200">drop</strong> all vectors and re-upload files manually.
+        Memory search only works with notes prepared by the same model.
+        <strong class="text-theme-200">Prepare all notes again</strong> keeps everything searchable.
+        Without it, your notes stay saved, but search does not find them until they are indexed again.
       </p>
 
       <!-- Re-embed progress bar -->
@@ -595,8 +608,8 @@ function cancelDrop() {
         class="mt-4 space-y-2"
       >
         <div class="flex items-center justify-between text-xs text-ink-secondary">
-          <span>Re-embedding...</span>
-          <span>{{ reembedProgress.current }} / {{ reembedProgress.total }} chunks ({{ reembedPercent }}%)</span>
+          <span>Preparing your notes…</span>
+          <span>{{ reembedProgress.current }} / {{ reembedProgress.total }} ({{ reembedPercent }}%)</span>
         </div>
         <div class="w-full h-2 bg-theme-700 rounded-full overflow-hidden">
           <div
@@ -614,7 +627,7 @@ function cancelDrop() {
           :disabled="embSaving"
           @click="confirmReembed"
         >
-          {{ embSaving ? 'Re-Embedding...' : 'Re-Embed All Memories' }}
+          {{ embSaving ? 'Preparing…' : 'Prepare all notes again' }}
         </BaseButton>
         <BaseButton
           variant="danger"
@@ -623,7 +636,7 @@ function cancelDrop() {
           :disabled="embSaving"
           @click="confirmDrop"
         >
-          {{ embSaving ? 'Saving...' : 'Drop & Save' }}
+          {{ embSaving ? 'Saving…' : 'Change without preparing' }}
         </BaseButton>
         <BaseButton
           size="lg"

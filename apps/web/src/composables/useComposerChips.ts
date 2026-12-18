@@ -110,11 +110,11 @@ export function useComposerChips() {
       ...(changed.has('Tools') && !toolsCoveredByServers.value
         ? [settingChip('Tools', toolCount ? `${toolCount} tool${toolCount === 1 ? '' : 's'}` : 'No tools selected', 'lucide:wrench', 'tools')] : []),
       ...(changed.has('Automatic tools')
-        ? [settingChip('Automatic tools', `Automatic tools ${chatStore.sessionAutoToolRouting ? 'on' : 'off'}`, 'lucide:sparkles', 'main')] : []),
+        ? [settingChip('Automatic tools', `Automatic tools ${chatStore.sessionAutoToolRouting ? 'on' : 'off'}`, 'lucide:sparkles', 'tools')] : []),
       ...(changed.has('Memory')
         ? [settingChip('Memory', memorySummary.value, 'lucide:database', 'memory')] : []),
       ...(changed.has('Automatic memory')
-        ? [settingChip('Automatic memory', `Automatic memory ${chatStore.sessionAutoMemory ? 'on' : 'off'}`, 'lucide:database-zap', 'main')] : []),
+        ? [settingChip('Automatic memory', `Automatic memory ${chatStore.sessionAutoMemory ? 'on' : 'off'}`, 'lucide:database-zap', 'memory')] : []),
       ...(changed.has('Sub-agents')
         ? [settingChip('Sub-agents', subAgentSummary.value, 'lucide:users', 'agents')] : []),
     ]

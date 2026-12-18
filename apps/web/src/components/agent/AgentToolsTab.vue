@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import type { AgentDefinition } from '../../api/types'
 import { useAgentHealthStore } from '../../stores/agent-health.store'
 import { Icon } from '@iconify/vue'
 import ToolSelector from '../shared/ToolSelector.vue'
-import ToggleSwitch from '../shared/ToggleSwitch.vue'
-import BaseCard from '../shared/BaseCard.vue'
+import AdvancedSection from '../shared/AdvancedSection.vue'
 import { memoryAutomaticToolStates } from '../../utils/internal-tools'
 import { DIRECT_TOOL_SELECTION_LIMIT } from '@shared/runtime-limits'
 
@@ -13,6 +12,12 @@ const props = defineProps<{ agent: AgentDefinition }>()
 const emit = defineEmits<{ update: [field: string, value: unknown] }>()
 
 const agentHealth = useAgentHealthStore()
+
+const modeName = useId()
+const modes = [
+  { automatic: true, label: 'Automatic (recommended)', description: 'Finds the right tools for each message, out of everything you have installed.' },
+  { automatic: false, label: 'Only tools I choose', description: 'Uses nothing but the tools you select, plus built-in helpers such as memory.' },
+]
 
 const hasMemoryScope = computed(() => (props.agent.memoryFolders?.length ?? 0) > 0)
 const hasSelectableExecutionTools = computed(() => props.agent.tools.length > 0 || props.agent.autoToolRouting)
@@ -56,38 +61,32 @@ function removeMissing() {
 
 <template>
   <div class="flex flex-col gap-3">
-    <BaseCard class="shrink-0 px-5 py-4">
-      <div class="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <Icon
-              icon="lucide:route"
-              class="h-4 w-4 text-accent-fg"
-            />
-            <p class="text-sm font-medium text-theme-200">
-              Automatic tool discovery
-            </p>
-            <span
-              v-if="usesSelectionCapRouting && !agent.autoToolRouting"
-              class="rounded bg-accent-500/10 px-1.5 py-0.5 text-[11px] text-accent-fg"
-            >
-              Auto for {{ agent.tools.length }} tools
-            </span>
-          </div>
-          <p class="mt-1 text-xs text-ink-muted">
-            Discover a compact set of relevant registered tools for each request. Up to {{ DIRECT_TOOL_SELECTION_LIMIT }} selected tools are sent directly and remain pinned. Above that limit, a relevant subset is selected automatically from only those tools, even when this switch is off. Required internal tools are added separately.
-          </p>
-        </div>
-        <ToggleSwitch
-          class="self-end sm:self-auto"
-          :model-value="agent.autoToolRouting"
-          label="Automatic tool discovery"
-          size="md"
-          color="accent"
-          @update:model-value="emit('update', 'autoToolRouting', $event)"
-        />
-      </div>
-    </BaseCard>
+    <div
+      class="grid gap-2 sm:grid-cols-2"
+      role="radiogroup"
+      aria-label="How this agent gets its tools"
+    >
+      <label
+        v-for="mode in modes"
+        :key="mode.label"
+        class="flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-accent-500"
+        :class="agent.autoToolRouting === mode.automatic
+          ? 'border-accent-500 bg-accent-500/10'
+          : 'border-theme-700 bg-theme-800/80 hover:border-theme-500'"
+      >
+        <input
+          type="radio"
+          class="mt-0.5"
+          :name="modeName"
+          :checked="agent.autoToolRouting === mode.automatic"
+          @change="emit('update', 'autoToolRouting', mode.automatic)"
+        >
+        <span class="min-w-0">
+          <span class="block text-sm font-medium text-theme-200">{{ mode.label }}</span>
+          <span class="mt-0.5 block text-xs leading-relaxed text-ink-muted">{{ mode.description }}</span>
+        </span>
+      </label>
+    </div>
 
     <!-- Missing tools warning -->
     <div
@@ -133,10 +132,32 @@ function removeMissing() {
       </div>
     </div>
 
-    <ToolSelector
-      :model-value="agent.tools"
-      :automatic-tool-states="automaticToolStates"
-      @update:model-value="emit('update', 'tools', $event)"
-    />
+    <AdvancedSection
+      v-if="agent.autoToolRouting"
+      label="Always include certain tools"
+      :summary="agent.tools.length ? `${agent.tools.length} selected` : ''"
+    >
+      <p class="px-1 text-xs leading-relaxed text-ink-muted">
+        Selected tools are ready in every message. The agent still finds all others by itself.
+      </p>
+      <ToolSelector
+        :model-value="agent.tools"
+        :automatic-tool-states="automaticToolStates"
+        @update:model-value="emit('update', 'tools', $event)"
+      />
+    </AdvancedSection>
+    <template v-else>
+      <p
+        v-if="usesSelectionCapRouting"
+        class="px-1 text-xs leading-relaxed text-ink-muted"
+      >
+        More than {{ DIRECT_TOOL_SELECTION_LIMIT }} tools are selected, so the agent gets the fitting ones from your selection for each message.
+      </p>
+      <ToolSelector
+        :model-value="agent.tools"
+        :automatic-tool-states="automaticToolStates"
+        @update:model-value="emit('update', 'tools', $event)"
+      />
+    </template>
   </div>
 </template>

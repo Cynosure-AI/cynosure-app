@@ -59,13 +59,18 @@ async function setup(path = '/agents/one') {
   const wrapper = mount(RouterView, { attachTo: document.body, global: {
     plugins: [pinia, router],
     stubs: { Icon: true, IconUpload: true, ProviderModelSelect: true, PromptSmartTagPicker: true,
-      AgentToolsTab: true, AgentMemoryTab: true, AgentSubAgentsTab: true, AgentAdvancedTab: true },
+      AgentToolsTab: true, AgentMemoryTab: true, AgentSubAgentsTab: true },
   } })
   wrappers.push(wrapper)
   await flushPromises()
   const question = mountConfirmDialog()
   const name = () => fieldByLabel(wrapper, 'Name')
   return { wrapper, router, definitions, name, cyno, question }
+}
+
+async function openAvatar(wrapper: VueWrapper) {
+  await wrapper.findAll('button').find(button => button.text() === 'Change avatar')!.trigger('click')
+  await flushPromises()
 }
 
 describe('agent settings explicit save', () => {
@@ -176,6 +181,7 @@ describe('agent settings explicit save', () => {
   test('Cyno uses the same explicit save flow, including reasoning settings', async () => {
     const { wrapper, name, cyno } = await setup('/cyno')
     await name().setValue('Captain')
+    await wrapper.findAll('[role="tab"]:not([data-source])').at(-1)!.trigger('click')
     await wrapper.get('#agent-reasoning-level').setValue('5')
     expect(cyno.profile?.name).toBe('Cyno')
     expect(mocks.updateCyno).not.toHaveBeenCalled()
@@ -188,6 +194,7 @@ describe('agent settings explicit save', () => {
     const { wrapper, cyno } = await setup('/cyno')
     expect(cyno.profile?.avatarSource).toBe('generated')
     expect(cyno.iconUrl).toBeNull()
+    await openAvatar(wrapper)
     expect(wrapper.get('[data-source="image"] img').attributes('src')).toBe(cynosureLogoRed)
 
     await wrapper.get('[data-source="image"]').trigger('click')
@@ -212,7 +219,7 @@ describe('agent settings explicit save', () => {
     const { wrapper, cyno } = await setup('/cyno')
     const customImage = 'data:image/png;base64,AAAA'
     cyno.profile!.iconUrl = customImage
-    await flushPromises()
+    await openAvatar(wrapper)
     expect(wrapper.get('[data-source="image"] img').attributes('src')).toBe(customImage)
 
     await wrapper.get('[data-source="image"]').trigger('click')

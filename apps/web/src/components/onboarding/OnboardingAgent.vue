@@ -270,7 +270,7 @@ defineExpose({ createAgent })
 
         <FormField
           class="pt-5"
-          label="Provider / Model"
+          label="Model"
         >
           <ProviderModelSelect
             :provider-id="providerId"

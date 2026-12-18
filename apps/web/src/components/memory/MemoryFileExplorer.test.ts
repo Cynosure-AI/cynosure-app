@@ -180,7 +180,7 @@ describe('MemoryFileExplorer navigation and search', () => {
   test('reruns the current query as semantic search when the toggle is enabled', async () => {
     const wrapper = mountList()
     await flushPromises()
-    const toggle = wrapper.get('[aria-label="Toggle semantic search"]')
+    const toggle = wrapper.get('[aria-label="Search by meaning"]')
 
     expect(toggle.attributes('aria-checked')).toBe('false')
     await toggle.trigger('click')

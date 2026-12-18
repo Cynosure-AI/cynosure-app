@@ -26,7 +26,7 @@ describe('ToolSelector', () => {
     expect(wrapper.emitted('update:modelValue')?.[1]).toEqual([[]])
   })
 
-  test('shows each tool with its description and approval, and enables all selectable ones', async () => {
+  test('shows each tool with its description and approval, and selects all selectable ones', async () => {
     const store = useAgentStore()
     const approve = vi.spyOn(store, 'setToolApproval').mockResolvedValue()
     store.availableTools = [tool('builtin::read_file', 'read_file'), tool('builtin::memory_create', 'memory_create')]
@@ -38,7 +38,7 @@ describe('ToolSelector', () => {
     expect(approve).toHaveBeenCalledWith('read_file', true)
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
 
-    await wrapper.findAll('button').find(button => button.text() === 'Enable all')!.trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === 'Select all')!.trigger('click')
     expect(wrapper.emitted('update:modelValue')).toEqual([[['builtin::read_file']]])
   })
 

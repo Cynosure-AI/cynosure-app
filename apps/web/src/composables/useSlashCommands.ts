@@ -390,7 +390,7 @@ export function useSlashCommands(actions: SlashCommandActions) {
     list.push({
       name: 'system',
       aliases: ['prompt'],
-      description: 'View and edit the system prompt',
+      description: 'View and edit the instructions for this chat',
       icon: 'lucide:scroll-text',
       group: 'Settings',
       run: () => actions.editSystemPrompt(),

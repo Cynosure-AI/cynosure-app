@@ -210,7 +210,7 @@ async function saveAsNewAgent(): Promise<void> {
     @close="saveModalOpen = false"
   >
     <p class="mb-4 text-sm text-ink-secondary">
-      Create a new agent from the current session configuration, including tools, sub-agents, memory folders, and system prompt.
+      Creates an agent that works like this chat, with the same tools, sub-agents, memory folders and instructions.
     </p>
     <div class="space-y-3">
       <FormField label="Agent Name">
@@ -243,7 +243,7 @@ async function saveAsNewAgent(): Promise<void> {
           {{ chatStore.sessionMemoryFolderIds.length }} memory folder{{ chatStore.sessionMemoryFolderIds.length === 1 ? '' : 's' }}
         </p>
         <p v-if="chatStore.sessionSystemPrompt.trim()">
-          Custom system prompt
+          Own instructions
         </p>
       </div>
     </div>

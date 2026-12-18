@@ -60,7 +60,7 @@ describe('AgentMemoryTab', () => {
     const wrapper = mount(AgentMemoryTab, { props: { agent } })
     await flushPromises()
 
-    const dreamingToggle = wrapper.findAll('[role="switch"]')[0]
+    const dreamingToggle = wrapper.get('[role="switch"][aria-label="Allow Dreaming for this agent"]')
     expect(dreamingToggle.attributes('aria-checked')).toBe('true')
     await dreamingToggle.trigger('click')
     expect(wrapper.emitted('update')).toContainEqual(['dreamingEnabled', false])
@@ -78,9 +78,9 @@ describe('AgentMemoryTab', () => {
 
     const cardTitles = wrapper.findAll('h3').map(title => title.text())
     expect(cardTitles).toEqual([
+      'Automatic memory',
+      'Memory folders',
       'Dreaming',
-      'Automatic memory retrieval',
-      'Memory Folders',
     ])
   })
 

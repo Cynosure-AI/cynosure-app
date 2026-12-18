@@ -4,6 +4,7 @@ import { Icon } from '@iconify/vue'
 import { usePreferencesStore } from '../../stores/preferences.store'
 import { useProviderStore } from '../../stores/provider.store'
 import { useWhisper } from '../../composables/useWhisper'
+import AdvancedSection from '../shared/AdvancedSection.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
 import FormField from '../shared/FormField.vue'
@@ -11,7 +12,6 @@ import SelectField from '../shared/SelectField.vue'
 import ProviderModelSelect from '../shared/ProviderModelSelect.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import type { SelectOption } from '../shared/select'
-import SettingsSubheading from './SettingsSubheading.vue'
 
 const prefs = usePreferencesStore()
 const providerStore = useProviderStore()
@@ -61,14 +61,14 @@ const quantizationOptions = computed<SelectOption[]>(() => quantizations.map(q =
 const transcriptionModeOptions = computed<SelectOption[]>(() => [
   {
     value: 'local',
-    label: 'Local Whisper',
-    tooltip: 'Runs in your browser. Audio stays on this device.',
+    label: 'On this device',
+    tooltip: 'Your voice stays on this device.',
     iconName: 'lucide:hard-drive',
   },
   {
     value: 'remote',
-    label: 'Remote model',
-    tooltip: 'Uses a configured provider transcription model. Audio is sent to that provider.',
+    label: 'With a provider',
+    tooltip: 'Your recording is sent to the provider you choose.',
     iconName: 'lucide:cloud',
   },
 ])
@@ -137,7 +137,12 @@ function deleteCache(): void {
   dispose()
 }
 
-const isModelReady = computed(() => status.value === 'ready')
+const DEFAULT_MODEL = 'onnx-community/whisper-base'
+const DEFAULT_QUANTIZATION = 'q8'
+const changedAdvanced = computed(() =>
+  Number(prefs.whisperModel !== DEFAULT_MODEL) + Number(prefs.whisperQuantization !== DEFAULT_QUANTIZATION))
+const isModelReady = computed(() => downloadedModels.value
+  .some(dl => dl.model === prefs.whisperModel && dl.quantization === prefs.whisperQuantization))
 const isLoading = computed(() => status.value === 'loading')
 const selectedModelInfo = computed(() => whisperModels.find(m => m.id === prefs.whisperModel))
 
@@ -195,11 +200,6 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4">
-    <SettingsSubheading
-      v-if="showAnySection(['enable-voice'])"
-      label="Input"
-    />
-
     <!-- Enable/Disable -->
     <BaseCard
       v-if="showSection('enable-voice')"
@@ -215,10 +215,10 @@ onMounted(() => {
           </div>
           <div>
             <h3 class="text-sm font-medium text-theme-200">
-              Enable Voice Input
+              Voice input
             </h3>
             <p class="text-xs text-ink-muted mt-0.5">
-              Show microphone button in the chat input bar
+              Adds a microphone button to the chat.
             </p>
           </div>
         </div>
@@ -229,389 +229,200 @@ onMounted(() => {
       </div>
     </BaseCard>
 
-    <SettingsSubheading
-      v-if="showAnySection(['transcription-engine', 'voice-model', 'voice-language', 'microphone'])"
-      label="Recognition"
-    />
-
-    <!-- Transcription Engine -->
+    <!-- Speech recognition -->
     <BaseCard
-      v-if="showSection('transcription-engine')"
+      v-if="showAnySection(['transcription-engine', 'download-cache'])"
       class="p-5 space-y-4"
     >
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-theme-900 flex items-center justify-center">
-          <Icon
-            icon="lucide:audio-lines"
-            class="w-5 h-5 text-ink-secondary"
-          />
-        </div>
-        <div>
-          <h3 class="text-sm font-medium text-theme-200">
-            Transcription Engine
-          </h3>
-          <p class="text-xs text-ink-muted mt-0.5">
-            Choose whether voice input is transcribed locally or by a remote model
-          </p>
-        </div>
-      </div>
-
-      <SelectField
-        v-model="prefs.voiceTranscriptionMode"
-        :options="transcriptionModeOptions"
-        aria-label="Transcription engine"
-      />
+      <FormField
+        label="Speech recognition"
+        :hint="prefs.voiceTranscriptionMode === 'local' ? 'Your voice stays on this device.' : 'Your recording is sent to the provider you choose.'"
+      >
+        <SelectField
+          v-model="prefs.voiceTranscriptionMode"
+          :options="transcriptionModeOptions"
+        />
+      </FormField>
 
       <FormField
         v-if="prefs.voiceTranscriptionMode === 'remote'"
-        label="Remote model"
-        hint="Audio from the microphone is sent to the selected provider for transcription."
+        label="Model"
       >
         <ProviderModelSelect
           v-model:provider-id="prefs.remoteTranscriptionProviderId"
           v-model:model-value="prefs.remoteTranscriptionModel"
           :providers="providerStore.providers"
           model-type="transcription"
-          placeholder="Select transcription provider/model…"
+          placeholder="Select a model for speech…"
           only-show-available-models
           hide-empty-providers
           :include-provider-default="false"
         />
       </FormField>
 
-      <div
-        v-else
-        class="rounded-lg bg-theme-800/60 border border-theme-700/50 p-3"
-      >
-        <div class="flex items-center gap-2 text-xs">
-          <Icon
-            icon="lucide:shield-check"
-            class="w-3.5 h-3.5 text-status-success shrink-0"
-          />
-          <span class="text-ink-secondary">
-            Local mode keeps microphone audio on this device and uses the cached browser Whisper model.
-          </span>
-        </div>
-      </div>
-    </BaseCard>
-
-    <!-- Model & Quantization -->
-    <BaseCard
-      v-if="showSection('voice-model') && prefs.voiceTranscriptionMode === 'local'"
-      class="p-5 space-y-4"
-    >
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-theme-900 flex items-center justify-center">
-          <Icon
-            icon="lucide:brain-circuit"
-            class="w-5 h-5 text-ink-secondary"
-          />
-        </div>
-        <div>
-          <h3 class="text-sm font-medium text-theme-200">
-            Model &amp; Quantization
-          </h3>
-          <p class="text-xs text-ink-muted mt-0.5">
-            All models support 99 languages including English and German
-          </p>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <FormField label="Model">
-          <SelectField
-            v-model="prefs.whisperModel"
-            :options="modelOptions"
-          />
-        </FormField>
-        <FormField label="Quantization">
-          <SelectField
-            v-model="prefs.whisperQuantization"
-            :options="quantizationOptions"
-          />
-        </FormField>
-      </div>
-
-      <div
-        v-if="selectedModelInfo"
-        class="rounded-lg bg-theme-800/60 border border-theme-700/50 p-3"
-      >
-        <div class="flex items-center gap-2 text-xs">
-          <Icon
-            icon="lucide:info"
-            class="w-3.5 h-3.5 text-accent-fg shrink-0"
-          />
-          <span class="text-ink-secondary">
-            <span class="text-theme-300 font-medium">{{ selectedModelInfo.label }}</span>
-            - {{ selectedModelInfo.description }}.
-            Download size: <span class="text-theme-300">{{ selectedModelInfo.size }}</span>.
-            Cached in browser after first download.
-          </span>
-        </div>
-      </div>
-    </BaseCard>
-
-    <!-- Language -->
-    <BaseCard
-      v-if="showSection('voice-language')"
-      class="p-5 space-y-4"
-    >
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-theme-900 flex items-center justify-center">
-          <Icon
-            icon="lucide:languages"
-            class="w-5 h-5 text-ink-secondary"
-          />
-        </div>
-        <div>
-          <h3 class="text-sm font-medium text-theme-200">
-            Language
-          </h3>
-          <p class="text-xs text-ink-muted mt-0.5">
-            Language used for speech recognition
-          </p>
-        </div>
-      </div>
-
-      <SelectField
-        v-model="prefs.whisperLanguage"
-        :options="languageOptions"
-        aria-label="Language"
-        filterable
-      />
-    </BaseCard>
-
-    <!-- Microphone -->
-    <BaseCard
-      v-if="showSection('microphone')"
-      class="p-5 space-y-4"
-    >
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-theme-900 flex items-center justify-center">
-          <Icon
-            icon="lucide:mic"
-            class="w-5 h-5 text-ink-secondary"
-          />
-        </div>
-        <div>
-          <h3 class="text-sm font-medium text-theme-200">
-            Microphone
-          </h3>
-          <p class="text-xs text-ink-muted mt-0.5">
-            Select which microphone to use for voice input
-          </p>
-        </div>
-      </div>
-
-      <SelectField
-        v-model="prefs.whisperMicDeviceId"
-        :options="micDeviceOptions"
-        aria-label="Microphone"
-      />
-
-      <div
-        v-if="micDevices.length === 0"
-        class="rounded-lg bg-theme-800/60 border border-theme-700/50 p-3"
-      >
-        <div class="flex items-center gap-2 text-xs">
-          <Icon
-            icon="lucide:info"
-            class="w-3.5 h-3.5 text-status-warning shrink-0"
-          />
-          <span class="text-ink-secondary">
-            No microphones detected. Please allow microphone access when prompted.
-          </span>
-        </div>
-      </div>
-    </BaseCard>
-
-    <SettingsSubheading
-      v-if="showAnySection(['download-cache', 'voice-help']) && prefs.voiceTranscriptionMode === 'local'"
-      label="Local Model"
-    />
-
-    <!-- Download & Cache -->
-    <BaseCard
-      v-if="showSection('download-cache') && prefs.voiceTranscriptionMode === 'local'"
-      class="p-5 space-y-4"
-    >
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-theme-900 flex items-center justify-center">
-          <Icon
-            icon="lucide:download"
-            class="w-5 h-5 text-ink-secondary"
-          />
-        </div>
-        <div class="flex-1">
-          <h3 class="text-sm font-medium text-theme-200">
-            Download &amp; Cache
-          </h3>
-          <p class="text-xs text-ink-muted mt-0.5">
-            Download the model now, or it will be downloaded automatically on first use
-          </p>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-3">
-        <div
-          class="w-2 h-2 rounded-full shrink-0"
-          :class="{
-            'bg-theme-600': status === 'idle',
-            'bg-status-warning animate-pulse': isLoading,
-            'bg-status-success': isModelReady,
-            'bg-status-danger': status === 'error',
-          }"
-        />
-        <span class="text-xs text-ink-secondary">
-          <template v-if="status === 'idle'">
-            Not loaded
-          </template>
-          <template v-else-if="isLoading">
-            Downloading... {{ progress }}% overall
-          </template>
-          <template v-else-if="isModelReady">
-            Model ready
-          </template>
-          <template v-else-if="status === 'error'">
-            Error: {{ errorMessage }}
-          </template>
-          <template v-else>
-            {{ status }}
-          </template>
-        </span>
-      </div>
-
-      <div
-        v-if="isLoading && fileEntries.length > 0"
-        class="space-y-2"
-      >
-        <div
-          v-for="entry in fileEntries"
-          :key="entry.file"
-          class="space-y-1"
-        >
-          <div class="flex items-center justify-between text-xs">
-            <span class="text-ink-secondary truncate max-w-[60%]">
-              {{ entry.name }}
-            </span>
-            <span class="text-ink-muted tabular-nums">
-              <template v-if="entry.done">
-                <Icon
-                  icon="lucide:check"
-                  class="w-3 h-3 text-status-success inline"
-                />
-              </template>
-              <template v-else-if="entry.total > 0">
-                {{ formatBytes(entry.loaded) }} / {{ formatBytes(entry.total) }}
-              </template>
-              <template v-else>
-                waiting...
-              </template>
-            </span>
-          </div>
-          <div class="w-full bg-theme-800 rounded-full h-1.5 overflow-hidden">
-            <div
-              class="h-full rounded-full transition-all duration-300"
-              :class="entry.done ? 'bg-status-success' : 'bg-accent-500'"
-              :style="{ width: `${Math.round(entry.progress)}%` }"
-            />
-          </div>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-3">
-        <button
-          :disabled="isLoading"
-          class="px-4 py-2 rounded-lg text-sm font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-accent-500"
-          :class="isLoading
-            ? 'bg-theme-700 text-ink-muted cursor-not-allowed'
-            : 'accent-action bg-accent-600 hover:bg-accent-500 text-accent-on'"
-          @click="downloadModel"
-        >
-          <Icon
-            icon="lucide:download"
-            class="w-4 h-4 inline-block mr-1.5 -mt-0.5"
-          />
-          {{ isModelReady ? 'Re-download' : 'Download Now' }}
-        </button>
-        <BaseButton
-          icon="lucide:trash-2"
-          @click="deleteCache"
-        >
-          Clear Cache
-        </BaseButton>
-      </div>
-
-      <div
-        v-if="downloadedModels.length > 0"
-        class="border-t border-theme-700 pt-4 space-y-2"
-      >
-        <h4 class="text-xs font-medium text-ink-muted uppercase tracking-wider">
-          Cached Models
-        </h4>
-        <div
-          v-for="dl in downloadedModels"
-          :key="`${dl.model}-${dl.quantization}`"
-          class="flex items-center gap-3 rounded-lg bg-theme-800/60 border border-theme-700/40 px-3 py-2"
-        >
-          <Icon
-            icon="lucide:check-circle-2"
-            class="w-4 h-4 text-status-success shrink-0"
-          />
-          <span class="text-xs text-theme-300 flex-1 truncate">
-            {{ modelLabel(dl.model) }}
-          </span>
-          <span class="text-[11px] text-ink-muted bg-theme-700/60 px-1.5 py-0.5 rounded font-mono uppercase">
-            {{ dl.quantization }}
-          </span>
-          <span
-            v-if="dl.model === prefs.whisperModel && dl.quantization === prefs.whisperQuantization"
-            class="text-xs text-accent-fg font-medium"
+      <template v-else>
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-theme-700/50 bg-theme-800/60 p-3">
+          <p
+            class="flex min-w-0 items-center gap-2 text-xs text-ink-secondary"
+            role="status"
           >
-            active
-          </span>
+            <Icon
+              :icon="isLoading ? 'lucide:loader-2' : status === 'error' ? 'lucide:circle-alert' : isModelReady ? 'lucide:check-circle-2' : 'lucide:download'"
+              class="h-4 w-4 shrink-0"
+              :class="isLoading ? 'animate-spin text-ink-muted' : status === 'error' ? 'text-status-danger' : isModelReady ? 'text-status-success' : 'text-status-warning'"
+            />
+            <span v-if="isLoading">Downloading… {{ progress }}%</span>
+            <span v-else-if="status === 'error'">The download failed: {{ errorMessage }}</span>
+            <span v-else-if="isModelReady">Downloaded and ready to use.</span>
+            <span v-else>Needs a one-time download of {{ selectedModelInfo?.label ?? 'the model' }}{{ selectedModelInfo ? ` (${selectedModelInfo.size})` : '' }} before you can speak.</span>
+          </p>
+          <BaseButton
+            v-if="!isLoading && (!isModelReady || status === 'error')"
+            variant="primary"
+            size="sm"
+            icon="lucide:download"
+            @click="downloadModel"
+          >
+            {{ status === 'error' ? 'Try again' : 'Download' }}
+          </BaseButton>
         </div>
-      </div>
+
+        <div
+          v-if="isLoading && fileEntries.length > 0"
+          class="space-y-2"
+        >
+          <div
+            v-for="entry in fileEntries"
+            :key="entry.file"
+            class="space-y-1"
+          >
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-ink-secondary truncate max-w-[60%]">
+                {{ entry.name }}
+              </span>
+              <span class="text-ink-muted tabular-nums">
+                <template v-if="entry.done">
+                  <Icon
+                    icon="lucide:check"
+                    class="w-3 h-3 text-status-success inline"
+                  />
+                </template>
+                <template v-else-if="entry.total > 0">
+                  {{ formatBytes(entry.loaded) }} / {{ formatBytes(entry.total) }}
+                </template>
+                <template v-else>
+                  waiting...
+                </template>
+              </span>
+            </div>
+            <div class="w-full bg-theme-800 rounded-full h-1.5 overflow-hidden">
+              <div
+                class="h-full rounded-full transition-all duration-300"
+                :class="entry.done ? 'bg-status-success' : 'bg-accent-500'"
+                :style="{ width: `${Math.round(entry.progress)}%` }"
+              />
+            </div>
+          </div>
+        </div>
+      </template>
     </BaseCard>
 
-    <!-- How it works -->
+    <!-- Language and microphone -->
     <BaseCard
-      v-if="showSection('voice-help')"
-      class="p-5 space-y-3"
+      v-if="showAnySection(['voice-language', 'microphone'])"
+      class="grid gap-4 p-5 sm:grid-cols-2"
     >
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-theme-900 flex items-center justify-center">
-          <Icon
-            icon="lucide:help-circle"
-            class="w-5 h-5 text-ink-secondary"
-          />
-        </div>
-        <h3 class="text-sm font-medium text-theme-200">
-          How it works
-        </h3>
-      </div>
-      <div class="space-y-2 text-xs text-ink-muted pl-12">
-        <p>
-          <span class="text-theme-300 font-medium">Local mode</span> - The Whisper model runs
-          entirely in your browser using WebAssembly. No audio data leaves your device.
-        </p>
-        <p>
-          <span class="text-theme-300 font-medium">Remote mode</span> - Microphone audio is sent
-          to the selected transcription provider and model.
-        </p>
-        <p>
-          <span class="text-theme-300 font-medium">First use</span> - The model is downloaded
-          from Hugging Face Hub and cached in your browser's storage. Subsequent uses are instant.
-        </p>
-        <p>
-          <span class="text-theme-300 font-medium">Languages</span> - Supports 99 languages
-          with automatic language detection. Works well with English and German.
-        </p>
-        <p>
-          <span class="text-theme-300 font-medium">Web Worker</span> - Transcription runs in a
-          background thread so the UI stays responsive.
-        </p>
-      </div>
+      <FormField
+        v-if="showSection('voice-language')"
+        label="Language you speak"
+      >
+        <SelectField
+          v-model="prefs.whisperLanguage"
+          :options="languageOptions"
+          filterable
+        />
+      </FormField>
+      <FormField
+        v-if="showSection('microphone')"
+        label="Microphone"
+        :hint="micDevices.length ? undefined : 'No microphone found. Allow microphone access when your browser asks.'"
+      >
+        <SelectField
+          v-model="prefs.whisperMicDeviceId"
+          :options="micDeviceOptions"
+        />
+      </FormField>
     </BaseCard>
+
+    <AdvancedSection
+      v-if="showAnySection(['voice-model', 'download-cache']) && prefs.voiceTranscriptionMode === 'local'"
+      :open="visibleSections.includes('voice-model') || visibleSections.includes('download-cache')"
+      :changed="changedAdvanced"
+    >
+      <BaseCard class="space-y-4 p-5">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FormField
+            label="Whisper model"
+            :hint="selectedModelInfo ? `${selectedModelInfo.description}.` : undefined"
+          >
+            <SelectField
+              v-model="prefs.whisperModel"
+              :options="modelOptions"
+            />
+          </FormField>
+          <FormField
+            label="Precision (quantization)"
+            hint="Lower is smaller and faster, higher is more exact."
+          >
+            <SelectField
+              v-model="prefs.whisperQuantization"
+              :options="quantizationOptions"
+            />
+          </FormField>
+        </div>
+        <p class="text-xs text-ink-muted">
+          After a change, the new model has to be downloaded once.
+        </p>
+
+        <div
+          v-if="downloadedModels.length > 0"
+          class="border-t border-theme-700 pt-4 space-y-3"
+        >
+          <h4 class="text-xs font-medium text-ink-muted uppercase tracking-wider">
+            Downloaded models
+          </h4>
+          <div
+            v-for="dl in downloadedModels"
+            :key="`${dl.model}-${dl.quantization}`"
+            class="flex items-center gap-3 rounded-lg bg-theme-800/60 border border-theme-700/40 px-3 py-2"
+          >
+            <Icon
+              icon="lucide:check-circle-2"
+              class="w-4 h-4 text-status-success shrink-0"
+            />
+            <span class="text-xs text-theme-300 flex-1 truncate">
+              {{ modelLabel(dl.model) }}
+            </span>
+            <span class="text-[11px] text-ink-muted bg-theme-700/60 px-1.5 py-0.5 rounded font-mono uppercase">
+              {{ dl.quantization }}
+            </span>
+            <span
+              v-if="dl.model === prefs.whisperModel && dl.quantization === prefs.whisperQuantization"
+              class="text-xs text-accent-fg font-medium"
+            >
+              in use
+            </span>
+          </div>
+          <BaseButton
+            size="sm"
+            icon="lucide:trash-2"
+            :disabled="isLoading"
+            @click="deleteCache"
+          >
+            Delete downloaded models
+          </BaseButton>
+        </div>
+      </BaseCard>
+    </AdvancedSection>
   </div>
 </template>

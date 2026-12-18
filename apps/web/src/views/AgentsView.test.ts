@@ -139,7 +139,7 @@ describe('AgentsView assignment warnings', () => {
     expect(memoryIcon(toolsOn).classList.contains('text-status-success')).toBe(false)
     expect(toolIcon(memoryOn).classList.contains('text-status-success')).toBe(false)
     expect(memoryIcon(memoryOn).classList.contains('text-status-success')).toBe(true)
-    expect(toolIcon(toolsOn).parentElement?.textContent).toContain('Automatic tool discovery is enabled')
+    expect(toolIcon(toolsOn).parentElement?.textContent).toContain('Finds its tools automatically')
     expect(memoryIcon(memoryOn).parentElement?.textContent).toContain('Auto memory is enabled')
   })
 })

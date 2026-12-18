@@ -13,10 +13,10 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function open(status: RemoteAccessStatus, passwordSet = false) {
+async function open(status: RemoteAccessStatus, passwordSet = false, visibleSections: string[] = []) {
   vi.spyOn(api.login, 'status').mockResolvedValue({ passwordSet, signedIn: true, desktop: false })
   vi.spyOn(api.remoteAccess, 'get').mockResolvedValue(status)
-  const wrapper = mount(RemoteAccessSettings, { global: { stubs: { Icon: true } } })
+  const wrapper = mount(RemoteAccessSettings, { props: { visibleSections }, global: { stubs: { Icon: true } } })
   await flushPromises()
   return wrapper
 }
@@ -64,6 +64,9 @@ test('asks before cutting off the page it is used from', async () => {
 test('warns without a password and lists what public access needs', async () => {
   const unprotected = await open(on)
   expect(unprotected.text()).toContain('No login password is set')
+  // Folded away until it is asked for, or in use.
+  expect(unprotected.text()).not.toContain('tailscale funnel')
+  await unprotected.setProps({ visibleSections: ['public-access'] })
   expect(unprotected.text()).toContain('tailscale funnel --bg 3099')
   unprotected.unmount()
   const open443 = await open({ ...on, public: true }, true)

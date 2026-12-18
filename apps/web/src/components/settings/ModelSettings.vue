@@ -8,7 +8,7 @@ import type { ModelListType } from '../../api/types'
 import { useProviderStore } from '../../stores/provider.store'
 import { shortModelLabel } from '../../utils/model-label'
 import BaseCard from '../shared/BaseCard.vue'
-import CollapsibleSection from '../shared/CollapsibleSection.vue'
+import AdvancedSection from '../shared/AdvancedSection.vue'
 import FormField from '../shared/FormField.vue'
 import ProviderModelSelect from '../shared/ProviderModelSelect.vue'
 import SettingsPersistenceStatus, { type SettingsPersistenceState } from './SettingsPersistenceStatus.vue'
@@ -204,7 +204,7 @@ const ownModels = computed(() => jobs.value.filter((job) => job.selection?.provi
         </div>
       </div>
       <FormField
-        label="Provider / model"
+        label="Model"
         hint="A fast, inexpensive model that can use tools is enough. It reads parts of every chat, also of those with a local model."
       >
         <ProviderModelSelect
@@ -221,18 +221,13 @@ const ownModels = computed(() => jobs.value.filter((job) => job.selection?.provi
       <SettingsPersistenceStatus :state="saved.id === 'helper' ? saved.state : 'idle'" />
     </BaseCard>
 
-    <CollapsibleSection
+    <AdvancedSection
       v-if="showSection('job-models') && jobs.length"
-      :default-expanded="visibleSections.includes('job-models')"
-      header-label="Advanced: model for each job"
+      :open="visibleSections.includes('job-models')"
+      label="Advanced: model for each job"
+      :changed="ownModels"
     >
-      <template #header-extra>
-        <span
-          v-if="ownModels"
-          class="text-xs text-ink-muted"
-        >{{ ownModels }} changed</span>
-      </template>
-      <BaseCard class="mt-2 divide-y divide-theme-700 px-5">
+      <BaseCard class="divide-y divide-theme-700 px-5">
         <div
           v-for="job in jobs"
           :key="job.id"
@@ -285,7 +280,7 @@ const ownModels = computed(() => jobs.value.filter((job) => job.selection?.provi
           </div>
         </div>
       </BaseCard>
-      <p class="mt-3 px-1 text-xs leading-relaxed text-ink-muted">
+      <p class="px-1 text-xs leading-relaxed text-ink-muted">
         Embedding and reranking models are set in
         <RouterLink
           :to="{ name: 'settings', query: { category: 'memory' } }"
@@ -301,6 +296,6 @@ const ownModels = computed(() => jobs.value.filter((job) => job.selection?.provi
           Voice
         </RouterLink>
       </p>
-    </CollapsibleSection>
+    </AdvancedSection>
   </div>
 </template>

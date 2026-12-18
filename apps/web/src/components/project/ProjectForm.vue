@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
+import AdvancedSection from '../shared/AdvancedSection.vue'
 import AgentSelect from '../shared/AgentSelect.vue'
 import FolderBrowseButton from '../shared/FolderBrowseButton.vue'
 import FormField from '../shared/FormField.vue'
@@ -82,7 +83,7 @@ const memoryFolderChoice = computed({
     <FormField
       v-if="props.showInstructions"
       label="Instructions"
-      hint="Added to the system prompt of every chat, sub-agent, and schedule in this project."
+      hint="Every chat, sub-agent and schedule in this project follows these."
     >
       <TextAreaField
         v-model="draft.instructions"
@@ -135,58 +136,67 @@ const memoryFolderChoice = computed({
       </FormField>
     </div>
 
-    <div>
-      <span class="mb-1.5 block text-sm text-ink-secondary">Icon</span>
-      <div
-        class="grid grid-cols-8 gap-1.5 sm:grid-cols-[repeat(16,minmax(0,1fr))]"
-        role="radiogroup"
-        aria-label="Project icon"
-      >
-        <button
-          v-for="icon in PROJECT_ICONS"
-          :key="icon"
-          type="button"
-          role="radio"
-          :aria-checked="(draft.icon || DEFAULT_PROJECT_ICON) === icon"
-          :aria-label="icon.replace('lucide:', '').replace(/-/g, ' ')"
-          :title="icon.replace('lucide:', '').replace(/-/g, ' ')"
-          class="flex aspect-square items-center justify-center rounded-lg border transition-colors"
-          :class="(draft.icon || DEFAULT_PROJECT_ICON) === icon
-            ? 'border-transparent'
-            : 'border-theme-800 text-ink-muted hover:border-theme-600 hover:text-theme-200'"
-          :style="(draft.icon || DEFAULT_PROJECT_ICON) === icon
-            ? { color: draft.color, backgroundColor: `color-mix(in srgb, ${draft.color || 'var(--color-accent-500)'} 20%, transparent)` }
-            : undefined"
-          @click="draft.icon = icon"
-        >
-          <Icon
-            :icon="icon"
-            class="h-4 w-4"
-          />
-        </button>
-      </div>
-    </div>
-
-    <div>
-      <span class="mb-1.5 block text-sm text-ink-secondary">Color</span>
-      <div
-        class="flex flex-wrap gap-2"
-        role="radiogroup"
-        aria-label="Project color"
-      >
-        <button
-          v-for="color in PROJECT_COLORS"
-          :key="color"
-          type="button"
-          role="radio"
-          :aria-checked="draft.color === color"
-          :aria-label="color"
-          class="h-7 w-7 rounded-full ring-offset-2 ring-offset-theme-900 transition"
-          :class="draft.color === color ? 'ring-2 ring-theme-200' : 'hover:scale-110'"
-          :style="{ backgroundColor: color }"
-          @click="draft.color = color"
+    <AdvancedSection label="Icon and color">
+      <template #summary>
+        <Icon
+          :icon="draft.icon || DEFAULT_PROJECT_ICON"
+          class="h-4 w-4"
+          :style="{ color: draft.color || undefined }"
         />
+      </template>
+      <div>
+        <span class="mb-1.5 block text-sm text-ink-secondary">Icon</span>
+        <div
+          class="grid grid-cols-8 gap-1.5 sm:grid-cols-[repeat(16,minmax(0,1fr))]"
+          role="radiogroup"
+          aria-label="Project icon"
+        >
+          <button
+            v-for="icon in PROJECT_ICONS"
+            :key="icon"
+            type="button"
+            role="radio"
+            :aria-checked="(draft.icon || DEFAULT_PROJECT_ICON) === icon"
+            :aria-label="icon.replace('lucide:', '').replace(/-/g, ' ')"
+            :title="icon.replace('lucide:', '').replace(/-/g, ' ')"
+            class="flex aspect-square items-center justify-center rounded-lg border transition-colors"
+            :class="(draft.icon || DEFAULT_PROJECT_ICON) === icon
+              ? 'border-transparent'
+              : 'border-theme-800 text-ink-muted hover:border-theme-600 hover:text-theme-200'"
+            :style="(draft.icon || DEFAULT_PROJECT_ICON) === icon
+              ? { color: draft.color, backgroundColor: `color-mix(in srgb, ${draft.color || 'var(--color-accent-500)'} 20%, transparent)` }
+              : undefined"
+            @click="draft.icon = icon"
+          >
+            <Icon
+              :icon="icon"
+              class="h-4 w-4"
+            />
+          </button>
+        </div>
       </div>
-    </div>
+
+      <div>
+        <span class="mb-1.5 block text-sm text-ink-secondary">Color</span>
+        <div
+          class="flex flex-wrap gap-2"
+          role="radiogroup"
+          aria-label="Project color"
+        >
+          <button
+            v-for="color in PROJECT_COLORS"
+            :key="color"
+            type="button"
+            role="radio"
+            :aria-checked="draft.color === color"
+            :aria-label="color"
+            class="h-7 w-7 rounded-full ring-offset-2 ring-offset-theme-900 transition"
+            :class="draft.color === color ? 'ring-2 ring-theme-200' : 'hover:scale-110'"
+            :style="{ backgroundColor: color }"
+            @click="draft.color = color"
+          />
+        </div>
+      </div>
+    </AdvancedSection>
   </div>
 </template>

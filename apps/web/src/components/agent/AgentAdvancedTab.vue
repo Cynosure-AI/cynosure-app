@@ -6,12 +6,14 @@ import FormField from "../shared/FormField.vue";
 import TextField from "../shared/TextField.vue";
 import ToggleSwitch from "../shared/ToggleSwitch.vue";
 import ProviderModelSelect from "../shared/ProviderModelSelect.vue";
+import ReasoningSlider from "../shared/ReasoningSlider.vue";
 import { useProviderStore } from "../../stores/provider.store";
 
-/** `cyno` edits the default assistant, which has no approval, routing, or context-limit settings. */
+/** `cyno` edits the default assistant, which only has a reasoning level here. */
 const props = defineProps<{ agent: AgentDefinition; cyno?: boolean }>();
 const emit = defineEmits<{
   update: [field: string, value: unknown];
+  updateReasoning: [enabled: boolean, effort: AgentDefinition['reasoningEffort']];
 }>();
 
 const AGENT_ROUTER_PROVIDER = "__agent_provider__";
@@ -31,6 +33,28 @@ const autoRouterLeadingSelections = [
   },
 ];
 
+const REASONING_LEVELS: Array<{
+  value: AgentDefinition['reasoningEffort'] | 'off';
+  label: string;
+  description: string;
+}> = [
+  { value: 'off', label: 'Off', description: 'Disables reasoning when the selected model permits it. Also disables the task planner.' },
+  { value: 'minimal', label: 'Minimal', description: 'Minimal reasoning for the lowest latency and token use.' },
+  { value: 'low', label: 'Low', description: 'Quick reasoning for straightforward tasks.' },
+  { value: 'medium', label: 'Medium', description: 'Balanced reasoning, speed, and token use.' },
+  { value: 'high', label: 'High', description: 'Deep reasoning for complex tasks.' },
+  { value: 'xhigh', label: 'Extra high', description: 'Extra reasoning for especially difficult tasks.' },
+  { value: 'max', label: 'Maximum', description: "The provider's maximum available reasoning effort." },
+];
+const selectedReasoning = computed(() => props.agent.thinkingEnabled === false ? 'off' : props.agent.reasoningEffort || 'medium');
+const selectedReasoningOption = computed(() => REASONING_LEVELS.find(level => level.value === selectedReasoning.value) || REASONING_LEVELS[3]);
+
+function onReasoningChange(value: AgentDefinition['reasoningEffort'] | 'off'): void {
+  const level = REASONING_LEVELS.find(item => item.value === value);
+  if (!level) return;
+  emit('updateReasoning', level.value !== 'off', level.value === 'off' ? props.agent.reasoningEffort || 'medium' : level.value);
+}
+
 onMounted(() => {
   if (providerStore.providers.length === 0) {
     providerStore.loadProviders();
@@ -45,7 +69,7 @@ function onAutoRouterSelection(selection: {
   emit("update", "autoRouterModel", selection.model);
 }
 
-// ── Max Context Tokens local state ──
+// ── Chat length limit: local state ──
 const maxCtxEnabled = computed(
   () =>
     typeof props.agent.maxContextTokens === "number" &&
@@ -97,6 +121,33 @@ function onMaxCtxSliderInput(event: Event) {
 
 <template>
   <div class="space-y-4">
+    <!-- Reasoning -->
+    <div class="bg-theme-800 border border-theme-700 rounded-xl p-5">
+      <div class="flex items-center gap-2 mb-1">
+        <Icon
+          icon="lucide:lightbulb"
+          class="w-4 h-4 text-hue-indigo"
+        />
+        <h3 class="text-sm font-medium text-theme-200">
+          Reasoning level
+        </h3>
+      </div>
+      <p class="text-xs text-ink-muted leading-relaxed">
+        How much the model thinks before it answers. Higher levels help with hard questions, but take longer and cost more.
+      </p>
+      <div class="mt-4 max-w-md">
+        <ReasoningSlider
+          id="agent-reasoning-level"
+          :model-value="selectedReasoning"
+          :levels="REASONING_LEVELS"
+          @update:model-value="onReasoningChange"
+        />
+        <p class="mt-3 min-h-4 text-xs text-ink-muted">
+          {{ selectedReasoningOption.description }}
+        </p>
+      </div>
+    </div>
+
     <!-- Auto-approve tools -->
     <div
       v-if="!cyno"
@@ -110,19 +161,17 @@ function onMaxCtxSliderInput(event: Event) {
               class="w-4 h-4 text-status-warning"
             />
             <h3 class="text-sm font-medium text-theme-200">
-              Auto-Approve All Tools
+              Run all tools without asking
             </h3>
           </div>
           <p class="text-xs text-ink-muted leading-relaxed">
-            When enabled, this agent will execute all tool calls without
-            requiring manual approval. This applies to chat, sub-agent
-            delegations, and scheduled runs. When disabled, tool calls follow
-            per-tool approval settings (HITL gate).
+            Skips tool approval in chats, as a sub-agent and in scheduled runs.
+            When off, the chat's permission mode and Settings → Tool permissions decide.
           </p>
         </div>
         <ToggleSwitch
           :model-value="agent.autoApproveTools"
-          label="Auto-approve all tools"
+          label="Run all tools without asking"
           color="warning"
           class="mt-0.5"
           @update:model-value="emit('update', 'autoApproveTools', $event)"
@@ -141,18 +190,17 @@ function onMaxCtxSliderInput(event: Event) {
           class="w-4 h-4 text-accent-fg"
         />
         <h3 class="text-sm font-medium text-theme-200">
-          Context Routing Model
+          Model for finding tools and memories
         </h3>
       </div>
       <p class="text-xs text-ink-muted leading-relaxed">
-        Override the provider and model used to prepare context for automatic tool discovery
-        and memory retrieval. Those features are enabled independently in the Tools and Memory tabs.
-        By default, uses the helper model from Settings → Models.
+        Picks the tools and memories each message needs. The helper model from Settings → Models
+        does this unless you choose another.
       </p>
 
       <FormField
         class="mt-4"
-        label="Provider / Model"
+        label="Model"
       >
         <ProviderModelSelect
           :provider-id="agent.autoRouterProviderId || AGENT_ROUTER_PROVIDER"
@@ -165,7 +213,7 @@ function onMaxCtxSliderInput(event: Event) {
       </FormField>
     </div>
 
-    <!-- Max Context Tokens -->
+    <!-- Chat length limit -->
     <div
       v-if="!cyno"
       class="bg-theme-800 border border-theme-700 rounded-xl p-5"
@@ -178,14 +226,12 @@ function onMaxCtxSliderInput(event: Event) {
               class="w-4 h-4 text-status-warning"
             />
             <h3 class="text-sm font-medium text-theme-200">
-              Max Context Tokens
+              Limit chat length sent to the model
             </h3>
           </div>
           <p class="text-xs text-ink-muted leading-relaxed">
-            Set a hard cap on the number of tokens sent to the model. When set,
-            the context trimmer will trigger at this limit instead of the
-            model's full context window. Useful to reduce costs and mitigate the
-            "lost in the middle" effect on long conversations.
+            Treats a chat as full at this many tokens, even if the model could read more.
+            This saves cost in long chats.
           </p>
           <div
             v-if="maxCtxEnabled"
@@ -222,12 +268,30 @@ function onMaxCtxSliderInput(event: Event) {
         </div>
         <ToggleSwitch
           :model-value="maxCtxEnabled"
-          label="Limit context window"
+          label="Limit chat length sent to the model"
           color="warning"
           class="mt-0.5"
           @update:model-value="onMaxCtxToggle"
         />
       </div>
+    </div>
+
+    <!-- Internal name -->
+    <div
+      v-if="!cyno"
+      class="bg-theme-800 border border-theme-700 rounded-xl p-5"
+    >
+      <FormField
+        label="Internal name"
+        hint="The short name other agents and channel commands use for this agent. Made from the name if left empty."
+      >
+        <TextField
+          :model-value="agent.internalName"
+          mono
+          placeholder="e.g. web_researcher"
+          @update:model-value="emit('update', 'internalName', String($event ?? ''))"
+        />
+      </FormField>
     </div>
   </div>
 </template>

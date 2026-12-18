@@ -47,7 +47,7 @@ function onKeydown(event: KeyboardEvent): void {
     </p>
 
     <div
-      class="grid grid-cols-2 gap-2"
+      class="grid gap-2 sm:grid-cols-2"
       role="tablist"
       aria-label="Avatar source"
     >

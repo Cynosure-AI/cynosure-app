@@ -71,7 +71,7 @@ const saveError = ref('')
 const validationError = computed(() => {
   if (!agent.value?.name.trim()) return 'Name is required.'
   const limit = agent.value.maxContextTokens
-  if (!isCyno.value && limit != null && (!Number.isSafeInteger(limit) || limit < 2048)) return 'Context limit must be at least 2,048 whole tokens.'
+  if (!isCyno.value && limit != null && (!Number.isSafeInteger(limit) || limit < 2048)) return 'The chat length limit must be a whole number of at least 2,048 tokens.'
   return ''
 })
 const canSave = computed(() => isDirty.value && !validationError.value && !saving.value)
@@ -158,35 +158,35 @@ const sections: AgentSection[] = [
   {
     id: 'general',
     label: 'General',
-    description: 'Edit the agent identity, instructions, model, and core behavior.',
+    description: 'Who this assistant is, how it should work, and which model it uses.',
     icon: 'lucide:settings',
     component: AgentGeneralTab
   },
   {
     id: 'tools',
     label: 'Tools',
-    description: 'Choose which tools this agent can use during conversations.',
+    description: 'What this assistant can do besides answering, such as reading files or searching the web.',
     icon: 'lucide:wrench',
     component: AgentToolsTab
   },
   {
     id: 'memory',
     label: 'Memory',
-    description: 'Control memory folders and retrieval behavior for this agent.',
+    description: 'What this assistant can look up and remember.',
     icon: 'lucide:database',
     component: AgentMemoryTab
   },
   {
     id: 'sub-agents',
     label: 'Sub-Agents',
-    description: 'Configure delegated agents and collaboration behavior.',
+    description: 'Other agents this assistant can hand work to.',
     icon: 'lucide:users',
     component: AgentSubAgentsTab
   },
   {
     id: 'advanced',
     label: 'Advanced',
-    description: 'Tune advanced execution, approval, and automation settings.',
+    description: 'Fine-tuning that most assistants do not need.',
     icon: 'lucide:sliders-horizontal',
     component: AgentAdvancedTab
   }

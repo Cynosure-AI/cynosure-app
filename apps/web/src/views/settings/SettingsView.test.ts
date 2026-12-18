@@ -3,7 +3,10 @@ import { afterEach, expect, test, vi } from 'vitest'
 import SettingsView from './SettingsView.vue'
 import McpSettings from '../../components/settings/McpSettings.vue'
 import ToolSettings from '../../components/settings/ToolSettings.vue'
+import ChatSettings from '../../components/settings/ChatSettings.vue'
 import MemorySettings from '../../components/settings/MemorySettings.vue'
+import RemoteAccessSettings from '../../components/settings/RemoteAccessSettings.vue'
+import SpeechToTextSettings from '../../components/settings/SpeechToTextSettings.vue'
 
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 const mocks = vi.hoisted(() => ({
@@ -108,5 +111,32 @@ test('asks before leaving an edited server for another part of Settings', async 
   mocks.askDiscard.mockResolvedValueOnce(true)
   expect(await leave()).toBe(true)
   expect(mocks.askDiscard).toHaveBeenCalledTimes(2)
+  wrapper.unmount()
+})
+
+test('lists every category once, under a named group', async () => {
+  const wrapper = mountSettings()
+  await flushPromises()
+  const groups = wrapper.findAll('nav [role="group"]').map(group => ({
+    name: wrapper.get(`#${group.attributes('aria-labelledby')}`).text(),
+    items: group.findAll('button').map(button => button.text()),
+  }))
+  expect(groups.map(group => group.name)).toEqual(['Personal', 'AI', 'Tools & connections', 'Access & data'])
+  expect(groups[1].items).toEqual(['Providers', 'Models', 'Memory'])
+  expect(groups.flatMap(group => group.items)).toHaveLength(15)
+  wrapper.unmount()
+})
+
+test.each([
+  ['embedding model', MemorySettings, 'embedding-model'],
+  ['reranker', MemorySettings, 'reranker'],
+  ['context strategy', ChatSettings, 'context-strategy'],
+  ['quantization', SpeechToTextSettings, 'voice-model'],
+  ['funnel', RemoteAccessSettings, 'public-access'],
+])('the technical name "%s" still finds the renamed setting', async (search, component, section) => {
+  route.query = { category: 'general', search }
+  const wrapper = mountSettings()
+  await flushPromises()
+  expect(wrapper.getComponent(component as typeof MemorySettings).props('visibleSections')).toContain(section)
   wrapper.unmount()
 })

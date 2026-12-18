@@ -88,7 +88,6 @@ describe('Dream settings', () => {
   test('has no separate on/off switch and saves a model as soon as it is selected', async () => {
     const wrapper = createDreamSettings()
     await flushPromises()
-    expect(wrapper.text()).toContain('Building Knowledge')
     expect(wrapper.text()).toContain('Dream Mode')
     expect(wrapper.text()).not.toContain('Experimental')
     expect(wrapper.text()).toContain('provider costs')
@@ -154,7 +153,7 @@ describe('Past conversation settings', () => {
   test('loads the saved state and saves as soon as it is toggled', async () => {
     const wrapper = createSettings()
     await flushPromises()
-    expect(wrapper.text()).toContain('Past Conversations')
+    expect(wrapper.text()).toContain('Past conversations')
     expect(wrapper.text()).not.toContain('Dream Mode')
     const toggle = wrapper.get('[role="switch"]')
     expect(toggle.attributes('aria-checked')).toBe('false')
@@ -242,7 +241,7 @@ describe('Embedding model settings', () => {
 
     modelSelect().vm.$emit('change', { providerId: 'provider-2', model: 'embed-local' })
     await flushPromises()
-    await press('Re-Embed All Memories')
+    await press('Prepare all notes again')
     expect(mocks.configureEmbeddings).toHaveBeenCalledExactlyOnceWith({ providerId: 'provider-2', model: 'embed-local', reembed: true })
     expect(modelSelect().props('modelValue')).toBe('embed-local')
     expect(wrapper.text()).toContain('1024 dimensions')

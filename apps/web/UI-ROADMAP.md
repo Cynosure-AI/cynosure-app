@@ -75,3 +75,16 @@ Notes on the colours: `status-*` says how something is doing, `hue-*` tells kind
 Notes on the artwork: each theme's is in `src/assets/themes/artwork/<id>.css`, and palette files hold only values. `THEMING.md` lists the classes artwork may style, and the tests hold it to that list.
 
 Notes on text and targets: the rules are in `THEMING.md`. Text that is read is 12px, badges, counters, chart axes and key caps are 11px, and ESLint rejects anything smaller in class names. Controls are at least 24px to click: `ToggleSwitch`, the `DataTable` headers and `ApprovalModeControl` do this themselves, others use the `hit-area` class. Checked on about 40 screens and states at 1280 and 390px: no control stays below 24px except links within a sentence and, in Blackwall on phones, the last × in the tab below the composer. Most dialogs were not opened in that check. The context ring shows its number without "%", and the usage chart shows as many dates as fit. Still small on purpose: the decorative text in Blackwall's artwork.
+
+## Step 6: Simpler pages
+
+- [x] Settings menu in four groups (was one list of 15 entries)
+- [x] Settings few people need are folded away, and the settings search opens them
+- [x] Names that say what a setting does, not how it is built
+- [x] Agent tools as a choice between automatic and selected (an agent with automatic tools showed "0/25 enabled")
+
+Notes on folding: use `AdvancedSection` for settings most people never need. Pass `changed`, the number of settings inside that differ from the default, so that a folded section does not hide them, and `open` when the settings search asks for something inside. Do not fold anything that has to be set up before a feature works, or an error. There is deliberately no switch between a simple and an expert interface: everybody sees the same pages, and help texts fit for all.
+
+Notes on wording: name a setting after its effect, and put the technical term into `terms` in `SettingsView.vue`, so that a search still finds it. A description is one or two sentences: what it does for the user, then what it costs or sends elsewhere.
+
+Notes on Settings: each entry in `categories` has a `group` from `categoryGroups`.

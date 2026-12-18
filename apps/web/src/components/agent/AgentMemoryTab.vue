@@ -48,33 +48,6 @@ onMounted(() => loadFolders())
 
 <template>
   <div class="space-y-4">
-    <!-- Dreaming eligibility -->
-    <BaseCard class="p-5 bg-dream-card">
-      <div class="flex items-start justify-between gap-4">
-        <div class="flex-1">
-          <div class="flex items-center gap-2 mb-1">
-            <Icon
-              icon="lucide:moon-star"
-              class="w-4 h-4 text-accent-fg"
-            />
-            <h3 class="text-sm font-medium text-theme-200">
-              Dreaming
-            </h3>
-          </div>
-          <p class="text-xs text-ink-muted leading-relaxed">
-            Allow conversations with this agent to be reviewed by Dream Mode after they become inactive. Enabled by default; turn this off to opt out.
-          </p>
-        </div>
-        <ToggleSwitch
-          :model-value="agent.dreamingEnabled !== false"
-          label="Allow Dreaming for this agent"
-          color="accent"
-          class="mt-0.5"
-          @update:model-value="emit('update', 'dreamingEnabled', $event)"
-        />
-      </div>
-    </BaseCard>
-
     <!-- Automatic Memory Retrieval -->
     <BaseCard class="p-5">
       <div class="flex items-start justify-between gap-4">
@@ -85,16 +58,16 @@ onMounted(() => loadFolders())
               class="w-4 h-4 text-accent-fg"
             />
             <h3 class="text-sm font-medium text-theme-200">
-              Automatic memory retrieval
+              Automatic memory
             </h3>
           </div>
           <p class="text-xs text-ink-muted leading-relaxed">
-            Retrieve and inject relevant document snippets before this agent responds. Relationship tools use the same selected-folder scope on demand.
+            Looks up what fits your message before this agent answers. When off, it can still search its folders itself.
           </p>
         </div>
         <ToggleSwitch
           :model-value="agent.autoMemory === true"
-          label="Automatically retrieve memory"
+          label="Automatic memory"
           color="accent"
           class="mt-0.5"
           @update:model-value="emit('update', 'autoMemory', $event)"
@@ -111,7 +84,7 @@ onMounted(() => loadFolders())
             class="w-4 h-4 text-accent-fg"
           />
           <h3 class="text-sm font-medium text-theme-200">
-            Memory Folders
+            Memory folders
           </h3>
         </div>
         <div class="flex items-center gap-2">
@@ -132,7 +105,7 @@ onMounted(() => loadFolders())
         </div>
       </div>
       <p class="text-xs text-ink-muted mb-3">
-        Select memory folders to give this agent access to shared knowledge. A folder always includes its subfolders.
+        What this agent may read. A folder always includes its subfolders.
       </p>
 
       <div
@@ -184,6 +157,33 @@ onMounted(() => loadFolders())
         :loading="spacesLoading"
         @update:model-value="emit('update', 'memoryFolders', $event)"
       />
+    </BaseCard>
+
+    <!-- Dreaming eligibility -->
+    <BaseCard class="p-5 bg-dream-card">
+      <div class="flex items-start justify-between gap-4">
+        <div class="flex-1">
+          <div class="flex items-center gap-2 mb-1">
+            <Icon
+              icon="lucide:moon-star"
+              class="w-4 h-4 text-accent-fg"
+            />
+            <h3 class="text-sm font-medium text-theme-200">
+              Dreaming
+            </h3>
+          </div>
+          <p class="text-xs text-ink-muted leading-relaxed">
+            Dream Mode reviews finished chats with this agent and saves useful facts to memory. It needs a model in Settings → Memory.
+          </p>
+        </div>
+        <ToggleSwitch
+          :model-value="agent.dreamingEnabled !== false"
+          label="Allow Dreaming for this agent"
+          color="accent"
+          class="mt-0.5"
+          @update:model-value="emit('update', 'dreamingEnabled', $event)"
+        />
+      </div>
     </BaseCard>
   </div>
 </template>

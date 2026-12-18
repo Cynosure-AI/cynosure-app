@@ -64,8 +64,8 @@ describe('ChatOptionsMenu', () => {
   test.each([
     { agentId: 'agent-1', field: 'Tools', label: 'Tools' },
     { agentId: null, field: 'Memory', label: 'Memory' },
-    { agentId: null, field: 'Automatic memory', label: 'Automatic memory' },
-    { agentId: null, field: 'Automatic tools', label: 'Automatic tools' },
+    { agentId: null, field: 'Automatic memory', label: 'Memory' },
+    { agentId: null, field: 'Automatic tools', label: 'Tools' },
   ])('colors the $label icon and label when $field differs from the preset', async ({ agentId, field, label }) => {
     chatStore.activeAgentId = agentId
     if (agentId) chatStore.agentOverrideFields = [field]
@@ -95,8 +95,8 @@ describe('ChatOptionsMenu', () => {
     expect(menu.querySelector('input[type="search"]')).toBeNull()
     const labels = (group: string) => [...menu.querySelectorAll(`[role="group"][aria-label="${group}"] button`)]
       .map(button => button.querySelector('.truncate')?.textContent)
-    expect(labels('Attach')).toEqual(['Upload', 'Library', 'Memory'])
-    expect(labels('Chat setup')).toEqual(['Project', 'Tools', 'Memory', 'Sub-agents', 'Automatic tools', 'Automatic memory'])
+    expect(labels('Attach')).toEqual(['Upload', 'Library', 'Memory file'])
+    expect(labels('Chat setup')).toEqual(['Project', 'Tools', 'Memory', 'Sub-agents'])
 
     menu.querySelector<HTMLButtonElement>('[aria-label="Upload files from your device"]')!.click()
     await flushPromises()
@@ -165,12 +165,17 @@ describe('ChatOptionsMenu', () => {
     chatStore.activeProjectId = null
   })
 
-  test('toggles automatic tools without closing the menu', async () => {
+  test('toggles automatic tools on the Tools page without closing the menu', async () => {
     const wrapper = mount(ChatOptionsMenu, {
       attachTo: document.body,
       global: { stubs: { SystemPromptModal: true } },
     })
     await wrapper.get('[aria-label="Add and configure chat options"]').trigger('click')
+    await flushPromises()
+    const tools = () => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Chat setup"] button')]
+      .find(button => button.textContent?.trim().startsWith('Tools'))!
+    expect(document.querySelector('[role="switch"]')).toBeNull()
+    tools().click()
     await flushPromises()
     const toggle = document.querySelector('[aria-label="Automatic tools"]') as HTMLButtonElement
     toggle.click()
@@ -179,7 +184,9 @@ describe('ChatOptionsMenu', () => {
     expect(chatStore.sessionAutoToolRouting).toBe(true)
     expect(toggle.getAttribute('aria-checked')).toBe('true')
     expect(chatStore.markOverridesModified).toHaveBeenCalledOnce()
-    expect(document.querySelector('[aria-label="Chat options"]')).not.toBeNull()
+    ;(document.querySelector('[aria-label="Back to chat options"]') as HTMLButtonElement).click()
+    await flushPromises()
+    expect(tools().textContent).toContain('Automatic')
     wrapper.unmount()
   })
 

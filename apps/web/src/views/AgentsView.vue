@@ -454,7 +454,7 @@ function formatDate(timestamp: number): string {
                   class="mb-2 font-medium"
                   :class="item.autoToolRouting ? 'text-status-success' : 'text-ink-secondary'"
                 >
-                  Automatic tool discovery is {{ item.autoToolRouting ? 'enabled' : 'disabled' }}
+                  {{ item.autoToolRouting ? 'Finds its tools automatically' : 'Only uses selected tools' }}
                 </div>
                 <div v-if="toolNamespaces(item).mcps.length">
                   <div class="mb-1 font-medium text-ink-secondary">

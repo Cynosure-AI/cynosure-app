@@ -10,6 +10,7 @@ import AgentSelect from '../../components/shared/AgentSelect.vue'
 import MultiSelect from '../../components/shared/MultiSelect.vue'
 import type { MultiSelectOption } from '../../components/shared/MultiSelect.vue'
 import ToggleSwitch from '../../components/shared/ToggleSwitch.vue'
+import AdvancedSection from '../../components/shared/AdvancedSection.vue'
 import BaseCard from '../../components/shared/BaseCard.vue'
 import SaveBar from '../../components/shared/SaveBar.vue'
 import { useCynoStore } from '../../stores/cyno.store'
@@ -45,6 +46,8 @@ const dlgAllowedUserIds = ref('')
 const DEFAULT_SESSION_IDLE_HOURS = 4
 const dlgSessionIdleHours = ref<number | ''>(DEFAULT_SESSION_IDLE_HOURS)
 const draftBaseline = ref('')
+const changedOptions = computed(() =>
+  Number(dlgAllowedAgentIds.value.length > 0) + Number(dlgSessionIdleHours.value !== '' && dlgSessionIdleHours.value !== DEFAULT_SESSION_IDLE_HOURS))
 
 const agentOptions = computed<MultiSelectOption[]>(() =>
   allAgents.value.map(a => ({ value: a.id, label: a.name }))
@@ -248,7 +251,7 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
       <PageHeader
         embedded
         :title="channel.name || 'Unnamed channel'"
-        :description="`Agent: ${selectedAgent?.name || channel.agentId || cyno.name}`"
+        :description="`${channelTypeMeta.label} channel, answered by ${selectedAgent?.name || channel.agentId || cyno.name}`"
         :back-to="{ name: 'settings-channels' }"
         back-label="Channels"
       >
@@ -275,7 +278,7 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
               class="w-4 h-4 text-status-info"
             />
             <h3 class="text-sm font-medium text-theme-200">
-              Identity
+              Name and agent
             </h3>
           </div>
           <FormField label="Name">
@@ -297,40 +300,6 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
           </FormField>
         </BaseCard>
 
-        <!-- Platform (read-only) -->
-        <BaseCard class="p-5">
-          <div class="flex items-center gap-2 mb-1">
-            <Icon
-              icon="lucide:plug"
-              class="w-4 h-4 text-hue-violet"
-            />
-            <h3 class="text-sm font-medium text-theme-200">
-              Platform
-            </h3>
-          </div>
-          <p class="text-xs text-ink-muted leading-relaxed mb-4">
-            The messaging platform for this channel. Cannot be changed after creation.
-          </p>
-          <div class="flex flex-wrap gap-2">
-            <button
-              v-for="opt in channelTypeOptions"
-              :key="opt.value"
-              type="button"
-              disabled
-              class="flex items-center gap-2 px-4 py-2.5 rounded-lg border text-sm transition-colors"
-              :class="channel.type === opt.value
-                ? 'border-accent-500 bg-accent-500/10 text-accent-fg'
-                : 'border-theme-700 bg-theme-900 text-ink-muted opacity-40'"
-            >
-              <Icon
-                :icon="opt.icon"
-                class="w-5 h-5"
-              />
-              {{ opt.label }}
-            </button>
-          </div>
-        </BaseCard>
-
         <!-- Credentials -->
         <BaseCard class="p-5 space-y-4">
           <div class="flex items-center gap-2">
@@ -339,7 +308,7 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
               class="w-4 h-4 text-status-warning"
             />
             <h3 class="text-sm font-medium text-theme-200">
-              Credentials
+              Access
             </h3>
           </div>
 
@@ -413,55 +382,6 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
           </template>
         </BaseCard>
 
-        <!-- Allowed Agents -->
-        <BaseCard class="p-5">
-          <div class="flex items-center gap-2 mb-1">
-            <Icon
-              icon="lucide:users"
-              class="w-4 h-4 text-status-success"
-            />
-            <h3 class="text-sm font-medium text-theme-200">
-              Allowed Agents
-            </h3>
-          </div>
-          <p class="text-xs text-ink-muted leading-relaxed mb-4">
-            Restrict which agents users can switch to via commands. Leave empty to allow all agents.
-          </p>
-          <MultiSelect
-            v-model="dlgAllowedAgentIds"
-            :options="agentOptions"
-            placeholder="All agents"
-            aria-label="Allowed agents"
-          />
-        </BaseCard>
-
-        <!-- Conversations -->
-        <BaseCard class="p-5">
-          <div class="flex items-center gap-2 mb-1">
-            <Icon
-              icon="lucide:message-square-dashed"
-              class="w-4 h-4 text-accent-fg"
-            />
-            <h3 class="text-sm font-medium text-theme-200">
-              Conversations
-            </h3>
-          </div>
-          <p class="text-xs text-ink-muted leading-relaxed mb-4">
-            A chat ends on its own after this many hours without a message from you, so old topics don't carry into new ones.
-            Reply to an earlier message to pick that conversation back up. Set 0 to keep chats until <span class="font-mono text-ink-secondary">/new</span>.
-          </p>
-          <FormField label="Start a new chat after (hours idle)">
-            <TextField
-              v-model.number="dlgSessionIdleHours"
-              type="number"
-              min="0"
-              step="0.5"
-              inputmode="decimal"
-              class="w-32"
-            />
-          </FormField>
-        </BaseCard>
-
         <!-- Status & Connection -->
         <BaseCard class="p-5">
           <div class="flex items-center gap-2 mb-1">
@@ -481,7 +401,7 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
             <div class="flex items-start justify-between gap-4">
               <div class="min-w-0">
                 <p class="text-sm font-medium text-theme-200">
-                  Enabled / State
+                  Enabled
                 </p>
                 <p class="text-xs text-ink-muted">
                   Start listening for messages on this channel.
@@ -559,6 +479,37 @@ watch(isDirty, (dirty) => emit('dirty-change', dirty), { immediate: true })
             {{ channel.status.error }}
           </div>
         </BaseCard>
+
+        <AdvancedSection
+          label="More options"
+          :changed="changedOptions"
+        >
+          <BaseCard class="space-y-5 p-5">
+            <FormField
+              label="Agents you can switch to"
+              hint="Choose which agents can be picked with a command in the chat. Leave empty to allow all."
+            >
+              <MultiSelect
+                v-model="dlgAllowedAgentIds"
+                :options="agentOptions"
+                placeholder="All agents"
+              />
+            </FormField>
+            <FormField label="Start a new chat after (hours without a message)">
+              <template #hint>
+                Keeps old topics out of new chats. Reply to an earlier message to continue that chat. Set 0 to keep chats until you send <span class="font-mono text-ink-secondary">/new</span>.
+              </template>
+              <TextField
+                v-model.number="dlgSessionIdleHours"
+                type="number"
+                min="0"
+                step="0.5"
+                inputmode="decimal"
+                class="w-32"
+              />
+            </FormField>
+          </BaseCard>
+        </AdvancedSection>
       </div>
 
       <SaveBar

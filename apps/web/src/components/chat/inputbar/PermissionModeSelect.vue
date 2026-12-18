@@ -14,15 +14,23 @@ const modeColors: Record<PermissionMode, string> = {
   full: 'text-status-danger',
 }
 
-/** An agent with "Auto-approve all tools" never asks, whatever the chat says. Only Read Only still applies. */
+/** An agent with "Run all tools without asking" never asks, whatever the chat says. Only Read Only still applies. */
 const agentApprovesAll = computed(() =>
   Boolean(chatStore.activeAgentId && agentDefs.get(chatStore.activeAgentId)?.autoApproveTools))
 const effectiveMode = computed<PermissionMode>(() =>
   agentApprovesAll.value && chatStore.permissionMode !== 'read-only' ? 'full' : chatStore.permissionMode)
 
+/** Shown under each mode, so the choice does not need the tooltip. */
+const summaries: Record<string, string> = {
+  'read-only': 'Can look things up, but changes nothing',
+  ask: 'Asks you before every change',
+  auto: 'Edits files, asks when something is risky',
+  full: 'Runs everything without asking',
+}
+
 const groups = computed(() => {
   const overridden = agentApprovesAll.value
-  const overriddenTooltip = 'This agent auto-approves all tools. Turn that off in its Advanced settings to use this mode.'
+  const overriddenTooltip = 'This agent runs all tools without asking. Turn that off under Advanced in the agent to use this mode.'
   return [{
     label: 'Permissions',
     hint: overridden ? 'Set by agent' : undefined,
@@ -30,7 +38,7 @@ const groups = computed(() => {
       { value: 'read-only', label: 'Read Only', iconName: 'lucide:eye', iconClass: modeColors['read-only'], tooltip: 'Only reads: read-only tools and commands, and project planning.' },
       { value: 'ask', label: 'Ask', iconName: 'lucide:hand', iconClass: modeColors.ask, disabled: overridden, tooltip: overridden ? overriddenTooltip : 'Reads freely and asks before every change, except with tools you set to Allow.' },
       { value: 'auto', label: 'Auto', iconName: 'lucide:shield-check', iconClass: modeColors.auto, disabled: overridden, tooltip: overridden ? overriddenTooltip : 'Edits files freely. A model reviews commands, deletions and external actions, and asks you when in doubt.' },
-      { value: 'full', label: 'Full Access', iconName: 'lucide:zap', iconClass: modeColors.full, tooltip: overridden ? 'This agent auto-approves all tools.' : 'Runs every tool in this chat without asking.' },
+      { value: 'full', label: 'Full Access', iconName: 'lucide:zap', iconClass: modeColors.full, tooltip: overridden ? 'This agent runs all tools without asking.' : 'Runs every tool in this chat without asking.' },
     ],
   }]
 })
@@ -52,9 +60,20 @@ function setPermissionMode(value: string): void {
     bare
     mobile-icon-only
     placement="above"
-    panel-class="w-48"
+    panel-class="w-80"
+    :row-height="48"
     size="sm"
     class="shrink-0"
     @update:model-value="setPermissionMode"
-  />
+  >
+    <template #option="{ option }">
+      <span class="min-w-0 flex-1 leading-tight">
+        <span class="block truncate">{{ option.label }}</span>
+        <span
+          class="mt-0.5 block truncate text-xs"
+          :class="option.disabled ? 'text-ink-faint' : 'text-ink-muted'"
+        >{{ summaries[option.value] }}</span>
+      </span>
+    </template>
+  </SelectField>
 </template>

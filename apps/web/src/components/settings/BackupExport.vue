@@ -21,7 +21,7 @@ const summaryLoading = ref(true)
 const summary = ref<Record<string, { count: number; details?: Record<string, number> }>>({})
 
 const moduleLabels: Record<string, { label: string; icon: string; description: string }> = {
-  agents: { label: 'Agents', icon: 'lucide:bot', description: 'Agent definitions, system prompts, and configuration files' },
+  agents: { label: 'Agents', icon: 'lucide:bot', description: 'Your agents with their instructions and settings' },
   providers: { label: 'LLM Providers', icon: 'lucide:cpu', description: 'Provider configs and API keys' },
   mcp: { label: 'MCP Servers', icon: 'lucide:plug', description: 'MCP server configurations and connection settings' },
   settings: { label: 'Settings', icon: 'lucide:sliders-horizontal', description: 'Tool approvals, schedules, and app settings' },

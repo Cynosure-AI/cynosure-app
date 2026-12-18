@@ -27,8 +27,11 @@ import { useDialog } from '../../composables/useDialog'
 
 type SettingsCategoryId = 'providers' | 'models' | 'mcp' | 'tools' | 'memory' | 'chat' | 'speech-to-text' | 'channels' | 'general' | 'appearance' | 'file-access' | 'remote-access' | 'desktop-application' | 'backup' | 'reset-data' | 'about'
 
+type SettingsGroupId = 'personal' | 'ai' | 'connections' | 'system'
+
 interface SettingsCategory {
   id: SettingsCategoryId
+  group: SettingsGroupId
   label: string
   description: string
   icon: string
@@ -62,58 +65,81 @@ const dirtySources = ref<Record<string, boolean>>({})
 const hasUnsavedChanges = computed(() => Object.values(dirtySources.value).some(Boolean))
 const isElectronBuild = Boolean((window as unknown as { electron?: unknown }).electron)
 
+const categoryGroups: { id: SettingsGroupId; label: string }[] = [
+  { id: 'personal', label: 'Personal' },
+  { id: 'ai', label: 'AI' },
+  { id: 'connections', label: 'Tools & connections' },
+  { id: 'system', label: 'Access & data' },
+]
+
 const categories: SettingsCategory[] = [
   {
     id: 'general',
+    group: 'personal',
     label: 'General',
-    description: 'Manage your profile and setup guide access.',
+    description: 'Your name, picture and the instructions Cyno follows.',
     icon: 'lucide:sliders-horizontal',
     component: GeneralSettings
   },
   {
     id: 'appearance',
+    group: 'personal',
     label: 'Appearance',
-    description: 'Choose your theme and how chat messages are displayed.',
+    description: 'Choose your theme and how chat messages look.',
     icon: 'lucide:palette',
     component: AppearanceSettings
   },
   {
     id: 'chat',
+    group: 'personal',
     label: 'Chat',
-    description: 'Control generated titles, quick responses, and context handling for conversations.',
+    description: 'Chat titles, suggested replies, and what happens when a chat gets too long.',
     icon: 'lucide:message-square',
     component: ChatSettings
   },
   {
-    id: 'memory',
-    label: 'Memory',
-    description: 'Tune embeddings, reranking, and vector storage.',
-    icon: 'lucide:database',
-    component: MemorySettings
-  },
-  {
     id: 'speech-to-text',
+    group: 'personal',
     label: 'Voice',
-    description: 'Manage voice input, Whisper model downloads, language, quantization, and microphone selection.',
+    description: 'Speak your messages instead of typing them.',
     icon: 'lucide:mic',
     component: SpeechToTextSettings
   },
+  ...(isElectronBuild ? [{
+    id: 'desktop-application' as const,
+    group: 'personal' as const,
+    label: 'Desktop Application',
+    description: 'Start with your computer and open a chat with a shortcut.',
+    icon: 'lucide:monitor-cog',
+    component: DesktopSettings
+  }] : []),
   {
     id: 'providers',
+    group: 'ai',
     label: 'Providers',
-    description: 'Configure AI providers, API keys, base URLs, default models, and connection tests.',
+    description: 'Connect the AI services and local models you want to use.',
     icon: 'lucide:cpu',
     component: ProviderSettings
   },
   {
     id: 'models',
+    group: 'ai',
     label: 'Models',
-    description: 'See and choose which model does which job beside your chats.',
+    description: 'Choose which model does the small jobs around your chats.',
     icon: 'lucide:sparkles',
     component: ModelSettings
   },
   {
+    id: 'memory',
+    group: 'ai',
+    label: 'Memory',
+    description: 'What Cynosure remembers, and how it finds it again.',
+    icon: 'lucide:database',
+    component: MemorySettings
+  },
+  {
     id: 'mcp',
+    group: 'connections',
     label: 'MCP Servers',
     description: 'Connect apps and services that give your agents extra tools.',
     icon: 'lucide:plug',
@@ -122,21 +148,24 @@ const categories: SettingsCategory[] = [
   },
   {
     id: 'tools',
-    label: 'Tools',
-    description: 'Choose which tools agents may use without asking you.',
+    group: 'connections',
+    label: 'Tool permissions',
+    description: 'Choose which tools may run without asking you.',
     icon: 'lucide:shield-check',
     component: ToolSettings,
     fullPage: true
   },
   {
     id: 'channels',
+    group: 'connections',
     label: 'Channels',
-    description: 'Connect Telegram, Discord, and Slack so agents can respond from messaging platforms.',
+    description: 'Chat with your agents from Telegram, Discord or Slack.',
     icon: 'lucide:radio',
     component: ChannelsView
   },
   {
     id: 'file-access',
+    group: 'system',
     label: 'File Access',
     description: 'Choose which local folders AI file tools may access.',
     icon: 'lucide:folder-lock',
@@ -144,6 +173,7 @@ const categories: SettingsCategory[] = [
   },
   {
     id: 'remote-access',
+    group: 'system',
     label: 'Remote Access',
     description: 'Use Cynosure from your phone or another computer.',
     icon: 'lucide:monitor-smartphone',
@@ -151,32 +181,28 @@ const categories: SettingsCategory[] = [
   },
   {
     id: 'backup',
+    group: 'system',
     label: 'Backup & Restore',
-    description: 'See the storage used, export your configuration as a zip file or restore from a previous backup.',
+    description: 'See the storage used, save a backup file, or restore one.',
     icon: 'lucide:archive',
     component: BackupSettings
   },
   {
     id: 'reset-data',
+    group: 'system',
     label: 'Reset Data',
-    description: 'Clear selected data areas, derived indexes, or the whole local workspace.',
+    description: 'Delete selected data, or start over completely.',
     icon: 'lucide:trash-2',
     component: ResetDataSettings
   },
   {
     id: 'about',
+    group: 'system',
     label: 'About',
-    description: 'View the installed Cynosure version and manage desktop app updates.',
+    description: 'See your version and check for updates.',
     icon: 'lucide:info',
     component: AboutSettings
-  },
-  ...(isElectronBuild ? [{
-    id: 'desktop-application' as const,
-    label: 'Desktop Application',
-    description: 'Configure Electron desktop integration, shortcuts, and background behavior.',
-    icon: 'lucide:monitor-cog',
-    component: DesktopSettings
-  }] : [])
+  }
 ]
 
 const sections: SettingsSection[] = [
@@ -198,8 +224,15 @@ const sections: SettingsSection[] = [
     id: 'login-password',
     categoryId: 'remote-access',
     label: 'Login Password',
-    description: 'Ask for a password before anyone can use Cynosure, and what public access needs.',
-    terms: ['login', 'password', 'sign in', 'sign out', 'log out', 'lock', 'security', 'protect', 'master password', 'funnel', 'public', 'internet']
+    description: 'Ask for a password before anyone can use Cynosure.',
+    terms: ['login', 'password', 'sign in', 'sign out', 'log out', 'lock', 'security', 'protect', 'master password']
+  },
+  {
+    id: 'public-access',
+    categoryId: 'remote-access',
+    label: 'Public Access',
+    description: 'Open Cynosure in any browser, also without Tailscale.',
+    terms: ['funnel', 'public', 'internet', 'public address']
   },
   {
     id: 'remote-alternatives',
@@ -255,7 +288,7 @@ const sections: SettingsSection[] = [
     categoryId: 'tools',
     label: 'Tool approval',
     description: 'Set for each tool whether it is allowed, asks first, or follows its default.',
-    terms: ['tools', 'tool policy', 'approval', 'approvals', 'approve', 'allow', 'ask', 'permissions', 'auto approve', 'built-in tools']
+    terms: ['tool permissions', 'tools', 'tool policy', 'approval', 'approvals', 'approve', 'allow', 'ask', 'permissions', 'auto approve', 'built-in tools']
   },
   {
     id: 'helper-model',
@@ -274,51 +307,51 @@ const sections: SettingsSection[] = [
   {
     id: 'embedding-model',
     categoryId: 'memory',
-    label: 'Embedding Model',
-    description: 'Select the model used for vector embeddings.',
-    terms: ['embedding', 'embeddings', 'embedding model', 'embedding provider', 'dimensions', 'detect dimensions', 'vector', 'mxbai', 're embed', 'drop vectors']
+    label: 'Memory Search',
+    description: 'Choose the model that makes your notes searchable.',
+    terms: ['memory search', 'semantic search', 'embedding', 'embeddings', 'embedding model', 'embedding provider', 'dimensions', 'detect dimensions', 'vector', 'mxbai', 're embed', 'drop vectors']
   },
   {
     id: 'reranker',
     categoryId: 'memory',
-    label: 'Retrieval Reranker',
-    description: 'Configure OpenRouter reranking for memory retrieval candidates.',
+    label: 'Improve Memory Search Results',
+    description: 'Let a ranking model sort what memory search finds.',
     terms: ['reranker', 'reranking', 'retrieval', 'cohere', 'openrouter', 'rank', 'relevance']
   },
   {
     id: 'generated-titles',
     categoryId: 'chat',
     label: 'Generate Chat Titles',
-    description: 'Generate a descriptive title as a pre-response action on the first turn.',
+    description: 'Name a new chat after your first message.',
     terms: ['generate chat titles', 'titles', 'chat titles', 'conversation titles', 'pre-response action']
   },
   {
     id: 'quick-responses',
     categoryId: 'chat',
     label: 'Quick Responses',
-    description: 'Suggest relevant follow-up messages after each assistant turn.',
+    description: 'Suggest replies you can send next.',
     terms: ['quick responses', 'suggestions', 'follow-up', 'follow up', 'post-turn action', 'experimental']
   },
   {
     id: 'dream-mode',
     categoryId: 'memory',
     label: 'Dream Mode',
-    description: 'Choose the model that reviews conversations in the background to learn and update memory.',
+    description: 'Choose the model that learns from your chats in the background.',
     terms: ['dream', 'dreaming', 'background', 'learn', 'remember', 'conversations']
   },
   {
     id: 'conversation-search',
     categoryId: 'memory',
     label: 'Past Conversations',
-    description: 'Let models search and read your earlier conversations.',
+    description: 'Let the assistant search and read your earlier chats.',
     terms: ['past conversations', 'chat history', 'history', 'search chats', 'previous chats', 'reference', 'recall']
   },
   {
     id: 'context-strategy',
     categoryId: 'chat',
-    label: 'Context Strategy',
-    description: 'Manage conversation history when it exceeds the context window.',
-    terms: ['context strategy', 'context window', 'sliding window', 'truncate middle', 'compact', 'summarize', 'summarization', 'no trimming', 'conversation history']
+    label: 'When a Chat Gets Too Long',
+    description: 'Choose what happens to older messages the model can no longer read.',
+    terms: ['long chats', 'chat length', 'context strategy', 'context window', 'sliding window', 'truncate middle', 'compact', 'summarize', 'summarization', 'no trimming', 'conversation history']
   },
   {
     id: 'enable-voice',
@@ -330,22 +363,22 @@ const sections: SettingsSection[] = [
   {
     id: 'transcription-engine',
     categoryId: 'speech-to-text',
-    label: 'Transcription Engine',
-    description: 'Choose local Whisper or a remote transcription model for voice input.',
-    terms: ['transcription engine', 'remote transcription', 'local whisper', 'speech to text provider', 'voice provider', 'stt model']
+    label: 'Speech Recognition',
+    description: 'Choose whether speech is recognized on this device or by a provider.',
+    terms: ['speech recognition', 'whisper', 'privacy', 'transcription engine', 'remote transcription', 'local whisper', 'speech to text provider', 'voice provider', 'stt model']
   },
   {
     id: 'voice-model',
     categoryId: 'speech-to-text',
-    label: 'Model & Quantization',
-    description: 'Choose the Whisper model and quantization used for transcription.',
+    label: 'Whisper Model',
+    description: 'Choose the size and precision of the model on this device.',
     terms: ['whisper', 'model', 'quantization', 'q4', 'q8', 'fp16', 'fp32', 'tiny', 'base', 'small', 'large', 'transcription']
   },
   {
     id: 'voice-language',
     categoryId: 'speech-to-text',
     label: 'Language',
-    description: 'Language used for speech recognition.',
+    description: 'The language you speak.',
     terms: ['language', 'speech recognition language', 'english', 'german', 'french', 'spanish', 'automatic language']
   },
   {
@@ -358,16 +391,9 @@ const sections: SettingsSection[] = [
   {
     id: 'download-cache',
     categoryId: 'speech-to-text',
-    label: 'Download & Cache',
-    description: 'Download the Whisper model and manage cached models.',
+    label: 'Voice Model Download',
+    description: 'Download the model for this device, or delete downloaded ones.',
     terms: ['download', 'cache', 'clear cache', 'cached models', 'hugging face', 'transformers', 'model ready']
-  },
-  {
-    id: 'voice-help',
-    categoryId: 'speech-to-text',
-    label: 'How it works',
-    description: 'Learn how local Whisper transcription works.',
-    terms: ['how it works', 'local', 'browser', 'web worker', 'webassembly', 'privacy', 'audio data']
   },
   {
     id: 'channel-management',
@@ -731,9 +757,6 @@ function scoreSection(section: SettingsSection, query: string): number {
                   <h1 class="text-2xl font-bold text-theme-100">
                     Settings
                   </h1>
-                  <p class="mt-1 text-sm leading-relaxed text-ink-muted">
-                    Configure Cynosure, AI behavior, and your workspace.
-                  </p>
                 </div>
                 <IconButton
                   icon="lucide:x"
@@ -745,18 +768,27 @@ function scoreSection(section: SettingsSection, query: string): number {
                 />
               </div>
             </header>
-            <nav class="space-y-1 p-4">
-              <template
-                v-for="category in categories"
-                :key="category.id"
+            <nav
+              class="space-y-4 px-4 pb-4"
+              aria-label="Settings sections"
+            >
+              <div
+                v-for="group in categoryGroups"
+                :key="group.id"
+                class="space-y-0.5"
+                role="group"
+                :aria-labelledby="`settings-group-${group.id}`"
               >
-                <div
-                  v-if="category.id === 'desktop-application'"
-                  class="my-3 border-t border-theme-800"
-                  aria-hidden="true"
-                />
+                <p
+                  :id="`settings-group-${group.id}`"
+                  class="px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-ink-muted"
+                >
+                  {{ group.label }}
+                </p>
                 <button
-                  class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-all"
+                  v-for="category in categories.filter((item) => item.group === group.id)"
+                  :key="category.id"
+                  class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-all"
                   :class="categoryButtonClass(category.id)"
                   @click="selectCategory(category.id)"
                 >
@@ -778,7 +810,7 @@ function scoreSection(section: SettingsSection, query: string): number {
                     />
                   </span>
                 </button>
-              </template>
+              </div>
             </nav>
           </template>
 

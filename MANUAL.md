@@ -130,17 +130,17 @@ The router provides these main destinations. Navigation presentation can vary wi
 | Schedules, `/schedules` | Recurring and one-off schedules, and waits |
 | Activity, `/activity` | Active work and histories including chat, cron, memory, and Dream |
 | Usage, `/usage` | Usage reporting |
-| Settings, `/settings` | Profile, appearance, providers, models, MCP servers, tools, memory, chat, voice, channels, file access, backup, reset, and About |
+| Settings, `/settings` | Four groups: **Personal** (General, Appearance, Chat, Voice), **AI** (Providers, Models, Memory), **Tools & connections** (MCP Servers, Tool permissions, Channels) and **Access & data** (File Access, Remote Access, Backup, Reset, About) |
 | Settings → MCP Servers, `/settings/mcp` | MCP server configuration and discovery |
 | Settings → Models | Which model does each job beside the replies, see [15.6](#156-which-model-does-what) |
-| Settings → Tools, `/settings/tools` | Per-tool approval behavior |
+| Settings → Tool permissions, `/settings/tools` | Which tools may run without asking |
 | Settings → Remote Access | Use Cynosure from other devices, see [19.2](#192-environment-and-cli) |
 
 **Selecting several items.** Schedules, Agents, Memory, the Library and project tasks have a checkbox on every item. Shift-click another checkbox to select everything in between. A bar shows what you can do with the selection; Escape or **×** clears it. For chats in the sidebar, choose **Select** in a chat's menu, or Ctrl-click (Cmd on a Mac) a chat; then pin, move or delete them together. Pinned chats are skipped when deleting. In the Library, generated files can be downloaded together and artifacts deleted together.
 
-Settings supports search. Most settings save as soon as you change them. Forms such as agents, schedules, channels, MCP servers, project settings and Memory documents show a bar with **Save** and **Discard** once something changed. Ctrl+S (Cmd+S on a Mac) saves too, and leaving with unsaved changes asks first.
+Settings most people never need are folded away under **Advanced** or a similar heading, which shows how many of them you changed. Settings supports search: it also finds folded settings, and opens them. Most settings save as soon as you change them. Forms such as agents, schedules, channels, MCP servers, project settings and Memory documents show a bar with **Save** and **Discard** once something changed. Ctrl+S (Cmd+S on a Mac) saves too, and leaving with unsaved changes asks first.
 
-`/cron` links open Schedules. `/artifacts`, `/library/generated`, `/artifacts/generated` and `/artifacts/uploads` open the matching Library tab. `/tools-policy` opens Settings → Tools. Former relationship and visual-graph memory URLs redirect to documents; those graph views are no longer current features.
+`/cron` links open Schedules. `/artifacts`, `/library/generated`, `/artifacts/generated` and `/artifacts/uploads` open the matching Library tab. `/tools-policy` opens Settings → Tool permissions. Former relationship and visual-graph memory URLs redirect to documents; those graph views are no longer current features.
 
 Source: [web router](../apps/web/src/router/index.ts), [settings view](../apps/web/src/views/settings/SettingsView.vue), and the views in the [source inventory](#25-verification-notes-and-source-inventory).
 
@@ -156,11 +156,11 @@ Use a chat for an ongoing question or task. Start a new one when earlier exchang
 
 Open Cyno's entry in Agents, or `/agents/cyno`, to edit the default assistant using the agent editor. Its profile is stored in the server's settings table and survives a browser storage reset.
 
-The profile includes name and icon, system prompt, provider/model, selected tools, memory folders, assigned sub-agents, thinking/reasoning choices, automatic tool routing, automatic memory, and Dream eligibility.
+The profile includes name and icon, instructions (the system prompt), provider/model, selected tools, memory folders, assigned sub-agents, thinking/reasoning choices, automatic tool routing, automatic memory, and Dream eligibility.
 
 Factory values enable thinking, automatic tools, automatic memory, and Dream eligibility, with reasoning effort `medium`. Provider/model are initially unset. Unset memory resolves to the root **All Memory** selection. Unset tools resolve to MCP management and the five scheduling tools; automatic routing can discover other available capabilities.
 
-Cyno's Advanced editor does not expose the specialist agent's blanket tool approval, routing-model override, or maximum-context controls.
+Cyno's **Advanced** tab has only the reasoning level. The blanket tool approval, the model for finding tools and memories, the chat length limit and the internal name exist only for other agents.
 
 ### 4.3 Chat settings and reusable settings
 
@@ -172,7 +172,7 @@ The snapshot covers execution choices; it is not a frozen copy of every workspac
 
 ### 4.4 Composer commands
 
-The **+** button has two parts. **Attach** adds files from your device, the Library, Memory, or the folder of the chat's project. **Chat setup** chooses the project, tools, memory, sub-agents, and automatic tools and memory for this chat. Whatever differs from the agent's defaults is shown as a chip below the composer, next to the project: click a chip to change it, or its **×** to return to the default. Changes apply from the next message.
+The **+** button has two parts. **Attach** adds files from your device, the Library, Memory, or the folder of the chat's project. **Chat setup** chooses the project, tools, memory and sub-agents for this chat; **Automatic tools** and **Automatic memory** are switches at the top of the Tools and Memory pages. Whatever differs from the agent's defaults is shown as a chip below the composer, next to the project: click a chip to change it, or its **×** to return to the default. Changes apply from the next message.
 
 Type `/` in the web composer to discover commands and arguments.
 
@@ -193,7 +193,7 @@ Type `/` in the web composer to discover commands and arguments.
 | `/memory` (`/memories`) | Change memory folder selection |
 | `/agent` (`/subagent`) | Toggle a sub-agent assignment for the session |
 | `/project` | Associate the chat with a project or leave it |
-| `/system` (`/prompt`) | Edit the session system prompt |
+| `/system` (`/prompt`) | Edit the instructions for this chat (its system prompt) |
 | `/reset` | Reset supported session settings |
 | `/settings` | Open settings |
 
@@ -220,16 +220,16 @@ Create an agent in Agents, then open its detail editor. Its sections are **Gener
 | Configuration | Why it matters |
 | --- | --- |
 | Name, description, category, icon | Identify the role in lists and chats |
-| Internal name | Role name used for sub-agent selection and channel commands |
-| System prompt | Standing instructions and constraints |
+| Internal name (Advanced) | Role name used for sub-agent selection and channel commands |
+| Instructions | What the agent should do and how; sent as its system prompt |
 | Provider and model | Model used unless a run overrides it |
-| Thinking and reasoning effort | Passed through the provider adapter where supported |
-| Tools and automatic routing | Pin tools or let routing select relevant capabilities |
+| Reasoning level (Advanced) | Thinking and its effort; passed through the provider adapter where supported |
+| Tools | **Automatic (recommended)** finds fitting tools for each message, and **Always include certain tools** pins some; **Only tools I choose** limits the agent to your selection |
 | Memory folders and automatic memory | Available knowledge and automatic retrieval behavior |
 | Sub-agents | Other agents this one may delegate to |
-| Auto-Approve All Tools | Bypass the normal per-tool HITL gate for this agent's execution |
-| Context Routing Model | Model that plans tools and memory for this agent; the [helper model](#156-which-model-does-what) by default |
-| Max Context Tokens | Cap effective context in the app chat path |
+| Run all tools without asking (Advanced) | Skip the approvals in [9.2](#92-human-in-the-loop-hitl) for this agent |
+| Model for finding tools and memories (Advanced) | Model that plans tools and memory for this agent; the [helper model](#156-which-model-does-what) by default |
+| Limit chat length sent to the model (Advanced) | Cap effective context in the app chat path, in tokens |
 | Dream eligibility | Permit background review when Dream is globally configured |
 
 Save the definition before starting a new chat from it. The list supports duplication, favorites, and deletion.
@@ -246,11 +246,11 @@ Selected tools are stored as stable registry keys, not ambiguous bare names. Mis
 
 An agent with no assigned memory folders has an explicit empty memory scope. Automatic memory does not create access to an unassigned folder.
 
-With automatic tools enabled, a small manual selection pins tools and does not necessarily restrict discovery to them. For a static selection, disable automatic routing. More than **50** manually selected tools activates routing within that selected catalog to limit prompt size.
+With **Automatic**, selected tools are always included and the agent still discovers others. For a fixed selection, choose **Only tools I choose**. More than **50** manually selected tools activates routing within that selected catalog to limit prompt size.
 
 Blanket agent auto-approval is distinct from chat permission mode, global per-tool policy, and native file-folder authorization. See [permissions](#9-permissions-and-approvals).
 
-Implementation caveat: run settings carry an agent context cap, but the cron trigger runner does not pass a context window into its executor. Do not assume the app chat's Max Context Tokens behavior applies identically to scheduled runs.
+Implementation caveat: run settings carry an agent context cap, but the cron trigger runner does not pass a context window into its executor. Do not assume the chat length limit of the app chat applies identically to scheduled runs.
 
 Sources: [agent store](../apps/server/src/core/agents/agent-store.ts), [editor](../apps/web/src/views/AgentDetailView.vue), [advanced controls](../apps/web/src/components/agent/AgentAdvancedTab.vue), [planner](../apps/server/src/core/agent/pre-execution/execution-planner.ts), [trigger runner](../apps/server/src/core/triggers/trigger-runner.ts).
 
@@ -327,7 +327,7 @@ flowchart LR
 
 ### 7.2 Configure retrieval and choose scope
 
-1. Open **Settings → Memory** and configure an embedding provider/model.
+1. Open **Settings → Memory** and choose a model for **Memory search** (an embedding model).
 2. Create folders and import or write notes in Memory.
 3. Wait for indexing and inspect reported failures.
 4. Select relevant folders in the agent or chat.
@@ -335,7 +335,7 @@ flowchart LR
 
 A parent selection includes registered descendants. The root selection is **All Memory**, while uncategorized files live at the memory root. A folder can be made **opt-in**, excluding it from All Memory; explicit selection of it or an applicable non-root parent grants it normally.
 
-Memory settings separately configure embeddings, reranking, and Dream. When reranking is off, the **Memory selection** model from **Settings → Models** picks the memories. Without one, the model that planned the turn's context does: the agent's Context Routing Model, the helper model, or the chat's model. Choosing another embedding model probes its dimensions and can offer **Re-Embed All Memories** or **Drop & Save**. Re-embedding stages and verifies a replacement index before activation; dropping removes derived vectors, not the canonical source files, which can be reindexed.
+Memory settings separately configure memory search (embeddings), past conversations and Dream, and under **Advanced** the reranker, named **Improve memory search results**. When it is off, the **Memory selection** model from **Settings → Models** picks the memories. Without one, the model that planned the turn's context does: the agent's own model for finding tools and memories, the helper model, or the chat's model. **Change model** picks another embedding model, probes its dimensions and can offer **Prepare all notes again** (re-embed) or **Change without preparing** (drop the vectors). Re-embedding stages and verifies a replacement index before activation; dropping removes derived vectors, not the canonical source files, which can be reindexed.
 
 An explicit empty folder selection suppresses turn-time automatic retrieval and runtime memory tools, including automatic addition of project memory. Turning off automatic memory alone is different: selected folders can still make runtime memory tools available.
 
@@ -487,9 +487,9 @@ The review uses the **Automatic review** model from **Settings → Models**, whi
 
 Each shell command comes with a one-sentence purpose written by the assistant. It labels the command in the activity list and the approval. It is a claim, which the automatic review checks against the command.
 
-Tool Policy offers **Allow**, **Ask**, and **Default**. Session approvals are persisted against the conversation and survive page reload; “session” does not mean only the current browser tab.
+**Settings → Tool permissions** offers **Allow**, **Ask**, and **Default**. Session approvals are persisted against the conversation and survive page reload; “session” does not mean only the current browser tab.
 
-An agent's **Auto-Approve All Tools** skips approvals and the automatic review. The permission selector then shows Full Access, set by the agent. Read Only still applies.
+An agent's **Run all tools without asking** skips approvals and the automatic review. The permission selector then shows Full Access, set by the agent. Read Only still applies.
 
 ### 9.3 Folder permission is separate
 
@@ -592,7 +592,7 @@ Channels expose shared agent planning/execution through Telegram, Discord, and S
 | Discord | Bot token and at least one allowed user ID; guild/message/content/direct-message gateway intents. Empty allowed-user lists lock access. Platform access must permit those messages. |
 | Slack | Bot token (`xoxb-…`) and app token (`xapp-…`); Socket Mode; app token needs `connections:write`. The adapter has no equivalent Cynosure allowed-user-ID list. |
 
-Allowed-agent selection limits switchable specialists; empty means all. Cyno remains reachable through its built-in command.
+**Agents you can switch to**, under **More options**, limits switchable specialists; empty means all. Cyno remains reachable through its built-in command.
 
 The channel README documents `/project` provisioning. Slack needs a configured slash command, bot `commands` scope, interactivity, and existing scopes including `chat:write`. The bot token alone cannot create the slash-command definition. Discord installation needs `applications.commands`; Cynosure upserts its global command at startup/refresh.
 
@@ -602,7 +602,7 @@ Platform administration and event subscriptions remain external setup. The repos
 
 A target is a Telegram chat ID or Discord/Slack channel ID. State is shared per target, not individual sender; turns are serialized per target. Media sent without text is buffered for the next text message. Transport-specific extraction determines supported inputs. Slack replies go into the incoming message's thread while its session target remains the channel.
 
-The idle interval defaults to **four hours** without a user message; `0` disables rollover. Idle conversations can be archived/replaced while carrying their project forward. Reply routing can recover earlier conversations from recorded delivery information, including proactive output.
+The idle interval, also under **More options**, defaults to **four hours** without a user message; `0` disables rollover. Idle conversations can be archived/replaced while carrying their project forward. Reply routing can recover earlier conversations from recorded delivery information, including proactive output.
 
 The pipeline streams previews, sends statuses/approvals, persists turns, and splits long replies. Platform media handling is not identical to browser dedicated generation/transcription paths.
 
@@ -657,11 +657,11 @@ Video polls every four seconds for up to ten minutes. An app polling timeout doe
 
 ### 13.1 Voice input with Whisper
 
-Open **Settings → Voice** and select **Local Whisper** or **Remote model**. Local mode downloads a multilingual model and runs it in a browser worker using Transformers.js. Settings list Tiny, Base, Small, and Large v3 Turbo, with Q4, Q8, FP16, and FP32 choices. Compatibility and speed depend on the model/runtime.
+Open **Settings → Voice** and choose whether speech is recognized **On this device** or **With a provider**. On this device, a multilingual Whisper model has to be downloaded once; it runs in a browser worker using Transformers.js. **Advanced** lists Tiny, Base, Small, and Large v3 Turbo, with Q4, Q8, FP16, and FP32 choices. Compatibility and speed depend on the model/runtime.
 
 Allow microphone access, record, and stop. Transcription enters the composer; sending the text is a separate chat action. Local transcription keeps recorded audio on the device for this path; sent text still goes to the selected chat provider. Remote mode sends audio through the server to the configured transcription provider.
 
-Local model tracking/cache is separate from server memory embeddings. Clearing Whisper cache does not reindex the knowledge base.
+Local model tracking/cache is separate from server memory embeddings. Deleting downloaded voice models does not reindex the knowledge base.
 
 ### 13.2 Attachment context
 
@@ -788,7 +788,7 @@ Active work is registered before asynchronous preparation so Stop can cancel rou
 
 Web chat starts title work after saving the first user message, before planning/response finishes. A usable fallback title appears immediately and may be replaced by an LLM title. Channel/cron paths request titles after execution; title generation is not universally post-response.
 
-**Settings → Chat** controls generated titles, optional **Quick Responses**, and context strategy. Quick Responses defaults off and can produce up to three follow-up suggestions after a turn.
+**Settings → Chat** controls generated titles, optional **Quick responses**, and under **Advanced** what happens when a chat gets too long. Quick responses defaults off and can produce up to three follow-up suggestions after a turn.
 
 Dream is an independent idle background reviewer, not an unconditional last step. See [Dream Mode](#75-dream-mode-background-memory-review).
 
@@ -800,7 +800,7 @@ The chat, its agent or the schedule decides which model replies. Other jobs are 
 | --- | --- | --- |
 | Chat titles | Helper | Settings → Models |
 | Quick responses | Helper | — |
-| Planning which tools and memories a message needs | Helper | Per agent, as Context Routing Model |
+| Planning which tools and memories a message needs | Helper | Per agent, under Advanced |
 | Picking tool groups (toolsets) | Part of the planning | Settings → Models, decision models only |
 | Picking memories, when reranking is off | Same as the planning | Settings → Models |
 | Checking a schedule's notification condition | Helper | Settings → Models |
@@ -840,14 +840,14 @@ Large system prompts/tool schemas consume room before history. If they leave non
 
 ### 16.2 Strategies
 
-Choose in **Settings → Chat**:
+Choose in **Settings → Chat**, under **Advanced**, as **When a chat gets too long**:
 
 | UI label | API value | Behavior |
 | --- | --- | --- |
-| Compact (Summarize) | `compact` | Application default; summarize earlier history when over budget |
-| Sliding Window | `sliding-window` | Keep recent request groups |
-| Truncate Middle | `truncate-middle` | Allocate roughly 40% to beginning and 60% to recent tail |
-| No Trimming | `none` | Pass through; provider may reject oversized input |
+| Summarize older messages | `compact` | Application default; summarize earlier history when over budget |
+| Keep only the newest messages | `sliding-window` | Keep recent request groups |
+| Keep the first and newest messages | `truncate-middle` | Allocate roughly 40% to beginning and 60% to recent tail |
+| Always send everything | `none` | Pass through; provider may reject oversized input |
 
 The low-level trimmer defaults to sliding-window; the application default is **compact**. Later tool rounds use sliding-window fitting even under compact, without launching a summarizer each round.
 
@@ -992,7 +992,7 @@ For tomorrow, use a one-off job with a self-contained prompt instead.
 
 **Outcome:** convert recorded input and supporting material into a reviewed note.
 
-1. Configure Local Whisper or remote transcription in **Settings → Voice**.
+1. Set up speech recognition in **Settings → Voice**.
 2. Record into the composer, or attach audio to a transcription-output model.
 3. Attach the agenda or reuse a Library upload. Ask a text/tool-capable assistant to extract decisions, owners, and questions from transcript and agenda.
 4. Review, then ask it to create/patch a canonical project note with confirmed facts.

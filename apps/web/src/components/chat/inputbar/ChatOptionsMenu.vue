@@ -42,25 +42,32 @@ const brokenMcpIcons = ref<Set<string>>(new Set())
 
 const setupEntries = computed(() => [
   { id: 'project', label: 'Project', field: '', icon: 'lucide:folder-kanban', value: activeProject.value?.name ?? '' },
-  { id: 'tools', label: 'Tools', field: 'Tools', icon: 'lucide:wrench', value: selectedCount(chatStore.selectedToolNames) },
-  { id: 'memory', label: 'Memory', field: 'Memory', icon: 'lucide:database', value: memoryScopeSummary.value },
+  { id: 'tools', label: 'Tools', field: 'Tools', icon: 'lucide:wrench', value: withAutomatic(chatStore.sessionAutoToolRouting, selectedCount(chatStore.selectedToolNames)) },
+  { id: 'memory', label: 'Memory', field: 'Memory', icon: 'lucide:database', value: withAutomatic(chatStore.sessionAutoMemory, memoryScopeSummary.value) },
   { id: 'agents', label: 'Sub-agents', field: 'Sub-agents', icon: 'lucide:users', value: selectedCount(chatStore.sessionSubAgentIds) },
 ] as const)
-const automaticEntries = computed(() => [
-  { label: 'Automatic tools', detail: 'Auto-select the appropriate toolset', icon: 'lucide:sparkles', on: chatStore.sessionAutoToolRouting, toggle: setAutoTools },
-  { label: 'Automatic memory', detail: 'Retrieve relevant memories', icon: 'lucide:database-zap', on: chatStore.sessionAutoMemory, toggle: setAutoMemory },
-])
+/** The switch at the top of the Tools and Memory pages. */
+const automatic = computed(() => {
+  if (search.value || toolNamespace.value) return null
+  if (panel.value === 'tools') return { label: 'Automatic tools', detail: 'Finds the right tools for each message. The ones you select below are always included.', on: chatStore.sessionAutoToolRouting, toggle: setAutoTools }
+  if (panel.value === 'memory') return { label: 'Automatic memory', detail: 'Looks up what fits your message in the selected folders.', on: chatStore.sessionAutoMemory, toggle: setAutoMemory }
+  return null
+})
 const fileSources = computed(() => {
   const sources: { id: FileSource; label: string; detail: string; icon: string }[] = [
     { id: 'attach', label: 'Upload', detail: 'Upload files from your device', icon: 'lucide:upload' },
     { id: 'browseLibrary', label: 'Library', detail: 'Attach from the Library', icon: 'lucide:library' },
-    { id: 'browseMemories', label: 'Memory', detail: 'Attach a document from Memory', icon: 'lucide:brain' },
+    { id: 'browseMemories', label: 'Memory file', detail: 'Attach a document from Memory', icon: 'lucide:brain' },
   ]
   if (activeProject.value?.rootPath) {
     sources.push({ id: 'browseProject', label: 'Project', detail: `Attach a file from ${activeProject.value.name}`, icon: 'lucide:folder-open' })
   }
   return sources
 })
+/** "Automatic" alone says enough when nothing is picked by hand. */
+function withAutomatic(automatic: boolean, value: string): string {
+  return automatic ? ['Automatic', value].filter(Boolean).join(' · ') : value
+}
 function selectedCount(selected: readonly string[]): string {
   return selected.length ? `${selected.length} selected` : ''
 }
@@ -104,6 +111,9 @@ function newProject(): void {
 }
 const changedFields = computed(() => new Set(chatStore.activeAgentId
   ? chatStore.agentOverrideFields : chatStore.cynoOverrideFields))
+function entryChanged(field: string): boolean {
+  return changedFields.value.has(field) || changedFields.value.has(`Automatic ${field.toLowerCase()}`)
+}
 
 function setMemoryFolders(ids: string[]): void {
   chatStore.sessionMemoryFolderIds.splice(0, chatStore.sessionMemoryFolderIds.length, ...ids)
@@ -254,6 +264,30 @@ onMounted(() => {
         >
       </label>
     </div>
+    <button
+      v-if="automatic"
+      type="button"
+      class="flex w-full shrink-0 items-center gap-3 border-b border-theme-800 px-4 py-2.5 text-left hover:bg-theme-800 focus-visible:bg-theme-800 focus-visible:outline-none"
+      role="switch"
+      :aria-checked="automatic.on"
+      :aria-label="automatic.label"
+      @click="automatic.toggle"
+    >
+      <span class="min-w-0 flex-1">
+        <span
+          class="block text-sm"
+          :class="changedFields.has(automatic.label) ? 'text-accent-fg' : 'text-theme-100'"
+        >{{ automatic.label }}</span>
+        <span class="block text-xs text-ink-muted">{{ automatic.detail }}</span>
+      </span>
+      <span
+        class="relative h-5 w-9 shrink-0 rounded-full transition-colors"
+        :class="automatic.on ? 'bg-accent-600' : 'bg-theme-600'"
+      ><span
+        class="absolute top-0.5 h-4 w-4 rounded-full transition-all"
+        :class="automatic.on ? 'left-4.5 bg-accent-on' : 'left-0.5 bg-white'"
+      /></span>
+    </button>
     <div class="min-h-0 overflow-y-auto p-1.5">
       <template v-if="panel === 'main'">
         <div
@@ -295,11 +329,11 @@ onMounted(() => {
             <Icon
               :icon="entry.icon"
               class="h-4.5 w-4.5 shrink-0"
-              :class="changedFields.has(entry.field) ? 'text-accent-fg' : 'text-theme-300'"
+              :class="entryChanged(entry.field) ? 'text-accent-fg' : 'text-theme-300'"
             />
             <span
               class="min-w-0 flex-1 truncate text-sm"
-              :class="changedFields.has(entry.field) ? 'text-accent-fg' : 'text-theme-100'"
+              :class="entryChanged(entry.field) ? 'text-accent-fg' : 'text-theme-100'"
             >{{ entry.label }}</span>
             <span
               v-if="entry.value"
@@ -309,34 +343,6 @@ onMounted(() => {
               icon="lucide:chevron-right"
               class="h-4 w-4 text-ink-muted"
             />
-          </button>
-          <button
-            v-for="entry in automaticEntries"
-            :key="entry.label"
-            type="button"
-            class="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-theme-800 focus-visible:bg-theme-800 focus-visible:outline-none"
-            role="switch"
-            :aria-checked="entry.on"
-            :aria-label="entry.label"
-            :title="entry.detail"
-            @click="entry.toggle"
-          >
-            <Icon
-              :icon="entry.icon"
-              class="h-4.5 w-4.5 shrink-0"
-              :class="changedFields.has(entry.label) ? 'text-accent-fg' : 'text-theme-300'"
-            />
-            <span
-              class="min-w-0 flex-1 truncate text-sm"
-              :class="changedFields.has(entry.label) ? 'text-accent-fg' : 'text-theme-100'"
-            >{{ entry.label }}</span>
-            <span
-              class="relative h-5 w-9 shrink-0 rounded-full transition-colors"
-              :class="entry.on ? 'bg-accent-600' : 'bg-theme-600'"
-            ><span
-              class="absolute top-0.5 h-4 w-4 rounded-full transition-all"
-              :class="entry.on ? 'left-4.5 bg-accent-on' : 'left-0.5 bg-white'"
-            /></span>
           </button>
         </div>
       </template>
@@ -418,7 +424,7 @@ onMounted(() => {
       </template>
       <template v-else-if="panel === 'memory'">
         <p class="px-3 py-2 text-xs text-ink-muted">
-          Clearing all folders turns off memory for this chat, its delegates and Dream. Previously used excerpts stay in the chat.
+          Clear all folders to turn memory off for this chat, its sub-agents and Dream. What was already used stays in the chat.
         </p>
         <MemoryFolderPicker
           :folders="chatStore.memoryFolders"

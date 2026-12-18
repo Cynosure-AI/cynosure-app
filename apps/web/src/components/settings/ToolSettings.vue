@@ -366,11 +366,13 @@ onMounted(() => {
 
 <template>
   <div class="space-y-3">
-    <ModelSettingsLink text="In chats set to Auto, a model checks shell commands, deletions and external actions, and asks you when in doubt." />
     <div class="flex flex-wrap items-start justify-between gap-3">
-      <p class="min-w-0 flex-1 basis-80 text-sm leading-relaxed text-ink-muted">
-        <strong class="text-ink-secondary">Allow</strong> lets the agent call a tool without asking; <strong class="text-ink-secondary">Ask</strong> pauses for your approval; <strong class="text-ink-secondary">Default</strong> follows each tool's behavior annotations (read-only tools are allowed, everything else asks).
-      </p>
+      <div class="min-w-0 flex-1 basis-80 space-y-1.5">
+        <p class="text-sm leading-relaxed text-ink-muted">
+          <strong class="text-ink-secondary">Allow</strong> runs a tool without asking, <strong class="text-ink-secondary">Ask</strong> waits for your OK, and <strong class="text-ink-secondary">Default</strong> allows tools that only read and asks for all others.
+        </p>
+        <ModelSettingsLink text="In chats set to Auto, a model checks risky calls for you and asks when in doubt." />
+      </div>
       <BaseButton
         :to="{ name: 'settings-mcp' }"
         icon="lucide:plus"

@@ -5,12 +5,14 @@ import type { RemoteAccessStatus } from '@shared/types'
 import { api } from '../../api/client'
 import { askConfirm } from '../../composables/useConfirm'
 import { useLoginStatus } from '../../composables/useLoginStatus'
+import AdvancedSection from '../shared/AdvancedSection.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import BaseCard from '../shared/BaseCard.vue'
 import IconButton from '../shared/IconButton.vue'
 import ToggleSwitch from '../shared/ToggleSwitch.vue'
 import LoginPasswordSettings from './LoginPasswordSettings.vue'
-import SettingsSubheading from './SettingsSubheading.vue'
+
+withDefaults(defineProps<{ visibleSections?: string[] }>(), { visibleSections: () => [] })
 
 /** Ways that work without support from Cynosure. Each `code` is a command or an environment variable. */
 const alternatives = [
@@ -195,46 +197,48 @@ watch(() => login.value?.passwordSet, (_now, before) => { if (before !== undefin
 
     <LoginPasswordSettings />
 
-    <BaseCard class="space-y-3 p-5">
-      <div>
-        <h3 class="text-sm font-medium text-theme-200">
-          Public access without Tailscale on the other device
-        </h3>
-        <p class="mt-0.5 text-xs text-ink-muted">
+    <AdvancedSection
+      label="Public access, without Tailscale on the other device"
+      :open="visibleSections.includes('public-access') || Boolean(status?.public)"
+    >
+      <BaseCard class="space-y-3 p-5">
+        <p class="text-xs text-ink-muted">
           Tailscale Funnel can open the same address to the whole internet. Only do this if you need it: the password is then the only protection. Cynosure refuses public connections until all of this is done:
         </p>
-      </div>
-      <ol class="list-decimal space-y-2 pl-5 text-sm text-theme-200">
-        <li>
-          Set a login password above. Make it long and use it nowhere else.
-          <span
-            v-if="login?.passwordSet"
-            class="text-status-success"
-          >Done</span>
-        </li>
-        <li>
-          Turn on remote access above.
-          <span
-            v-if="status?.enabled"
-            class="text-status-success"
-          >Done</span>
-        </li>
-        <li>
-          Run this on the computer with Cynosure. If Tailscale asks you to allow Funnel, follow its link.
-          <span
-            v-if="status?.public"
-            class="text-status-success"
-          >Done</span>
-          <code class="mt-1 block select-all break-all font-mono text-xs text-theme-300">{{ funnelCommand }}</code>
-        </li>
-      </ol>
-      <p class="text-xs text-ink-muted">
-        To make it private again, turn remote access off and on.
-      </p>
-    </BaseCard>
+        <ol class="list-decimal space-y-2 pl-5 text-sm text-theme-200">
+          <li>
+            Set a login password above. Make it long and use it nowhere else.
+            <span
+              v-if="login?.passwordSet"
+              class="text-status-success"
+            >Done</span>
+          </li>
+          <li>
+            Turn on remote access above.
+            <span
+              v-if="status?.enabled"
+              class="text-status-success"
+            >Done</span>
+          </li>
+          <li>
+            Run this on the computer with Cynosure. If Tailscale asks you to allow Funnel, follow its link.
+            <span
+              v-if="status?.public"
+              class="text-status-success"
+            >Done</span>
+            <code class="mt-1 block select-all break-all font-mono text-xs text-theme-300">{{ funnelCommand }}</code>
+          </li>
+        </ol>
+        <p class="text-xs text-ink-muted">
+          To make it private again, turn remote access off and on.
+        </p>
+      </BaseCard>
+    </AdvancedSection>
 
-    <div class="space-y-4">
-      <SettingsSubheading label="Other ways to connect" />
+    <AdvancedSection
+      label="Other ways to connect"
+      :open="visibleSections.includes('remote-alternatives')"
+    >
       <BaseCard class="p-5">
         <p class="text-xs text-ink-muted">
           The switch above only controls Tailscale. These work too, but you set them up yourself. Names in capitals are environment variables: set them where Cynosure starts, then restart it.
@@ -255,6 +259,6 @@ watch(() => login.value?.passwordSet, (_now, before) => { if (before !== undefin
           </li>
         </ul>
       </BaseCard>
-    </div>
+    </AdvancedSection>
   </div>
 </template>

@@ -102,7 +102,7 @@ onMounted(() => loadFolders());
       <main class="flex min-h-full min-w-0 flex-col">
         <PageHeader
           title="Memory"
-          description="Browse folders, upload files, and manage indexed memory documents."
+          description="The notes and files your agents can look things up in."
         >
           <template #tabs>
             <TabBar

@@ -54,13 +54,13 @@ function jobKindLabel(kind: MemoryIndexJob["kind"]): string {
       />
       <label
         class="flex h-9 shrink-0 cursor-pointer items-center gap-2 px-1 text-xs font-medium text-ink-secondary"
-        :title="semantic ? 'Semantic search is on' : 'Search document vectors by meaning'"
+        :title="semantic ? 'Finds files by meaning, not only by exact words' : 'Finds files by exact words'"
       >
-        <span class="hidden sm:inline">Semantic</span>
+        <span class="hidden sm:inline">Search by meaning</span>
         <ToggleSwitch
           v-model="semantic"
           size="sm"
-          label="Toggle semantic search"
+          label="Search by meaning"
         />
       </label>
     </div>

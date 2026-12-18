@@ -5,11 +5,12 @@ import type { ContextStrategy } from "../../stores/preferences.store";
 import { api } from "../../api/client";
 import type { ChatRunSettings } from "@shared/types";
 import type { SelectOption } from "../shared/select";
+import AdvancedSection from "../shared/AdvancedSection.vue";
+import FormField from "../shared/FormField.vue";
 import SelectField from "../shared/SelectField.vue";
 import ToggleSwitch from "../shared/ToggleSwitch.vue";
 import BaseCard from "../shared/BaseCard.vue";
 import ModelSettingsLink from "./ModelSettingsLink.vue";
-import SettingsSubheading from "./SettingsSubheading.vue";
 import SettingsPersistenceStatus from "./SettingsPersistenceStatus.vue";
 
 /** Server-wide settings, so channels and scheduled runs follow the same choices. */
@@ -45,26 +46,31 @@ function showAnySection(ids: string[]): boolean {
   return ids.some(showSection)
 }
 
+const suggestions = [
+  { id: "generated-titles", field: "generateTitle", label: "Chat titles", description: "Names a new chat after your first message.", icon: "lucide:heading" },
+  { id: "quick-responses", field: "generateQuickResponses", label: "Quick responses", description: "Suggests up to three replies after each answer. You can edit one before you send it.", icon: "lucide:message-circle-more" },
+] as const;
+
 const contextStrategyOptions: SelectOption<ContextStrategy>[] = [
   {
     value: "compact",
-    label: "Compact (Summarize)",
-    tooltip: "Summarizes older messages, then continues from the summary",
+    label: "Summarize older messages (recommended)",
+    tooltip: "The chat continues from a summary of what was said before.",
   },
   {
     value: "sliding-window",
-    label: "Sliding Window",
-    tooltip: "Keeps the most recent messages, trimming older ones",
+    label: "Keep only the newest messages",
+    tooltip: "Older messages are no longer sent to the model.",
   },
   {
     value: "truncate-middle",
-    label: "Truncate Middle",
-    tooltip: "Keeps the first and last messages, trimming the middle",
+    label: "Keep the first and newest messages",
+    tooltip: "Messages in between are no longer sent to the model.",
   },
   {
     value: "none",
-    label: "No Trimming",
-    tooltip: "Sends all messages - may fail if context is exceeded",
+    label: "Always send everything",
+    tooltip: "Very long chats stop working once the model cannot read them anymore.",
   },
 ];
 const contextStrategyHint = computed(() =>
@@ -96,144 +102,64 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-4">
-    <SettingsSubheading
+    <BaseCard
       v-if="showAnySection(['generated-titles', 'quick-responses'])"
-      label="Automation"
-    />
-
-    <!-- Generate Chat Titles -->
-    <BaseCard
-      v-if="showSection('generated-titles')"
-      class="p-5 space-y-4"
+      class="divide-y divide-theme-700 px-5"
     >
-      <div class="flex items-center justify-between">
+      <div
+        v-for="item in suggestions.filter(({ id }) => showSection(id))"
+        :key="item.id"
+        class="flex items-center justify-between gap-4 py-5"
+      >
         <div class="flex items-center gap-3">
-          <div
-            class="w-9 h-9 rounded-lg bg-theme-900 flex items-center justify-center"
-          >
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-theme-900">
             <Icon
-              icon="lucide:heading"
-              class="w-5 h-5 text-ink-secondary"
+              :icon="item.icon"
+              class="h-5 w-5 text-ink-secondary"
             />
           </div>
           <div>
             <h3 class="text-sm font-medium text-theme-200">
-              Generate Chat Titles <span class="ml-1 text-xs text-ink-muted">• Pre-response action</span>
+              {{ item.label }}
             </h3>
-            <p class="text-xs text-ink-muted mt-0.5">
-              Generate a descriptive title when the first message is sent, before the agent response
+            <p class="mt-0.5 text-xs text-ink-muted">
+              {{ item.description }}
             </p>
           </div>
         </div>
         <ToggleSwitch
-          :model-value="runSettings.generateTitle"
-          label="Generate conversation titles"
-          @update:model-value="updateRunSettings({ generateTitle: $event })"
-        />
-      </div>
-
-      <div
-        v-if="runSettings.generateTitle"
-        class="pt-3 border-t border-theme-700"
-      >
-        <ModelSettingsLink text="Uses the helper model unless titles have their own." />
-      </div>
-      <div
-        v-if="runSettingsStatus === 'saving' || runSettingsStatus === 'error'"
-        class="flex justify-end"
-      >
-        <SettingsPersistenceStatus
-          :state="runSettingsStatus"
+          :model-value="runSettings[item.field]"
+          :label="item.label"
+          @update:model-value="updateRunSettings({ [item.field]: $event })"
         />
       </div>
     </BaseCard>
 
-    <!-- Experimental Quick Responses -->
-    <BaseCard
-      v-if="showSection('quick-responses')"
-      class="p-5 space-y-4"
-    >
-      <div class="flex items-center justify-between gap-4">
-        <div class="flex items-center gap-3">
-          <div class="w-9 h-9 rounded-lg bg-theme-900 flex items-center justify-center">
-            <Icon
-              icon="lucide:message-circle-more"
-              class="w-5 h-5 text-ink-secondary"
-            />
-          </div>
-          <div>
-            <h3 class="text-sm font-medium text-theme-200">
-              Quick Responses <span class="ml-1 text-xs text-ink-muted">• Post-response action</span>
-            </h3>
-            <p class="text-xs text-ink-muted mt-0.5">
-              Generate up to three relevant follow-up suggestions after each assistant turn
-            </p>
-          </div>
-        </div>
-        <ToggleSwitch
-          :model-value="runSettings.generateQuickResponses"
-          label="Enable quick responses"
-          @update:model-value="updateRunSettings({ generateQuickResponses: $event })"
-        />
-      </div>
-      <div class="pt-3 border-t border-theme-700">
-        <ModelSettingsLink text="Selecting a suggestion fills the chat input so you can review or edit it before sending. Uses the helper model." />
-      </div>
-    </BaseCard>
-
-    <SettingsSubheading
+    <AdvancedSection
       v-if="showSection('context-strategy')"
-      label="Context"
-    />
-
-    <!-- Context Strategy -->
-    <BaseCard
-      v-if="showSection('context-strategy')"
-      class="p-5 space-y-3"
+      :open="visibleSections.includes('context-strategy')"
+      :changed="runSettings.contextStrategy === 'compact' ? 0 : 1"
     >
-      <div class="flex items-center gap-3">
-        <div
-          class="w-9 h-9 rounded-lg bg-theme-900 flex items-center justify-center"
+      <BaseCard class="p-5">
+        <FormField
+          label="When a chat gets too long"
+          :hint="contextStrategyHint"
         >
-          <Icon
-            icon="lucide:scissors"
-            class="w-5 h-5 text-ink-secondary"
+          <SelectField
+            :model-value="runSettings.contextStrategy"
+            :options="contextStrategyOptions"
+            @update:model-value="updateRunSettings({ contextStrategy: $event })"
           />
-        </div>
-        <div>
-          <h3 class="text-sm font-medium text-theme-200">
-            Context Strategy
-          </h3>
-          <p class="text-xs text-ink-muted mt-0.5">
-            How to manage conversation history when it exceeds the model's
-            context window
-          </p>
-        </div>
-      </div>
-      <SelectField
-        :model-value="runSettings.contextStrategy"
-        :options="contextStrategyOptions"
-        aria-label="Context strategy"
-        @update:model-value="updateRunSettings({ contextStrategy: $event })"
-      />
-      <p class="text-xs text-ink-muted">
-        {{ contextStrategyHint }}
-      </p>
+        </FormField>
+      </BaseCard>
+    </AdvancedSection>
 
-      <div
-        v-if="runSettings.contextStrategy === 'compact'"
-        class="pt-3 border-t border-theme-700"
-      >
-        <ModelSettingsLink text="The chat's model writes the summary unless summaries have their own." />
-      </div>
-      <div
+    <div class="flex flex-wrap items-center justify-between gap-3 px-1">
+      <ModelSettingsLink text="Titles, replies and summaries can use a model of their own." />
+      <SettingsPersistenceStatus
         v-if="runSettingsStatus === 'saving' || runSettingsStatus === 'error'"
-        class="flex justify-end"
-      >
-        <SettingsPersistenceStatus
-          :state="runSettingsStatus"
-        />
-      </div>
-    </BaseCard>
+        :state="runSettingsStatus"
+      />
+    </div>
   </div>
 </template>

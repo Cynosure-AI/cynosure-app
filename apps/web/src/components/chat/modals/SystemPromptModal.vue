@@ -53,7 +53,7 @@ function insertSmartTag(tag: string): void {
 <template>
   <ModalDialog
     :show="modelValue"
-    title="System Prompt"
+    title="Instructions for this chat"
     icon="lucide:scroll-text"
     icon-color="accent"
     max-width="max-w-3xl"
@@ -61,7 +61,7 @@ function insertSmartTag(tag: string): void {
   >
     <div class="flex items-start justify-between gap-3 mb-3">
       <p class="text-xs text-ink-muted">
-        Prepended as a system message alongside the built-in agentic instructions — does not replace them.
+        Tell the assistant how to behave in this chat. Cynosure's own instructions still apply.
       </p>
       <PromptSmartTagPicker @insert="insertSmartTag" />
     </div>
@@ -69,8 +69,8 @@ function insertSmartTag(tag: string): void {
       ref="textareaRef"
       v-model="draft"
       mono
-      aria-label="System prompt"
-      placeholder="Optional system instructions..."
+      aria-label="Instructions"
+      placeholder="e.g. Answer briefly and in German."
       rows="26"
     />
 
