@@ -12,6 +12,7 @@ import GeneralSettings from '../../components/settings/GeneralSettings.vue'
 import AppearanceSettings from '../../components/settings/AppearanceSettings.vue'
 import DesktopSettings from '../../components/settings/DesktopSettings.vue'
 import FileAccessSettings from '../../components/settings/FileAccessSettings.vue'
+import RemoteAccessSettings from '../../components/settings/RemoteAccessSettings.vue'
 import BackupSettings from '../../components/settings/BackupSettings.vue'
 import ResetDataSettings from '../../components/settings/ResetDataSettings.vue'
 import AboutSettings from '../../components/settings/AboutSettings.vue'
@@ -24,7 +25,7 @@ import { THEMES } from '../../themes'
 import { askDiscard } from '../../composables/useConfirm'
 import { useDialog } from '../../composables/useDialog'
 
-type SettingsCategoryId = 'providers' | 'models' | 'mcp' | 'tools' | 'memory' | 'chat' | 'speech-to-text' | 'channels' | 'general' | 'appearance' | 'file-access' | 'desktop-application' | 'backup' | 'reset-data' | 'about'
+type SettingsCategoryId = 'providers' | 'models' | 'mcp' | 'tools' | 'memory' | 'chat' | 'speech-to-text' | 'channels' | 'general' | 'appearance' | 'file-access' | 'remote-access' | 'desktop-application' | 'backup' | 'reset-data' | 'about'
 
 interface SettingsCategory {
   id: SettingsCategoryId
@@ -142,6 +143,13 @@ const categories: SettingsCategory[] = [
     component: FileAccessSettings
   },
   {
+    id: 'remote-access',
+    label: 'Remote Access',
+    description: 'Use Cynosure from your phone or another computer.',
+    icon: 'lucide:monitor-smartphone',
+    component: RemoteAccessSettings
+  },
+  {
     id: 'backup',
     label: 'Backup & Restore',
     description: 'See the storage used, export your configuration as a zip file or restore from a previous backup.',
@@ -178,6 +186,27 @@ const sections: SettingsSection[] = [
     label: 'Allowed Folders',
     description: 'Add or remove folders that AI file tools can access recursively.',
     terms: ['files', 'disk', 'folders', 'directories', 'allowlist', 'whitelist', 'permissions', 'browse']
+  },
+  {
+    id: 'tailscale',
+    categoryId: 'remote-access',
+    label: 'Tailscale',
+    description: 'Open Cynosure on your other devices through your private Tailscale network.',
+    terms: ['remote', 'remote access', 'tailscale', 'expose', 'share', 'web', 'network', 'phone', 'mobile', 'other devices', 'vpn', 'url', 'https', 'hostname']
+  },
+  {
+    id: 'login-password',
+    categoryId: 'remote-access',
+    label: 'Login Password',
+    description: 'Ask for a password before anyone can use Cynosure, and what public access needs.',
+    terms: ['login', 'password', 'sign in', 'sign out', 'log out', 'lock', 'security', 'protect', 'master password', 'funnel', 'public', 'internet']
+  },
+  {
+    id: 'remote-alternatives',
+    categoryId: 'remote-access',
+    label: 'Other Ways to Connect',
+    description: 'Use an SSH tunnel, Cloudflare Tunnel, reverse proxy or another VPN.',
+    terms: ['ssh', 'tunnel', 'cloudflare', 'reverse proxy', 'caddy', 'nginx', 'traefik', 'wireguard', 'zerotier', 'netbird', 'vpn', 'allowed origins', 'host']
   },
   {
     id: 'user-profile',

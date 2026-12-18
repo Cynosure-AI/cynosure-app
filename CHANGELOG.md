@@ -29,6 +29,14 @@ All notable changes to Cynosure are documented in this file.
   a link in the chat.
 - **MCP resources and prompts:** resources are readable through `list_resources`
   and `read_resource`; prompts are in the composer's `/` menu.
+- **Remote access:** **Settings → Remote Access** opens Cynosure to your other
+  devices through your private Tailscale network and shows the address. No
+  environment variable is needed, and public Tailscale Funnel connections are
+  refused without a login password. The page also lists other ways, such as an SSH tunnel.
+- **Login password:** set one under **Settings → Remote Access** and every browser
+  has to sign in; the desktop app does not ask. With a password, the address can
+  also be made public with Tailscale Funnel. `--reset-password` removes a
+  forgotten one.
 - **Desktop shortcut switch:** the global new-chat shortcut can be turned off
   under **Settings → Desktop Application**. It stays on by default, and the
   chosen key combination is kept while it is off.
@@ -148,8 +156,8 @@ All notable changes to Cynosure are documented in this file.
 - **The server listens on `127.0.0.1` by default** instead of all interfaces.
   Set `HOST=0.0.0.0` to allow other devices on your network again.
 - **Other websites can no longer call the API or WebSocket** from your browser.
-  To open Cynosure by a hostname (Tailscale, reverse proxy, `.local`), add the
-  address to the new `CYNOSURE_ALLOWED_ORIGINS`.
+  To open Cynosure by a hostname (reverse proxy, `.local`), add the address to
+  the new `CYNOSURE_ALLOWED_ORIGINS`. Tailscale has its own setting.
 - MCP connections support the 2026-07-28 protocol and fall back to earlier
   versions. All servers now share one OAuth redirect URL,
   `/api/mcp/oauth/callback`; existing sign-ins keep working.
