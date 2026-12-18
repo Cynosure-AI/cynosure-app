@@ -800,6 +800,7 @@ The chat, its agent or the schedule decides which model replies. Other jobs are 
 | Chat titles | Helper | Settings → Models |
 | Quick responses | Helper | — |
 | Planning which tools and memories a message needs | Helper | Per agent, as Context Routing Model |
+| Picking tool groups (toolsets) | Part of the planning | Settings → Models, decision models only |
 | Picking memories, when reranking is off | Same as the planning | Settings → Models |
 | Checking a schedule's notification condition | Helper | Settings → Models |
 | Summarizing long chats | The chat's | Settings → Models |
@@ -807,7 +808,9 @@ The chat, its agent or the schedule decides which model replies. Other jobs are 
 | Dream | None: off until chosen | Settings → Memory |
 | Embedding, reranking, transcription | None | Settings → Memory and Voice |
 
-**Memory selection** and **Schedule conditions** also accept OpenRouter's **decision models**: filter by **Decision** in the model picker. They answer yes/no questions with a probability instead of writing text, which is fast and cheap. A memory is used, or a report sent, from 50% on. They cannot do jobs that need text or tool calls, so they are not offered as the helper model. For memories, they also cannot suggest a second search when nothing fits.
+**Tool selection**, **Memory selection** and **Schedule conditions** accept OpenRouter's **decision models**: filter by **Decision** in the model picker. They answer yes/no questions with a probability instead of writing text, which is fast and cheap. A tool group or memory is used, or a report sent, from 50% on. They cannot do jobs that need text or tool calls, so they are not offered as the helper model. For memories, they also cannot suggest a second search when nothing fits.
+
+With a decision model for **Tool selection**, the planning no longer reads the description of every tool group, only the names, and the decision model picks the groups after it. If it fails or takes longer than ten seconds, the planning model chooses.
 
 The helper model receives parts of every chat, including chats that use a local model. Choose a local helper model if those must not leave your computer. If the provider of a chosen model is removed, the job returns to its default.
 

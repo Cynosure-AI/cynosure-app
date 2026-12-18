@@ -10,7 +10,7 @@ import ModelSettings from './ModelSettings.vue'
 const settings: ChatRunSettings = {
   contextStrategy: 'compact', generateTitle: true, generateQuickResponses: false,
   helperProviderId: '', helperModel: '', titleProviderId: '', titleModel: '',
-  conditionProviderId: '', conditionModel: '',
+  toolsetProviderId: '', toolsetModel: '', conditionProviderId: '', conditionModel: '',
   compactProviderId: '', compactModel: '', reviewProviderId: 'openai', reviewModel: 'careful',
 }
 let update: ReturnType<typeof vi.spyOn>
@@ -44,7 +44,7 @@ test('the single jobs stay folded until they are opened', async () => {
   expect(wrapper.find('[data-job]').exists()).toBe(false)
   expect(wrapper.get('button[aria-expanded]').text()).toContain('1 changed')
   await wrapper.get('button[aria-expanded]').trigger('click')
-  expect(wrapper.findAll('[data-job]')).toHaveLength(8)
+  expect(wrapper.findAll('[data-job]')).toHaveLength(9)
 })
 
 test('shows which model each job uses, and follows the helper model', async () => {
@@ -68,6 +68,7 @@ test('shows which model each job uses, and follows the helper model', async () =
 
 test.each([
   ['titles', { titleProviderId: 'openai', titleModel: 'x' }],
+  ['toolsets', { toolsetProviderId: 'openai', toolsetModel: 'x' }],
   ['schedules', { conditionProviderId: 'openai', conditionModel: 'x' }],
   ['summaries', { compactProviderId: 'openai', compactModel: 'x' }],
   ['review', { reviewProviderId: 'openai', reviewModel: 'x' }],
@@ -77,6 +78,13 @@ test.each([
   await flushPromises()
   expect(update).toHaveBeenCalledExactlyOnceWith(changes)
   expect(picker(id).props()).toMatchObject({ providerId: 'openai', modelValue: 'x' })
+})
+
+test('offers only decision models of OpenRouter for tool selection', async () => {
+  useProviderStore().providers.push({ id: 'router', name: 'OpenRouter', type: 'openrouter', defaultModel: 'x' } as LLMProviderConfig)
+  await mountSettings()
+  expect(picker('toolsets').props('modelTypes')).toEqual(['decision'])
+  expect((picker('toolsets').props('providers') as LLMProviderConfig[]).map(({ id }) => id)).toEqual(['router'])
 })
 
 test('saves the memory selection model without touching the reranker', async () => {

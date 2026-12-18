@@ -1,16 +1,15 @@
 import { nanoid } from 'nanoid'
 import { executionScope, publishExecutionStep } from '../../chat/execution-events.js'
 import { getMemoryAggregator, type AggregatedMemory } from '../../memory/memory-aggregator.js'
-import { configuredModel, decisionProvider, MIN_DECISION_PROBABILITY } from '../../chat/configured-model.js'
+import { configuredModel, decisionProvider } from '../../chat/configured-model.js'
 import type { LLMGateway } from '../../gateway/gateway.js'
 import type { ChatMessage, ToolDefinition } from '../../gateway/providers/base.provider.js'
 import type { MemoryRetrievalStatusDetails, RetrievedChunk } from '../../memory/parser.js'
 import { getMemoryReranker, type MemoryRerankerConfig } from '../../memory/reranker.js'
 import type { OpenRouterProvider } from '../../gateway/providers/openrouter.provider.js'
-import { recordAuxiliaryModelUsage } from '../../usage-metering.js'
 import { getMemoryRetrievalOptions, type MemoryRetrievalOptions } from '../../memory/retrieval-options.js'
 import type { ContextEvidence } from '@shared/types'
-import { emitRoutingDecision, parseCandidateIds, recentConversationBlock, ROUTER_TURN_CHAR_LIMIT, routerQuery, runRoutingPhase, selectRoutingCandidates, type RoutingDecision } from './routing-kernel.js'
+import { decideRoutingCandidates, emitRoutingDecision, parseCandidateIds, recentConversationBlock, ROUTER_TURN_CHAR_LIMIT, routerQuery, runRoutingPhase, selectRoutingCandidates, type RoutingDecision } from './routing-kernel.js'
 
 const MAX_SELECTED_MEMORIES = 5
 const AUTO_MEMORY_RETRIEVAL_RESULT_COUNT = 10
@@ -419,11 +418,7 @@ async function selectMemoryContext(input: {
     }
 }
 
-/**
- * Decision models cannot call the selection tool, so each candidate becomes one
- * yes/no question answered in a single request. They cannot write a corrective
- * query either, so an unanswerable pool simply selects nothing.
- */
+/** Decision models cannot write a corrective query, so an unanswerable pool simply selects nothing. */
 async function decideMemoryContext(input: {
     provider: OpenRouterProvider
     model: string
@@ -434,8 +429,10 @@ async function decideMemoryContext(input: {
     signal?: AbortSignal
 }): Promise<MemoryContextSelection | null> {
     const candidateIds = input.candidates.permanent.map((_, index) => memoryCandidateId(index))
-    const response = await input.provider.decide({
+    const memoryIds = await decideRoutingCandidates({
+        provider: input.provider,
         model: input.model,
+        candidateIds,
         state: {
             recent_conversation: recentConversationBlock(input.recentMessages, ROUTER_TURN_CHAR_LIMIT) || undefined,
             current_request: input.query,
@@ -444,33 +441,18 @@ async function decideMemoryContext(input: {
                 formatMemoryCandidate(candidate, candidateIds[index], input.documentContext),
             ])),
         },
-        questions: Object.fromEntries(candidateIds.map((id) => [id, {
-            type: 'noul' as const,
+        question: (id) => ({
             instructions: `Does memory candidate ${id} directly support the fact or operation in current_request?`,
             criteria: {
                 true: `${id} contains evidence that directly answers or enables the current request.`,
                 false: `${id} is only topically similar, about a related but different subject, or irrelevant. A close friend does not entail best friend; a related project does not entail the requested project.`,
             },
-        }])),
-    }, input.signal)
-    input.signal?.throwIfAborted()
-    recordAuxiliaryModelUsage({
-        kind: 'memory-router',
-        provider: input.provider.config.type,
-        model: response.model || input.model,
-        inputTokens: response.usage?.input_tokens,
-        outputTokens: response.usage?.output_tokens,
+        }),
+        limit: MAX_SELECTED_MEMORIES,
+        usageKind: 'memory-router',
+        signal: input.signal,
     })
-
-    const answers = response.answers || {}
-    if (!candidateIds.some((id) => typeof answers[id]?.noul === 'number')) return null
-    const memoryIds = candidateIds
-        .map((id, rank) => ({ id, rank, yes: answers[id]?.noul ?? 0 }))
-        .filter(({ yes }) => yes >= MIN_DECISION_PROBABILITY)
-        .sort((a, b) => b.yes - a.yes || a.rank - b.rank)
-        .slice(0, MAX_SELECTED_MEMORIES)
-        .map(({ id }) => id)
-    return { memoryIds, answerable: memoryIds.length > 0 }
+    return memoryIds && { memoryIds, answerable: memoryIds.length > 0 }
 }
 
 function buildMemoryContextSelectionTool(candidateIds: string[]): ToolDefinition {

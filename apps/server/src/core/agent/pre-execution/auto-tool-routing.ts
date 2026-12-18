@@ -2,14 +2,17 @@ import { nanoid } from 'nanoid'
 import { executionScope, publishExecutionStep } from '../../chat/execution-events.js'
 import { makeSearchAvailableMcpToolsTool, TOOL_SEARCH_TOOL_NAME } from '../../tools/builtin/expand-available-toolset.js'
 import { MCP_CANDIDATE_COUNT, routeTools, routeToolsLexically, shouldRouteTools, type RoutedToolDefinition } from './../tool-router.js'
+import type { DecisionModel } from '../../chat/configured-model.js'
 import type { LLMGateway } from '../../gateway/gateway.js'
 import type { ChatMessage, RegistryAwareToolDefinition, ToolDefinition } from '../../gateway/providers/base.provider.js'
 import type { ToolNamespaceMetadata } from '../../tools/tool-registry.js'
-import { emitRoutingDecision, parseCandidateIds, recentConversationBlock, recentToolCallNames, ROUTER_TURN_CHAR_LIMIT, runRoutingPhase, selectRoutingCandidates } from './routing-kernel.js'
+import { decideRoutingCandidates, emitRoutingDecision, parseCandidateIds, recentConversationBlock, recentToolCallNames, ROUTER_TURN_CHAR_LIMIT, runRoutingPhase, selectRoutingCandidates } from './routing-kernel.js'
 
 const TOOLSET_SELECTION_TOOL_NAME = 'select_toolsets'
 const TOOLSET_DESCRIPTION_CHAR_LIMIT = 1_200
 const AUTO_INCLUDE_TOOLSET_MAX_TOOLS = 9
+/** The message waits for this request, and the routing model can still choose instead. */
+const TOOLSET_DECISION_TIMEOUT_MS = 10_000
 
 export interface ApplyAutoToolRoutingInput {
     enabled: boolean
@@ -26,6 +29,8 @@ export interface ApplyAutoToolRoutingInput {
     usedToolNames?: Set<string>
     /** Toolsets already chosen by task-context planning; skips the separate toolset selector call. */
     plannedToolsetIds?: string[]
+    /** Picks the toolsets instead of the routing model, which only steps in when it fails. */
+    toolsetDecider?: DecisionModel
     /** userQuery stands without the conversation; tool ranking then skips recent turns. */
     standaloneQuery?: boolean
     /** Extra metadata to merge into emitted EventBus events (e.g. maCodename for sub-agents). */
@@ -57,6 +62,7 @@ export async function applyAutoToolRouting(input: ApplyAutoToolRoutingInput): Pr
         preferredToolNames,
         usedToolNames,
         plannedToolsetIds,
+        toolsetDecider,
         standaloneQuery,
         eventMeta,
         signal,
@@ -86,6 +92,7 @@ export async function applyAutoToolRouting(input: ApplyAutoToolRoutingInput): Pr
                 recentMessages: recentMessages || [],
                 tools,
                 mcpMetadata,
+                decider: toolsetDecider,
                 signal,
             })
             emitToolsetRoutingSelection(
@@ -177,10 +184,15 @@ async function selectToolsets(input: {
     recentMessages: ChatMessage[]
     tools: RegistryAwareToolDefinition[]
     mcpMetadata?: ToolNamespaceMetadata[]
+    decider?: DecisionModel
     signal?: AbortSignal
 }): Promise<Set<string>> {
     const candidates = buildToolsetCandidates(input.tools, input.mcpMetadata || [])
     if (!candidates.length) return new Set()
+    if (input.decider) {
+        const decided = await decideToolsets({ ...input, decider: input.decider, candidates })
+        if (decided) return decided
+    }
 
     const candidateIds = candidates.map(({ id }) => id)
     const request: Parameters<LLMGateway['complete']>[0] = {
@@ -228,6 +240,45 @@ async function selectToolsets(input: {
     })
     if (!selection) throw new Error('Toolset selector returned no valid selection')
     return new Set(selection.namespaceIds)
+}
+
+/** Null when the decision model gave no answer, so the routing model chooses. */
+async function decideToolsets(input: {
+    decider: DecisionModel
+    candidates: ToolsetCandidate[]
+    userQuery: string
+    recentMessages: ChatMessage[]
+    signal?: AbortSignal
+}): Promise<Set<string> | null> {
+    // Namespace IDs contain colons, which some decision models reject as question keys.
+    const byKey = new Map(input.candidates.map((candidate, index) => [`t${index + 1}`, candidate]))
+    const timeout = AbortSignal.timeout(TOOLSET_DECISION_TIMEOUT_MS)
+    try {
+        const keys = await decideRoutingCandidates({
+            ...input.decider,
+            candidateIds: [...byKey.keys()],
+            state: {
+                recent_conversation: recentConversationBlock(input.recentMessages, ROUTER_TURN_CHAR_LIMIT) || undefined,
+                current_request: input.userQuery,
+                toolsets: Object.fromEntries([...byKey].map(([key, { label, description }]) => [key, { name: label, description }])),
+            },
+            question: (key) => ({
+                instructions: `Does an assistant need toolset ${key} to carry out current_request?`,
+                criteria: {
+                    true: `The request is likely to need one or more capabilities of ${key}.`,
+                    false: `The request can be carried out without ${key}, or only mentions its subject.`,
+                },
+            }),
+            limit: MCP_CANDIDATE_COUNT,
+            usageKind: 'tool-router',
+            signal: input.signal ? AbortSignal.any([input.signal, timeout]) : timeout,
+        })
+        return keys && new Set(keys.map((key) => byKey.get(key)!.id))
+    } catch (err) {
+        input.signal?.throwIfAborted()
+        console.warn('[tool-router] Toolset decision failed, asking the routing model:', err)
+        return null
+    }
 }
 
 function buildToolsetSelectionTool(candidateIds: string[]): ToolDefinition {

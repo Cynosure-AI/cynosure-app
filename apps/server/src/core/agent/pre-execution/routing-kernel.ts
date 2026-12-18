@@ -1,5 +1,7 @@
 import { getEventBus } from '../../telemetry/event-bus.js'
 import { recordAuxiliaryModelUsage, type AuxiliaryUsageKind } from '../../usage-metering.js'
+import { MIN_DECISION_PROBABILITY, type DecisionModel } from '../../chat/configured-model.js'
+import type { DecisionsNoulQuestion } from '../../gateway/providers/openrouter.provider.js'
 import type { LLMGateway } from '../../gateway/gateway.js'
 import { isTurnLocalContextMessage, type ChatMessage } from '../../gateway/providers/base.provider.js'
 import type { ChatEventDraft } from '@shared/types'
@@ -80,6 +82,46 @@ export async function selectRoutingCandidates<T>(input: {
     })
     const call = result.toolCalls?.find((item) => item.function.name === input.toolName)
     return call ? input.parse(call.function.arguments) : null
+}
+
+/**
+ * Decision models cannot call a selection tool, so each candidate becomes one
+ * yes/no question answered in a single request. Returns the candidates answered
+ * with yes, most likely first, or null when nothing was answered. Candidates
+ * come in rank order, which settles ties. Some models allow only letters,
+ * digits, `_` and `-` in candidate IDs.
+ */
+export async function decideRoutingCandidates(input: DecisionModel & {
+    candidateIds: readonly string[]
+    state: Record<string, unknown>
+    question: (id: string) => Omit<DecisionsNoulQuestion, 'type'>
+    limit: number
+    usageKind: Extract<AuxiliaryUsageKind, 'tool-router' | 'memory-router'>
+    signal?: AbortSignal
+}): Promise<string[] | null> {
+    const { provider, model, candidateIds, signal } = input
+    const response = await provider.decide({
+        model,
+        state: input.state,
+        questions: Object.fromEntries(candidateIds.map((id) => [id, { type: 'noul' as const, ...input.question(id) }])),
+    }, signal)
+    signal?.throwIfAborted()
+    recordAuxiliaryModelUsage({
+        kind: input.usageKind,
+        provider: provider.config.type,
+        model: response.model || model,
+        inputTokens: response.usage?.input_tokens,
+        outputTokens: response.usage?.output_tokens,
+    })
+
+    const answers = response.answers || {}
+    if (!candidateIds.some((id) => typeof answers[id]?.noul === 'number')) return null
+    return candidateIds
+        .map((id, rank) => ({ id, rank, yes: answers[id]?.noul ?? 0 }))
+        .filter(({ yes }) => yes >= MIN_DECISION_PROBABILITY)
+        .sort((a, b) => b.yes - a.yes || a.rank - b.rank)
+        .slice(0, input.limit)
+        .map(({ id }) => id)
 }
 
 export async function runRoutingPhase<T>(input: {

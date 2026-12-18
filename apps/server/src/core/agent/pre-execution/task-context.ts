@@ -37,6 +37,8 @@ export interface BuildTaskContextInput {
     }
     /** Toolsets the planning call may choose from when tool routing is enabled. */
     toolsets?: ToolsetCandidate[]
+    /** A decision model picks the toolsets later, so planning only needs to know which exist. */
+    toolsetsDecidedLater?: boolean
     /** Lets the planner name the user when a request is about them. */
     userName?: string
     eventMeta?: Record<string, unknown>
@@ -47,7 +49,8 @@ export async function buildTaskContext(input: BuildTaskContextInput): Promise<Ta
     const currentRequest = input.userQuery?.trim()
     if (!currentRequest || !hasEnabledMode(input.enabledModes)) return null
 
-    const toolsets = input.enabledModes.tools ? input.toolsets ?? [] : []
+    const availableToolsets = input.enabledModes.tools ? input.toolsets ?? [] : []
+    const toolsets = input.toolsetsDecidedLater ? [] : availableToolsets
     const toolsetIds = toolsets.map(({ id }) => id)
     const taskId = `auto_router_${nanoid()}`
     emitTaskContextStatus(input.conversationId, taskId, input.eventMeta)
@@ -85,6 +88,9 @@ export async function buildTaskContext(input: BuildTaskContextInput): Promise<Ta
                             '',
                             `Enabled auto modes: ${enabledModeLabels(input.enabledModes).join(', ')}`,
                             ...(toolsets.length ? ['', 'Available MCPs and toolsets:', ...toolsets.map(formatToolsetCandidate)] : []),
+                            ...(input.toolsetsDecidedLater && availableToolsets.length
+                                ? ['', `Available MCPs and toolsets: ${availableToolsets.map(({ label }) => label).join(', ')}`]
+                                : []),
                         ].join('\n'),
                     },
                     {

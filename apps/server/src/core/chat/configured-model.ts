@@ -53,3 +53,16 @@ export async function decisionProvider(gateway: LLMGateway, target: ResolvedMode
     }
     return undefined
 }
+
+export interface DecisionModel {
+    provider: OpenRouterProvider
+    model: string
+}
+
+/** The decision model that picks toolsets, or undefined when the planning call does. */
+export async function toolsetDecisionModel(gateway: LLMGateway): Promise<DecisionModel | undefined> {
+    const settings = getChatRunSettings()
+    const target = configuredModel(gateway, settings.toolsetProviderId, settings.toolsetModel)
+    const provider = target && await decisionProvider(gateway, target)
+    return provider && { provider, model: target.model }
+}

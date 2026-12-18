@@ -222,6 +222,21 @@ describe('task context cancellation', () => {
         await expect(run(respond([]))).resolves.toMatchObject({ requiresTools: true, toolsetIds: undefined })
     })
 
+    test('only names the toolsets when a decision model picks them later', async () => {
+        const complete = vi.fn().mockResolvedValue({
+            toolCalls: [{ function: { name: 'set_task_context', arguments: JSON.stringify({ requiresTools: true, toolsetIds: ['mcp:mail'] }) } }],
+        })
+        await expect(buildTaskContext({
+            conversationId: 'conversation', gateway: { complete } as unknown as LLMGateway,
+            userQuery: 'Email me the page title', enabledModes: { tools: true, memories: false },
+            toolsets: [{ id: 'mcp:mail', label: 'Mail MCP', description: 'Send mail' }], toolsetsDecidedLater: true,
+        })).resolves.toMatchObject({ requiresTools: true, toolsetIds: undefined })
+        const request = complete.mock.calls[0][0]
+        expect(request.tools?.[0].parameters.properties.toolsetIds).toBeUndefined()
+        expect(request.messages[0].content).toContain('Available MCPs and toolsets: Mail MCP')
+        expect(request.messages[0].content).not.toContain('Send mail')
+    })
+
     test('names the user so first-person memory requests can be searched by name', async () => {
         const complete = vi.fn().mockResolvedValue({ toolCalls: [{ function: {
             name: 'set_task_context',

@@ -5,6 +5,7 @@ import { isRuntimeMemoryEnabled } from './execution-memory.js'
 import { isCyno, type ExecutionPreset } from '../execution-preset.js'
 import type { PrepareExecutionInput } from '../prepare-execution.js'
 import type { SubAgentAssignment } from '../../agents/agent-store.js'
+import type { DecisionModel } from '../../chat/configured-model.js'
 import type { LLMGateway } from '../../gateway/gateway.js'
 import type { RegistryAwareToolDefinition } from '../../gateway/providers/base.provider.js'
 import type { ToolRegistry } from '../../tools/tool-registry.js'
@@ -27,6 +28,8 @@ export type ResolveExecutionToolsInput = Pick<PrepareExecutionInput,
     suppressAutoTools?: boolean
     /** Toolsets already chosen by task-context planning. */
     plannedToolsetIds?: string[]
+    /** Picks the toolsets when planning did not. */
+    toolsetDecider?: DecisionModel
     /** userQuery already resolves the conversation, so routing should not fold in recent turns. */
     standaloneRoutingQuery?: boolean
     /** Offer tools allowed in Read Only mode, including its explicit exceptions. */
@@ -64,6 +67,7 @@ export async function resolveExecutionTools(input: ResolveExecutionToolsInput): 
         suppressAutoTools = false,
         allowWait,
         plannedToolsetIds,
+        toolsetDecider,
         standaloneRoutingQuery,
         readOnlyTools = false,
     } = input
@@ -106,6 +110,7 @@ export async function resolveExecutionTools(input: ResolveExecutionToolsInput): 
             preferredToolNames: preferredToolNames.length ? new Set(preferredToolNames) : undefined,
             usedToolNames,
             plannedToolsetIds,
+            toolsetDecider,
             standaloneQuery: standaloneRoutingQuery,
             eventMeta,
             signal,

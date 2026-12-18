@@ -28,6 +28,8 @@ interface Job {
   fallback: string
   selection?: Selection
   modelTypes?: ModelListType[]
+  /** Only OpenRouter has decision models; other providers would show empty lists. */
+  decisionOnly?: boolean
   save?: (selection: Selection) => Promise<void>
   /** The settings section that decides it, for jobs that are not set here. */
   link?: { label: string; category: string }
@@ -115,6 +117,16 @@ const jobs = computed<Job[]>(() => {
       fallback: helperLabel.value,
     },
     {
+      id: 'toolsets',
+      label: 'Tool selection',
+      description: 'Picks the tool groups a message needs. An OpenRouter decision model is fast and cheap.',
+      fallback: 'Tool and memory search does this',
+      selection: { providerId: run.toolsetProviderId, model: run.toolsetModel },
+      modelTypes: ['decision'],
+      decisionOnly: true,
+      save: ({ providerId, model }) => saveRunSettings('toolsets', { toolsetProviderId: providerId, toolsetModel: model }),
+    },
+    {
       id: 'memories',
       label: 'Memory selection',
       description: 'Picks the memories that answer your message. OpenRouter decision models work too and are fast and cheap.',
@@ -159,6 +171,7 @@ const jobs = computed<Job[]>(() => {
     },
   ]
 })
+const openRouterProviders = computed(() => providerStore.providers.filter(({ type }) => type === 'openrouter'))
 const ownModels = computed(() => jobs.value.filter((job) => job.selection?.providerId).length)
 </script>
 
@@ -244,7 +257,7 @@ const ownModels = computed(() => jobs.value.filter((job) => job.selection?.provi
               :aria-label="`Model for ${job.label}`"
               :provider-id="job.selection.providerId"
               :model-value="job.selection.model"
-              :providers="providerStore.providers"
+              :providers="job.decisionOnly ? openRouterProviders : providerStore.providers"
               :model-types="job.modelTypes"
               :disabled="saving"
               include-default

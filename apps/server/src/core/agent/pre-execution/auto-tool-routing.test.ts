@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { LLMGateway } from '../../gateway/gateway.js'
 import type { RegistryAwareToolDefinition } from '../../gateway/providers/base.provider.js'
+import type { OpenRouterProvider } from '../../gateway/providers/openrouter.provider.js'
 import { getEventBus } from '../../telemetry/event-bus.js'
 
 function captureRoutingEvents(events: Array<Record<string, unknown>>): void {
@@ -112,6 +113,35 @@ describe('automatic tool routing', () => {
             name: 'GitHub MCP',
             arguments: JSON.stringify({ type: 'toolset-router', namespaceId: 'mcp:github', selectionMethod: 'llm' }),
         }])
+    })
+
+    describe('with a decision model', () => {
+        const tools = [namespacedTool('forecast', 'mcp:weather', 'Weather MCP'), namespacedTool('issues', 'mcp:github', 'GitHub MCP')]
+        const route = (decide: ReturnType<typeof vi.fn>, complete: ReturnType<typeof vi.fn>) => applyAutoToolRouting({
+            enabled: true, conversationId: 'conversation', userQuery: 'List my open issues',
+            gateway: { complete } as unknown as LLMGateway, tools,
+            toolsetDecider: { provider: { config: { type: 'openrouter' }, decide } as unknown as OpenRouterProvider, model: 'typesafe/jev-1.14' },
+        })
+
+        test('asks one yes/no question per toolset instead of the routing model', async () => {
+            const complete = vi.fn()
+            const decide = vi.fn().mockResolvedValue({ answers: { t1: { type: 'noul', noul: 0.1 }, t2: { type: 'noul', noul: 0.9 } } })
+            expect((await route(decide, complete)).map(({ name }) => name)).toEqual(['issues', 'expand_available_toolset'])
+            expect(complete).not.toHaveBeenCalled()
+            expect(decide.mock.calls[0][0]).toMatchObject({
+                model: 'typesafe/jev-1.14',
+                state: { current_request: 'List my open issues', toolsets: { t2: { name: 'GitHub MCP', description: 'GitHub MCP capabilities' } } },
+                questions: { t1: { type: 'noul' }, t2: { type: 'noul' } },
+            })
+        })
+
+        test.each([
+            ['fails', () => vi.fn().mockRejectedValue(new Error('offline'))],
+            ['declines to answer', () => vi.fn().mockResolvedValue({ answers: { t1: { type: 'refusal' }, t2: { type: 'refusal' } } })],
+        ])('lets the routing model choose when it %s', async (_name, decide) => {
+            const complete = vi.fn().mockResolvedValue({ toolCalls: [{ function: { name: 'select_toolsets', arguments: '{"namespaceIds":["mcp:weather"]}' } }] })
+            expect((await route(decide(), complete)).map(({ name }) => name)).toEqual(['forecast', 'expand_available_toolset'])
+        })
     })
 
     test('treats an explicit empty toolset selection as no relevant tools', async () => {

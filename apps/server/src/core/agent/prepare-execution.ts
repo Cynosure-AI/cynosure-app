@@ -9,6 +9,7 @@
 
 import { getGateway } from '../gateway/gateway.js'
 import { getToolRegistry } from '../tools/tool-registry.js'
+import { toolsetDecisionModel } from '../chat/configured-model.js'
 import { resolveProviderAndModel, resolveTaskContextRouter } from './pre-execution/execution-resolvers.js'
 import { resolveExecutionTools, resolveRoutingCandidateTools, isToolRoutingEnabled } from './pre-execution/execution-tools.js'
 import { buildToolsetCandidates } from './pre-execution/auto-tool-routing.js'
@@ -190,6 +191,8 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         fallbackModel: providerModel.model,
     })
     // The planning call also picks toolsets, which saves a separate selector call before tool routing.
+    // A decision model is cheaper than listing every toolset in the planning prompt, so it goes first.
+    const toolsetDecider = autoModes.tools ? await toolsetDecisionModel(gateway) : undefined
     const routingCandidateTools = autoModes.tools
         ? resolveRoutingCandidateTools({
             preset,
@@ -215,6 +218,7 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
             routingCandidateTools,
             toolRegistry.getNamespaceMetadataForTools(routingCandidateTools),
         ),
+        toolsetsDecidedLater: Boolean(toolsetDecider),
         eventMeta: input.eventMeta,
         signal: input.signal,
     })
@@ -237,6 +241,7 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
         standaloneRoutingQuery: Boolean(taskContext?.toolSearchQuery),
         suppressAutoTools: skipRouting || taskContext?.requiresTools === false,
         plannedToolsetIds: taskContext?.toolsetIds,
+        toolsetDecider,
         readOnlyTools,
     }), resolveMemoryContext({
         ...input,

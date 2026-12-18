@@ -157,6 +157,9 @@ export interface ChatRunSettings {
   /** Empty uses the helper model. */
   titleProviderId: string
   titleModel: string
+  /** A decision model that picks toolsets. Empty, or any other model, leaves that to the planning call. */
+  toolsetProviderId: string
+  toolsetModel: string
   /** Checks the notification conditions of schedules; may be a decision model. Empty uses the helper model. */
   conditionProviderId: string
   conditionModel: string
