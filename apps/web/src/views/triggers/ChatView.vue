@@ -38,7 +38,6 @@ const taskListOpen = ref(false)
 const chatSearchOpen = ref(false)
 const chatSearchRequest = ref<ChatSearchRequest | null>(null)
 const { pendingChatSearch, clearChatSearchRequest } = useChatSearchRequest()
-const needsAgent = ref(false)
 const needsMemory = ref(false)
 const needsTools = ref(false)
 let dragCounter = 0
@@ -95,21 +94,17 @@ const latestAgentChats = computed(() => {
 })
 
 const onboardingPills = computed(() => [
-  ...(needsAgent.value ? [{ label: 'Create Your First Agent', icon: 'lucide:bot', to: { name: 'agents' } }] : []),
   ...(needsMemory.value ? [{ label: 'Setup Memory', icon: 'lucide:brain', to: { name: 'settings', query: { category: 'memory' } } }] : []),
   ...(needsTools.value ? [{ label: 'Install Tools', icon: 'lucide:blocks', to: { name: 'settings-mcp', query: { panel: 'browse' } } }] : []),
 ])
 
 async function loadOnboardingPills(): Promise<void> {
-  needsAgent.value = false
   needsMemory.value = false
   needsTools.value = false
-  const [agents, embedding, servers] = await Promise.allSettled([
-    api.agents.list(),
+  const [embedding, servers] = await Promise.allSettled([
     api.memory.getEmbeddingConfig(),
     api.mcp.listServers(),
   ])
-  if (agents.status === 'fulfilled') needsAgent.value = agents.value.length === 0
   if (embedding.status === 'fulfilled') needsMemory.value = !embedding.value.providerId && !embedding.value.baseUrl
   if (servers.status === 'fulfilled') {
     needsTools.value = servers.value.length === 0
