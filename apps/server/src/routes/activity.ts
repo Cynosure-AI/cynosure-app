@@ -1,4 +1,4 @@
-import { listDreamRuns, type DreamChange } from '../core/memory/dream-store.js'
+import { listDreamRuns, type DreamChange, type DreamInput } from '../core/memory/dream-store.js'
 import { cancelAllDreamRuns } from '../core/memory/dream-worker.js'
 import type { FastifyInstance } from 'fastify'
 import type { MediaItem } from '@shared/types'
@@ -419,6 +419,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
             for (const run of listDreamRuns(queryLimit)) {
                 if (statusFilter && run.status !== statusFilter) continue
                 const changes = JSON.parse(run.changes_json) as DreamChange[]
+                const { skippedBy } = JSON.parse(run.input_json) as Partial<DreamInput>
                 const changeSummary = changes.length
                     ? `${changes.length} memory change${changes.length === 1 ? '' : 's'}`
                     : 'No new memories'
@@ -432,7 +433,9 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
                     id: `dream:${run.id}`,
                     kind: 'dream',
                     title: `Dream review - ${conversationTitle}`,
-                    description: `${run.reviewed_count} message excerpts reviewed · ${changeSummary}${run.error ? ` · ${run.error}` : ''}`,
+                    description: skippedBy
+                        ? `${run.reviewed_count} message excerpts checked · Nothing to remember, review skipped`
+                        : `${run.reviewed_count} message excerpts reviewed · ${changeSummary}${run.error ? ` · ${run.error}` : ''}`,
                     createdAt: run.updated_at,
                     agentId: null,
                     agentName: null,
@@ -442,7 +445,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
                     status: run.status,
                     sourceId: run.id,
                     sourceLabel: 'Dream',
-                    model: run.model,
+                    model: skippedBy ?? run.model,
                 })
             }
         }

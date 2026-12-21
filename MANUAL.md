@@ -373,6 +373,8 @@ The worker checks roughly once per minute and considers inactive, non-temporary 
 
 Dream reviews enduring facts, preferences, decisions, corrections, and reusable lessons. It searches before writing, can create/patch/move/delete memory, records changes, and may make no changes. In projects it prioritizes project memory and can update the brief. Activity exposes Dream runs and cancellation.
 
+A review costs a full model run even when a chat holds nothing to remember. To avoid that, choose an OpenRouter decision model for **Dream check** in **Settings → Models**. It first estimates how likely the new messages contain something worth keeping, and below **25%** the review is skipped. Skipped messages are not reviewed later; Activity lists them as "Nothing to remember, review skipped". If the check fails or takes longer than ten seconds, the review runs as usual. The check sends the messages to OpenRouter, even when Dream itself uses a local model.
+
 Its prompt asks it to omit secrets and unsupported claims; review the actual changes. Dream uses its own scoped executor rather than a user-facing approval for each mutation.
 
 **Memory-off distinction:** Dream's scope resolver falls back to assigned/default folders when the saved selection is empty. Selecting no folders for turn-time retrieval therefore does not disable Dream. Disable that assistant's eligibility or clear the global Dream provider to prevent these reviews. Read Only likewise describes the interactive tool run, not a switch that disables Dream.
@@ -807,9 +809,10 @@ The chat, its agent or the schedule decides which model replies. Other jobs are 
 | Summarizing long chats | The chat's | Settings → Models |
 | Automatic review in Auto mode | The chat's | Settings → Models |
 | Dream | None: off until chosen | Settings → Memory |
+| Checking whether a chat needs a Dream review | None: every chat is reviewed | Settings → Models, decision models only |
 | Embedding, reranking, transcription | None | Settings → Memory and Voice |
 
-**Tool selection**, **Memory selection** and **Schedule conditions** accept OpenRouter's **decision models**: filter by **Decision** in the model picker. They answer yes/no questions with a probability instead of writing text, which is fast and cheap. A tool group or memory is used, or a report sent, from 50% on. They cannot do jobs that need text or tool calls, so they are not offered as the helper model. For memories, they also cannot suggest a second search when nothing fits.
+**Tool selection**, **Memory selection**, **Schedule conditions** and **Dream check** accept OpenRouter's **decision models**: filter by **Decision** in the model picker. They answer yes/no questions with a probability instead of writing text, which is fast and cheap. A tool group or memory is used, or a report sent, from 50% on; a Dream review already runs from 25% on. They cannot do jobs that need text or tool calls, so they are not offered as the helper model. For memories, they also cannot suggest a second search when nothing fits.
 
 With a decision model for **Tool selection**, the planning no longer reads the description of every tool group, only the names, and the decision model picks the groups after it. If it fails or takes longer than ten seconds, the planning model chooses.
 

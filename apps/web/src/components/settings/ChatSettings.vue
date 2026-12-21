@@ -26,6 +26,8 @@ const runSettings = ref<ChatRunSettings>({
   toolsetModel: "",
   conditionProviderId: "",
   conditionModel: "",
+  dreamCheckProviderId: "",
+  dreamCheckModel: "",
   compactProviderId: "",
   compactModel: "",
   reviewProviderId: "",

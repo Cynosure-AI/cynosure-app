@@ -65,6 +65,9 @@ All notable changes to Cynosure are documented in this file.
 - **Decision models for schedule conditions:** whether a scheduled run should
   notify you can be checked by a model of its own under **Settings → Models**,
   including OpenRouter's fast, cheap decision models, as for memory selection.
+- **Decision models for Dream:** with a **Dream check** model under **Settings →
+  Models**, chats with nothing to remember skip the full Dream review. Activity
+  shows which ones were skipped.
 - **The assistant can keep memory in order itself.** `memory_list` shows folders
   and files, `memory_move` moves or renames a file with its history and index,
   and `memory_folder` creates, describes, moves and removes folders. Nothing is

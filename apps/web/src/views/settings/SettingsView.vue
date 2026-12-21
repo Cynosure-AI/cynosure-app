@@ -302,7 +302,7 @@ const sections: SettingsSection[] = [
     categoryId: 'models',
     label: 'Model for Each Job',
     description: 'See which model titles, memory selection, summaries and the automatic review use, or choose another.',
-    terms: ['title model', 'summarization model', 'compaction model', 'curation model', 'context routing model', 'reviewer', 'reviewer model', 'automatic review', 'auto mode', 'schedule conditions']
+    terms: ['title model', 'summarization model', 'compaction model', 'curation model', 'context routing model', 'reviewer', 'reviewer model', 'automatic review', 'auto mode', 'schedule conditions', 'dream check', 'decision model']
   },
   {
     id: 'embedding-model',

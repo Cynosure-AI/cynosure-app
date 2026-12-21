@@ -62,7 +62,17 @@ export interface DecisionModel {
 /** The decision model that picks toolsets, or undefined when the planning call does. */
 export async function toolsetDecisionModel(gateway: LLMGateway): Promise<DecisionModel | undefined> {
     const settings = getChatRunSettings()
-    const target = configuredModel(gateway, settings.toolsetProviderId, settings.toolsetModel)
+    return configuredDecisionModel(gateway, settings.toolsetProviderId, settings.toolsetModel)
+}
+
+/** The decision model that checks chats before a Dream review, or undefined when every chat is reviewed. */
+export async function dreamCheckDecisionModel(gateway: LLMGateway): Promise<DecisionModel | undefined> {
+    const settings = getChatRunSettings()
+    return configuredDecisionModel(gateway, settings.dreamCheckProviderId, settings.dreamCheckModel)
+}
+
+async function configuredDecisionModel(gateway: LLMGateway, providerId: string, model: string): Promise<DecisionModel | undefined> {
+    const target = configuredModel(gateway, providerId, model)
     const provider = target && await decisionProvider(gateway, target)
     return provider && { provider, model: target.model }
 }
