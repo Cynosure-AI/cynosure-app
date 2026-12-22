@@ -34,10 +34,14 @@ export interface ContextBudgetOptions {
     thinkingEnabled?: boolean
     reasoningEffort?: ReasoningEffort
     safetyMargin?: number
+    /** Real tokens per estimated token, when a provider's count showed that the estimate is too low. */
+    tokenScale?: number
 }
 
 export interface ContextBudget {
     contextWindow: number
+    /** Estimated tokens the whole input may use. */
+    inputBudget: number
     estimatedSystemTokens: number
     estimatedToolDefinitionTokens: number
     outputReserve: number
@@ -122,7 +126,8 @@ export function resolveReasoningReserve(
 /**
  * Calculate the single source of truth for model input space.
  *
- * availableHistory = contextWindow - system - tools - output - reasoning - safety
+ * inputBudget = contextWindow - output - reasoning - safety
+ * availableHistory = inputBudget - system - tools
  */
 export function calculateContextBudget(options: ContextBudgetOptions): ContextBudget {
     const systemMessages = options.messages.filter((message) => message.role === 'system')
@@ -139,26 +144,25 @@ export function calculateContextBudget(options: ContextBudgetOptions): ContextBu
         Math.floor(options.contextWindow * SAFETY_MARGIN_CONTEXT_RATIO),
     )
 
+    const inputBudget = Math.floor(
+        (options.contextWindow - outputReserve - reasoningReserve - safetyMargin) / (options.tokenScale ?? 1),
+    )
+
     return {
         contextWindow: options.contextWindow,
+        inputBudget,
         estimatedSystemTokens,
         estimatedToolDefinitionTokens,
         outputReserve,
         reasoningReserve,
         safetyMargin,
-        availableHistory: options.contextWindow
-            - estimatedSystemTokens
-            - estimatedToolDefinitionTokens
-            - outputReserve
-            - reasoningReserve
-            - safetyMargin,
+        availableHistory: inputBudget - estimatedSystemTokens - estimatedToolDefinitionTokens,
     }
 }
 
 export function assertHistoryBudget(budget: ContextBudget): void {
     if (budget.availableHistory > 0) return
-    const fixedReserve = budget.outputReserve + budget.reasoningReserve + budget.safetyMargin
-    const inputBudget = budget.contextWindow - fixedReserve
+    const { inputBudget } = budget
     const detail = budget.estimatedSystemTokens > inputBudget
         ? `System messages alone require ~${budget.estimatedSystemTokens} tokens, but only ${Math.max(0, inputBudget)} input tokens remain after output, reasoning, and safety reserves.`
         : `System messages and tool definitions require ~${budget.estimatedSystemTokens + budget.estimatedToolDefinitionTokens} tokens, leaving no room for the current request.`
@@ -175,6 +179,24 @@ export interface TrimContextOptions {
     reasoningEffort?: ReasoningEffort
     safetyMargin?: number
     strategy?: ContextStrategy
+    tokenScale?: number
+}
+
+/**
+ * Trimming changes the prompt, so the provider reads it again without its
+ * cache. Going down to this share of the budget leaves room for the next rounds,
+ * instead of trimming a little before each of them.
+ */
+export const TRIM_TARGET_RATIO = 0.7
+
+const HISTORY_TRIMMED_KIND = 'history-trimmed'
+
+/** Stands where messages were dropped. Its text never changes, and the system prompt stays as it is. */
+const HISTORY_TRIMMED_NOTE: ChatMessage = {
+    role: 'user',
+    content: '[Note: earlier messages were left out here to fit the context window. Continue from the messages that remain.]',
+    // `replayed`: it describes this request, so it is not saved with the user's message.
+    metadata: { contextKind: HISTORY_TRIMMED_KIND, replayed: true },
 }
 
 /**
@@ -188,8 +210,7 @@ export function trimMessagesToContextLimit(
 ): ChatMessage[] {
     let strategy = options.strategy ?? 'sliding-window'
     if (strategy === 'none') return messages
-    // 'compact' is handled before the executor starts. Within a multi-round
-    // execution, fall back to sliding-window as tool results grow.
+    // Summaries are made before this point; what is still too long is cut like 'sliding-window'.
     if (strategy === 'compact') strategy = 'sliding-window'
 
     const budget = calculateContextBudget({
@@ -200,13 +221,16 @@ export function trimMessagesToContextLimit(
         thinkingEnabled: options.thinkingEnabled,
         reasoningEffort: options.reasoningEffort,
         safetyMargin: options.safetyMargin,
+        tokenScale: options.tokenScale,
     })
     assertHistoryBudget(budget)
 
     const systemMsgs = messages.filter((message) => message.role === 'system')
-    const nonSystemMsgs = messages.filter((message) => message.role !== 'system')
-    const totalHistoryTokens = estimateTotalTokens(nonSystemMsgs)
-    if (totalHistoryTokens <= budget.availableHistory) return messages
+    const history = messages.filter((message) => message.role !== 'system')
+    if (estimateTotalTokens(history) <= budget.availableHistory) return messages
+    const isNote = (message: ChatMessage) => message.metadata?.contextKind === HISTORY_TRIMMED_KIND
+    const earlierNoteIndex = history.findIndex(isNote)
+    const nonSystemMsgs = history.filter((message) => !isNote(message))
 
     const requestIndex = activeRequestIndex(nonSystemMsgs)
     const request = requestIndex >= 0 ? nonSystemMsgs[requestIndex] : undefined
@@ -217,18 +241,10 @@ export function trimMessagesToContextLimit(
         )
     }
 
-    let keptMsgs: ChatMessage[]
-    let trimmedCount: number
-    let headLength = 0
-
-    if (strategy === 'truncate-middle') {
-        const result = truncateMiddle(nonSystemMsgs, budget.availableHistory, requestIndex)
-        keptMsgs = result.kept
-        trimmedCount = result.trimmed
-        headLength = result.headLength
-    } else {
-        ({ kept: keptMsgs, trimmed: trimmedCount } = slidingWindow(nonSystemMsgs, budget.availableHistory, requestIndex))
-    }
+    const target = Math.floor(budget.availableHistory * TRIM_TARGET_RATIO)
+    let keptMsgs = strategy === 'truncate-middle'
+        ? truncateMiddle(nonSystemMsgs, target, requestIndex)
+        : slidingWindow(nonSystemMsgs, target, requestIndex)
 
     if (request && !keptMsgs.includes(request)) {
         throw new ContextBudgetExceededError(
@@ -236,57 +252,51 @@ export function trimMessagesToContextLimit(
             budget,
         )
     }
+    // The note goes where the first message is missing, now or since an earlier trim.
+    const firstGap = keptMsgs.length < nonSystemMsgs.length
+        ? nonSystemMsgs.findIndex((message, index) => keptMsgs[index] !== message)
+        : -1
+    const gaps = [firstGap, earlierNoteIndex].filter((index) => index >= 0)
+    const noteIndex = gaps.length ? Math.min(...gaps) : -1
+    const limit = budget.availableHistory - (noteIndex >= 0 ? estimateTokens(HISTORY_TRIMMED_NOTE) : 0)
+
     // A tool can legitimately return more data than the remaining context can
     // hold. Keep the call/result structure intact, but compact textual tool
-    // output as a last resort so one large result cannot strand the run.
-    const preCompactionMsgs = keptMsgs
-    keptMsgs = compactToolResultsToBudget(keptMsgs, budget.availableHistory)
-    const toolResultsCompacted = keptMsgs !== preCompactionMsgs
+    // output as a last resort so one large result cannot strand the run. The
+    // newest round gives up only what it has to.
+    keptMsgs = compactToolResultsToBudget(keptMsgs, target, newestRoundStart(keptMsgs))
+    keptMsgs = compactToolResultsToBudget(keptMsgs, limit)
     const keptHistoryTokens = estimateTotalTokens(keptMsgs)
-    if (keptHistoryTokens > budget.availableHistory) {
+    if (keptHistoryTokens > limit) {
         throw new ContextBudgetExceededError(
-            `Context budget configuration error: the latest indivisible request/tool-result group requires ~${keptHistoryTokens} tokens, but only ${budget.availableHistory} history tokens are available.`,
+            `Context budget configuration error: the latest indivisible request/tool-result group requires ~${keptHistoryTokens} tokens, but only ${limit} history tokens are available.`,
             budget,
         )
     }
-    if (trimmedCount === 0) {
-        return toolResultsCompacted ? [...systemMsgs, ...keptMsgs] : messages
-    }
 
-    const trimmedTokens = totalHistoryTokens - keptHistoryTokens
+    return noteIndex < 0
+        ? [...systemMsgs, ...keptMsgs]
+        : [...systemMsgs, ...keptMsgs.slice(0, noteIndex), HISTORY_TRIMMED_NOTE, ...keptMsgs.slice(noteIndex)]
+}
 
-    if (strategy === 'truncate-middle' && headLength < keptMsgs.length) {
-        const tailMsg = keptMsgs[headLength]
-        const note = `[Note: ${trimmedCount} earlier messages were omitted from the middle of the conversation to fit the context window.]\n\n`
-        if (typeof tailMsg.content === 'string') {
-            keptMsgs[headLength] = { ...tailMsg, content: note + tailMsg.content }
-        } else if (Array.isArray(tailMsg.content)) {
-            keptMsgs[headLength] = { ...tailMsg, content: [{ type: 'text' as const, text: note }, ...tailMsg.content] }
-        }
-    }
-
-    const trimNote = `\n\n[Earlier conversation history (${trimmedCount} messages, ~${trimmedTokens} tokens) was trimmed to fit the context window. Continue from the remaining context.]`
-    const mergedSystemMsgs = systemMsgs.length
-        ? systemMsgs.map((message, index) =>
-            index === systemMsgs.length - 1
-                ? { ...message, content: (typeof message.content === 'string' ? message.content : '') + trimNote }
-                : message
-        )
-        : [{ role: 'system' as const, content: trimNote.trimStart() }]
-
-    return [...mergedSystemMsgs, ...keptMsgs]
+/** Index of the last assistant message, which its tool results follow. */
+export function newestRoundStart(messages: ChatMessage[]): number {
+    let index = messages.length - 1
+    while (index >= 0 && messages[index].role !== 'assistant') index--
+    return index
 }
 
 const TOOL_RESULT_TRUNCATION_NOTE = '\n\n[Tool result truncated to fit the model context window.]'
 
-function compactToolResultsToBudget(messages: ChatMessage[], budget: number): ChatMessage[] {
+/** Shorten tool results before index `end`, oldest first, until the messages fit. */
+function compactToolResultsToBudget(messages: ChatMessage[], budget: number, end = messages.length): ChatMessage[] {
     let excess = estimateTotalTokens(messages) - budget
     if (excess <= 0) return messages
 
     const compacted = [...messages]
     // Prefer trimming older results first while retaining a useful tail from
     // the newest result. Token estimates use four characters per token.
-    for (let i = 0; i < compacted.length && excess > 0; i++) {
+    for (let i = 0; i < end && excess > 0; i++) {
         const message = compacted[i]
         if (message.role !== 'tool' || typeof message.content !== 'string') continue
 
@@ -311,7 +321,7 @@ function compactToolResultsToBudget(messages: ChatMessage[], budget: number): Ch
  * prompts of the harness (`metadata.followUp`), and none of them says what
  * the work is about.
  */
-function activeRequestIndex(msgs: ChatMessage[]): number {
+export function activeRequestIndex(msgs: ChatMessage[]): number {
     let lastUserIndex = -1
     for (let i = msgs.length - 1; i >= 0; i--) {
         if (msgs[i].role !== 'user') continue
@@ -325,14 +335,13 @@ function slidingWindow(
     msgs: ChatMessage[],
     budget: number,
     requestIndex: number,
-): { kept: ChatMessage[]; trimmed: number } {
+): ChatMessage[] {
     let cutIndex = fittingTailStart(msgs, budget)
     while (cutIndex < requestIndex && msgs[cutIndex].role !== 'user') cutIndex++
-    if (requestIndex < 0 || cutIndex <= requestIndex) return { kept: msgs.slice(cutIndex), trimmed: cutIndex }
+    if (requestIndex < 0 || cutIndex <= requestIndex) return msgs.slice(cutIndex)
 
     // Even the active turn alone is too long.
-    const kept = fitActiveTurn(msgs.slice(requestIndex), budget)
-    return { kept, trimmed: msgs.length - kept.length }
+    return fitActiveTurn(msgs.slice(requestIndex), budget)
 }
 
 /** Index of the first message of the longest tail within the budget. */
@@ -348,12 +357,13 @@ function fittingTailStart(msgs: ChatMessage[], budget: number, minIndex = 0): nu
 /**
  * Fit the turn that starts with the active request. Shortening tool results is
  * enough as a rule and is left to the caller. When it is not, the oldest rounds
- * go, while the request and the user's steering stay.
+ * go, while the request, a summary of earlier work and the user's steering stay.
  */
 function fitActiveTurn(turn: ChatMessage[], budget: number): ChatMessage[] {
     if (estimateTotalTokens(compactToolResultsToBudget(turn, budget)) <= budget) return turn
 
-    const isPinned = (message: ChatMessage, index: number) => index === 0 || message.metadata?.followUp === 'steering'
+    const isPinned = (message: ChatMessage, index: number) => index === 0
+        || message.metadata?.followUp === 'steering' || message.metadata?.contextKind === 'conversation-summary'
     let remaining = budget - estimateTotalTokens(turn.filter(isPinned))
     let start = turn.length
     for (let end = turn.length; end > 0;) {
@@ -377,7 +387,7 @@ function truncateMiddle(
     msgs: ChatMessage[],
     budget: number,
     requestIndex: number,
-): { kept: ChatMessage[]; trimmed: number; headLength: number } {
+): ChatMessage[] {
     const headBudget = Math.floor(budget * 0.4)
     const tailBudget = budget - headBudget
 
@@ -402,9 +412,5 @@ function truncateMiddle(
     const tail = requestIndex >= 0 && tailStart > requestIndex
         ? fitActiveTurn(msgs.slice(requestIndex), budget - estimateTotalTokens(head))
         : msgs.slice(tailStart)
-    return {
-        kept: [...head, ...tail],
-        trimmed: msgs.length - head.length - tail.length,
-        headLength: head.length,
-    }
+    return [...head, ...tail]
 }

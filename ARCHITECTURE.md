@@ -77,9 +77,21 @@ flowchart TD
 
 Subagents are delegated tool runs, not separate user-facing conversations. The orchestrator can spawn only agents assigned to it. `spawn_subagent` creates a unique invocation ID and a private transcript containing the supplied task/context (and optionally a referenced attachment); it does not automatically copy the parent transcript. The subagent runs with its own model, prompt, tools, memory settings, and bounded execution/round limits.
 
-**Subagents run in parallel.** Neighbouring `spawn_subagent`/`continue_subagent` calls in one model response run at the same time; every other tool call still runs alone, in model order. Ordinary calls stay sequential so that Stop has a gate before each external action. A subagent keeps that gate while others run, because its own executor checks the same abort signal before each of its calls. Two follow-ups to the same invocation run one after another, since the second builds on the transcript the first saves. Each result is published as soon as its subagent returns, and the orchestrator's next model round starts once all of them have.
+**Subagents run in parallel.** Neighbouring `spawn_subagent`/`continue_subagent` calls in one model response run at the same time. So do up to eight neighbouring calls of tools that declare themselves read-only and not destructive. Every other call runs alone, in model order, so that Stop has a gate before each action that changes something. A subagent keeps that gate while others run, because its own executor checks the same abort signal before each of its calls. Two follow-ups to the same invocation run one after another, since the second builds on the transcript the first saves. Each result is published as soon as its subagent returns, and the orchestrator's next model round starts once all of them have.
 
 **A subagent can be continued.** The orchestrator calls `continue_subagent` with the returned invocation ID and a follow-up. The server loads the saved private transcript for that invocation and conversation, appends the new follow-up, and runs the same subagent again. Successful runs update that transcript, so the next continuation sees the earlier delegated exchanges. Continuation is scoped to the parent conversation and succeeds only while the original agent remains assigned and available. It does not resume an interrupted in-memory executor; it starts another executor from the durable transcript. The parent can pass new context explicitly.
+
+**A subagent's time limit counts work, not waiting.** `WorkTimeout` (`core/agent/work-timeout.ts`) pauses while the user is asked for an approval, and so does every enclosing limit. After five minutes of work the subagent has to answer with what it has; a minute later it is ended, and the text it had written is returned and saved, so that it can be continued.
+
+## Context during a run
+
+`RunContext` (`core/agent/execution/run-context.ts`) fits the messages before every model request, in chats, channels, scheduled jobs and subagents alike. Each step runs only if the one before did not free enough:
+
+1. Large tool results of older rounds are replaced by a reference (`out-N`) that the session content tools can read.
+2. With the `compact` strategy, older rounds are summarized. In a conversation the summary is saved like any compaction, so the next turn starts from it; a subagent's is not.
+3. The oldest rounds are trimmed.
+
+Fitting frees room down to 70% of the budget instead of just enough, and never touches the system prompt, because every change to earlier messages starts the provider's prompt cache over. Token estimates are corrected by the counts the provider reports. If a provider still refuses a request as too long, it is shortened and sent once more.
 
 ## Image, video, and audio in chat
 
@@ -155,6 +167,7 @@ Dream reviews use the saved folder selection and receive the assistant identity,
 - Memory/tool routing: `apps/server/src/core/agent/pre-execution/auto-memory-routing.ts`, `apps/server/src/core/agent/pre-execution/auto-tool-routing.ts`, `apps/server/src/core/agent/tool-router.ts`
 - Memory documents and retrieval: `apps/server/src/core/memory/parser.ts`, `apps/server/src/core/memory/rag.ts`, `apps/server/src/core/memory/memory-aggregator.ts`, `apps/server/src/db/schema.ts`
 - Subagent spawn/continue: `apps/server/src/core/agent/sub-agent-tools.ts`
+- Agent loop: `apps/server/src/core/agent/agent-executor.ts` and its parts in `apps/server/src/core/agent/execution/`
 - Projects: `apps/server/src/core/projects/` (store, run context, tools), `apps/server/src/routes/projects.ts`, `apps/web/src/views/ProjectDetailView.vue`
 - Media dispatch and execution: `apps/server/src/routes/chat.ts`, `apps/server/src/core/chat/media-execution.ts`, `apps/web/src/composables/useWhisper.ts`
 - Media storage (Library): `apps/server/src/core/media/` (`media-root.ts` owns the folder and legacy-path fallback)

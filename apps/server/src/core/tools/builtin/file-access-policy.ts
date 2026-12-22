@@ -1,3 +1,4 @@
+import { whileWaitingForUser } from '../../agent/work-timeout.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { promises as fs } from 'node:fs'
 import * as path from 'node:path'
@@ -131,7 +132,7 @@ export async function requestFileAccess(input: {
 }): Promise<boolean> {
     const taskId = randomUUID()
     const eventBus = getEventBus()
-    const approved = await new Promise<boolean>((resolve, reject) => {
+    const approved = await whileWaitingForUser(new Promise<boolean>((resolve, reject) => {
         if (input.signal?.aborted) {
             reject(new Error('File access request was cancelled.'))
             return
@@ -155,7 +156,7 @@ export async function requestFileAccess(input: {
                 resolve(result.approved)
             },
         })
-    })
+    }))
     if (approved) await addFileAccessRoot(input.folder)
     return approved
 }

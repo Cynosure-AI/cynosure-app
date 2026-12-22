@@ -5,17 +5,23 @@ import { readFileAttachmentText } from '../media/file-attachments.js'
 import { mediaFileUrlToDataUrl, extractFilePathFromFileUrl } from '../media/media-files.js'
 import { messageContentJson, messageToTranscriptItem, publishChatEvent } from '../chat/transcript.js'
 import { executionScope, publishExecutionStep } from '../chat/execution-events.js'
+import { resolveContextWindow } from '../chat/attachment-context.js'
+import { getChatRunSettings } from '../chat/chat-run-settings.js'
 import { assembleExecutionMessages } from '../chat/message-history.js'
 import { getGateway } from '../gateway/gateway.js'
 import type { ChatMessage, ContentPart, ToolDefinition, ToolResult } from '../gateway/providers/base.provider.js'
 import type { MemoryFolderRef } from '../memory/memory-folder-scope.js'
 import { AgentExecutor } from './agent-executor.js'
+import { createHistorySummarizer } from './context-compactor.js'
 import { prepareAgentExecution } from './prepare-execution.js'
 import { listRoutableToolKeys, resolveExecutionToolPolicy, stripAutomaticallyManagedMemoryToolKeys } from './pre-execution/execution-planner.js'
 import { getToolRegistry } from '../tools/tool-registry.js'
+import { WorkTimeout } from './work-timeout.js'
 
-/** Maximum execution time for delegated work before the sub-agent is aborted. */
-const SUB_AGENT_EXECUTION_TIMEOUT_MS = 300_000 // 5 minutes
+/** Working time of a delegation. Then the sub-agent answers with what it has. Waiting for the user does not count. */
+const SUB_AGENT_WORK_LIMIT_MS = 300_000 // 5 minutes
+/** When a sub-agent that is still busy is aborted: the work limit plus time for its closing answer. */
+const SUB_AGENT_EXECUTION_TIMEOUT_MS = SUB_AGENT_WORK_LIMIT_MS + 60_000
 /**
  * The outer tool timeout is only a final safety net. Keeping it slightly above
  * the execution timeout lets the inner executor observe cancellation and shut
@@ -186,17 +192,17 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
 
     const nameList = availableSubAgents.map(({ agentData }) => agentData.internalName).join(', ')
 
-    const runSubAgent = async (input: {
+    const runWithinTimeout = async (input: {
         agentData: NonNullable<ReturnType<typeof getAgent>>
         invocationId: string
         history: ChatMessage[]
         activeSignal?: AbortSignal
+        timeout: WorkTimeout
     }): Promise<ToolResult> => {
-        const { agentData, invocationId, history, activeSignal } = input
-        const executionTimeoutSignal = AbortSignal.timeout(SUB_AGENT_EXECUTION_TIMEOUT_MS)
+        const { agentData, invocationId, history, activeSignal, timeout } = input
         const subAgentSignal = activeSignal
-            ? AbortSignal.any([activeSignal, executionTimeoutSignal])
-            : executionTimeoutSignal
+            ? AbortSignal.any([activeSignal, timeout.signal])
+            : timeout.signal
         const latestUserMessage = history.at(-1)?.content
         const eventMeta = {
             ...rootEventMeta,
@@ -245,6 +251,12 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
         const responseSupportsToolCalls = await gateway.modelSupportsToolCalls(prepared.model, responseProvider)
         subAgentSignal.throwIfAborted()
         const responseTools = responseSupportsToolCalls ? prepared.tools : []
+        const contextWindow = await resolveContextWindow({
+            gateway, providerId: responseProvider, model: prepared.model,
+            maxContextTokens: agentData.maxContextTokens || null,
+        })
+        const { contextStrategy } = getChatRunSettings(getDb())
+        subAgentSignal.throwIfAborted()
         const executor = new AgentExecutor({
             gateway,
             tools: responseTools,
@@ -257,6 +269,16 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
             thinkingEnabled: agentData.thinkingEnabled !== false,
             reasoningEffort: agentData.reasoningEffort,
             signal: subAgentSignal,
+            contextWindow,
+            contextStrategy,
+            // The chat shows and replays only the main agent's summaries.
+            summarizeHistory: contextStrategy === 'compact'
+                ? createHistorySummarizer({
+                    gateway, providerId: responseProvider, responseModel: prepared.model,
+                    conversationId, db: getDb(), broadcast, signal: subAgentSignal, save: false,
+                })
+                : undefined,
+            outOfTime: () => timeout.elapsedMs() >= SUB_AGENT_WORK_LIMIT_MS,
             streamMode: 'per-round',
             streamScope: 'subagent',
             saveMessages: true,
@@ -266,6 +288,12 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
             agentName: agentData.name,
             agentIconUrl: agentData.iconUrl || null,
         })
+
+        const saveSession = (reply: string) => {
+            const nextHistory = [...history, { role: 'assistant' as const, content: reply }]
+            getDb().prepare('UPDATE subagent_sessions SET history_json = ?, updated_at = ? WHERE invocation_id = ? AND conversation_id = ?')
+                .run(JSON.stringify(nextHistory), Date.now(), invocationId, conversationId)
+        }
 
         try {
             const result = await executor.run(assembleExecutionMessages(prepared.contextBundle.messages, history))
@@ -307,9 +335,7 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
                 })
             }
 
-            const nextHistory = [...history, { role: 'assistant' as const, content: result.content || '(no output)' }]
-            getDb().prepare('UPDATE subagent_sessions SET history_json = ?, updated_at = ? WHERE invocation_id = ? AND conversation_id = ?')
-                .run(JSON.stringify(nextHistory), Date.now(), invocationId, conversationId)
+            saveSession(result.content || '(no output)')
 
             const imageLines = result.images.map((url, index) => {
                 const path = extractFilePathFromFileUrl(url)
@@ -318,6 +344,7 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
             const response = [
                 result.content?.trim(),
                 result.limitReached === 'tool-rounds' ? '[The sub-agent used all its tool rounds. This is what it had until then.]' : '',
+                result.limitReached === 'time' ? '[The sub-agent used all its time. This is what it had until then.]' : '',
                 imageLines.length
                     ? `Sub-agent produced ${imageLines.length} image${imageLines.length === 1 ? '' : 's'}:\n${imageLines.join('\n')}`
                     : '',
@@ -329,7 +356,29 @@ export function buildSubAgentTools(options: SubAgentToolOptions): ToolDefinition
                 images: result.images.length ? result.images : undefined,
             }
         } catch (err) {
-            return { success: false, output: '', error: `Sub-agent "${agentData.internalName}" failed: ${(err as Error).message}` }
+            const problem = timeout.signal.aborted && !activeSignal?.aborted
+                ? `Sub-agent "${agentData.internalName}" was stopped after ${SUB_AGENT_EXECUTION_TIMEOUT_MS / 60_000} minutes of work.`
+                : `Sub-agent "${agentData.internalName}" failed: ${(err as Error).message}`
+            // A stopped turn needs no result, and nothing may be saved after a Stop.
+            const partial = activeSignal?.aborted ? '' : executor.textSoFar()
+            if (!partial) return { success: false, output: '', error: problem }
+            const response = `[Unfinished: ${problem} This is what it had written until then.]\n\n${partial}`
+            saveSession(response)
+            return {
+                success: false,
+                output: `Sub-agent invocation ID: ${invocationId}\n\n${response}`,
+                error: problem,
+                structuredContent: { invocationId, response },
+            }
+        }
+    }
+
+    const runSubAgent = async (input: Omit<Parameters<typeof runWithinTimeout>[0], 'timeout'>): Promise<ToolResult> => {
+        const timeout = new WorkTimeout(SUB_AGENT_EXECUTION_TIMEOUT_MS)
+        try {
+            return await timeout.run(() => runWithinTimeout({ ...input, timeout }))
+        } finally {
+            timeout.clear()
         }
     }
 

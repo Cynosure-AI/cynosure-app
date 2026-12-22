@@ -163,6 +163,43 @@ describe('the active request while trimming', () => {
     })
 })
 
+describe('trimming round after round', () => {
+    const options = { strategy: 'sliding-window' as const, requestedOutputTokens: 500, thinkingEnabled: false, safetyMargin: 0 }
+    const isNote = (message: ChatMessage) => message.metadata?.contextKind === 'history-trimmed'
+
+    test.each(['sliding-window', 'truncate-middle', 'compact'] as const)('keeps the system prompt and one unchanged note (%s)', (strategy) => {
+        let messages: ChatMessage[] = [{ role: 'system', content: 'instructions' }]
+        for (let turn = 0; turn < 10; turn++) messages.push({ role: 'user', content: `q${turn}`.repeat(600) }, { role: 'assistant', content: 'a'.repeat(1_200) })
+        messages.push({ role: 'user', content: 'the request' })
+        let trims = 0
+        for (let round = 0; round < 24; round++) {
+            messages.push(
+                { role: 'assistant', content: '', toolCalls: [{ id: `c${round}`, type: 'function', function: { name: 'lookup', arguments: '{}' } }] },
+                { role: 'tool', toolCallId: `c${round}`, content: 'r'.repeat(1_000) },
+            )
+            const trimmed = trimMessagesToContextLimit(messages, 6_000, { ...options, strategy })
+            if (trimmed !== messages) trims++
+            messages = trimmed
+            expect(messages[0]).toEqual({ role: 'system', content: 'instructions' })
+            expect(messages.filter(isNote).length).toBeLessThanOrEqual(1)
+            // A note never separates a result from its call.
+            messages.forEach((message, index) => { if (message.role === 'tool') expect(messages[index - 1].toolCalls?.[0].id).toBe(message.toolCallId) })
+        }
+        expect(messages.filter(isNote)).toHaveLength(1)
+        expect(messages.some(({ content }) => content === 'the request')).toBe(true)
+        // Each trim costs the prompt cache, so it makes room for several rounds.
+        expect(trims).toBeGreaterThan(1)
+        expect(trims).toBeLessThanOrEqual(8)
+    })
+
+    test('keeps less when the provider counts more tokens than estimated', () => {
+        const messages: ChatMessage[] = Array.from({ length: 21 }, (_, index) => ({ role: index % 2 ? 'assistant' : 'user', content: 'x'.repeat(1_000) }))
+        const size = (tokenScale: number) => estimateTotalTokens(trimMessagesToContextLimit(messages, 8_000, { ...options, tokenScale }))
+        expect(size(1)).toBe(estimateTotalTokens(messages))
+        expect(size(2)).toBeLessThanOrEqual(7_500 / 2)
+    })
+})
+
 describe('AgentExecutor dynamic context budget', () => {
     test('recalculates immediately after expand_available_toolset loads tool schemas', async () => {
         const loadedTool = tool('dynamically_loaded', 'd'.repeat(8_000))

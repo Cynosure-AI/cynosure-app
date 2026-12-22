@@ -6,6 +6,7 @@ import { fileToolNeedsFolderApproval, runInFileAccessScope } from '../tools/buil
 import { getPermissionMode } from '../chat/permission-mode.js'
 import { reviewShellCommand, type ShellCommandReview } from '../tools/builtin/shell-classifier.js'
 import type { ReviewCall, ReviewVerdict } from './approval-review.js'
+import { whileWaitingForUser } from './work-timeout.js'
 
 type NamespacedTool = ToolDefinition & { namespaceId?: string; originalName?: string }
 
@@ -29,8 +30,16 @@ function reviewShellCall(toolCall: ToolCall, tool: NamespacedTool | undefined): 
   }
 }
 
+/** One call that may not run, and who decided that. The other calls of the round are not affected. */
+export interface ToolCallRefusal {
+  callId: string
+  by: 'user' | 'permission-mode'
+}
+
 export interface ApprovalResult {
   approved: boolean
+  /** Which calls may not run, when not all are approved. */
+  refusals?: ToolCallRefusal[]
   denied?: boolean
   reason?: string
   /** Values the user entered when an MCP server asked a question. */
@@ -158,9 +167,17 @@ export class HITLGate {
       const blocked = toolCalls.filter((tc) => !shellReviews.get(tc.id)?.readOnly
         && !isReadOnlyModeTool({ name: tc.function.name, annotations: annotationsByName.get(tc.function.name) }))
       if (blocked.length) {
+        const allowed = toolCalls.filter((tc) => !blocked.includes(tc))
+        // The rest still follows the normal approval policy below.
+        const rest = allowed.length
+          ? await this.requestApproval(taskId, allowed, signal, conversationId, tools, options)
+          : undefined
+        const refusals: ToolCallRefusal[] = blocked.map((tc) => ({ callId: tc.id, by: 'permission-mode' }))
+        if (rest && !rest.approved) return { ...rest, refusals: [...refusals, ...(rest.refusals ?? [])] }
         return {
           approved: false,
           denied: true,
+          refusals,
           reason: `This chat is in Read Only mode, so only read-only tools and project planning can run (blocked: ${[...new Set(blocked.map((tc) => {
             const reasons = shellReviews.get(tc.id)?.reasons
             return reasons?.length ? `${tc.function.name}, because ${reasons.join(' and ')}` : tc.function.name
@@ -226,7 +243,7 @@ export class HITLGate {
     }
 
     // Emit to frontend, wait for user response (or abort)
-    return new Promise<ApprovalResult>((resolve, reject) => {
+    return whileWaitingForUser(new Promise<ApprovalResult>((resolve, reject) => {
       if (signal?.aborted) {
         this.pendingByConversation.delete(taskId)
         const err = new Error('Cancelled by user')
@@ -258,10 +275,13 @@ export class HITLGate {
         resolve: (result: ApprovalResult) => {
           this.pendingByConversation.delete(taskId)
           signal?.removeEventListener('abort', onAbort)
-          resolve(result)
+          resolve(result.approved ? result : {
+            ...result,
+            refusals: needsApproval.map((tc) => ({ callId: tc.id, by: 'user' })),
+          })
         }
       })
-    })
+    }))
   }
 
   /** Add session-scoped auto-approval for specific tools in a conversation. */

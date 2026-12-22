@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { AgentExecutor, MaxToolRoundsExceededError } from './agent-executor.js'
 import type { LLMGateway } from '../gateway/gateway.js'
-import { IncompleteModelResponseError, type CompletionRequest, type StreamChunk, type ToolDefinition } from '../gateway/providers/base.provider.js'
+import { IncompleteModelResponseError, type ChatMessage, type CompletionRequest, type StreamChunk, type ToolDefinition } from '../gateway/providers/base.provider.js'
 import { getEventBus } from '../telemetry/event-bus.js'
 import type { ChatEventDraft } from '@shared/types'
 
@@ -500,7 +500,7 @@ describe('AgentExecutor tool-loop safety', () => {
     expect(execute).not.toHaveBeenCalled()
   })
 
-  test('runs every tool sequentially so cancellation has a gate before each call', async () => {
+  test('runs neighbouring read-only calls together and everything else alone, in order', async () => {
     const events: string[] = []
     const makeRead = (name: string): ToolDefinition => ({
       name, description: name, parameters: { type: 'object', properties: {} }, timeout: 1_000,
@@ -518,25 +518,88 @@ describe('AgentExecutor tool-loop safety', () => {
       execute: async () => { events.push('write:start'); return { success: true, output: 'written' } },
     }
     let call = 0
-    const streamComplete = vi.fn(() => (async function* (): AsyncIterable<StreamChunk> {
+    const streamComplete = vi.fn((_request: CompletionRequest) => (async function* (): AsyncIterable<StreamChunk> {
       if (call++ === 0) {
         yield {
-          toolCalls: ['read_a', 'read_b', 'write'].map((name) => ({ id: name, type: 'function' as const, function: { name, arguments: '{}' } })),
+          toolCalls: ['read_a', 'read_b', 'write', 'read_c'].map((name) => ({ id: name, type: 'function' as const, function: { name, arguments: '{}' } })),
           done: true,
         }
       } else yield { content: 'done', done: true }
     })())
     const executor = new AgentExecutor({
       gateway: { streamComplete } as unknown as LLMGateway,
-      tools: [makeRead('read_a'), makeRead('read_b'), write], conversationId: 'schedule', broadcast: vi.fn(), model: 'test',
+      tools: [makeRead('read_a'), makeRead('read_b'), makeRead('read_c'), write], conversationId: 'schedule', broadcast: vi.fn(), model: 'test',
       saveMessages: false, emitEvents: false,
     })
 
     await executor.run([{ role: 'user', content: 'go' }])
-    expect(events.slice(0, 2)).toEqual(['read_a:start', 'read_a:end'])
-    expect(events.indexOf('read_b:start')).toBeGreaterThan(events.indexOf('read_a:end'))
-    expect(events.indexOf('write:start')).toBeGreaterThan(events.indexOf('read_a:end'))
-    expect(events.indexOf('write:start')).toBeGreaterThan(events.indexOf('read_b:end'))
+    expect(events.slice(0, 2)).toEqual(['read_a:start', 'read_b:start'])
+    expect(events.slice(2, 4).sort()).toEqual(['read_a:end', 'read_b:end'])
+    expect(events.slice(4)).toEqual(['write:start', 'read_c:start', 'read_c:end'])
+    expect(streamComplete.mock.calls[1]?.[0].messages.filter(({ role }) => role === 'tool').map(({ toolCallId }) => toolCallId))
+      .toEqual(['read_a', 'read_b', 'write', 'read_c'])
+  })
+
+  test('answers with what it has once its time is up, without running more tools', async () => {
+    const execute = vi.fn(async () => ({ success: true, output: 'found' }))
+    const requests: CompletionRequest[] = []
+    const streamComplete = vi.fn((request: CompletionRequest) => {
+      requests.push({ ...request, messages: [...request.messages] })
+      return (async function* (): AsyncIterable<StreamChunk> {
+        if (request.toolChoice?.type === 'none') yield { content: 'This is what I found.', done: true }
+        else yield { toolCalls: [{ id: `call-${requests.length}`, type: 'function', function: { name: 'lookup', arguments: '{}' } }], done: true }
+      })()
+    })
+    const executor = new AgentExecutor({
+      gateway: { streamComplete } as unknown as LLMGateway,
+      tools: [{ name: 'lookup', description: 'lookup', parameters: { type: 'object', properties: {} }, timeout: 1_000, execute }],
+      conversationId: 'out-of-time', broadcast: vi.fn(), model: 'test', saveMessages: false, emitEvents: false,
+      outOfTime: () => execute.mock.calls.length >= 2,
+    })
+
+    const result = await executor.run([{ role: 'user', content: 'go' }])
+
+    expect(result).toMatchObject({ content: 'This is what I found.', limitReached: 'time' })
+    expect(execute).toHaveBeenCalledTimes(2)
+    expect(requests.at(-1)?.messages.at(-1)?.content).toContain('used all its time')
+  })
+
+  describe('a request the provider refuses as too long', () => {
+    const overflow = () => Object.assign(new Error("This model's maximum context length is 64000 tokens."), { status: 400, code: 'context_length_exceeded' })
+    const longChat = (): ChatMessage[] => [
+      { role: 'system', content: 'instructions' },
+      ...Array.from({ length: 20 }, (_, index): ChatMessage => ({ role: index % 2 ? 'assistant' : 'user', content: `${index}:${'x'.repeat(8_000)}` })),
+      { role: 'user', content: 'the current request' },
+    ]
+    async function run(contextWindow: number | undefined, alwaysTooLong = false) {
+      const requests: ChatMessage[][] = []
+      const streamComplete = vi.fn((request: CompletionRequest) => (async function* (): AsyncIterable<StreamChunk> {
+        requests.push([...request.messages])
+        if (alwaysTooLong || requests.length === 1) throw overflow()
+        yield { content: 'answer', done: true }
+      })())
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const executor = new AgentExecutor({
+        gateway: { streamComplete } as unknown as LLMGateway, tools: [], conversationId: 'overflow', broadcast: vi.fn(),
+        model: 'test', saveMessages: false, emitEvents: false, contextWindow,
+      })
+      return { requests, result: executor.run(longChat()) }
+    }
+
+    test.each([['known', 100_000], ['unknown', undefined]])('is shortened and sent once more (%s window)', async (_name, contextWindow) => {
+      const { requests, result } = await run(contextWindow)
+      await expect(result).resolves.toMatchObject({ content: 'answer' })
+      expect(requests).toHaveLength(2)
+      expect(JSON.stringify(requests[1]).length).toBeLessThan(JSON.stringify(requests[0]).length * 0.8)
+      expect(requests[1][0]).toEqual({ role: 'system', content: 'instructions' })
+      expect(requests[1].at(-1)?.content).toBe('the current request')
+    })
+
+    test('fails with the message of the provider when it is still too long', async () => {
+      const { requests, result } = await run(100_000, true)
+      await expect(result).rejects.toThrow('maximum context length is 64000')
+      expect(requests).toHaveLength(2)
+    })
   })
 
   describe('sub-agent delegations', () => {

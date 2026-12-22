@@ -8,7 +8,7 @@ import type { LLMGateway } from '../gateway/gateway.js'
 import type { ToolRegistry } from '../tools/tool-registry.js'
 import { runConversationTurn, type ConversationTurn } from './conversation-turn.js'
 
-const mocks = vi.hoisted(() => ({ run: vi.fn(), interruptedReply: vi.fn(), interruptPlanningRun: vi.fn(), closePlanningRun: vi.fn() }))
+const mocks = vi.hoisted(() => ({ config: vi.fn(), run: vi.fn(), interruptedReply: vi.fn(), interruptPlanningRun: vi.fn(), closePlanningRun: vi.fn() }))
 
 vi.mock('../../db/database.js', () => ({ getDb: vi.fn() }))
 vi.mock('../tools/tool-registry.js', () => ({ getToolRegistry: () => ({ hasKey: () => true }) }))
@@ -21,7 +21,7 @@ vi.mock('../agent/pre-execution/execution-planner.js', () => ({
 vi.mock('../agent/planning-state.js', () => ({ interruptPlanningRun: mocks.interruptPlanningRun, closePlanningRun: mocks.closePlanningRun }))
 vi.mock('../agent/agent-executor.js', () => ({
   MAIN_AGENT_MAX_ROUNDS: 10,
-  AgentExecutor: class { run = mocks.run; interruptedReply = mocks.interruptedReply; lastStreamId = 'stream' },
+  AgentExecutor: class { constructor(config: unknown) { mocks.config(config) } run = mocks.run; interruptedReply = mocks.interruptedReply; lastStreamId = 'stream' },
 }))
 
 describe('conversation turn', () => {
@@ -96,6 +96,15 @@ describe('conversation turn', () => {
     expect(replies()).toEqual([{ content: 'Failed: provider down', is_error: 1, stopped: 0 }])
     expect(mocks.closePlanningRun).toHaveBeenCalledWith('plan', 'error', { error: 'provider down' })
     expect(events.find((event) => event.payload.type === 'stream-error')?.payload).toMatchObject({ error: 'Failed: provider down' })
+  })
+
+  test('a run without earlier turns, such as a scheduled job, still knows its context window', async () => {
+    mocks.run.mockResolvedValue({ content: 'Done', thinking: '', images: [] })
+    const gateway = { getModelInfo: async () => ({ contextLength: 64_000 }) } as unknown as LLMGateway
+    await runConversationTurn(turn({ gateway, history: undefined }))
+    expect(mocks.config).toHaveBeenCalledWith(expect.objectContaining({
+      contextWindow: 64_000, contextStrategy: 'compact', summarizeHistory: expect.any(Function),
+    }))
   })
 
   test('a surface can answer by itself after planning', async () => {

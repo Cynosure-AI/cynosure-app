@@ -458,7 +458,7 @@ Choose a mode from the composer permission selector:
 
 | UI label | API value | Behavior |
 | --- | --- | --- |
-| Read Only | `read-only` | Offers read-only tools, shell commands recognized as read-only, and defined internal/project exceptions; rejects other calls |
+| Read Only | `read-only` | Offers read-only tools, shell commands recognized as read-only, and defined internal/project exceptions; rejects other calls, while the read-only calls of the same step still run |
 | Ask (default) | `ask` | Uses system rules, saved per-tool choices, annotations, and session approvals; asks for the rest |
 | Auto | `auto` | Like Ask, but local changes run and a model reviews the rest, asking you when in doubt |
 | Full Access | `full` | Bypasses the normal tool approval gate for the conversation |
@@ -470,6 +470,8 @@ A run without a saved mode defaults to Ask. Permissions regulate tools, not the 
 ### 9.2 Human-in-the-loop (HITL)
 
 When approval is needed, execution pauses and presents the requested action. The web dialog supports **Allow**, **Deny Request**, an optional denial reason, **Allow in this Session**, and **Allow All Tools in this Session**. The all-tools option changes the conversation to Full Access through the server approval handler. Channels offer platform-specific approve/deny buttons.
+
+If you deny a request, the read-only calls of the same step still run, but none of its other changes do. The assistant is told what you denied and your reason.
 
 In Ask mode, the gate applies these rules:
 
@@ -534,7 +536,7 @@ Continuation is durable transcript replay in another executor, not resumption of
 
 Sub-agents the parent calls in the same response run **at the same time**, and the parent continues once all of them have returned. Follow-ups to the same session run one after another. A message you send meanwhile is picked up after the running sub-agents return; Stop ends them all immediately.
 
-Each delegation has a **five-minute** execution timeout and at most **30** tool-use rounds. At the round limit it reports what it has and says that it ran out. Nested sub-agent tools are disabled in the delegate. It shares project context and conversation permissions while resolving its own tools/model/memory.
+Each delegation has **five minutes** of work and at most **30** tool-use rounds. Time spent waiting for your approval does not count. At either limit it reports what it has and says that it ran out. If it does not finish that report within another minute, it is ended; the parent gets the text written so far and can continue the session. Nested sub-agent tools are disabled in the delegate. It shares project context and conversation permissions while resolving its own tools/model/memory.
 
 Source: [sub-agent implementation](../apps/server/src/core/agent/sub-agent-tools.ts).
 
@@ -826,7 +828,7 @@ Saved history can be larger than what a bounded model receives on a call.
 
 ### 16.1 Context budget
 
-The trimmer estimates roughly four text characters per token plus message/tool overhead and approximate media costs. This is not the provider's tokenizer or an exact bill.
+The trimmer estimates roughly four text characters per token plus message/tool overhead and approximate media costs. During a run the estimate is corrected by the token counts the provider reports. It is not an exact bill.
 
 ```text
 available history = context window
@@ -852,19 +854,19 @@ Choose in **Settings → Chat**, under **Advanced**, as **When a chat gets too l
 | Keep the first and newest messages | `truncate-middle` | Allocate roughly 40% to beginning and 60% to recent tail |
 | Always send everything | `none` | Pass through; provider may reject oversized input |
 
-The low-level trimmer defaults to sliding-window; the application default is **compact**. Later tool rounds use sliding-window fitting even under compact, without launching a summarizer each round.
+The low-level trimmer defaults to sliding-window; the application default is **compact**. The context is checked before every model request, so a long run is fitted while it works: large tool results of earlier steps are saved as session content first, then **compact** summarizes older steps, and trimming comes last. Room is freed for several steps at once, because each change makes the provider's prompt cache start over. If the provider still refuses a request as too long, it is shortened and sent once more.
 
 Trimming avoids orphaned tool-result boundaries and retains the current request, and messages that steered it, or raises an error. When the current turn alone is too long, it shortens textual tool output first and then drops the turn's oldest rounds. Separately, executor context retains only the latest **three image occurrences**, replacing older ones with placeholders.
 
 ### 16.3 Compaction persistence
 
-Automatic compaction summarizes earlier content and preserves the active request group plus current retrieval/project context. Manual web `/compact` summarizes through the latest existing message while no response runs.
+Automatic compaction, before a reply or during a long one, summarizes earlier content and preserves the active request group plus current retrieval/project context. Manual web `/compact` summarizes through the latest existing message while no response runs.
 
 A stored marker contains the summary and covered-history boundary. Future calls replay the summary plus later rows. Original messages remain stored; the bookkeeping marker is not forwarded verbatim. The generated summary enters as **untrusted conversation data**, not system instructions.
 
 Recorded summaries remain effective after changing strategy. A separate model can be chosen under **Settings → Models**; otherwise it uses the response provider/model, not the helper model. Summary failure notifies the UI and leaves fitting to the remaining execution path.
 
-App chat resolves model window and optional smaller agent cap. Channels have their own fitting helper. Cron's trigger executor and the current sub-agent executor receive no context-window options, so behavior differs across entry points. Unknown model metadata can also prevent automatic window-based fitting.
+Chats, channels, scheduled jobs and sub-agents all use the model's window, or the agent's smaller cap. A sub-agent's summaries stay in its own run. If the window is unknown, the context is only fitted after a provider has refused a request as too long.
 
 Sources: [trimmer](../apps/server/src/core/agent/context-trimmer.ts), [compactor](../apps/server/src/core/agent/context-compactor.ts), [defaults](../apps/server/src/core/chat/chat-run-settings.ts), [chat](../apps/server/src/routes/chat.ts), [channel execution](../apps/server/src/core/channels/channel-execution.ts), [trigger runner](../apps/server/src/core/triggers/trigger-runner.ts).
 
@@ -965,7 +967,7 @@ Project brief/task changes remain permitted. Disable Dream eligibility too if th
 4. Include source text and constraints in each delegation. Pass an attachment reference only if needed.
 5. Continue Analyst's invocation with a changed demand assumption, then integrate its revised result.
 
-Each sees supplied context/private history rather than the full parent chat. Keep work within five minutes/30 rounds per call; nested delegation is disabled.
+Each sees supplied context/private history rather than the full parent chat. Keep work within five minutes/30 rounds per call, not counting time spent waiting for approvals; nested delegation is disabled.
 
 ### 18.6 Coding assistant with approvals
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import Database from 'better-sqlite3'
 import { applySchemaMigrations } from '../../db/migrations.js'
 
@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
     attachmentFiles: [] as Array<{ id: string; message_id: string; name: string; original_path: string | null; text_path: string | null; created_at: number }>,
     realDb: undefined as Database.Database | undefined,
     executorResult: { content: '', images: [], thinking: '', toolRounds: 0 },
+    executorRun: undefined as ((config: Record<string, unknown>) => Promise<unknown>) | undefined,
+    contextLength: undefined as number | undefined,
+    savedHistory: undefined as string | undefined,
 }))
 
 vi.mock('../agents/agent-store.js', () => ({
@@ -37,6 +40,7 @@ vi.mock('../gateway/gateway.js', () => ({
     getGateway: () => ({
         getLastUsedProvider: () => ({ config: { id: 'provider' } }),
         modelSupportsToolCalls: vi.fn().mockResolvedValue(true),
+        getModelInfo: async () => ({ contextLength: mocks.contextLength }),
     }),
 }))
 vi.mock('../tools/tool-registry.js', () => ({
@@ -57,12 +61,14 @@ vi.mock('./agent-executor.js', () => ({
         }
         async run(messages: unknown[]) {
             mocks.executorMessages = messages
-            return mocks.executorResult
+            return mocks.executorRun ? mocks.executorRun(mocks.executorConfig!) : mocks.executorResult
         }
+        textSoFar() { return 'Read 3 of 5 files.' }
     },
 }))
 
 import { buildSubAgentTools } from './sub-agent-tools.js'
+import { whileWaitingForUser } from './work-timeout.js'
 import { getEventBus } from '../telemetry/event-bus.js'
 import type { ChatEventDraft } from '@shared/types'
 
@@ -71,13 +77,16 @@ describe('sub-agent execution', () => {
         mocks.executorConfig = undefined
         mocks.executorMessages = undefined
         mocks.session = undefined
+        mocks.executorRun = undefined
+        mocks.contextLength = undefined
+        mocks.savedHistory = undefined
         mocks.attachmentMessages = []
         mocks.attachmentFiles = []
         mocks.realDb?.close()
         mocks.realDb = undefined
         mocks.executorResult = { content: '', images: [], thinking: '', toolRounds: 0 }
         mocks.dbPrepare.mockReset().mockImplementation((sql: string) => ({
-            run: vi.fn(),
+            run: vi.fn((history: string) => { if (sql.startsWith('UPDATE subagent_sessions')) mocks.savedHistory = history }),
             get: vi.fn(() => sql.includes('SELECT invocation_id') ? mocks.session : undefined),
             all: vi.fn(() => sql.includes('FROM message_attachments') ? mocks.attachmentFiles : mocks.attachmentMessages),
         }))
@@ -127,15 +136,15 @@ describe('sub-agent execution', () => {
         expect(mocks.prepareAgentExecution).toHaveBeenCalledWith(expect.objectContaining({ allowWait: false }))
     })
 
-    test('allows five minutes for delegated work plus a shutdown grace period', () => {
+    test('allows five minutes for delegated work, a minute for the closing answer and a shutdown grace period', () => {
         const [tool, continueTool] = buildSubAgentTools({
             subAgents: [{ agentId: 'worker' }],
             conversationId: 'conversation',
             broadcast: vi.fn(),
         })
 
-        expect(tool.timeout).toBe(310_000)
-        expect(continueTool.timeout).toBe(310_000)
+        expect(tool.timeout).toBe(370_000)
+        expect(continueTool.timeout).toBe(370_000)
     })
 
     test('declares conservative behavior hints for delegated execution', () => {
@@ -328,6 +337,77 @@ describe('sub-agent execution', () => {
             { role: 'assistant', content: 'Original private answer' },
             { role: 'user', content: 'Follow up' },
         ])
+    })
+
+    test('fits its context to the window of its model and summarizes long runs', async () => {
+        mocks.contextLength = 64_000
+        const [spawn] = buildSubAgentTools({ subAgents: [{ agentId: 'worker' }], conversationId: 'conversation', broadcast: vi.fn() })
+
+        await spawn.execute({ internalName: 'worker', instructions: 'Do it' })
+
+        expect(mocks.executorConfig).toMatchObject({ contextWindow: 64_000, contextStrategy: 'compact', summarizeHistory: expect.any(Function) })
+    })
+
+    describe('time limit', () => {
+        beforeEach(() => { vi.useFakeTimers() })
+        afterEach(() => { vi.useRealTimers() })
+        const spawnTool = () => buildSubAgentTools({ subAgents: [{ agentId: 'worker' }], conversationId: 'conversation', broadcast: vi.fn() })[0]
+        const untilAborted = ({ signal }: Record<string, unknown>) => new Promise((_resolve, reject) => {
+            (signal as AbortSignal).addEventListener('abort', () => reject((signal as AbortSignal).reason), { once: true })
+        })
+
+        test('asks for a closing answer after five minutes of work', async () => {
+            let outOfTime!: () => boolean
+            let finish!: () => void
+            mocks.executorRun = (config) => {
+                outOfTime = config.outOfTime as () => boolean
+                return new Promise((resolve) => { finish = () => resolve({ ...mocks.executorResult, content: 'Half done', limitReached: 'time' }) })
+            }
+            const run = spawnTool().execute({ internalName: 'worker', instructions: 'Do it' })
+            await vi.advanceTimersByTimeAsync(299_000)
+            expect(outOfTime()).toBe(false)
+            await vi.advanceTimersByTimeAsync(2_000)
+            expect(outOfTime()).toBe(true)
+            finish()
+            const result = await run
+            expect(result.success).toBe(true)
+            expect(result.output).toContain('Half done')
+            expect(result.output).toContain('used all its time')
+        })
+
+        test('hands over the unfinished work of an aborted run, which can be continued', async () => {
+            mocks.executorRun = untilAborted
+            const run = spawnTool().execute({ internalName: 'worker', instructions: 'Do it' })
+            await vi.advanceTimersByTimeAsync(361_000)
+            const result = await run
+            expect(result.success).toBe(false)
+            expect(result.output).toContain('Sub-agent invocation ID: worker-')
+            expect(result.output).toContain('stopped after 6 minutes of work')
+            expect(result.output).toContain('Read 3 of 5 files.')
+            expect(JSON.parse(mocks.savedHistory!).at(-1)).toMatchObject({ role: 'assistant', content: expect.stringContaining('Read 3 of 5 files.') })
+        })
+
+        test('does not count the wait for an approval', async () => {
+            let approve!: () => void
+            mocks.executorRun = async (config) => {
+                await whileWaitingForUser(new Promise<void>((resolve) => { approve = resolve }))
+                return { ...mocks.executorResult, content: (config.signal as AbortSignal).aborted ? 'aborted' : 'Approved and done' }
+            }
+            const run = spawnTool().execute({ internalName: 'worker', instructions: 'Do it' })
+            await vi.advanceTimersByTimeAsync(3_600_000)
+            approve()
+            expect((await run).output).toContain('Approved and done')
+        })
+
+        test('saves nothing after the user stopped the turn', async () => {
+            mocks.executorRun = untilAborted
+            const stop = new AbortController()
+            const run = spawnTool().execute({ internalName: 'worker', instructions: 'Do it' }, stop.signal)
+            await vi.advanceTimersByTimeAsync(1_000)
+            stop.abort(new DOMException('Cancelled', 'AbortError'))
+            expect((await run).output).toBe('')
+            expect(mocks.savedHistory).toBeUndefined()
+        })
     })
 
     test('rejects sessions outside the current conversation', async () => {

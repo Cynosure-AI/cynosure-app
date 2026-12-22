@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ProtocolError, type CallToolResult, type Client, type ElicitRequestParams, type ElicitResult } from '@modelcontextprotocol/client'
 import { getEventBus } from '../../telemetry/event-bus.js'
 import { getFileAccessConversationId } from '../builtin/file-access-policy.js'
+import { WorkTimeout } from '../../agent/work-timeout.js'
 import type { McpElicitation } from '@shared/types'
 
 /**
@@ -18,6 +19,8 @@ const URL_ELICITATION_REQUIRED = -32042
 class ActiveToolCall {
     readonly conversationId = getFileAccessConversationId()
     readonly signal: AbortSignal
+    /** Questions arrive outside the call's own async context, so its time limit is kept here. */
+    private readonly workTimeout = WorkTimeout.current()
     private timeout = new AbortController()
     private idleTimer?: NodeJS.Timeout
     private totalTimer: NodeJS.Timeout
@@ -48,7 +51,8 @@ class ActiveToolCall {
         this.openQuestions++
         clearTimeout(this.idleTimer)
         try {
-            const answer = await askUser(elicitation, this)
+            const question = askUser(elicitation, this)
+            const answer = await (this.workTimeout?.pauseDuring(question) ?? question)
             if (answer.action !== 'accept') this.refused.set(key, answer)
             return answer
         } finally {

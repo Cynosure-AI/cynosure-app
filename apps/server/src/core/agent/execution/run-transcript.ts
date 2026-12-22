@@ -3,7 +3,7 @@ import { getDb } from '../../../db/database.js'
 import { messageContentJson, messageToTranscriptItem, toolContentPreview } from '../../chat/transcript.js'
 import type { ToolCall } from '../../gateway/providers/base.provider.js'
 import type { RunEvents } from './run-events.js'
-import type { ResolvedExecutorConfig, RunState, ToolCallResult } from './types.js'
+import type { ResolvedExecutorConfig, RunState, SavedRow, ToolCallResult } from './types.js'
 
 /** Saves a run's messages and shows each one in the transcript. Does nothing when the run doesn't save messages. */
 export class RunTranscript {
@@ -14,8 +14,8 @@ export class RunTranscript {
     ) {}
 
     /** Save the latest round as a message of its own: its text, thinking, and any tool calls. */
-    assistant(state: RunState, toolCalls: ToolCall[] = []): void {
-        if (!this.config.saveMessages) return
+    assistant(state: RunState, toolCalls: ToolCall[] = []): SavedRow | undefined {
+        if (!this.config.saveMessages) return undefined
         const { content, lastRoundThinking: thinking, streamId } = state
         const { conversationId } = this.config
         // Only the main agent's turns are replayed from these rows.
@@ -51,17 +51,20 @@ export class RunTranscript {
                 maAgentName: meta?.maAgentName as string | undefined, maInvocationId: meta?.maInvocationId as string | undefined,
                 provider: providerId, model }, streamId),
         })
+        return { id, createdAt }
     }
 
-    /** Save tool result messages to DB and broadcast them to the UI. */
-    toolResults(results: ToolCallResult[]): void {
-        if (!this.config.saveMessages) return
+    /** Save tool result messages to DB and broadcast them to the UI. Returns their rows in the same order. */
+    toolResults(results: ToolCallResult[]): SavedRow[] {
+        const rows: SavedRow[] = []
+        if (!this.config.saveMessages) return rows
         const { conversationId, agentId, agentName, agentIconUrl } = this.config
         const meta = this.config.eventMeta
         const db = getDb()
         for (const tr of results) {
             const toolMsgId = nanoid()
             const now = Date.now()
+            rows.push({ id: toolMsgId, createdAt: now })
             db.prepare(
                 `INSERT INTO messages (
                     id, conversation_id, role, content, tool_call_id, content_blocks_json, generated_media,
@@ -96,5 +99,6 @@ export class RunTranscript {
                 }, this.executionId),
             })
         }
+        return rows
     }
 }

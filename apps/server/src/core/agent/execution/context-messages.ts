@@ -1,16 +1,17 @@
 import type { ChatMessage, ReasoningReplay, ToolCall } from '../../gateway/providers/base.provider.js'
-import type { ToolCallResult, Usage } from './types.js'
+import type { SavedRow, ToolCallResult, Usage } from './types.js'
 
 /** The assistant turn a model round appends to the context, with the reasoning its provider wants back. */
-export function assistantTurn(round: { content: string; toolCalls?: ToolCall[]; reasoning?: ReasoningReplay }): ChatMessage {
+export function assistantTurn(round: { content: string; toolCalls?: ToolCall[]; reasoning?: ReasoningReplay }, row?: SavedRow): ChatMessage {
     return {
         role: 'assistant', content: round.content || '', toolCalls: round.toolCalls,
         ...(round.reasoning ? { reasoning: round.reasoning } : {}),
+        ...(row ? { metadata: { row } } : {}),
     }
 }
 
 /** A tool's answer to its call, with any media as parts the model can look at. */
-export function toolResultMessage(tr: ToolCallResult): ChatMessage {
+export function toolResultMessage(tr: ToolCallResult, row?: SavedRow): ChatMessage {
     return {
         role: 'tool',
         content: tr.imageDataUrls?.length || tr.audioDataUrls?.length
@@ -21,6 +22,7 @@ export function toolResultMessage(tr: ToolCallResult): ChatMessage {
             ]
             : tr.output,
         toolCallId: tr.toolCallId,
+        ...(row ? { metadata: { row } } : {}),
     }
 }
 

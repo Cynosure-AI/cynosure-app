@@ -1,5 +1,6 @@
 import { nanoid } from 'nanoid'
 import { IncompleteModelResponseError, type ChatMessage, type CompletionRequest, type ReasoningReplay, type StreamChunk, type ToolCall } from '../../gateway/providers/base.provider.js'
+import { isContextOverflowError } from '../../gateway/context-overflow.js'
 import { materializeImageFiles } from '../../media/media-files.js'
 import type { OpenPlan } from './open-plan.js'
 import type { RunContext } from './run-context.js'
@@ -51,7 +52,9 @@ export class ModelRounds {
      * stream, reset first; in 'per-round' mode each round gets its own stream.
      * The first round writes to the stream run() opened, and run() closes it.
      * A transport failure is retried once with a fresh request; tools already
-     * executed are not repeated. A reply cut off by the output limit is kept.
+     * executed are not repeated. A request the provider refuses as too long is
+     * shortened and sent once more. A reply cut off by the output limit is kept.
+     * `messages` changes in place when it has to be shortened.
      * With `finalAnswer` the model may not call tools.
      */
     async stream(
@@ -61,10 +64,19 @@ export class ModelRounds {
     ): Promise<RoundResult> {
         let streamId = state.streamId
         let lastError: Error | undefined
+        let overflow: Error | undefined
+        let maxAttempts = MODEL_ROUND_MAX_ATTEMPTS
 
-        for (let attempt = 1; attempt <= MODEL_ROUND_MAX_ATTEMPTS; attempt++) {
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
             this.config.signal?.throwIfAborted()
             await this.steering.apply(messages, streamId)
+            try {
+                await this.context.fit(messages)
+            } catch (error) {
+                this.config.signal?.throwIfAborted()
+                // The provider's own message explains an overflow better than our budget does.
+                throw overflow ?? error
+            }
             // The first attempt of the first round streams into the stream run() opened.
             const ownsStream = !first || attempt > 1
             if (ownsStream) {
@@ -117,15 +129,23 @@ export class ModelRounds {
             if (this.config.streamMode === 'per-round') this.events.streamEnd(streamId, { cancelled })
             if (cancelled) throw result.error
 
+            if (isContextOverflowError(result.error) && !result.content.trim()) {
+                if (overflow || !this.context.requestOverflowed()) throw result.error
+                console.warn('[agent] The request was too long for the model; shortening it:', result.error.message)
+                overflow = result.error
+                maxAttempts++
+                continue
+            }
+
             // Deterministic provider terminal states will not improve if the exact
             // request is repeated. Transport failures may be routed successfully on
             // one fresh model-only attempt.
             if (result.error instanceof IncompleteModelResponseError) {
                 throw result.error
             }
-            if (attempt < MODEL_ROUND_MAX_ATTEMPTS) {
+            if (attempt < maxAttempts) {
                 console.warn(
-                    `[agent] Model round interrupted; retrying (${attempt}/${MODEL_ROUND_MAX_ATTEMPTS - 1}):`,
+                    `[agent] Model round interrupted; retrying (${attempt}/${maxAttempts - 1}):`,
                     result.error.message,
                 )
             }

@@ -76,9 +76,19 @@ All notable changes to Cynosure are documented in this file.
 - **Storage used:** **Settings → Backup & Restore** shows roughly how much disk
   space Cynosure takes up, split into uploads, media and artifacts, chats, the
   embedding database and memories.
+- **Long runs summarize their own work.** When a run outgrows the model's context,
+  large old tool results are saved as session content and older steps are
+  summarized while it works, instead of being dropped. Summaries now also keep
+  file paths and what the tools were called with.
 
 ### Changed
 
+- **Read-only tools run at the same time** when the assistant calls several in one
+  step, up to eight at once. Everything that changes something still runs alone
+  and in order.
+- **One refused call no longer blocks the whole step.** Read Only blocks only the
+  calls that change something. When you deny a call, the reads of that step still
+  run, and its other changes do not.
 - **Settings is a page:** it fills the content area instead of opening in a window,
   and its sections replace the app navigation in the sidebar while it is open.
   **Back** or Escape returns to where you were. Links to settings stay the same.
@@ -253,6 +263,16 @@ All notable changes to Cynosure are documented in this file.
 
 ### Fixed
 
+- **Sub-agents and scheduled jobs could outgrow the model's context** and fail,
+  because they had no limit. They now fit it like chats do.
+- **Token estimates were too low for JSON and similar text**, so a request could
+  be refused as too long. The estimate now follows the provider's own counts, and
+  a refused request is shortened and sent once more.
+- **Long runs used the prompt cache badly**, because the context changed in almost
+  every step once it was full. It now changes rarely.
+- **Sub-agents lost their work at the time limit**, which also ran while they
+  waited for your approval. Waiting no longer counts, and at the limit they report
+  what they have.
 - Cyno's Advanced tab was empty; it now has the reasoning level.
 - Two column headers in the Memory list overlapped, and the top folder was
   described as holding only unsorted files.

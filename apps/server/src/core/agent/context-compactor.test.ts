@@ -1,17 +1,25 @@
 import Database from 'better-sqlite3'
 import { describe, expect, test, vi } from 'vitest'
 import type { LLMGateway } from '../gateway/gateway.js'
-import type { ChatMessage } from '../gateway/providers/base.provider.js'
+import type { ChatMessage, CompletionRequest, StreamChunk } from '../gateway/providers/base.provider.js'
+import { applySchemaMigrations } from '../../db/migrations.js'
+import { getDb } from '../../db/database.js'
+import { buildConversationHistory } from '../chat/message-history.js'
+import { AgentExecutor } from './agent-executor.js'
 import {
     applyCompactStrategy,
     applyContextStrategy,
     COMPACT_EVENT_PREFIX,
     compactConversationNow,
+    createHistorySummarizer,
     NothingToCompactError,
     isConversationCompacting,
     replayCompactedHistory,
     type CompactHistoryRow,
 } from './context-compactor.js'
+
+vi.mock('../../db/database.js', () => ({ getDb: vi.fn() }))
+vi.mock('../chat/permission-mode.js', () => ({ getPermissionMode: () => 'full' }))
 
 function database() {
     const db = new Database(':memory:')
@@ -283,5 +291,75 @@ describe('manual compaction', () => {
         expect(events).toEqual(['compact-start', 'compact-error'])
         expect(isConversationCompacting('conversation')).toBe(false)
         expect(db.prepare('SELECT COUNT(*) AS count FROM messages').get()).toEqual({ count: 0 })
+    })
+})
+
+describe('what the summarizing model is given', () => {
+    test('names the files and commands of tool calls and keeps the end of long results', async () => {
+        const db = settingsDb()
+        const complete = vi.fn(async (_request: { messages: ChatMessage[] }) => ({ content: 'summary' }))
+        const summarize = createHistorySummarizer({
+            gateway: { complete } as unknown as LLMGateway, providerId: undefined, responseModel: 'm',
+            conversationId: 'c', db, broadcast: vi.fn(), save: false,
+        })
+        await summarize({ messages: [
+            { role: 'assistant', content: '', toolCalls: [{ id: '1', type: 'function', function: { name: 'file_write', arguments: JSON.stringify({ content: 'z'.repeat(9_000), path: '/work/src/app.ts' }) } }] },
+            { role: 'tool', toolCallId: '1', content: `start ${'x'.repeat(5_000)} 3 tests failed` },
+        ] })
+        const text = String(complete.mock.calls[0][0].messages[1].content)
+        expect(text).toContain('file_write')
+        expect(text).toContain('/work/src/app.ts')
+        expect(text).toContain('3 tests failed')
+        expect(text.length).toBeLessThan(3_000)
+    })
+
+    function settingsDb() {
+        const db = database()
+        db.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value_json TEXT)')
+        return db
+    }
+})
+
+describe('compaction while a run works', () => {
+    test('is saved, so the next turn starts from the summary and the rounds after it', async () => {
+        const db = new Database(':memory:')
+        applySchemaMigrations(db)
+        vi.mocked(getDb).mockReturnValue(db)
+        db.prepare('INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)').run('c1', 'Chat', 1, 1)
+        const addUser = (id: string, content: string, at: number) => db.prepare(
+            'INSERT INTO messages (id, conversation_id, role, content, content_blocks_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        ).run(id, 'c1', 'user', content, JSON.stringify([{ type: 'text', text: content }]), at)
+        addUser('u1', 'refactor the project', Date.now() - 1_000)
+
+        const events: string[] = []
+        const broadcast = (_event: string, data: unknown) => { events.push((data as { payload: { type: string } }).payload.type) }
+        const complete = vi.fn(async () => ({ content: 'Steps so far are done.' }))
+        const requests: ChatMessage[][] = []
+        const streamComplete = (request: CompletionRequest) => (async function* (): AsyncIterable<StreamChunk> {
+            requests.push([...request.messages])
+            const step = requests.length
+            if (step > 14) yield { content: 'All done.', done: true }
+            else yield { content: `step ${step} ${'y'.repeat(16_000)}`, toolCalls: [{ id: `call-${step}`, type: 'function', function: { name: 'lookup', arguments: '{}' } }], done: true }
+        })()
+        const gateway = { complete, streamComplete } as unknown as LLMGateway
+        await new AgentExecutor({
+            gateway, conversationId: 'c1', broadcast, model: 'm', isPrimaryExecutor: true, contextWindow: 64_000, contextStrategy: 'compact',
+            tools: [{ name: 'lookup', description: 'lookup', parameters: { type: 'object', properties: {} }, timeout: 1_000, execute: async () => ({ success: true, output: 'found' }) }],
+            summarizeHistory: createHistorySummarizer({ gateway, providerId: undefined, responseModel: 'm', conversationId: 'c1', db, broadcast, save: true }),
+        }).run([{ role: 'system', content: 'instructions' }, { role: 'user', content: 'refactor the project' }])
+
+        expect(complete).toHaveBeenCalledOnce()
+        expect(events.filter((type) => type.startsWith('compact-'))).toEqual(['compact-start', 'compact-event'])
+        expect(requests.at(-1)!.slice(0, 3).map(({ content }) => content)).toEqual(['instructions', 'refactor the project', expect.stringContaining('Steps so far are done.')])
+
+        addUser('u2', 'and now the docs', Date.now() + 1_000)
+        const next = buildConversationHistory({ db, conversationId: 'c1', mainAgentId: null, inlineAttachmentTextLimit: 1_000 })
+        const { messages } = replayCompactedHistory(next)
+        expect(messages[0].content).toContain('Steps so far are done.')
+        expect(messages[1].role).toBe('assistant')
+        expect(messages.at(-1)?.content).toBe('and now the docs')
+        expect(messages.some(({ content }) => String(content).startsWith('step 1 '))).toBe(false)
+        expect(messages.some(({ content }) => String(content).startsWith('step 14 '))).toBe(true)
+        db.close()
     })
 })

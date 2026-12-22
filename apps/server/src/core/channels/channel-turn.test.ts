@@ -28,7 +28,10 @@ vi.mock('../cyno/cyno-run.js', () => ({
 }))
 vi.mock('../agent/pre-execution/execution-planner.js', () => ({ planExecution: mocks.planExecution }))
 vi.mock('../agent/planning-state.js', () => ({ closePlanningRun: vi.fn(), interruptPlanningRun: vi.fn() }))
-vi.mock('../agent/context-compactor.js', () => ({ applyContextStrategy: async (input: { messages: unknown[] }) => ({ messages: input.messages }) }))
+vi.mock('../agent/context-compactor.js', () => ({
+    applyContextStrategy: async (input: { messages: unknown[] }) => ({ messages: input.messages }),
+    createHistorySummarizer: () => async () => '',
+}))
 vi.mock('../chat/persist-assistant.js', () => ({ persistAssistantTurn: mocks.persistAssistant }))
 vi.mock('../agent/post-execution.js', () => ({ generateTitle: vi.fn(async () => {}), cancelPostActions: vi.fn() }))
 vi.mock('../agent/agent-executor.js', () => ({

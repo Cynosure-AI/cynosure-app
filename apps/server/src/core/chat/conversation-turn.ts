@@ -8,7 +8,7 @@
 import { getDb } from '../../db/database.js'
 import { AgentExecutor, MAIN_AGENT_MAX_ROUNDS, type AgentExecutorResult } from '../agent/agent-executor.js'
 import { completeReply } from '../agent/agent-reply.js'
-import { applyContextStrategy } from '../agent/context-compactor.js'
+import { applyContextStrategy, createHistorySummarizer } from '../agent/context-compactor.js'
 import { closePlanningRun, interruptPlanningRun } from '../agent/planning-state.js'
 import { planExecution, type PlannedExecution } from '../agent/pre-execution/execution-planner.js'
 import type { RunSettings } from '../agent/run-settings.js'
@@ -16,6 +16,7 @@ import type { LLMGateway } from '../gateway/gateway.js'
 import type { ChatMessage } from '../gateway/providers/base.provider.js'
 import type { ToolRegistry } from '../tools/tool-registry.js'
 import { resolveContextWindow } from './attachment-context.js'
+import { getChatRunSettings } from './chat-run-settings.js'
 import { publishExecutionFailure } from './execution-events.js'
 import { registerChatSteeringHandler, takeSteeringMessages } from './message-queue.js'
 import type { BuiltChatHistory } from './message-history.js'
@@ -43,7 +44,7 @@ export interface ConversationTurn {
   messages: ChatMessage[]
   userText: string
   startedAt: number
-  /** The history the messages were built from. Given, the context is fitted to the model's window. */
+  /** The history the messages were built from. Given, earlier turns are summarized or trimmed before the run. */
   history?: BuiltChatHistory
   systemPromptSuffix?: string
   /** Collects the names of the tools the turn used. */
@@ -114,14 +115,15 @@ export async function runConversationTurn(turn: ConversationTurn): Promise<TurnO
     if (!Array.isArray(prepared)) return { status: 'completed', planned, reply: prepared }
     let messages = prepared
 
-    let contextWindow: number | undefined
-    let contextStrategy: Awaited<ReturnType<typeof applyContextStrategy>>['strategy']
+    // The model's window, capped by the agent's own limit. A run without earlier
+    // turns, such as a scheduled job, can outgrow it as well.
+    const contextWindow = await resolveContextWindow({
+      gateway, providerId: planned.responseProvider, model: planned.responseModel, maxContextTokens: settings.maxContextTokens,
+    })
+    const { contextStrategy } = getChatRunSettings(db)
+    signal.throwIfAborted()
     if (turn.history) {
-      // The model's window, capped by the agent's own limit. Without a known
-      // window, only a recorded compaction is applied.
-      contextWindow = await resolveContextWindow({
-        gateway, providerId: planned.responseProvider, model: planned.responseModel, maxContextTokens: settings.maxContextTokens,
-      })
+      // Without a known window, only a recorded compaction is applied.
       const fitted = await applyContextStrategy({
         messages, historyRows: turn.history.historyRows, filteredRows: turn.history.filteredRows, contextWindow,
         tools: planned.tools, thinkingEnabled: settings.thinkingEnabled, reasoningEffort: settings.reasoningEffort,
@@ -129,7 +131,6 @@ export async function runConversationTurn(turn: ConversationTurn): Promise<TurnO
       })
       signal.throwIfAborted()
       messages = fitted.messages
-      contextStrategy = fitted.strategy
     }
 
     messages = dropRepeatedTurnContext(messages)
@@ -154,6 +155,12 @@ export async function runConversationTurn(turn: ConversationTurn): Promise<TurnO
       agentIconUrl: turn.identity ? turn.identity.iconUrl : planned.chatAgentIconUrl,
       contextWindow,
       contextStrategy,
+      summarizeHistory: contextStrategy === 'compact'
+        ? createHistorySummarizer({
+          gateway, providerId: planned.providerId, responseModel: planned.responseModel,
+          conversationId, db, broadcast, signal, save: true,
+        })
+        : undefined,
       planningRunId: planned.planningRunId,
       planningGoal: planned.planningGoal,
       isPrimaryExecutor: true,

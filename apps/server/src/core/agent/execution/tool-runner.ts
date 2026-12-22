@@ -3,10 +3,20 @@ import { preflightFileToolAccess, runInFileAccessScope } from '../../tools/built
 import { makeSessionContentTools } from '../../tools/builtin/session-content-tools.js'
 import { limitToolOutput } from '../../tools/session-content.js'
 import { validateToolArguments } from '../../tools/tool-argument-validator.js'
+import { TOOL_SEARCH_TOOL_NAME } from '../../tools/builtin/expand-available-toolset.js'
 import { isSubAgentDelegationTool } from '../../tools/tool-policy.js'
+import { WorkTimeout } from '../work-timeout.js'
 import type { Steering } from './steering.js'
 import { imageFileUrlsToDataUrls, materializeToolAudio, materializeToolImages, toolReturnsGeneratedMedia } from './tool-media.js'
 import type { ResolvedExecutorConfig, ToolCallResult } from './types.js'
+
+/** Read-only calls that run at the same time. */
+const MAX_PARALLEL_READS = 8
+
+/** Whether a tool declares that it changes nothing. */
+export function isReadOnlyTool(tool: ToolDefinition | undefined): boolean {
+    return tool?.execution?.readOnly === true && tool.annotations?.destructiveHint !== true
+}
 
 /** Results for calls that are not run, so each call still has its answer in the conversation. */
 export function skipToolCalls(toolCalls: ToolCall[], output: string): ToolCallResult[] {
@@ -27,24 +37,28 @@ function continuedSessionId(tc: ToolCall): string | undefined {
 export class ToolRunner {
     /** A schedule_wait succeeded: open tasks continue when the wait resumes the conversation. */
     waitScheduled = false
+    /** Folder permissions are asked for one at a time: one answer can cover the next call. */
+    private folderAccess: Promise<unknown> = Promise.resolve()
 
     constructor(
         private readonly config: Pick<ResolvedExecutorConfig, 'tools' | 'conversationId' | 'signal' | 'usedToolNames'>,
         private readonly steering: Pick<Steering, 'requested'>,
     ) {}
 
-    /** Execute tool calls in model order; neighbouring sub-agent delegations run at the same time.
+    /** Execute tool calls in model order; neighbouring read-only calls and neighbouring sub-agent delegations overlap.
      *
-     * A conversational Stop is an ultimate kill switch. Starting a concurrent
-     * read batch made later calls impossible to prevent once the batch had been
-     * launched. Sequential dispatch gives the abort signal a hard gate before
-     * every individual external action. Delegations keep that gate when they
-     * overlap: a sub-agent acts only through its own executor, which checks the
-     * same signal before each of its calls.
+     * A conversational Stop is an ultimate kill switch, so every call that can
+     * change something runs alone, behind a check of the abort signal. Read-only
+     * calls change nothing that a Stop would have to prevent. Delegations keep
+     * the gate when they overlap: a sub-agent acts only through its own
+     * executor, which checks the same signal before each of its calls.
+     *
+     * Calls in `refused` are not run; the map holds what the model is told instead.
      */
     async run(
         toolCalls: ToolCall[],
         onDelegationResult: (result: ToolCallResult) => void,
+        refused: ReadonlyMap<string, string> = new Map(),
     ): Promise<ToolCallResult[]> {
         const results: ToolCallResult[] = []
         for (let index = 0; index < toolCalls.length;) {
@@ -53,6 +67,12 @@ export class ToolRunner {
             index += batch.length
             // Wait for every call to settle, so none is still running when a Stop unwinds the turn.
             const settled = await Promise.allSettled(batch.map(async (tc) => {
+                const refusal = refused.get(tc.id)
+                if (refusal !== undefined) {
+                    const [result] = skipToolCalls([tc], refusal)
+                    if (isSubAgentDelegationTool(tc.function.name)) onDelegationResult(result)
+                    return result
+                }
                 this.config.usedToolNames?.add(tc.function.name)
                 const result = await this.limitOutput(await this.runOne(tc))
                 if (result.success && this.isWaitCall(tc)) this.waitScheduled = true
@@ -72,8 +92,13 @@ export class ToolRunner {
         return results
     }
 
-    /** The calls to run next: one ordinary call, or a run of delegations to different sub-agent sessions. */
+    /** The calls to run next: one ordinary call, some read-only calls, or delegations to different sub-agent sessions. */
     private nextBatch(toolCalls: ToolCall[], start: number): ToolCall[] {
+        const reads: ToolCall[] = []
+        while (reads.length < MAX_PARALLEL_READS && start + reads.length < toolCalls.length
+            && this.canOverlap(toolCalls[start + reads.length])) reads.push(toolCalls[start + reads.length])
+        if (reads.length) return reads
+
         const batch: ToolCall[] = []
         const continuedSessions = new Set<string>()
         for (const tc of toolCalls.slice(start)) {
@@ -87,8 +112,16 @@ export class ToolRunner {
         return batch.length ? batch : [toolCalls[start]]
     }
 
+    private canOverlap(tc: ToolCall): boolean {
+        const tool = this.findTool(tc.function.name)
+        // Tool search changes the tool list, whose order the prompt cache depends on.
+        return isReadOnlyTool(tool) && (tool as RegistryAwareToolDefinition).originalName !== TOOL_SEARCH_TOOL_NAME
+            && tool!.name !== TOOL_SEARCH_TOOL_NAME
+    }
+
     private async runOne(tc: ToolCall): Promise<ToolCallResult> {
         const { signal } = this.config
+        let timeout: WorkTimeout | undefined
         try {
             signal?.throwIfAborted()
             const args = JSON.parse(tc.function.arguments || '{}') // Some models send nothing for a call without arguments.
@@ -110,19 +143,21 @@ export class ToolRunner {
 
             const registryTool = tool as RegistryAwareToolDefinition
             if (registryTool.namespaceId === 'builtin:files') {
-                await runInFileAccessScope(this.config.conversationId, () => preflightFileToolAccess({
+                const access = this.folderAccess.then(() => runInFileAccessScope(this.config.conversationId, () => preflightFileToolAccess({
                     toolName: registryTool.originalName || tool.name,
                     arguments: args as Record<string, unknown>,
                     conversationId: this.config.conversationId,
                     signal,
-                }))
+                })))
+                this.folderAccess = access.catch(() => {})
+                await access
             }
 
-            const timeoutSignal = AbortSignal.timeout(tool.timeout)
-            const combined = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
+            const limit = timeout = new WorkTimeout(tool.timeout)
+            const combined = signal ? AbortSignal.any([signal, limit.signal]) : limit.signal
             signal?.throwIfAborted()
             // File tools resolve the conversation's project directory from this scope.
-            let execPromise = runInFileAccessScope(this.config.conversationId, () => tool.execute(args, combined))
+            let execPromise = limit.run(() => runInFileAccessScope(this.config.conversationId, () => tool.execute(args, combined)))
             execPromise = Promise.race([
                 execPromise,
                 new Promise<never>((_, reject) => {
@@ -170,6 +205,8 @@ export class ToolRunner {
         } catch (err) {
             if (signal?.aborted || (err as Error).name === 'AbortError') throw err
             return { toolCallId: tc.id, name: tc.function.name, output: `Error: ${(err as Error).message}`, success: false }
+        } finally {
+            timeout?.clear()
         }
     }
 
@@ -186,7 +223,7 @@ export class ToolRunner {
         return { ...result, output: limited.output }
     }
 
-    private findTool(name: string): ToolDefinition | undefined {
+    findTool(name: string): ToolDefinition | undefined {
         const direct = this.config.tools.find(tool => tool.name === name)
         if (direct) return direct
 

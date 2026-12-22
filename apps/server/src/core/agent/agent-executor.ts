@@ -13,7 +13,7 @@ import { RunContext } from './execution/run-context.js'
 import { RunEvents } from './execution/run-events.js'
 import { RunTranscript } from './execution/run-transcript.js'
 import { Steering } from './execution/steering.js'
-import { skipToolCalls, ToolRunner } from './execution/tool-runner.js'
+import { isReadOnlyTool, skipToolCalls, ToolRunner } from './execution/tool-runner.js'
 import type { AgentExecutorConfig, AgentExecutorResult, ResolvedExecutorConfig, RoundResult, RunState, ToolCallResult } from './execution/types.js'
 
 export type { AgentExecutorConfig, AgentExecutorResult } from './execution/types.js'
@@ -27,6 +27,14 @@ const GOAL_RECOVERY_MAX_ATTEMPTS = 3
 const TODO_REMINDER_MAX_ATTEMPTS = 1
 
 const ROUND_LIMIT_TOOL_RESULT = 'Not run: the tool-round limit of this turn was reached.'
+const TIME_LIMIT_TOOL_RESULT = 'Not run: the time limit of this run was reached.'
+
+/** The calls of a round that may not run, with what the model is told about each. */
+interface RefusedCalls {
+    results: Map<string, string>
+    byUser: boolean
+    reason?: string
+}
 
 export class MaxToolRoundsExceededError extends Error {
     constructor(maxRounds: number) {
@@ -60,6 +68,9 @@ export class AgentExecutor {
     private readonly plan: OpenPlan
     private readonly model: ModelRounds
 
+    /** The text of every finished round, for a run that ends without a reply. */
+    private readonly roundTexts: string[] = []
+
     private _lastStreamId?: string
     get lastStreamId(): string { return this._lastStreamId || this.streamId }
 
@@ -79,7 +90,7 @@ export class AgentExecutor {
         this.streamId = config.streamId ?? nanoid()
         this.events = new RunEvents(this.config, this.streamId)
         this.transcript = new RunTranscript(this.config, this.events, this.streamId)
-        this.context = new RunContext(this.config, this.events)
+        this.context = new RunContext(this.config, this.events, (tools) => this.tools.addLoadedTools(tools))
         this.steering = new Steering(this.config, this.events)
         this.tools = new ToolRunner(this.config, this.steering)
         this.plan = new OpenPlan(this.config, this.tools)
@@ -89,6 +100,12 @@ export class AgentExecutor {
     /** The visible output of the model round that was still streaming when the run stopped. */
     interruptedReply(): InterruptedReply | null {
         return this.model.interruptedReply()
+    }
+
+    /** Everything the run has written so far, for a caller that has to end it early. */
+    textSoFar(): string {
+        return [...this.roundTexts, this.interruptedReply()?.content ?? '']
+            .map((text) => text.trim()).filter(Boolean).join('\n\n')
     }
 
     /** Interrupt only the current model request. In-flight tools keep the global signal. */
@@ -112,7 +129,7 @@ export class AgentExecutor {
             this.tools.addLoadedTools(makeSessionContentTools(conversationId))
         }
 
-        let currentMessages = this.context.trim([...messages])
+        let currentMessages = [...messages]
         const state: RunState = {
             taskId,
             content: '', thinking: '', lastRoundThinking: '', images: [], pendingToolCalls: undefined,
@@ -179,10 +196,11 @@ export class AgentExecutor {
 
         for (let round = 0; state.pendingToolCalls?.length; round++) {
             if (this.config.signal?.aborted) break
-            // Out of rounds: the pending calls are not run, and the model answers with what it has.
-            const wrapUp = round >= state.toolRoundLimit && (
+            // Out of rounds or time: the pending calls are not run, and the model answers with what it has.
+            const outOfTime = this.config.outOfTime?.() === true
+            const wrapUp = outOfTime || (round >= state.toolRoundLimit && (
                 state.toolRoundContinuations >= OPEN_PLAN_MAX_TOOL_ROUND_CONTINUATIONS
-                || !this.plan.hasOpenItems({ requireTaskList: true }))
+                || !this.plan.hasOpenItems({ requireTaskList: true })))
             if (round >= state.toolRoundLimit && !wrapUp) {
                 state.toolRoundContinuations++
                 state.toolRoundLimit += this.config.maxRounds
@@ -204,30 +222,39 @@ export class AgentExecutor {
             this.events.execution((scope) => publishToolCalls(scope, state.taskId, round + 1,
                 pendingToolCalls.map(tc => ({ id: tc.id, name: tc.function.name, arguments: tc.function.arguments }))))
 
-            // Tool approval: a denial gets the model's next answer instead of running the tools.
-            if (!wrapUp) {
-                const denied = await this.askApproval(hitlGate, pendingToolCalls, currentMessages, state, round + 1)
-                if (denied) {
-                    this.absorbRound(state, currentMessages, denied)
-                    continue
-                }
+            // Tool approval: when no call may run, the model answers next. Otherwise the others run.
+            const refused = wrapUp ? null : await this.askApproval(hitlGate, pendingToolCalls, state, round + 1)
+            if (refused && refused.results.size === pendingToolCalls.length) {
+                this.events.step(state.taskId, round + 1, 'denied', refused.reason || 'Tool call denied')
+                currentMessages.push(
+                    assistantTurn({ content: state.content, toolCalls: pendingToolCalls, reasoning: state.reasoning }),
+                    ...pendingToolCalls.map(tc => ({ role: 'tool' as const, content: refused.results.get(tc.id)!, toolCallId: tc.id })),
+                    ...denialPrompt(refused),
+                )
+                this.absorbRound(state, currentMessages, await this.model.stream(currentMessages, state))
+                continue
             }
 
-            await this.answerToolCalls(state, currentMessages, pendingToolCalls, round + 1, wrapUp)
+            const skipped = wrapUp ? (outOfTime ? TIME_LIMIT_TOOL_RESULT : ROUND_LIMIT_TOOL_RESULT) : undefined
+            await this.answerToolCalls(state, currentMessages, pendingToolCalls, round + 1, { skipped, refused: refused?.results })
+            if (refused) currentMessages.push(...denialPrompt(refused))
 
             if (wrapUp) {
                 currentMessages.push(orchestratorMessage([
-                    '[Orchestrator tool-round limit]',
-                    'This turn has used all its tool rounds. Your last tool calls were not run, and no more can be made.',
+                    outOfTime ? '[Orchestrator time limit]' : '[Orchestrator tool-round limit]',
+                    `This turn has used all its ${outOfTime ? 'time' : 'tool rounds'}. Your last tool calls were not run, and no more can be made.`,
                     'Answer the user now with what you have, and say plainly what is unfinished.',
                 ]))
             }
-            currentMessages = this.context.trim(currentMessages)
             this.absorbRound(state, currentMessages, await this.model.stream(currentMessages, state, { finalAnswer: wrapUp }))
             if (wrapUp) {
                 state.pendingToolCalls = undefined
-                if (!state.content.trim()) throw new MaxToolRoundsExceededError(state.toolRoundLimit)
-                state.limitReached ??= 'tool-rounds'
+                if (!state.content.trim()) {
+                    throw outOfTime
+                        ? new Error('Agent reached its time limit before producing a final response.')
+                        : new MaxToolRoundsExceededError(state.toolRoundLimit)
+                }
+                state.limitReached ??= outOfTime ? 'time' : 'tool-rounds'
                 break
             }
             currentMessages = await this.recoverOpenPlan(state, currentMessages, round + 2)
@@ -235,7 +262,8 @@ export class AgentExecutor {
     }
 
     /**
-     * Run a round's tool calls, or skip them when the run is out of rounds.
+     * Run a round's tool calls except the refused ones, or skip all of them
+     * when the run is at a limit, with `skipped` as their result.
      * Saves and shows the calls and their results, and adds both to the context.
      */
     private async answerToolCalls(
@@ -243,40 +271,40 @@ export class AgentExecutor {
         messages: ChatMessage[],
         toolCalls: ToolCall[],
         iteration: number,
-        outOfRounds: boolean,
+        { skipped, refused }: { skipped?: string; refused?: ReadonlyMap<string, string> },
     ): Promise<void> {
         const { taskId } = state
-        const turn = assistantTurn({ content: state.content, toolCalls, reasoning: state.reasoning })
 
         // Save assistant message (thinking + tool calls) before executing tools
         // so timestamps precede any sub-agent messages produced during execution.
-        this.transcript.assistant(state, toolCalls)
+        const row = this.transcript.assistant(state, toolCalls)
+        const turn = assistantTurn({ content: state.content, toolCalls, reasoning: state.reasoning }, row)
         this.context.update(state, [...messages, turn])
 
-        this.events.step(taskId, iteration, 'executing', outOfRounds
-            ? 'Tool-round limit reached — asking for a final answer.'
+        this.events.step(taskId, iteration, 'executing', skipped
+            ? 'Limit reached — asking for a final answer.'
             : `Executing ${toolCalls.length} tool(s)...`)
 
         // Sub-agents report as each one returns; everything else once the round is done.
         const reported = new Set<ToolCallResult>()
-        const results = outOfRounds
-            ? skipToolCalls(toolCalls, ROUND_LIMIT_TOOL_RESULT)
+        const results = skipped
+            ? skipToolCalls(toolCalls, skipped)
             : await this.tools.run(toolCalls, (result) => {
                 reported.add(result)
                 this.events.toolResults(taskId, iteration, [result])
-            })
+            }, refused)
         this.config.signal?.throwIfAborted()
 
         for (const tr of results) {
             if (tr.generatedMedia && tr.images?.length) state.images.push(...tr.images)
         }
         this.events.toolResults(taskId, iteration, results.filter((tr) => !reported.has(tr)))
-        this.transcript.toolResults(results)
+        const resultRows = this.transcript.toolResults(results)
 
         // Append tool results to context (with multimodal content for LLM vision)
         messages.push(turn)
-        for (const tr of results) {
-            messages.push(toolResultMessage(tr))
+        for (const [index, tr] of results.entries()) {
+            messages.push(toolResultMessage(tr, resultRows[index]))
             this.context.update(state, messages)
         }
     }
@@ -284,6 +312,7 @@ export class AgentExecutor {
     /** Take a finished model round into the run's state and report the new context size. */
     private absorbRound(state: RunState, messages: ChatMessage[], round: RoundResult): void {
         state.content = round.content
+        this.roundTexts.push(round.content)
         state.thinking += round.thinking
         state.lastRoundThinking = round.thinking
         state.images.push(...round.images)
@@ -312,9 +341,9 @@ export class AgentExecutor {
             if (state.recoveryAttempts >= maxAttempts) throw new IncompletePlanningRunError()
             state.recoveryAttempts++
             this.emitContinuation(state, iteration, state.recoveryAttempts)
-            messages = this.context.trim([
+            messages = [
                 ...messages, assistantTurn({ content: state.content, reasoning: state.reasoning }), this.plan.prompt(),
-            ])
+            ]
             this.absorbRound(state, messages, await this.model.stream(messages, state))
         }
         return messages
@@ -328,16 +357,17 @@ export class AgentExecutor {
     }
 
     /**
-     * Ask for approval of a round's pending tool calls. Returns null when they
-     * are approved; on a denial, tells the model and returns its next round.
+     * Ask for approval of a round's pending tool calls. Returns null when all
+     * may run, otherwise the ones that may not. After the user denies a call,
+     * only read-only calls of the same round still run: the others were planned
+     * together with what the user just turned down.
      */
     private async askApproval(
         hitlGate: ReturnType<typeof getHITLGate>,
         pendingToolCalls: ToolCall[],
-        currentMessages: ChatMessage[],
         state: RunState,
         iteration: number,
-    ): Promise<RoundResult | null> {
+    ): Promise<RefusedCalls | null> {
         const { conversationId, signal, gateway, providerId, model } = this.config
         const { taskId } = state
 
@@ -350,23 +380,24 @@ export class AgentExecutor {
         if (approval.approved) return null
 
         const reason = approval.reason?.trim()
-        this.events.step(taskId, iteration, 'denied', reason || 'Tool call denied')
-
-        currentMessages.push(
-            assistantTurn({ content: state.content, toolCalls: pendingToolCalls, reasoning: state.reasoning }),
-            ...pendingToolCalls.map(tc => ({
-                role: 'tool' as const,
-                content: reason
+        const refusals = new Map((approval.refusals ?? pendingToolCalls.map((tc) => ({ callId: tc.id, by: 'user' as const })))
+            .map(({ callId, by }) => [callId, by]))
+        const byUser = [...refusals.values()].includes('user')
+        const results = new Map<string, string>()
+        for (const tc of pendingToolCalls) {
+            const by = refusals.get(tc.id)
+            if (by === 'user') {
+                results.set(tc.id, reason
                     ? `[DENIED] User rejected this tool call. Reason: "${reason}"`
-                    : `[DENIED] User rejected this tool call.`,
-                toolCallId: tc.id,
-            })),
-            orchestratorMessage([reason
-                ? `I denied that action because: ${reason}. Please take a completely different approach that respects this constraint, or answer directly from what you already know.`
-                : `I denied that tool call. Please take a different approach or answer directly. Do not retry the denied tool(s).`]),
-        )
-
-        return this.model.stream(this.context.trim(currentMessages), state)
+                    : '[DENIED] User rejected this tool call.')
+            } else if (by) {
+                // Next to a denial, `reason` is what the user said.
+                results.set(tc.id, `[BLOCKED] Not run. ${byUser || !reason ? 'The permission mode of this chat does not allow it' : reason}. Do not retry it; the user can change the mode.`)
+            } else if (byUser && !isReadOnlyTool(this.tools.findTool(tc.function.name))) {
+                results.set(tc.id, 'Not run, because the user denied another call of the same round. Call it again only if it still makes sense without that one.')
+            }
+        }
+        return { results, byUser, reason }
     }
 
     private emitContinuation(state: RunState, iteration: number, attempt: number, toolLimitReached = false): void {
@@ -388,4 +419,12 @@ export class AgentExecutor {
             ...(state.limitReached ? { limitReached: state.limitReached } : {}),
         }
     }
+}
+
+/** Tells the model how to go on after the user denied a call. A blocked call's result says enough. */
+function denialPrompt({ byUser, reason }: RefusedCalls): ChatMessage[] {
+    if (!byUser) return []
+    return [orchestratorMessage([reason
+        ? `I denied that action because: ${reason}. Please take a completely different approach that respects this constraint, or answer directly from what you already know.`
+        : 'I denied that tool call. Please take a different approach or answer directly. Do not retry the denied tool(s).'])]
 }

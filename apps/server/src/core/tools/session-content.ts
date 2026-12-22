@@ -146,6 +146,26 @@ async function saveToolOutput(conversationId: string, toolName: string, text: st
     }
 }
 
+const SAVED_OUTPUT_NOTICE = '[Output too large for the context'
+
+/**
+ * Save a tool result that leaves the context, so the model can still read it.
+ * Returns its ref, or undefined when it cannot be saved or need not be.
+ */
+export async function archiveToolOutput(input: { conversationId: string; toolName: string; output: string }): Promise<string | undefined> {
+    const { conversationId, toolName, output } = input
+    // A window onto session content can be read again from there.
+    if (!conversationId || isSessionContentToolName(toolName)) return undefined
+    if (output.startsWith(SAVED_OUTPUT_NOTICE)) return /Saved in full as (out-\d+)/.exec(output)?.[1]
+    const text = reformatJson(output) ?? output
+    try {
+        return await saveToolOutput(conversationId, toolName, text, { lines: splitLines(text).length })
+    } catch (error) {
+        console.warn('[session-content] Failed to save a tool result:', error instanceof Error ? error.message : error)
+        return undefined
+    }
+}
+
 export function renderLine(number: number, line: string, maxChars: number): string {
     if (line.length <= maxChars) return `${number}\t${line}`
     return `${number}\t${line.slice(0, maxChars)} [… ${(line.length - maxChars).toLocaleString('en-US')} more characters on this line; use session_content_grep to find text in it]`
@@ -215,7 +235,7 @@ export async function limitToolOutput(input: { conversationId: string; toolName:
         ...(tail.text.length && tail.first > head.last ? tail.text : []),
     ]
     const notice = [
-        `[Output too large for the context (${lines.length.toLocaleString('en-US')} lines, ${formatSize(text.length)}). Saved in full as ${ref}${reformatted ? '; the JSON was reformatted to one value per line' : ''}.`,
+        `${SAVED_OUTPUT_NOTICE} (${lines.length.toLocaleString('en-US')} lines, ${formatSize(text.length)}). Saved in full as ${ref}${reformatted ? '; the JSON was reformatted to one value per line' : ''}.`,
         `Find lines: session_content_grep {"ref": "${ref}", "pattern": "<text or regex>"}`,
         `Read lines: session_content_read {"ref": "${ref}", "offset": 1, "limit": 200}`,
         'Use these instead of running the tool again. The first and last lines follow, numbered.]',

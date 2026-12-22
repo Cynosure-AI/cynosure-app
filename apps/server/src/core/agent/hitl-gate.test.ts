@@ -148,7 +148,7 @@ describe('HITLGate permission mode', () => {
 
     try {
       await expect(gate.requestApproval('task-1', [call('memory_create')], undefined, 'conv-1'))
-        .resolves.toEqual({ approved: false, denied: true, reason: expect.stringContaining('blocked: memory_create') })
+        .resolves.toEqual({ approved: false, denied: true, refusals: [{ callId: 'call-memory_create', by: 'permission-mode' }], reason: expect.stringContaining('blocked: memory_create') })
       expect(request).not.toHaveBeenCalled()
     } finally {
       unsubscribe()
@@ -239,6 +239,6 @@ describe('HITLGate permission mode', () => {
     approvalRows.set(name, 1)
 
     await expect(gate.requestApproval('task-1', [call(name)], undefined, 'conv-1'))
-      .resolves.toEqual({ approved: false, denied: true, reason: expect.stringContaining(`blocked: ${name}`) })
+      .resolves.toEqual({ approved: false, denied: true, refusals: [{ callId: `call-${name}`, by: 'permission-mode' }], reason: expect.stringContaining(`blocked: ${name}`) })
   })
 })

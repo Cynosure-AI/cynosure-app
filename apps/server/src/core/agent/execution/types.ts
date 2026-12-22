@@ -54,12 +54,16 @@ export interface AgentExecutorConfig {
     /** Context window size (max tokens) for the model being used.
      *  Included in stream-end events so the UI can display context usage. */
     contextWindow?: number
-    /** Context window management strategy. Compaction runs before the executor; within a run it trims like 'sliding-window' (the default). */
+    /** Context window management strategy (default: 'sliding-window'). 'compact' also needs `summarizeHistory`. */
     contextStrategy?: ContextStrategy
+    /** Summarizes older messages when a long run outgrows the context window. Without it, they are trimmed. */
+    summarizeHistory?: SummarizeHistory
     /** Maximum completion tokens requested from the provider and reserved in the context budget. */
     maxOutputTokens?: number
     /** Mutable set populated with tool names invoked during this execution turn. */
     usedToolNames?: Set<string>
+    /** Checked before each round of tool calls: once true, the model has to answer with what it has. */
+    outOfTime?: () => boolean
     /** Durable planning run for the top-level chat executor. */
     planningRunId?: string
     /** The run was started with `/goal`: an empty todo list counts as open work. */
@@ -69,6 +73,15 @@ export interface AgentExecutorConfig {
     /** Promote durable steering messages into this run at model boundaries. */
     takeSteeringMessages?: () => Promise<ChatMessage[]>
 }
+
+/** A saved message, by its database row. */
+export interface SavedRow {
+    id: string
+    createdAt: number
+}
+
+/** `through` is the last summarized message, if it was saved during this run. */
+export type SummarizeHistory = (input: { messages: ChatMessage[]; through?: SavedRow }) => Promise<string>
 
 /** The executor's configuration with its defaults filled in. All parts of one run share this object, including its growing tool list. */
 export type ResolvedExecutorConfig = Required<Pick<AgentExecutorConfig, 'hitl' | 'maxRounds' | 'saveMessages' | 'streamMode' | 'emitEvents'>> & AgentExecutorConfig
@@ -100,7 +113,7 @@ export interface AgentExecutorResult {
     limitReached?: RunLimit
 }
 
-export type RunLimit = 'tool-rounds' | 'output'
+export type RunLimit = 'tool-rounds' | 'output' | 'time'
 
 export type Usage = AgentExecutorResult['usage']
 
