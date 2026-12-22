@@ -7,6 +7,12 @@ import { SK_SIDEBAR_COLLAPSED } from '@/utils/storage-keys'
 const sidebarOpen = ref(false)
 const sidebarCollapsed = useLocalStorage(SK_SIDEBAR_COLLAPSED, false)
 
+/** The collapsed rail and the settings navigation need the fixed sidebar; phones have a drawer instead. */
+export const SIDEBAR_FIXED_QUERY = '(min-width: 768px)'
+
+/** Where Settings puts its navigation: the sidebar shows it in place of its own while Settings is open. */
+export const SETTINGS_NAVIGATION_ID = 'settings-navigation'
+
 export function useSidebar() {
     function toggle() {
         sidebarOpen.value = !sidebarOpen.value

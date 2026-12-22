@@ -2,8 +2,10 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import { useMediaQuery } from '@vueuse/core'
+import BaseButton from '../../components/shared/BaseButton.vue'
+import PageHeader from '../../components/shared/PageHeader.vue'
 import TextField from '../../components/shared/TextField.vue'
-import IconButton from '../../components/shared/IconButton.vue'
 import ProviderSettings from '../../components/settings/ProviderSettings.vue'
 import MemorySettings from '../../components/settings/MemorySettings.vue'
 import ChatSettings from '../../components/settings/ChatSettings.vue'
@@ -19,11 +21,10 @@ import AboutSettings from '../../components/settings/AboutSettings.vue'
 import ModelSettings from '../../components/settings/ModelSettings.vue'
 import McpSettings from '../../components/settings/McpSettings.vue'
 import ToolSettings from '../../components/settings/ToolSettings.vue'
-import ResponsiveSectionLayout from '../../components/shared/ResponsiveSectionLayout.vue'
 import ChannelsView from '../triggers/ChannelsView.vue'
 import { THEMES } from '../../themes'
 import { askDiscard } from '../../composables/useConfirm'
-import { useDialog } from '../../composables/useDialog'
+import { SETTINGS_NAVIGATION_ID, SIDEBAR_FIXED_QUERY } from '../../composables/useSidebar'
 
 type SettingsCategoryId = 'providers' | 'models' | 'mcp' | 'tools' | 'memory' | 'chat' | 'speech-to-text' | 'channels' | 'general' | 'appearance' | 'file-access' | 'remote-access' | 'desktop-application' | 'backup' | 'reset-data' | 'about'
 
@@ -57,9 +58,10 @@ const router = useRouter()
 const openedFrom: unknown = window.history.state?.back
 
 const searchInputRef = ref<InstanceType<typeof TextField> | null>(null)
-const settingsPanelRef = ref<HTMLElement | null>(null)
 const contentScrollRef = ref<HTMLElement | null>(null)
-const mobileDetailOpen = ref(false)
+/** The navigation is in the app sidebar. Phones show it as a page of its own, before the chosen category. */
+const inSidebar = useMediaQuery(SIDEBAR_FIXED_QUERY)
+const categoryOpen = ref(false)
 const dirtySources = ref<Record<string, boolean>>({})
 
 const hasUnsavedChanges = computed(() => Object.values(dirtySources.value).some(Boolean))
@@ -302,7 +304,7 @@ const sections: SettingsSection[] = [
     categoryId: 'models',
     label: 'Model for Each Job',
     description: 'See which model titles, memory selection, summaries and the automatic review use, or choose another.',
-    terms: ['title model', 'summarization model', 'compaction model', 'curation model', 'context routing model', 'reviewer', 'reviewer model', 'automatic review', 'auto mode', 'schedule conditions']
+    terms: ['title model', 'summarization model', 'compaction model', 'curation model', 'context routing model', 'reviewer', 'reviewer model', 'automatic review', 'auto mode', 'schedule conditions', 'dream check', 'decision model']
   },
   {
     id: 'embedding-model',
@@ -538,6 +540,9 @@ const resultCountLabel = computed(() => {
   return `${count} matching setting${count === 1 ? '' : 's'}`
 })
 
+const activeCategory = computed(() => categories.find((category) => category.id === activeCategoryId.value)!)
+const contentShown = computed(() => inSidebar.value || isSearching.value || categoryOpen.value)
+
 const matchCountByCategory = computed(() => {
   const counts = new Map<SettingsCategoryId, number>()
   if (!isSearching.value) return counts
@@ -558,35 +563,39 @@ watch(activeCategoryId, (category) => {
   router.replace({ query: { ...route.query, category } })
 }, { immediate: true })
 
+watch(() => [activeCategoryId.value, route.query.server, route.query.channel].join(), () => {
+  categoryOpen.value = true
+})
+
 watch(() => [activeCategoryId.value, route.query.server, route.query.channel, isSearching.value].join(), () => {
-  mobileDetailOpen.value = true
   void showCategoryFromTop()
 })
 
 onMounted(() => {
-  document.addEventListener('keydown', onGlobalKeydown)
+  // On the window, so that menus and dialogs, which listen on the document, come first.
+  window.addEventListener('keydown', onGlobalKeydown)
   window.addEventListener('beforeunload', onBeforeUnload)
   if (openedWithCategory) {
-    // A link to a specific category opens it directly on narrow screens
+    // A link to a specific category opens it directly on phones
     // instead of stopping at the category list.
-    mobileDetailOpen.value = true
+    categoryOpen.value = true
     void showCategoryFromTop()
   }
 })
 
 onUnmounted(() => {
-  document.removeEventListener('keydown', onGlobalKeydown)
+  window.removeEventListener('keydown', onGlobalKeydown)
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
 function selectCategory(category: SettingsCategoryId, query: LocationQueryRaw = {}): void {
-  if (category === activeCategoryId.value && !isSearching.value) mobileDetailOpen.value = true
+  // Also for the category that is already active, which changes nothing in the address.
+  categoryOpen.value = true
   void router.replace({ query: { category, ...query } })
 }
 
-// Outside search only one category is rendered, directly below the sticky
-// search bar. Scrolling the section into view would tuck its heading under
-// that bar, so the content pane is returned to its top instead.
+// Scrolling the section into view would tuck it under the sticky page header,
+// so the content is returned to its top instead.
 async function showCategoryFromTop(): Promise<void> {
   await nextTick()
   contentScrollRef.value?.scrollTo({ top: 0 })
@@ -597,31 +606,23 @@ function clearSearch(): void {
 }
 
 function categoryButtonClass(id: SettingsCategoryId): string {
-  if (!isSearching.value) {
-    return activeCategoryId.value === id
-      ? 'bg-theme-800 text-theme-100 shadow-[inset_3px_0_0_var(--color-accent-500,#3b82f6)]'
-      : 'text-ink-secondary hover:bg-theme-800/70 hover:text-theme-200'
-  }
-  return matchCountByCategory.value.get(id)
-    ? 'text-theme-300 hover:bg-theme-800/70 hover:text-theme-200'
-    : 'opacity-40 text-ink-faint pointer-events-none'
+  if (!isSearching.value) return inSidebar.value && activeCategoryId.value === id ? 'active' : ''
+  return matchCountByCategory.value.get(id) ? '' : 'opacity-40 pointer-events-none'
 }
 
-const { layerStyle, isTopmost } = useDialog({
-  open: () => true,
-  panel: settingsPanelRef,
-  focusPanel: true,
-  onEscape: () => {
-    if (!isSearching.value) return closeSettings()
-    clearSearch()
-    searchInputRef.value?.input?.blur()
-  },
-})
-
 function onGlobalKeydown(event: KeyboardEvent): void {
-  if (event.key === '/' && isTopmost() && !['INPUT', 'TEXTAREA'].includes((event.target as Element).tagName)) {
+  if (event.defaultPrevented || event.isComposing) return
+  const target = event.target as HTMLElement | null
+  // In a field or a dialog, the keys belong to that.
+  if (target?.matches?.('input:not([type="checkbox"]), textarea, select, [contenteditable="true"]')) return
+  if (document.querySelector('[aria-modal="true"]')) return
+
+  if (event.key === '/') {
     event.preventDefault()
     searchInputRef.value?.focus()
+  } else if (event.key === 'Escape') {
+    if (isSearching.value) clearSearch()
+    else closeSettings()
   }
 }
 
@@ -731,209 +732,204 @@ function scoreSection(section: SettingsSection, query: string): number {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div
-      class="fixed inset-0 flex items-center justify-center bg-black/65 p-2 backdrop-blur-sm sm:p-5"
-      :style="layerStyle"
-      @click.self="closeSettings"
+  <div class="flex h-full flex-col">
+    <Teleport
+      defer
+      :to="`#${SETTINGS_NAVIGATION_ID}`"
+      :disabled="!inSidebar"
     >
-      <section
-        ref="settingsPanelRef"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Settings"
-        tabindex="-1"
-        class="relative h-full w-full sm:max-h-[80vh] max-w-7xl overflow-hidden rounded-2xl border border-theme-700 bg-theme-950 shadow-2xl outline-none"
+      <div
+        v-show="!contentShown || inSidebar || isSearching"
+        class="flex min-h-0 flex-col"
+        :class="{ 'flex-1': inSidebar || !contentShown }"
       >
-        <ResponsiveSectionLayout
-          :detail-open="mobileDetailOpen"
-          mobile-back-label="All settings"
-          @back="mobileDetailOpen = false"
-        >
-          <template #sidebar>
-            <header class="p-4">
-              <div class="flex items-start justify-between gap-3">
-                <div>
-                  <h1 class="text-2xl font-bold text-theme-100">
-                    Settings
-                  </h1>
-                </div>
-                <IconButton
-                  icon="lucide:x"
-                  label="Close settings"
-                  variant="outline"
-                  size="lg"
-                  class="lg:hidden"
-                  @click="closeSettings"
-                />
-              </div>
-            </header>
-            <nav
-              class="space-y-4 px-4 pb-4"
-              aria-label="Settings sections"
-            >
-              <div
-                v-for="group in categoryGroups"
-                :key="group.id"
-                class="space-y-0.5"
-                role="group"
-                :aria-labelledby="`settings-group-${group.id}`"
-              >
-                <p
-                  :id="`settings-group-${group.id}`"
-                  class="px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-ink-muted"
-                >
-                  {{ group.label }}
-                </p>
-                <button
-                  v-for="category in categories.filter((item) => item.group === group.id)"
-                  :key="category.id"
-                  class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-all"
-                  :class="categoryButtonClass(category.id)"
-                  @click="selectCategory(category.id)"
-                >
-                  <Icon
-                    :icon="category.icon"
-                    class="h-4.5 w-4.5 shrink-0"
-                  />
-                  <span class="whitespace-nowrap">{{ category.label }}</span>
-                  <span class="ml-auto flex items-center gap-2">
-                    <span
-                      v-if="isSearching && matchCountByCategory.get(category.id)"
-                      class="rounded-full bg-accent-600/20 px-1.5 py-0.5 text-[11px] font-medium leading-none text-accent-fg"
-                    >
-                      {{ matchCountByCategory.get(category.id) }}
-                    </span>
-                    <Icon
-                      icon="lucide:chevron-right"
-                      class="h-4 w-4 text-ink-faint lg:hidden"
-                    />
-                  </span>
-                </button>
-              </div>
-            </nav>
-          </template>
-
-          <main
-            ref="contentScrollRef"
-            class="h-full min-w-0 overflow-y-auto"
+        <div class="shrink-0 px-3 pb-4 max-md:pt-3">
+          <button
+            type="button"
+            class="nav-item"
+            @click="closeSettings"
           >
-            <!-- Settings search bar -->
-            <div class="z-sticky border-b border-theme-800/60 bg-theme-950/95 backdrop-blur-sm px-4 py-3 sm:sticky sm:top-0 sm:px-6 lg:px-8">
-              <div class="mx-auto flex max-w-5xl items-start gap-2">
-                <div class="min-w-0 flex-1">
-                  <TextField
-                    ref="searchInputRef"
-                    v-model="searchQuery"
-                    type="search"
-                    aria-label="Search settings"
-                    placeholder="Search settings…"
-                  >
-                    <template #suffix>
-                      <kbd
-                        v-if="!isSearching"
-                        class="pointer-events-none hidden items-center rounded border border-theme-700 bg-theme-800 px-1.5 py-0.5 font-mono text-[11px] text-ink-faint lg:inline-flex"
-                      >
-                        /
-                      </kbd>
-                    </template>
-                  </TextField>
-                  <p
-                    v-if="isSearching"
-                    class="mt-2 text-xs text-ink-muted"
-                  >
-                    {{ resultCountLabel }}
-                  </p>
-                </div>
-                <IconButton
-                  icon="lucide:x"
-                  label="Close settings"
-                  variant="outline"
-                  size="lg"
-                  @click="closeSettings"
+            <Icon
+              icon="lucide:arrow-left"
+              class="h-4.5 w-4.5"
+            />
+            <span>Back</span>
+          </button>
+          <p class="px-3 pt-2 pb-3 text-lg font-bold text-theme-100">
+            Settings
+          </p>
+          <TextField
+            ref="searchInputRef"
+            v-model="searchQuery"
+            type="search"
+            aria-label="Search settings"
+            placeholder="Search settings…"
+          >
+            <template #suffix>
+              <kbd
+                v-if="!isSearching"
+                class="pointer-events-none hidden items-center rounded border border-theme-700 bg-theme-800 px-1.5 py-0.5 font-mono text-[11px] text-ink-faint md:inline-flex"
+              >
+                /
+              </kbd>
+            </template>
+          </TextField>
+        </div>
+
+        <nav
+          v-show="inSidebar || !contentShown"
+          class="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-3"
+          aria-label="Settings sections"
+        >
+          <div
+            v-for="group in categoryGroups"
+            :key="group.id"
+            role="group"
+            :aria-labelledby="`settings-group-${group.id}`"
+          >
+            <p
+              :id="`settings-group-${group.id}`"
+              class="px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-ink-muted"
+            >
+              {{ group.label }}
+            </p>
+            <button
+              v-for="category in categories.filter((item) => item.group === group.id)"
+              :key="category.id"
+              type="button"
+              class="nav-item"
+              :class="categoryButtonClass(category.id)"
+              :aria-current="inSidebar && !isSearching && activeCategoryId === category.id ? 'page' : undefined"
+              @click="selectCategory(category.id)"
+            >
+              <Icon
+                :icon="category.icon"
+                class="h-4.5 w-4.5 shrink-0"
+              />
+              <span class="whitespace-nowrap">{{ category.label }}</span>
+              <span class="ml-auto flex items-center gap-2">
+                <span
+                  v-if="isSearching && matchCountByCategory.get(category.id)"
+                  class="rounded-full bg-accent-600/20 px-1.5 py-0.5 text-[11px] font-medium leading-none text-accent-fg"
+                >
+                  {{ matchCountByCategory.get(category.id) }}
+                </span>
+                <Icon
+                  icon="lucide:chevron-right"
+                  class="h-4 w-4 text-ink-faint md:hidden"
+                />
+              </span>
+            </button>
+          </div>
+        </nav>
+      </div>
+    </Teleport>
+
+    <div
+      v-if="!inSidebar && contentShown && !isSearching"
+      class="shrink-0 border-b border-theme-800/60 px-3 py-2"
+    >
+      <BaseButton
+        variant="ghost"
+        icon="lucide:arrow-left"
+        @click="categoryOpen = false"
+      >
+        All settings
+      </BaseButton>
+    </div>
+
+    <main
+      v-show="contentShown"
+      ref="contentScrollRef"
+      class="min-h-0 min-w-0 flex-1 overflow-y-auto"
+    >
+      <PageHeader
+        v-if="isSearching"
+        title="Search results"
+        :description="resultCountLabel"
+      />
+      <PageHeader
+        v-else-if="!itemOpen"
+        :title="activeCategory.label"
+        :description="activeCategory.description"
+      />
+
+      <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <div
+          v-if="visibleCategoryGroups.length === 0"
+          class="rounded-xl border border-theme-800 bg-theme-900/50 px-5 py-10 text-center"
+        >
+          <Icon
+            icon="lucide:search-x"
+            class="mx-auto h-8 w-8 text-ink-faint"
+          />
+          <h2 class="mt-3 text-sm font-semibold text-theme-200">
+            No settings found
+          </h2>
+          <p class="mt-1 text-sm text-ink-muted">
+            Try a different term or clear the search.
+          </p>
+        </div>
+
+        <div
+          v-else
+          class="space-y-10"
+        >
+          <section
+            v-for="{ category, visibleSections, visibleSectionIds } in visibleCategoryGroups"
+            :id="`settings-${category.id}`"
+            :key="category.id"
+          >
+            <div
+              v-if="isSearching"
+              class="mb-5 flex items-start gap-3"
+            >
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-theme-900 text-ink-secondary ring-1 ring-theme-800">
+                <Icon
+                  :icon="category.icon"
+                  class="h-5 w-5"
                 />
               </div>
-            </div>
-
-            <div class="mx-auto max-w-5xl px-4 pt-6 pb-8 sm:px-6 lg:px-8">
-              <div
-                v-if="visibleCategoryGroups.length === 0"
-                class="rounded-xl border border-theme-800 bg-theme-900/50 px-5 py-10 text-center"
-              >
-                <Icon
-                  icon="lucide:search-x"
-                  class="mx-auto h-8 w-8 text-ink-faint"
-                />
-                <h2 class="mt-3 text-sm font-semibold text-theme-200">
-                  No settings found
+              <div class="min-w-0">
+                <h2 class="text-xl font-bold text-theme-100">
+                  {{ category.label }}
                 </h2>
-                <p class="mt-1 text-sm text-ink-muted">
-                  Try a different term or clear the search.
+                <p class="mt-1 text-sm leading-relaxed text-ink-muted">
+                  {{ category.description }}
                 </p>
               </div>
-
-              <div
-                v-else
-                class="space-y-10"
-              >
-                <section
-                  v-for="{ category, visibleSections, visibleSectionIds } in visibleCategoryGroups"
-                  :id="`settings-${category.id}`"
-                  :key="category.id"
-                >
-                  <div
-                    v-if="!itemOpen"
-                    class="mb-5 flex items-start gap-3"
-                  >
-                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-theme-900 text-ink-secondary ring-1 ring-theme-800">
-                      <Icon
-                        :icon="category.icon"
-                        class="h-5 w-5"
-                      />
-                    </div>
-                    <div class="min-w-0">
-                      <h2 class="text-xl font-bold text-theme-100">
-                        {{ category.label }}
-                      </h2>
-                      <p class="mt-1 text-sm leading-relaxed text-ink-muted">
-                        {{ category.description }}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div
-                    v-if="category.fullPage && isSearching"
-                    class="space-y-2"
-                  >
-                    <button
-                      v-for="section in visibleSections"
-                      :key="section.id"
-                      type="button"
-                      class="flex w-full items-center gap-3 rounded-xl border border-theme-800 bg-theme-900 px-4 py-3 text-left transition-colors hover:border-theme-700 hover:bg-theme-800/70"
-                      @click="selectCategory(category.id, section.query)"
-                    >
-                      <span class="min-w-0 flex-1">
-                        <span class="block text-sm font-medium text-theme-100">{{ section.label }}</span>
-                        <span class="mt-0.5 block text-sm text-ink-muted">{{ section.description }}</span>
-                      </span>
-                      <Icon
-                        icon="lucide:chevron-right"
-                        class="h-4 w-4 shrink-0 text-ink-faint"
-                      />
-                    </button>
-                  </div>
-                  <component
-                    :is="category.component"
-                    v-else
-                    v-bind="category.fullPage ? {} : { visibleSections: visibleSectionIds }"
-                    @dirty-change="setDirtySource(category.id, $event)"
-                  />
-                </section>
-              </div>
             </div>
-          </main>
-        </ResponsiveSectionLayout>
-      </section>
-    </div>
-  </Teleport>
+
+            <div
+              v-if="category.fullPage && isSearching"
+              class="space-y-2"
+            >
+              <button
+                v-for="section in visibleSections"
+                :key="section.id"
+                type="button"
+                class="flex w-full items-center gap-3 rounded-xl border border-theme-800 bg-theme-900 px-4 py-3 text-left transition-colors hover:border-theme-700 hover:bg-theme-800/70"
+                @click="selectCategory(category.id, section.query)"
+              >
+                <span class="min-w-0 flex-1">
+                  <span class="block text-sm font-medium text-theme-100">{{ section.label }}</span>
+                  <span class="mt-0.5 block text-sm text-ink-muted">{{ section.description }}</span>
+                </span>
+                <Icon
+                  icon="lucide:chevron-right"
+                  class="h-4 w-4 shrink-0 text-ink-faint"
+                />
+              </button>
+            </div>
+            <component
+              :is="category.component"
+              v-else
+              v-bind="category.fullPage ? {} : { visibleSections: visibleSectionIds }"
+              @dirty-change="setDirtySource(category.id, $event)"
+            />
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
 </template>

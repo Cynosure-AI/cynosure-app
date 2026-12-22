@@ -11,6 +11,7 @@ const settings: ChatRunSettings = {
   contextStrategy: 'compact', generateTitle: true, generateQuickResponses: false,
   helperProviderId: '', helperModel: '', titleProviderId: '', titleModel: '',
   toolsetProviderId: '', toolsetModel: '', conditionProviderId: '', conditionModel: '',
+  dreamCheckProviderId: '', dreamCheckModel: '',
   compactProviderId: '', compactModel: '', reviewProviderId: 'openai', reviewModel: 'careful',
 }
 let update: ReturnType<typeof vi.spyOn>
@@ -44,7 +45,7 @@ test('the single jobs stay folded until they are opened', async () => {
   expect(wrapper.find('[data-job]').exists()).toBe(false)
   expect(wrapper.get('button[aria-expanded]').text()).toContain('1 changed')
   await wrapper.get('button[aria-expanded]').trigger('click')
-  expect(wrapper.findAll('[data-job]')).toHaveLength(9)
+  expect(wrapper.findAll('[data-job]')).toHaveLength(10)
 })
 
 test('shows which model each job uses, and follows the helper model', async () => {
@@ -55,6 +56,7 @@ test('shows which model each job uses, and follows the helper model', async () =
   expect(picker('review').props()).toMatchObject({ providerId: 'openai', modelValue: 'careful', defaultLabel: 'Chat model' })
   expect(job('quick-responses').text()).toContain('Off in Chat')
   expect(job('dream').text()).toContain('Off')
+  expect(job('dream-check').text()).toContain('Dream is off')
 
   wrapper.findComponent({ name: 'ProviderModelSelect' }).vm.$emit('change', { providerId: 'openai', model: 'vendor/small' })
   await flushPromises()
@@ -70,6 +72,7 @@ test.each([
   ['titles', { titleProviderId: 'openai', titleModel: 'x' }],
   ['toolsets', { toolsetProviderId: 'openai', toolsetModel: 'x' }],
   ['schedules', { conditionProviderId: 'openai', conditionModel: 'x' }],
+  ['dream-check', { dreamCheckProviderId: 'openai', dreamCheckModel: 'x' }],
   ['summaries', { compactProviderId: 'openai', compactModel: 'x' }],
   ['review', { reviewProviderId: 'openai', reviewModel: 'x' }],
 ])('saves an own model for %s only', async (id, changes) => {
@@ -80,11 +83,11 @@ test.each([
   expect(picker(id).props()).toMatchObject({ providerId: 'openai', modelValue: 'x' })
 })
 
-test('offers only decision models of OpenRouter for tool selection', async () => {
+test.each(['toolsets', 'dream-check'])('offers only decision models of OpenRouter for %s', async (id) => {
   useProviderStore().providers.push({ id: 'router', name: 'OpenRouter', type: 'openrouter', defaultModel: 'x' } as LLMProviderConfig)
   await mountSettings()
-  expect(picker('toolsets').props('modelTypes')).toEqual(['decision'])
-  expect((picker('toolsets').props('providers') as LLMProviderConfig[]).map(({ id }) => id)).toEqual(['router'])
+  expect(picker(id).props('modelTypes')).toEqual(['decision'])
+  expect((picker(id).props('providers') as LLMProviderConfig[]).map((provider) => provider.id)).toEqual(['router'])
 })
 
 test('saves the memory selection model without touching the reranker', async () => {

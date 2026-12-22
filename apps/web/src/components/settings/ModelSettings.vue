@@ -169,6 +169,17 @@ const jobs = computed<Job[]>(() => {
       fallback: modelName(dream.value) || 'Off',
       link: { label: 'Change in Memory', category: 'memory' },
     },
+    {
+      id: 'dream-check',
+      label: 'Dream check',
+      description: 'Skips the Dream review of chats with nothing to remember. An OpenRouter decision model is fast and cheap, but it reads parts of every chat Dream would review.',
+      off: dream.value.providerId ? '' : 'Dream is off',
+      fallback: 'Review every chat',
+      selection: { providerId: run.dreamCheckProviderId, model: run.dreamCheckModel },
+      modelTypes: ['decision'],
+      decisionOnly: true,
+      save: ({ providerId, model }) => saveRunSettings('dream-check', { dreamCheckProviderId: providerId, dreamCheckModel: model }),
+    },
   ]
 })
 const openRouterProviders = computed(() => providerStore.providers.filter(({ type }) => type === 'openrouter'))

@@ -22,6 +22,8 @@ export interface DreamInput {
     endSequence: number
     endOffset: number
     snapshotSequence: number
+    /** The decision model that found nothing to remember, so no review ran. */
+    skippedBy?: string
 }
 export interface DreamChange {
     key: string

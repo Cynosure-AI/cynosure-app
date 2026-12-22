@@ -138,7 +138,7 @@ The router provides these main destinations. Navigation presentation can vary wi
 
 **Selecting several items.** Schedules, Agents, Memory, the Library and project tasks have a checkbox on every item. Shift-click another checkbox to select everything in between. A bar shows what you can do with the selection; Escape or **×** clears it. For chats in the sidebar, choose **Select** in a chat's menu, or Ctrl-click (Cmd on a Mac) a chat; then pin, move or delete them together. Pinned chats are skipped when deleting. In the Library, generated files can be downloaded together and artifacts deleted together.
 
-Settings most people never need are folded away under **Advanced** or a similar heading, which shows how many of them you changed. Settings supports search: it also finds folded settings, and opens them. Most settings save as soon as you change them. Forms such as agents, schedules, channels, MCP servers, project settings and Memory documents show a bar with **Save** and **Discard** once something changed. Ctrl+S (Cmd+S on a Mac) saves too, and leaving with unsaved changes asks first.
+Settings most people never need are folded away under **Advanced** or a similar heading, which shows how many of them you changed. While Settings is open, its sections take the place of the app navigation in the sidebar; **Back** or Escape returns to the page you came from. On phones the sections are a list of their own. Settings supports search (press `/`): it also finds folded settings, and opens them. Most settings save as soon as you change them. Forms such as agents, schedules, channels, MCP servers, project settings and Memory documents show a bar with **Save** and **Discard** once something changed. Ctrl+S (Cmd+S on a Mac) saves too, and leaving with unsaved changes asks first.
 
 `/cron` links open Schedules. `/artifacts`, `/library/generated`, `/artifacts/generated` and `/artifacts/uploads` open the matching Library tab. `/tools-policy` opens Settings → Tool permissions. Former relationship and visual-graph memory URLs redirect to documents; those graph views are no longer current features.
 
@@ -372,6 +372,8 @@ Dream is a separate background curator. Configure its provider/model in **Settin
 The worker checks roughly once per minute and considers inactive, non-temporary **chat and channel** conversations after **five minutes** of inactivity. Its eligibility window begins when configured; it does not simply sweep all historic messages. Cron-origin conversations are not selected by the current sweep query.
 
 Dream reviews enduring facts, preferences, decisions, corrections, and reusable lessons. It searches before writing, can create/patch/move/delete memory, records changes, and may make no changes. In projects it prioritizes project memory and can update the brief. Activity exposes Dream runs and cancellation.
+
+A review costs a full model run even when a chat holds nothing to remember. To avoid that, choose an OpenRouter decision model for **Dream check** in **Settings → Models**. It first estimates how likely the new messages contain something worth keeping, and below **25%** the review is skipped. Skipped messages are not reviewed later; Activity lists them as "Nothing to remember, review skipped". If the check fails or takes longer than ten seconds, the review runs as usual. The check sends the messages to OpenRouter, even when Dream itself uses a local model.
 
 Its prompt asks it to omit secrets and unsupported claims; review the actual changes. Dream uses its own scoped executor rather than a user-facing approval for each mutation.
 
@@ -807,9 +809,10 @@ The chat, its agent or the schedule decides which model replies. Other jobs are 
 | Summarizing long chats | The chat's | Settings → Models |
 | Automatic review in Auto mode | The chat's | Settings → Models |
 | Dream | None: off until chosen | Settings → Memory |
+| Checking whether a chat needs a Dream review | None: every chat is reviewed | Settings → Models, decision models only |
 | Embedding, reranking, transcription | None | Settings → Memory and Voice |
 
-**Tool selection**, **Memory selection** and **Schedule conditions** accept OpenRouter's **decision models**: filter by **Decision** in the model picker. They answer yes/no questions with a probability instead of writing text, which is fast and cheap. A tool group or memory is used, or a report sent, from 50% on. They cannot do jobs that need text or tool calls, so they are not offered as the helper model. For memories, they also cannot suggest a second search when nothing fits.
+**Tool selection**, **Memory selection**, **Schedule conditions** and **Dream check** accept OpenRouter's **decision models**: filter by **Decision** in the model picker. They answer yes/no questions with a probability instead of writing text, which is fast and cheap. A tool group or memory is used, or a report sent, from 50% on; a Dream review already runs from 25% on. They cannot do jobs that need text or tool calls, so they are not offered as the helper model. For memories, they also cannot suggest a second search when nothing fits.
 
 With a decision model for **Tool selection**, the planning no longer reads the description of every tool group, only the names, and the decision model picks the groups after it. If it fails or takes longer than ten seconds, the planning model chooses.
 

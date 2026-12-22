@@ -8,10 +8,11 @@ import type { ChatMessage } from '../gateway/providers/base.provider.js'
 const mocks = vi.hoisted(() => ({
     run: vi.fn(), tool: vi.fn(), modelInfo: vi.fn(), active: [] as string[],
     agent: vi.fn(), scopes: [] as unknown[], defaultModel: 'provider-default',
+    decisionProvider: undefined as unknown,
 }))
 vi.mock('../gateway/gateway.js', () => ({ getGateway: () => ({
     getModelInfo: mocks.modelInfo,
-    getProvider: (id: string) => id === 'provider' ? { config: { id, defaultModel: mocks.defaultModel } } : undefined,
+    getProvider: (id: string) => id === 'router' ? mocks.decisionProvider : id === 'provider' ? { config: { id, defaultModel: mocks.defaultModel } } : undefined,
 }) }))
 vi.mock('../agent/agent-executor.js', () => ({ AgentExecutor: class {
     constructor(private config: AgentExecutorConfig) {}
@@ -38,6 +39,8 @@ vi.mock('../tools/builtin/memory-organize-tools.js', () => {
 import { closeDb, getDb } from '../../db/database.js'
 import { createProject, createProjectTask } from '../projects/project-store.js'
 import { saveUserSettings } from '../user-settings.js'
+import { saveChatRunSettings } from '../chat/chat-run-settings.js'
+import { OpenRouterProvider } from '../gateway/providers/openrouter.provider.js'
 import { getDreamConfig, saveDreamConfig, listDreamRuns, buildDreamBatch, type DreamInput } from './dream-store.js'
 import { startDreamWorker, sweepDream, settleDreamWork, settleDreamRun, cancelDreamRun, cancelAllDreamRuns, invalidateDreamConversation, DREAM_IDLE_MS, DREAM_SWEEP_MS, DREAM_RETRY_BASE_MS, resolveDreamCategories, isDreamEligibleConversation } from './dream-worker.js'
 
@@ -75,6 +78,7 @@ beforeEach(() => {
     mocks.modelInfo.mockReset().mockResolvedValue({ contextLength: 16384 })
     mocks.agent.mockReset()
     mocks.defaultModel = 'provider-default'
+    mocks.decisionProvider = undefined
     mocks.active = []
     mocks.scopes = []
     broadcast.mockClear()
@@ -161,6 +165,74 @@ describe('Dream worker', () => {
 
         expect(listDreamRuns()[0]).toMatchObject({ provider_id: 'provider', model: 'provider-default', status: 'completed' })
         expect(mocks.run.mock.calls[0][0]).toMatchObject({ providerId: 'provider', model: 'provider-default' })
+    })
+    describe('with a decision model for the check', () => {
+        const decide = vi.fn()
+        const input = () => JSON.parse(listDreamRuns()[0].input_json) as DreamInput
+        beforeEach(() => {
+            decide.mockReset()
+            mocks.decisionProvider = Object.assign(Object.create(OpenRouterProvider.prototype) as OpenRouterProvider, {
+                config: { type: 'openrouter' }, isDecisionModel: async () => true, decide,
+            })
+            saveChatRunSettings({ dreamCheckProviderId: 'router', dreamCheckModel: 'decider' })
+        })
+        test('skips the review for good when there is nothing to remember', async () => {
+            decide.mockResolvedValue({ answers: { review: { type: 'noul', noul: 0.1 } }, usage: { input_tokens: 40, output_tokens: 1 } })
+            await ready()
+            expect(decide.mock.calls[0][0]).toMatchObject({
+                model: 'decider', state: { new_excerpts: [{ role: 'user', content: 'I prefer concise replies' }] },
+            })
+            expect(mocks.run).not.toHaveBeenCalled()
+            expect(listDreamRuns()[0]).toMatchObject({ status: 'completed', reviewed_count: 1 })
+            expect(input()).toMatchObject({ skippedBy: 'decider', context: '', sources: [{ content: '' }] })
+            expect(getDb().prepare('SELECT kind, provider, model, input_tokens FROM auxiliary_model_usage').all()).toEqual([
+                { kind: 'dreaming', provider: 'openrouter', model: 'decider', input_tokens: 40 },
+            ])
+            await vi.advanceTimersByTimeAsync(DREAM_SWEEP_MS)
+            await settleDreamWork()
+            expect(decide).toHaveBeenCalledTimes(1)
+            expect(listDreamRuns()).toHaveLength(1)
+        })
+        test.each([
+            ['the answer is unsure', () => Promise.resolve({ answers: { review: { type: 'noul', noul: 0.3 } } })],
+            ['the model declines to answer', () => Promise.resolve({ answers: { review: { type: 'refusal' } } })],
+            ['the request fails', () => Promise.reject(new Error('offline'))],
+        ])('reviews when %s', async (_name, answer) => {
+            vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+            decide.mockImplementation(answer)
+            await ready()
+            vi.mocked(console.warn).mockRestore()
+            expect(mocks.run).toHaveBeenCalledTimes(1)
+            expect(listDreamRuns()[0].status).toBe('completed')
+            expect(input().skippedBy).toBeUndefined()
+        })
+        test('does not check again before a retry', async () => {
+            decide.mockResolvedValue({ answers: { review: { type: 'noul', noul: 0.9 } } })
+            mocks.run.mockRejectedValueOnce(new Error('offline'))
+            await ready()
+            expect(listDreamRuns()[0].status).toBe('failed')
+            decide.mockResolvedValue({ answers: { review: { type: 'noul', noul: 0 } } })
+            await vi.advanceTimersByTimeAsync(DREAM_RETRY_BASE_MS)
+            await settleDreamWork()
+            expect(decide).toHaveBeenCalledTimes(1)
+            expect(mocks.run).toHaveBeenCalledTimes(2)
+            expect(listDreamRuns()[0].status).toBe('completed')
+        })
+        test('cancelling during the check starts no review', async () => {
+            decide.mockImplementation((_request, signal: AbortSignal) => new Promise((_resolve, reject) => {
+                signal.addEventListener('abort', () => reject(signal.reason as Error))
+            }))
+            conversation()
+            enable()
+            message()
+            vi.setSystemTime(Date.now() + DREAM_IDLE_MS)
+            stop = startDreamWorker(broadcast)
+            await vi.waitFor(() => expect(decide).toHaveBeenCalledOnce())
+            expect(cancelDreamRun(listDreamRuns()[0].id)).toBe(true)
+            await settleDreamWork()
+            expect(mocks.run).not.toHaveBeenCalled()
+            expect(listDreamRuns()[0].status).toBe('cancelled')
+        })
     })
     test('marks documents changed by Dream', async () => {
         getDb().prepare(`

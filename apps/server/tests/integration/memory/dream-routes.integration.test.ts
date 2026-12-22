@@ -77,6 +77,13 @@ test('activity exposes a single filterable Dream entry with memory changes and a
     expect(response.json().items[0].description).toContain('2 message excerpts reviewed')
     expect((await app.inject('/api/activity?types=memory')).json().items).toEqual([])
 })
+test('activity says when a review was skipped, and which model decided it', async () => {
+    await seedRun()
+    getDb().prepare("UPDATE dream_runs SET input_json = ?, changes_json = '[]' WHERE id = 'run'").run(JSON.stringify({ skippedBy: 'decider' }))
+    expect((await app.inject('/api/activity?types=dream')).json().items[0]).toMatchObject({
+        description: '2 message excerpts checked · Nothing to remember, review skipped', model: 'decider', status: 'completed',
+    })
+})
 test('individual cancellation and Stop All cancel Dream runs', async () => {
     await seedRun('running')
     expect((await app.inject({ method: 'POST', url: '/api/memory/dream/runs/run/cancel' })).statusCode).toBe(200)

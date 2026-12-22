@@ -12,6 +12,7 @@ import { buildMemoryFilingPrompt } from './memory-filing.js'
 import { resolveMemoryFolderOverrides } from '../chat/run-config.js'
 import { makeMemorySearchTool, makeMemoryCreateTool, makeMemoryPatchTool, makeMemoryDeleteTool } from '../tools/builtin/memory-tools.js'
 import { makeMemoryListTool, makeMemoryMoveTool } from '../tools/builtin/memory-organize-tools.js'
+import { dreamSkippedBy } from './dream-precheck.js'
 import { buildDreamBatch, getDreamConfig, getDreamRun, type DreamInput, type DreamRun, type DreamChange } from './dream-store.js'
 import { recordAuxiliaryModelUsage } from '../usage-metering.js'
 import { getAgent } from '../agents/agent-store.js'
@@ -210,10 +211,26 @@ async function executeReview(run: DreamRun, conversation: Conversation, folders:
             return operation
         }
     }))
+    /** Move past the batch and drop its copied conversation text. */
+    const completeRun = (finished: DreamInput) => getDb().transaction(() => {
+        getDb().prepare('UPDATE dream_progress SET last_sequence = ?, message_offset = ? WHERE conversation_id = ? AND window_id = ?').run(finished.endSequence, finished.endOffset, conversation.id, run.window_id)
+        const retainedInput = { ...finished, context: '', sources: finished.sources.map(source => ({ ...source, content: '' })) }
+        getDb().prepare("UPDATE dream_runs SET status = 'completed', input_json = ?, reviewed_count = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(retainedInput), finished.sources.length, Date.now(), run.id)
+    })()
     getDb().prepare("UPDATE dream_runs SET status = 'running', attempt = attempt + 1, error = NULL, updated_at = ? WHERE id = ?").run(Date.now(), run.id)
     emit(run.id)
     try {
         guard()
+        // A retry already passed the check, and may have made changes that need finishing.
+        const skippedBy = run.attempt === 0 ? await dreamSkippedBy({
+            gateway: getGateway(), batch: input, signal: controller.signal,
+            project: project && { name: project.name, description: project.description, brief: project.brief },
+        }) : undefined
+        guard()
+        if (skippedBy) {
+            completeRun({ ...input, skippedBy })
+            return
+        }
         const result = await new AgentExecutor({
             gateway: getGateway(), tools: wrapped, conversationId: `dream:${run.id}`, broadcast: () => undefined,
             providerId: run.provider_id, model: run.model, signal: controller.signal, saveMessages: false, emitEvents: false,
@@ -241,11 +258,7 @@ async function executeReview(run: DreamRun, conversation: Conversation, folders:
         // A review that hit a limit has not seen everything it was given.
         if (result?.limitReached) throw new Error('The memory review ended at its limit before it was finished; it will be retried')
         if (failedMutation || briefRejected) throw new Error('One or more memory changes failed; review will be retried')
-        getDb().transaction(() => {
-            getDb().prepare('UPDATE dream_progress SET last_sequence = ?, message_offset = ? WHERE conversation_id = ? AND window_id = ?').run(input.endSequence, input.endOffset, conversation.id, run.window_id)
-            const retainedInput = { ...input, context: '', sources: input.sources.map(source => ({ ...source, content: '' })) }
-            getDb().prepare("UPDATE dream_runs SET status = 'completed', input_json = ?, reviewed_count = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(retainedInput), input.sources.length, Date.now(), run.id)
-        })()
+        completeRun(input)
     } catch (error) {
         controller.abort(error)
         await Promise.allSettled([...inFlight])

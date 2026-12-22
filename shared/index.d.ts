@@ -163,6 +163,9 @@ export interface ChatRunSettings {
   /** Checks the notification conditions of schedules; may be a decision model. Empty uses the helper model. */
   conditionProviderId: string
   conditionModel: string
+  /** A decision model that skips Dream reviews of chats with nothing to remember. Empty, or any other model, reviews every chat. */
+  dreamCheckProviderId: string
+  dreamCheckModel: string
   /** Summarizes long chats. Empty uses the conversation's model. */
   compactProviderId: string
   compactModel: string
