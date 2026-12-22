@@ -28,7 +28,6 @@ interface DialogOptions {
 export function useDialog({ open, panel, onEscape, focusPanel }: DialogOptions): {
   /** For the element that covers the window. */
   layerStyle: ComputedRef<{ zIndex: string }>
-  isTopmost: () => boolean
 } {
   const key = Symbol('dialog')
   let previouslyFocused: HTMLElement | null = null
@@ -86,6 +85,5 @@ export function useDialog({ open, panel, onEscape, focusPanel }: DialogOptions):
     layerStyle: computed(() => ({
       zIndex: `calc(var(--z-index-dialog) + ${Math.max(0, openDialogs.value.indexOf(key))})`,
     })),
-    isTopmost,
   }
 }

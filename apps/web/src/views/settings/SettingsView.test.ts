@@ -1,5 +1,6 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
+import { ref } from 'vue'
 import SettingsView from './SettingsView.vue'
 import McpSettings from '../../components/settings/McpSettings.vue'
 import ToolSettings from '../../components/settings/ToolSettings.vue'
@@ -11,6 +12,7 @@ import SpeechToTextSettings from '../../components/settings/SpeechToTextSettings
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
+  push: vi.fn(),
   askDiscard: vi.fn(),
   guard: undefined as undefined | ((to: { query: Record<string, string> }, from: { query: Record<string, string> }) => unknown),
 }))
@@ -20,20 +22,27 @@ vi.mock('vue-router', () => ({
   onBeforeRouteLeave: vi.fn(),
   onBeforeRouteUpdate: (guard: typeof mocks.guard) => { mocks.guard = guard },
   useRoute: () => route,
-  useRouter: () => ({ replace: mocks.replace, push: vi.fn() }),
+  useRouter: () => ({ replace: mocks.replace, push: mocks.push }),
 }))
 
-const ResponsiveSectionLayout = {
-  props: ['detailOpen'],
-  template: '<div :data-detail-open="String(detailOpen)"><slot name="sidebar" /><slot /></div>',
-}
+const wide = ref(true)
+vi.mock('@vueuse/core', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@vueuse/core')>(),
+  useMediaQuery: () => wide,
+}))
 
 function mountSettings() {
-  return shallowMount(SettingsView, { global: { stubs: { Teleport: true, ResponsiveSectionLayout } } })
+  return shallowMount(SettingsView, { global: { stubs: { Teleport: true } } })
 }
+
+type Settings = ReturnType<typeof mountSettings>
+const navigationShown = (wrapper: Settings) => wrapper.get('nav').element.style.display !== 'none'
+const contentShown = (wrapper: Settings) => wrapper.get('main').element.style.display !== 'none'
 
 afterEach(() => {
   mocks.replace.mockReset()
+  mocks.push.mockReset()
+  wide.value = true
   route.query = {}
 })
 
@@ -46,6 +55,7 @@ test('settings search discovers the experimental Dream section in Memory', async
 })
 
 test('a link to a category opens that category from the top of the content pane', async () => {
+  wide.value = false
   route.query = { category: 'backup' }
   const scrollTo = vi.fn()
   HTMLElement.prototype.scrollTo = scrollTo
@@ -55,19 +65,58 @@ test('a link to a category opens that category from the top of the content pane'
   const wrapper = mountSettings()
   await flushPromises()
 
-  expect(wrapper.find('[data-detail-open]').attributes('data-detail-open')).toBe('true')
+  expect(contentShown(wrapper)).toBe(true)
+  expect(navigationShown(wrapper)).toBe(false)
   expect(wrapper.find('#settings-backup').exists()).toBe(true)
-  // Scrolling the section into view would hide its heading under the sticky search bar.
+  // Scrolling the section into view would hide it under the sticky page header.
   expect(scrollIntoView).not.toHaveBeenCalled()
   expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
   wrapper.unmount()
 })
 
-test('opening settings without a category starts at the category list on narrow screens', async () => {
+test('opening settings without a category starts at the category list on phones', async () => {
+  wide.value = false
   const wrapper = mountSettings()
   await flushPromises()
+  expect(navigationShown(wrapper)).toBe(true)
+  expect(contentShown(wrapper)).toBe(false)
 
-  expect(wrapper.find('[data-detail-open]').attributes('data-detail-open')).toBe('false')
+  // General is already the active category, so the address does not change.
+  await wrapper.findAll('nav button').find(button => button.text() === 'General')!.trigger('click')
+  expect(navigationShown(wrapper)).toBe(false)
+  expect(contentShown(wrapper)).toBe(true)
+  wrapper.unmount()
+})
+
+test('the navigation goes into the sidebar and stays beside the content', async () => {
+  const wrapper = mountSettings()
+  await flushPromises()
+  expect(navigationShown(wrapper)).toBe(true)
+  expect(contentShown(wrapper)).toBe(true)
+  expect(wrapper.get('nav [aria-current="page"]').text()).toBe('General')
+  wrapper.unmount()
+})
+
+test('Escape leaves settings, but not from a field or while a dialog is open', async () => {
+  const wrapper = mountSettings()
+  await flushPromises()
+  const escape = (target: EventTarget) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+
+  const field = document.body.appendChild(document.createElement('input'))
+  escape(field)
+  field.remove()
+  const dialog = document.body.appendChild(document.createElement('div'))
+  dialog.setAttribute('aria-modal', 'true')
+  escape(document.body)
+  dialog.remove()
+  // What a menu or dialog does with the Escape that closes it.
+  document.addEventListener('keydown', event => event.preventDefault(), { once: true })
+  escape(document.body)
+  expect(mocks.push).not.toHaveBeenCalled()
+
+  escape(document.body)
+  expect(mocks.push).toHaveBeenCalledWith('/chat')
   wrapper.unmount()
 })
 

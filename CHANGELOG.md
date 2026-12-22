@@ -79,6 +79,9 @@ All notable changes to Cynosure are documented in this file.
 
 ### Changed
 
+- **Settings is a page:** it fills the content area instead of opening in a window,
+  and its sections replace the app navigation in the sidebar while it is open.
+  **Back** or Escape returns to where you were. Links to settings stay the same.
 - **Simpler settings, with the rare ones folded away:**
   - The Settings menu has four groups: Personal, AI, Tools & connections, and
     Access & data. **Tools** is now **Tool permissions**.

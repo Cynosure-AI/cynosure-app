@@ -12,9 +12,10 @@ const collapsed = ref(false)
 const currentRoute = reactive({ path: '/chat', name: 'triggers-chat' })
 const chatStore = reactive({ lastConversationId: null as string | null, activeProjectId: 'project-1' as string | null, startNewChat: vi.fn(async () => {}) })
 const push = vi.fn()
-vi.mock('../../composables/useSidebar', () => ({ useSidebar: () => ({
-  sidebarCollapsed: collapsed, close: vi.fn(), toggleCollapse: vi.fn(),
-}) }))
+vi.mock('../../composables/useSidebar', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../composables/useSidebar')>(),
+  useSidebar: () => ({ sidebarCollapsed: collapsed, close: vi.fn(), toggleCollapse: vi.fn() }),
+}))
 vi.mock('@vueuse/core', async (importOriginal) => ({
   ...await importOriginal<typeof import('@vueuse/core')>(),
   useMediaQuery: () => ref(true),
@@ -154,4 +155,25 @@ test('switching views opens a closed section and Escape dismisses its menu', asy
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
   await flushPromises()
   expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+})
+
+test('makes room for the settings navigation and keeps the status, also when collapsed', async () => {
+  collapsed.value = true
+  const wrapper = await render()
+  const shown = (selector: string) => (wrapper.get(selector).element as HTMLElement).style.display !== 'none'
+  expect(wrapper.classes()).toContain('sidebar-collapsed')
+  expect(shown('#settings-navigation')).toBe(false)
+
+  Object.assign(currentRoute, { path: '/settings', name: 'settings' })
+  await flushPromises()
+  expect(shown('#settings-navigation')).toBe(true)
+  expect(shown('nav')).toBe(false)
+  expect(wrapper.classes()).not.toContain('sidebar-collapsed')
+  expect(wrapper.find('[label="Collapse sidebar"], [label="Expand sidebar"]').exists()).toBe(false)
+  expect(wrapper.find('.status-trigger').exists()).toBe(true)
+
+  Object.assign(currentRoute, { path: '/chat', name: 'triggers-chat' })
+  await flushPromises()
+  expect(shown('nav')).toBe(true)
+  expect(wrapper.classes()).toContain('sidebar-collapsed')
 })

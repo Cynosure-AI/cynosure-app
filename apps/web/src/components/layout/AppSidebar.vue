@@ -13,7 +13,7 @@ import { wsConnected } from "../../api/http";
 import type { ActivityItem, AgentInstance } from "../../api/types";
 import { Icon } from "@iconify/vue";
 import { useMediaQuery } from "@vueuse/core";
-import { useSidebar } from "../../composables/useSidebar";
+import { SETTINGS_NAVIGATION_ID, SIDEBAR_FIXED_QUERY, useSidebar } from "../../composables/useSidebar";
 import { useNewChat } from "../../composables/useNewChat";
 import { commandPaletteShortcutLabel, useCommandPalette } from "../../composables/useCommandPalette";
 import IconButton from "../shared/IconButton.vue";
@@ -36,8 +36,10 @@ const preferencesStore = usePreferencesStore();
 const { recentChatFilter, sidebarChatView } = storeToRefs(preferencesStore);
 const { close: closeSidebar, sidebarCollapsed: collapsePreference, toggleCollapse } = useSidebar();
 // The collapsed rail only exists on md+; the mobile drawer always renders full width.
-const isDesktop = useMediaQuery("(min-width: 768px)");
-const sidebarCollapsed = computed(() => collapsePreference.value && isDesktop.value);
+const isDesktop = useMediaQuery(SIDEBAR_FIXED_QUERY);
+/** Settings replaces the navigation with its own, always at full width. */
+const settingsOpen = computed(() => route.name === "settings" && isDesktop.value);
+const sidebarCollapsed = computed(() => collapsePreference.value && isDesktop.value && !settingsOpen.value);
 const { open: openCommandPalette } = useCommandPalette();
 
 const showStatusPopover = ref(false);
@@ -222,7 +224,10 @@ const lastChatPath = computed(() =>
       </div>
 
       <!-- Header actions -->
-      <div class="brand-actions flex items-center gap-1 shrink-0">
+      <div
+        v-if="!settingsOpen"
+        class="brand-actions flex items-center gap-1 shrink-0"
+      >
         <!-- Collapse toggle (desktop only) -->
         <IconButton
           :icon="sidebarCollapsed ? 'lucide:menu' : 'lucide:panel-left-close'"
@@ -234,9 +239,19 @@ const lastChatPath = computed(() =>
       </div>
     </div>
 
+    <!-- Always there, so that Settings finds it whichever of the two renders first. -->
+    <div
+      v-show="settingsOpen"
+      :id="SETTINGS_NAVIGATION_ID"
+      class="flex min-h-0 flex-1 flex-col"
+    />
+
     <!-- V2 Navigation -->
     <!-- Scrolls as a whole on short screens so either chat view keeps its minimum height. -->
-    <nav class="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-3 pb-1">
+    <nav
+      v-show="!settingsOpen"
+      class="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-3 pb-1"
+    >
       <HoverTooltip
         placement="right"
         block
@@ -490,7 +505,7 @@ const lastChatPath = computed(() =>
       </section>
     </nav>
 
-    <ChatSelectionBar v-if="!sidebarCollapsed" />
+    <ChatSelectionBar v-if="!sidebarCollapsed && !settingsOpen" />
 
     <!-- Status Footer -->
     <div class="status-section px-3 py-3 shrink-0 relative">
@@ -574,34 +589,6 @@ const lastChatPath = computed(() =>
     font-size: 15px;
     font-weight: 700;
     gap: 12px;
-}
-
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--color-ink-secondary);
-  cursor: pointer;
-  margin-bottom: 2px;
-  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
-  width: 100%;
-}
-
-.nav-item:hover {
-  color: var(--color-theme-100, #f4f4f5);
-  background-color: var(--color-theme-800, #27272a);
-}
-
-.nav-item.active {
-  color: var(--theme-nav-active-color, var(--color-theme-100));
-  background: var(--theme-nav-active-background, color-mix(in srgb, var(--color-accent-500) 10%, var(--color-theme-800)));
-  box-shadow: var(--theme-nav-active-shadow, inset 3px 0 0 var(--color-accent-500));
-  border: var(--theme-nav-active-border, 0 solid transparent);
-  clip-path: var(--theme-nav-active-clip, none);
 }
 
 .section-separator {

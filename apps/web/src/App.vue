@@ -43,6 +43,8 @@ const router = useRouter()
 watch(() => route.path, dismissConfirm)
 useHITLNotifications()
 const isOnboardingRoute = computed(() => route.name === 'onboarding')
+// The settings navigation has labels, so the sidebar is wide while it is there.
+const sidebarNarrow = computed(() => sidebarCollapsed.value && route.name !== 'settings')
 // The content panel is a drifting water surface the cursor trails through.
 // Every theme shows it on a fresh chat and while the app is still connecting;
 // themes with ambient water keep a fainter version behind the other pages too.
@@ -216,7 +218,7 @@ onUnmounted(() => {
       class="fixed inset-y-0 left-0 z-drawer w-72 transition-all duration-200 md:static md:translate-x-0"
       :class="[
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
-        sidebarCollapsed ? 'md:w-16' : ''
+        sidebarNarrow ? 'md:w-16' : ''
       ]"
     >
       <AppSidebar />
