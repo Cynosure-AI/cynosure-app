@@ -10,6 +10,7 @@ import { api } from './api/client'
 import { wsConnected } from './api/http'
 import BaseButton from './components/shared/BaseButton.vue'
 import IconButton from './components/shared/IconButton.vue'
+import ArtifactChecker from './components/artifacts/ArtifactChecker.vue'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import ConfirmDialog from './components/shared/ConfirmDialog.vue'
 import ModalDialog from './components/shared/ModalDialog.vue'
@@ -271,6 +272,7 @@ onUnmounted(() => {
     <!-- MCP Auth Requests Modal -->
     <NotificationToastHost />
     <ConfirmDialog />
+    <ArtifactChecker />
     <CommandPalette v-if="!isOnboardingRoute" />
 
     <ModalDialog

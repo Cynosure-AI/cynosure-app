@@ -87,6 +87,14 @@ export function setClientConversationSubscriptions(ws: WebSocket, conversationId
   state.hasConversationSubscription = true
 }
 
+/** Whether an open window follows a conversation, so an event for it is received. */
+export function hasConversationClient(conversationId: string): boolean {
+  for (const [ws, state] of clients) {
+    if (ws.readyState === ws.OPEN && state.conversationIds.has(conversationId)) return true
+  }
+  return false
+}
+
 function getConversationId(data: unknown): string | undefined {
   if (!data || typeof data !== 'object') return undefined
   const record = data as Record<string, unknown>

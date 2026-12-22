@@ -1,6 +1,7 @@
 import { isIP } from 'node:net'
 import fastifyCors from '@fastify/cors'
 import type { FastifyInstance } from 'fastify'
+import { ARTIFACT_RUNTIME_ROUTE } from './core/artifacts/artifact-runtime.js'
 
 /** Page origin of the packaged desktop app. Websites cannot use the app: scheme. */
 const DESKTOP_ORIGIN = 'app://cynosure'
@@ -45,6 +46,10 @@ function isLoopback(hostname: string): boolean {
  * check stops DNS rebinding, where a website points its own name at this server
  * to look same-origin; IP addresses cannot be abused that way.
  *
+ * Artifacts run in sandboxed pages of this server, which send the origin `null`.
+ * They may load their packages, and nothing else: their policy allows scripts
+ * from this server, so scripts from any other API route are refused.
+ *
  * Requests without an Origin (navigation, CLI tools) pass: the login is separate,
  * in login-guard.ts.
  */
@@ -83,7 +88,11 @@ export async function registerRequestGuard(app: FastifyInstance, options: Reques
         message: `Cynosure does not accept requests for '${hostHeader}'. To use this address, add its full origin (for example https://${hostHeader}) to CYNOSURE_ALLOWED_ORIGINS and restart the server.`,
       })
     }
-    if (origin && !isTrustedOrigin(origin, host)) {
+    const isArtifactPackage = request.routeOptions.url === ARTIFACT_RUNTIME_ROUTE
+    if (!isArtifactPackage && request.headers['sec-fetch-dest'] === 'script' && request.url.startsWith('/api/')) {
+      return reply.code(403).send({ error: 'Forbidden', message: 'API responses cannot be loaded as scripts.' })
+    }
+    if (origin && !isArtifactPackage && !isTrustedOrigin(origin, host)) {
       return reply.code(403).send({
         error: 'Forbidden',
         message: `Cynosure does not accept requests from '${origin}'. If you trust this page, add its origin to CYNOSURE_ALLOWED_ORIGINS and restart the server.`,

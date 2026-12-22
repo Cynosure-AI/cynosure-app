@@ -1,11 +1,19 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { ArtifactDataChange } from '@shared/types'
 import type { FastifyInstance, FastifyReply } from 'fastify'
+import { reportArtifactCheck } from '../core/artifacts/artifact-check.js'
+import { getArtifactRuntime } from '../core/artifacts/artifact-runtime.js'
 import {
+    clearArtifactData,
     deleteArtifact,
     getArtifact,
+    getArtifactData,
     getArtifactVersion,
     isArtifactType,
     listArtifacts,
     renameArtifact,
+    saveArtifactData,
 } from '../core/artifacts/artifact-store.js'
 import {
     ArtifactValidationError,
@@ -34,14 +42,38 @@ export function artifactFileName(title: string, extension: string): string {
 function sendSandboxedHtml(reply: FastifyReply, html: string): FastifyReply {
     return reply
         .header('Content-Type', 'text/html; charset=utf-8')
-        .header('Content-Security-Policy', artifactContentSecurityPolicy())
+        .header('Content-Security-Policy', artifactContentSecurityPolicy({ localRuntime: true }))
         .header('X-Content-Type-Options', 'nosniff')
         .header('Referrer-Policy', 'no-referrer')
         .header('Cache-Control', 'no-store')
         .send(html)
 }
 
+function isDataChange(value: unknown): value is ArtifactDataChange {
+    return Array.isArray(value) && value.length === 2 && typeof value[0] === 'string' && (value[1] === null || typeof value[1] === 'string')
+}
+
 export async function registerArtifactRoutes(app: FastifyInstance): Promise<void> {
+    // Loaded by sandboxed pages, so the guards let any origin in (ARTIFACT_RUNTIME_ROUTE).
+    app.get<{ Params: { file: string } }>('/runtime/:file', async (req, reply) => {
+        const runtime = getArtifactRuntime()
+        if (!runtime?.files.has(req.params.file)) return reply.status(404).send({ error: 'File not found' })
+        const code = await readFile(join(runtime.directory, req.params.file))
+        return reply
+            .header('Content-Type', 'text/javascript; charset=utf-8')
+            .header('Access-Control-Allow-Origin', '*')
+            .header('X-Content-Type-Options', 'nosniff')
+            // The names change with the content.
+            .header('Cache-Control', 'public, max-age=31536000, immutable')
+            .send(code)
+    })
+
+    app.post<{ Params: { checkId: string }; Body: { errors?: unknown } }>('/checks/:checkId', async (req, reply) => {
+        // Another window may have reported first, or the check timed out.
+        reportArtifactCheck(req.params.checkId, req.body?.errors)
+        return reply.status(204).send()
+    })
+
     app.get<{ Querystring: { conversationId?: string; projectId?: string; type?: string; search?: string; limit?: string; offset?: string } }>(
         '/',
         async (req) => {
@@ -73,6 +105,20 @@ export async function registerArtifactRoutes(app: FastifyInstance): Promise<void
         return reply.status(204).send()
     })
 
+    app.patch<{ Params: { id: string }; Body: { changes?: unknown } }>('/:id/data', async (req, reply) => {
+        const changes = req.body?.changes
+        if (!Array.isArray(changes) || !changes.every(isDataChange)) return reply.status(400).send({ error: 'changes must be a list of [key, value] pairs' })
+        const outcome = saveArtifactData(req.params.id, changes)
+        if (outcome === 'missing') return reply.status(404).send({ error: 'Artifact not found' })
+        if (outcome === 'too-large') return reply.status(413).send({ error: 'The artifact has no room for more saved data' })
+        return reply.status(204).send()
+    })
+
+    app.delete<{ Params: { id: string } }>('/:id/data', async (req, reply) => {
+        clearArtifactData(req.params.id)
+        return reply.status(204).send()
+    })
+
     app.get<{ Params: { id: string; version: string } }>('/:id/versions/:version', async (req, reply) => {
         const version = parseVersion(req.params.version)
         const found = version ? getArtifactVersion(req.params.id, version) : null
@@ -87,7 +133,9 @@ export async function registerArtifactRoutes(app: FastifyInstance): Promise<void
             const found = version ? getArtifactVersion(req.params.id, version) : null
             if (!found) return sendSandboxedHtml(reply.status(404), renderArtifactError('This artifact version no longer exists.', { title: 'Not found', theme }))
             try {
-                return sendSandboxedHtml(reply, renderArtifactDocument(found.type, found.content, { title: found.title, theme }))
+                return sendSandboxedHtml(reply, renderArtifactDocument(found.type, found.content, {
+                    title: found.title, theme, runtime: getArtifactRuntime(), savedData: getArtifactData(req.params.id),
+                }))
             } catch (error) {
                 const message = error instanceof ArtifactValidationError ? error.message : `The artifact could not be prepared: ${error instanceof Error ? error.message : String(error)}`
                 return sendSandboxedHtml(reply, renderArtifactError(message, { title: found.title, theme }))

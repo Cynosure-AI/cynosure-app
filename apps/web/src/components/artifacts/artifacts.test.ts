@@ -1,13 +1,20 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { defineComponent } from 'vue'
-import type { ArtifactDetail, ArtifactVersionContent } from '@shared/types'
+import type { ArtifactCheckRequest, ArtifactDetail, ArtifactVersionContent } from '@shared/types'
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   getVersion: vi.fn(),
+  saveData: vi.fn(),
+  clearData: vi.fn(),
+  reportCheck: vi.fn(),
+  checkRequest: undefined as ((request: ArtifactCheckRequest) => void) | undefined,
+  mermaidError: vi.fn(),
 }))
+
+vi.mock('../../utils/mermaid', () => ({ mermaidError: mocks.mermaidError, renderMermaidBlocks: vi.fn(async () => undefined) }))
 
 vi.mock('../../api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/client')>()
@@ -19,6 +26,10 @@ vi.mock('../../api/client', async (importOriginal) => {
         ...actual.api.artifacts,
         get: mocks.get,
         getVersion: mocks.getVersion,
+        saveData: mocks.saveData,
+        clearData: mocks.clearData,
+        reportCheck: mocks.reportCheck,
+        onCheckRequest: (cb: (request: ArtifactCheckRequest) => void) => { mocks.checkRequest = cb; return () => undefined },
       },
     },
   }
@@ -26,14 +37,18 @@ vi.mock('../../api/client', async (importOriginal) => {
 
 import ToolExecutionCard, { type ToolExecStep } from '../chat/ToolExecutionCard.vue'
 import ArtifactCard from './ArtifactCard.vue'
+import ArtifactChecker from './ArtifactChecker.vue'
 import ArtifactFrame from './ArtifactFrame.vue'
+import ArtifactPanel from './ArtifactPanel.vue'
 import ArtifactViewer from './ArtifactViewer.vue'
 import { artifactToolAction, codeFence, titleFromArguments } from './artifact-meta'
+import { clearArtifactData, flushArtifactData, saveArtifactData, unsavedArtifacts } from './artifact-data'
 import { useArtifactsStore } from '../../stores/artifacts.store'
+import { mountConfirmDialog } from '../../test/confirm'
 
 const detail: ArtifactDetail = {
   id: 'a1', title: 'Tip calculator', type: 'html', currentVersion: 2,
-  conversationId: 'c1', conversationTitle: 'Dinner', projectId: null, createdAt: 1, updatedAt: 2,
+  conversationId: 'c1', conversationTitle: 'Dinner', projectId: null, createdAt: 1, updatedAt: 2, hasSavedData: false,
   versions: [
     { version: 1, title: 'Tip calculator', createdAt: 1, messageId: null },
     { version: 2, title: 'Tip calculator', createdAt: 2, messageId: null },
@@ -49,6 +64,10 @@ beforeEach(() => {
   setActivePinia(createPinia())
   mocks.get.mockReset().mockResolvedValue(detail)
   mocks.getVersion.mockReset().mockImplementation(async (_id: string, n: number) => version(n))
+  mocks.saveData.mockReset().mockResolvedValue(undefined)
+  mocks.clearData.mockReset().mockResolvedValue(undefined)
+  mocks.reportCheck.mockReset().mockResolvedValue(undefined)
+  mocks.mermaidError.mockReset().mockResolvedValue(null)
 })
 
 describe('artifact helpers', () => {
@@ -155,5 +174,175 @@ describe('artifact viewer', () => {
     const text = wrapper.emitted('fix')?.[0]?.[0] as string
     expect(text).toContain('"Tip calculator" (id a1, version 2)')
     expect(text).toContain('x is not defined')
+  })
+})
+
+describe('switching artifacts', () => {
+  const page = (id: string): ArtifactDetail => ({ ...detail, id, title: id, currentVersion: 1, versions: [{ version: 1, title: id, createdAt: 1, messageId: null }] })
+
+  test('loads the next artifact also when both show version 1', async () => {
+    mocks.get.mockImplementation(async (id: string) => page(id))
+    mocks.getVersion.mockImplementation(async (id: string) => ({ ...version(1), artifactId: id, title: id, content: `source of ${id}` }))
+    const store = useArtifactsStore()
+    store.open('alpha', 1)
+    const wrapper = mount(ArtifactPanel, { global: { stubs: { Icon: true, ArtifactFrame: true } } })
+    await flushPromises()
+    store.open('beta', 1)
+    store.tab = 'code'
+    await flushPromises()
+    expect(wrapper.text()).toContain('source of beta')
+  })
+
+  test('ignores a slow answer for the artifact that was open before', async () => {
+    mocks.get.mockImplementation(async (id: string) => page(id))
+    let answerAlpha!: (value: ArtifactVersionContent) => void
+    mocks.getVersion.mockImplementation((id: string) => id === 'alpha'
+      ? new Promise((resolve) => { answerAlpha = resolve })
+      : Promise.resolve({ ...version(1), artifactId: id, content: 'source of beta' }))
+    const store = useArtifactsStore()
+    store.open('alpha', 1)
+    const wrapper = mount(ArtifactPanel, { global: { stubs: { Icon: true, ArtifactFrame: true } } })
+    await flushPromises()
+    store.open('beta', 1)
+    store.tab = 'code'
+    await flushPromises()
+    answerAlpha({ ...version(1), artifactId: 'alpha', content: 'source of alpha' })
+    await flushPromises()
+    expect(wrapper.text()).toContain('source of beta')
+  })
+
+  test('shows why a diagram cannot be drawn', async () => {
+    mocks.get.mockResolvedValue({ ...page('flow'), type: 'mermaid' })
+    mocks.getVersion.mockResolvedValue({ ...version(1), artifactId: 'flow', type: 'mermaid', content: 'graph TD\nA[' })
+    mocks.mermaidError.mockResolvedValue('Parse error on line 2:\nA[\n--^')
+    const wrapper = mount(ArtifactViewer, { props: { artifactId: 'flow', version: null, canFix: true }, global: { stubs: { Icon: true } } })
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Parse error on line 2:')
+  })
+})
+
+describe('saved data', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(async () => {
+    await vi.runAllTimersAsync()
+    vi.useRealTimers()
+    unsavedArtifacts.clear()
+  })
+  const fromFrame = (frame: Element, data: object) => window.dispatchEvent(new MessageEvent('message', {
+    data: { source: 'cynosure-artifact', ...data }, source: (frame as HTMLIFrameElement).contentWindow,
+  }))
+
+  test('sends the first change at once and groups the ones that follow', async () => {
+    saveArtifactData('s1', [['a', '1']])
+    expect(mocks.saveData).toHaveBeenLastCalledWith('s1', [['a', '1']], false)
+    saveArtifactData('s1', [['a', '2']])
+    saveArtifactData('s1', [['b', 'x'], ['a', null]])
+    await vi.advanceTimersByTimeAsync(300)
+    expect(mocks.saveData.mock.calls.slice(1)).toEqual([['s1', [['a', null], ['b', 'x']], false]])
+  })
+
+  test('keeps a change that could not be saved and tries again, newer values first', async () => {
+    mocks.saveData.mockRejectedValueOnce(new Error('offline'))
+    saveArtifactData('s2', [['a', '1'], ['b', '1']])
+    saveArtifactData('s2', [['a', '2']])
+    await vi.advanceTimersByTimeAsync(10)
+    expect(unsavedArtifacts.has('s2')).toBe(true)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(mocks.saveData).toHaveBeenLastCalledWith('s2', [['a', '2'], ['b', '1']], false)
+    expect(unsavedArtifacts.has('s2')).toBe(false)
+  })
+
+  test('does not repeat changes that are too large or belong to a deleted artifact', async () => {
+    mocks.saveData.mockRejectedValueOnce(Object.assign(new Error('full'), { status: 413 }))
+    saveArtifactData('s3', [['a', '1']])
+    await vi.runAllTimersAsync()
+    expect(mocks.saveData).toHaveBeenCalledOnce()
+    expect(unsavedArtifacts.has('s3')).toBe(true)
+
+    saveArtifactData('s4', [['a', '1']])
+    saveArtifactData('s4', [['a', '2']])
+    await clearArtifactData('s4')
+    await vi.runAllTimersAsync()
+    expect(mocks.saveData.mock.calls.filter(([id]) => id === 's4')).toHaveLength(1)
+    expect(mocks.clearData).toHaveBeenCalledWith('s4')
+  })
+
+  test('is taken only from the own frame, and is saved before the page loads again', async () => {
+    const wrapper = mount(ArtifactFrame, { props: { artifactId: 's5', version: 1, reloadKey: 0 }, attachTo: document.body })
+    window.dispatchEvent(new MessageEvent('message', { data: { source: 'cynosure-artifact', type: 'storage', changes: [['a', 'spoofed']] }, source: window }))
+    expect(mocks.saveData).not.toHaveBeenCalled()
+
+    let saved!: () => void
+    mocks.saveData.mockReturnValueOnce(new Promise<void>((resolve) => { saved = resolve }))
+    const before = wrapper.get('iframe').element
+    fromFrame(before, { type: 'storage', changes: [['a', '1'], ['b', 2]] })
+    expect(mocks.saveData).toHaveBeenCalledWith('s5', [['a', '1']], false)
+    await wrapper.setProps({ reloadKey: 1 })
+    expect(wrapper.get('iframe').element).toBe(before)
+    saved()
+    await flushArtifactData('s5')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(wrapper.get('iframe').element).not.toBe(before)
+    wrapper.unmount()
+  })
+
+  test('can be cleared from the viewer', async () => {
+    mocks.get.mockResolvedValue({ ...detail, hasSavedData: true })
+    const wrapper = mount(ArtifactViewer, { props: { artifactId: 'a1', version: null }, global: { stubs: { Icon: true, ArtifactFrame: true } } })
+    const dialog = mountConfirmDialog()
+    await vi.advanceTimersByTimeAsync(1)
+    await wrapper.get('[aria-label="Clear saved data"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(1)
+    const answered = dialog.click('Clear data')
+    await vi.runAllTimersAsync()
+    await answered
+    expect(mocks.clearData).toHaveBeenCalledWith('a1')
+    expect(wrapper.find('[aria-label="Clear saved data"]').exists()).toBe(false)
+  })
+})
+
+describe('artifact checks', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+  const request = (type: ArtifactCheckRequest['type']): ArtifactCheckRequest => ({ checkId: 'k1', conversationId: 'c1', artifactId: 'a1', version: 2, type })
+
+  test('run the page out of sight, report its errors once and never save its data', async () => {
+    const wrapper = mount(ArtifactChecker, { attachTo: document.body })
+    mocks.checkRequest!(request('react'))
+    await vi.advanceTimersByTimeAsync(1)
+    const frame = wrapper.get('iframe')
+    expect(frame.attributes('sandbox')).toBe('allow-scripts')
+    const post = (data: object) => window.dispatchEvent(new MessageEvent('message', {
+      data: { source: 'cynosure-artifact', ...data }, source: (frame.element as HTMLIFrameElement).contentWindow,
+    }))
+    post({ type: 'storage', changes: [['a', '1']] })
+    post({ type: 'ready' })
+    post({ type: 'error', message: 'boom', detail: 'at App' })
+    post({ type: 'error', message: 'boom', detail: 'again' })
+    post({ type: 'console-error', message: 'bad prop\nstack' })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(mocks.reportCheck).toHaveBeenCalledExactlyOnceWith('k1', [
+      { message: 'boom', detail: 'at App' }, { message: 'console.error: bad prop', detail: 'stack' },
+    ])
+    expect(mocks.saveData).not.toHaveBeenCalled()
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  test('make no claim about a page that never finished loading', async () => {
+    const wrapper = mount(ArtifactChecker)
+    mocks.checkRequest!(request('html'))
+    await vi.advanceTimersByTimeAsync(6100)
+    expect(mocks.reportCheck).toHaveBeenCalledExactlyOnceWith('k1', null)
+    wrapper.unmount()
+  })
+
+  test('read diagrams without a page', async () => {
+    const wrapper = mount(ArtifactChecker)
+    mocks.mermaidError.mockResolvedValue('Parse error on line 2:\nA[')
+    mocks.checkRequest!(request('mermaid'))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(mocks.reportCheck).toHaveBeenCalledExactlyOnceWith('k1', [{ message: 'Parse error on line 2:', detail: 'A[' }])
+    wrapper.unmount()
   })
 })

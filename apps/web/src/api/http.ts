@@ -35,8 +35,8 @@ export function isNotFound(error: unknown): boolean {
     return (error as { status?: unknown } | null)?.status === 404
 }
 
-async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-    const opts: RequestInit = { method, signal }
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, keepalive?: boolean): Promise<T> {
+    const opts: RequestInit = { method, signal, keepalive }
     if (body !== undefined) {
         opts.headers = { 'Content-Type': 'application/json' }
         opts.body = JSON.stringify(body)
@@ -69,8 +69,9 @@ export function put<T>(path: string, body?: unknown): Promise<T> {
     return request<T>('PUT', path, body)
 }
 
-export function patch<T>(path: string, body?: unknown): Promise<T> {
-    return request<T>('PATCH', path, body)
+/** `keepalive` lets the request outlive a closing page. */
+export function patch<T>(path: string, body?: unknown, keepalive?: boolean): Promise<T> {
+    return request<T>('PATCH', path, body, undefined, keepalive)
 }
 
 export function del<T>(path: string): Promise<T> {

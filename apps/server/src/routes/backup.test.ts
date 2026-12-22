@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { closeDb, getDb } from '../db/database.js'
+import { createArtifact, getArtifactData, getArtifactVersion, saveArtifactData } from '../core/artifacts/artifact-store.js'
 import { getAppDataDir, getDefaultMemoryFolderDir } from '../core/data-dir.js'
 import { stopAllMemoryFolderWatchers } from '../core/memory/memory-folder-watcher.js'
 import { registerBackupRoutes } from './backup.js'
@@ -162,6 +163,30 @@ describe('usage backup', () => {
             expect(db.prepare('SELECT asset_id FROM message_attachments WHERE id = ?').get('attachment1')).toEqual({ asset_id: 'asset1' })
             expect(db.prepare('SELECT execution_id FROM chat_events WHERE conversation_id = ?').all('c1')).toEqual([{ execution_id: 'e1' }])
             expect(db.prepare('SELECT message_id FROM dream_message_events WHERE message_id = ?').all('m1')).toEqual([])
+        } finally {
+            await app.close()
+        }
+    })
+
+    test('round-trips artifacts with what they saved', async () => {
+        const { artifactId } = createArtifact({ title: 'Habits', type: 'html', content: '<p>v1</p>' })
+        saveArtifactData(artifactId, [['z', 'first'], ['a', 'second']])
+        const app = Fastify()
+        await app.register(async registeredApp => registerBackupRoutes(registeredApp), { prefix: '/api/backup' })
+        try {
+            const exported = await app.inject({ method: 'GET', url: '/api/backup/export?modules=conversations' })
+            getDb().prepare('DELETE FROM artifacts').run()
+            const boundary = '----cynosure-artifact-test'
+            const imported = await app.inject({ method: 'POST', url: '/api/backup/import',
+                headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+                payload: Buffer.concat([
+                    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="backup.zip"\r\nContent-Type: application/zip\r\n\r\n`),
+                    exported.rawPayload,
+                    Buffer.from(`\r\n--${boundary}--\r\n`),
+                ]) })
+            expect(imported.statusCode).toBe(200)
+            expect(getArtifactVersion(artifactId)?.content).toBe('<p>v1</p>')
+            expect(getArtifactData(artifactId)).toEqual([['z', 'first'], ['a', 'second']])
         } finally {
             await app.close()
         }

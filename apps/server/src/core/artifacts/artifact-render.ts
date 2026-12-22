@@ -1,5 +1,7 @@
 import type { ArtifactType } from '@shared/types'
+import { initSync, parse } from 'es-module-lexer'
 import { transform } from 'sucrase'
+import { artifactRuntimeUrl, type ArtifactRuntime } from './artifact-runtime.js'
 
 /**
  * Turns artifact source into a complete HTML document for the sandboxed
@@ -9,7 +11,9 @@ import { transform } from 'sucrase'
  * `sandbox` without `allow-same-origin`, and the render route repeats that
  * with a CSP `sandbox` directive, so even a directly opened render URL cannot
  * reach Cynosure's API (which has no authentication). The CSP lets scripts and
- * styles load only from the CDNs below and blocks other network access.
+ * styles load only from the CDNs below, and scripts from Cynosure's own copies
+ * of the React packages; the request guard refuses scripts from any other API
+ * route. Other network access is blocked.
  */
 
 /** Hosts artifacts may load scripts, styles and modules from. */
@@ -26,12 +30,12 @@ const FONT_FILE_ORIGIN = 'https://fonts.gstatic.com'
 
 export const ARTIFACT_SANDBOX_FLAGS = 'allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads'
 
-export function artifactContentSecurityPolicy(): string {
+export function artifactContentSecurityPolicy({ localRuntime = false } = {}): string {
     const cdns = ARTIFACT_CDN_ORIGINS.join(' ')
     return [
         `sandbox ${ARTIFACT_SANDBOX_FLAGS}`,
         "default-src 'none'",
-        `script-src 'unsafe-inline' 'unsafe-eval' blob: ${cdns}`,
+        `script-src 'unsafe-inline' 'unsafe-eval' blob: ${localRuntime ? "'self' " : ''}${cdns}`,
         `style-src 'unsafe-inline' ${cdns} ${FONT_STYLE_ORIGIN}`,
         `font-src data: ${cdns} ${FONT_FILE_ORIGIN}`,
         'img-src data: blob: https:',
@@ -50,7 +54,10 @@ const REACT_VERSION = '18.3.1'
 const ESM = 'https://esm.sh'
 const WITH_REACT = '?external=react,react-dom'
 
-/** Packages a React artifact may import, pinned so React is loaded exactly once. */
+/**
+ * Packages a React artifact may import, pinned so React is loaded exactly once.
+ * The bundled copies use the same versions (devDependencies of the server).
+ */
 export const REACT_IMPORT_MAP: Record<string, string> = {
     'react': `${ESM}/react@${REACT_VERSION}`,
     'react/jsx-runtime': `${ESM}/react@${REACT_VERSION}/jsx-runtime`,
@@ -78,8 +85,6 @@ export const REACT_IMPORTABLE_PACKAGES = Object.keys(REACT_IMPORT_MAP)
 
 export class ArtifactValidationError extends Error {}
 
-const IMPORT_PATTERN = /(?:^|[;\s])(?:import|export)\s*(?:[\w*${}\s,]+?\s*from\s*)?["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g
-
 function isAllowedSpecifier(specifier: string): boolean {
     if (REACT_IMPORT_MAP[specifier]) return true
     if (Object.keys(REACT_IMPORT_MAP).some((key) => key.endsWith('/') && specifier.startsWith(key))) return true
@@ -94,24 +99,24 @@ function isAllowedSpecifier(specifier: string): boolean {
     return false
 }
 
-export function findDisallowedImports(code: string): string[] {
-    const disallowed = new Set<string>()
-    for (const match of code.matchAll(IMPORT_PATTERN)) {
-        const specifier = match[1] ?? match[2]
-        if (specifier && !isAllowedSpecifier(specifier)) disallowed.add(specifier)
-    }
-    return [...disallowed]
-}
-
 const DEFAULT_BINDING = '__CynosureArtifactDefault'
+
+export interface CompiledReactArtifact {
+    code: string
+    /** Name of the component to mount. */
+    component: string
+    /** Everything the module imports. */
+    imports: string[]
+}
 
 /**
  * Compile a React component module (JSX, optionally TypeScript) to browser
  * ESM and find its component. Throws ArtifactValidationError with a message
  * written for the model when the source cannot run.
  */
-export function compileReactArtifact(source: string): { code: string; component: string } {
+export function compileReactArtifact(source: string): CompiledReactArtifact {
     let code: string
+    let module: ReturnType<typeof parse>
     try {
         code = transform(source, {
             transforms: ['jsx', 'typescript'],
@@ -119,11 +124,16 @@ export function compileReactArtifact(source: string): { code: string; component:
             production: true,
             filePath: 'artifact.tsx',
         }).code
+        // A lexer, unlike a search, does not mistake text in strings and comments for imports and exports.
+        initSync()
+        module = parse(code)
     } catch (error) {
         throw new ArtifactValidationError(`The component does not compile: ${error instanceof Error ? error.message : String(error)}`)
     }
 
-    const disallowed = findDisallowedImports(code)
+    const [importList, exportList] = module
+    const imports = [...new Set(importList.flatMap(({ n }) => n ? [n] : []))]
+    const disallowed = imports.filter((specifier) => !isAllowedSpecifier(specifier))
     if (disallowed.length) {
         throw new ArtifactValidationError(
             `Imports not available in artifacts: ${disallowed.join(', ')}. `
@@ -134,15 +144,21 @@ export function compileReactArtifact(source: string): { code: string; component:
 
     // The mount code must reach the default export, which a module cannot
     // import from itself, so name it.
-    const named = code.match(/\bexport\s+default\s+(?:async\s+)?(?:function\s*\*?|class)\s+([A-Za-z_$][\w$]*)/)
-    if (named) {
-        return { code: code.replace(/\bexport\s+default\s+(?=(?:async\s+)?(?:function|class)\b)/, ''), component: named[1] }
-    }
-    if (/\bexport\s+default\s+/.test(code)) {
-        return { code: code.replace(/\bexport\s+default\s+/, `const ${DEFAULT_BINDING} = `), component: DEFAULT_BINDING }
+    const defaultExport = exportList.find(({ n }) => n === 'default')
+    if (defaultExport) {
+        const before = code.slice(0, defaultExport.ss)
+        const statement = code.slice(defaultExport.ss)
+        if (/^export\s*\{/.test(statement)) {
+            if (defaultExport.ln) return { code, component: defaultExport.ln, imports }
+            throw new ArtifactValidationError('The default export must be a component defined in the artifact itself.')
+        }
+        const value = code.slice(defaultExport.e)
+        const named = value.match(/^\s*(?:async\s+)?(?:function\s*\*?|class)\s+(?!extends\b)([A-Za-z_$][\w$]*)/)
+        if (named) return { code: before + value.trimStart(), component: named[1], imports }
+        return { code: `${before}const ${DEFAULT_BINDING} =${value}`, component: DEFAULT_BINDING, imports }
     }
     const fallback = code.match(/\b(?:function|class|const|let|var)\s+(App)\b/)
-    if (fallback) return { code, component: fallback[1] }
+    if (fallback) return { code, component: fallback[1], imports }
     throw new ArtifactValidationError('A React artifact must `export default` its component (for example `export default function App() { … }`).')
 }
 
@@ -169,10 +185,19 @@ export interface RenderOptions {
     title: string
     /** Theme the viewer uses; standalone exports follow the system theme. */
     theme?: 'light' | 'dark'
+    /** Cynosure's copies of the React packages; without them, and in exports, the CDN is used. */
+    runtime?: ArtifactRuntime | null
+    /** What the artifact saved with localStorage before. */
+    savedData?: [key: string, value: string][]
 }
 
 function escapeHtml(value: string): string {
     return value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!)
+}
+
+/** JSON for use inside a <script>. */
+function inlineJson(value: unknown): string {
+    return JSON.stringify(value).replace(/</g, '\\u003c')
 }
 
 /** Script text placed inside <script>: a literal </script> would end it early. */
@@ -180,25 +205,36 @@ function scriptSafe(code: string): string {
     return code.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--')
 }
 
+/** Characters an artifact may keep in localStorage, below the server's limit in bytes. */
+const MAX_SAVED_CHARS = 1_000_000
+
 /**
  * Runs before any artifact code. Opaque-origin pages throw on localStorage
- * access, so in-memory stand-ins replace it. Errors are reported to the
- * Cynosure window (the parent) so it can offer a fix.
+ * access, so in-memory stand-ins replace it. The one for localStorage starts
+ * with the saved data and reports changes to the Cynosure window (the parent),
+ * which saves them; the page itself cannot reach the server. Errors are
+ * reported too, so Cynosure can offer a fix.
  */
-function bootstrapScript(theme: 'light' | 'dark' | undefined): string {
+function bootstrapScript({ theme, savedData = [] }: Pick<RenderOptions, 'theme' | 'savedData'>): string {
     const themeExpression = theme
         ? JSON.stringify(theme)
         : "(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')"
     return `<script>(function(){
 var post=function(type,data){try{if(window.parent!==window)window.parent.postMessage(Object.assign({source:'cynosure-artifact',type:type},data||{}),'*')}catch(e){}};
-var memory=function(){var m=new Map();return{get length(){return m.size},key:function(i){var k=Array.from(m.keys())[i];return k===undefined?null:k},getItem:function(k){k=String(k);return m.has(k)?m.get(k):null},setItem:function(k,v){m.set(String(k),String(v))},removeItem:function(k){m.delete(String(k))},clear:function(){m.clear()}}};
-['localStorage','sessionStorage'].forEach(function(name){var ok=false;try{ok=!!window[name]}catch(e){}if(!ok){try{Object.defineProperty(window,name,{value:memory(),configurable:true})}catch(e){}}});
+var changes=new Map();
+var changed=function(k,v){if(!changes.size)queueMicrotask(function(){var list=Array.from(changes);changes.clear();post('storage',{changes:list})});changes.set(k,v)};
+var memory=function(entries,onChange){var m=new Map(entries),size=0;m.forEach(function(v,k){size+=k.length+v.length});
+var remove=function(k){if(!m.has(k))return;size-=k.length+m.get(k).length;m.delete(k);onChange(k,null)};
+return{get length(){return m.size},key:function(i){var k=Array.from(m.keys())[i];return k===undefined?null:k},getItem:function(k){k=String(k);return m.has(k)?m.get(k):null},setItem:function(k,v){k=String(k);v=String(v);var old=m.get(k);if(old===v)return;var next=size+v.length-(old===undefined?-k.length:old.length);if(next>${MAX_SAVED_CHARS})throw new DOMException('The artifact storage is full.','QuotaExceededError');size=next;m.set(k,v);onChange(k,v)},removeItem:function(k){remove(String(k))},clear:function(){Array.from(m.keys()).forEach(remove)}}};
+[['localStorage',${inlineJson(savedData)},changed],['sessionStorage',[],function(){}]].forEach(function(s){var ok=false;try{ok=!!window[s[0]]}catch(e){}if(!ok){try{Object.defineProperty(window,s[0],{value:memory(s[1],s[2]),configurable:true})}catch(e){}}});
 var theme=${themeExpression};
 document.documentElement.setAttribute('data-theme',theme);
 document.documentElement.style.colorScheme=theme;
 window.cynosure={theme:theme};
 var text=function(v){try{return v instanceof Error?(v.stack||v.message):typeof v==='string'?v:JSON.stringify(v)}catch(e){return String(v)}};
-window.addEventListener('error',function(e){post('error',{message:String(e.message||'Script error'),detail:e.error&&e.error.stack?String(e.error.stack):(e.filename?e.filename+':'+e.lineno+':'+e.colno:'')})});
+// Capturing, because a script that fails to load only tells its own element.
+window.addEventListener('error',function(e){var t=e.target;if(t&&t!==window){if(t.tagName==='SCRIPT')post('error',{message:t.src?'Could not load '+t.src+'. Its host may not be allowed, or there is no internet connection.':'A library this artifact imports could not be loaded. Check the internet connection.'});return}
+post('error',{message:String(e.message||'Script error'),detail:e.error&&e.error.stack?String(e.error.stack):(e.filename?e.filename+':'+e.lineno+':'+e.colno:'')})},true);
 window.addEventListener('unhandledrejection',function(e){var r=e.reason;post('error',{message:String(r&&r.message||r),detail:r&&r.stack?String(r.stack):''})});
 var original=console.error;console.error=function(){try{post('console-error',{message:Array.prototype.map.call(arguments,text).join(' ').slice(0,4000)})}catch(e){}return original.apply(console,arguments)};
 window.addEventListener('load',function(){post('ready')});
@@ -215,7 +251,7 @@ function page(options: RenderOptions, head: string, body: string): string {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-${bootstrapScript(options.theme)}
+${bootstrapScript(options)}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(options.title)}</title>
 ${head}
@@ -229,7 +265,7 @@ ${body}
 /** Insert the bootstrap script as the very first thing the document runs. */
 function injectIntoHtml(source: string, options: RenderOptions): string {
     // charset first: a downloaded copy has no Content-Type header to go by.
-    const bootstrap = `<meta charset="utf-8">\n${bootstrapScript(options.theme)}`
+    const bootstrap = `<meta charset="utf-8">\n${bootstrapScript(options)}`
     const headOpen = source.match(/<head(?:\s[^>]*)?>/i)
     if (headOpen?.index !== undefined) {
         const at = headOpen.index + headOpen[0].length
@@ -244,16 +280,32 @@ function injectIntoHtml(source: string, options: RenderOptions): string {
     return page(options, BASE_STYLE, source)
 }
 
+/**
+ * Where the page loads its packages from. It is all or nothing: packages from
+ * the CDN bring the CDN's React, and two copies of React break hooks.
+ */
+function reactImportMap(imports: string[], runtime: ArtifactRuntime | null | undefined): Record<string, string> {
+    if (!runtime || !imports.every((specifier) => Object.hasOwn(runtime.modules, specifier))) return REACT_IMPORT_MAP
+    const specifiers = new Set([...Object.keys(REACT_IMPORT_MAP), ...imports])
+    return Object.fromEntries([...specifiers].flatMap((specifier) =>
+        Object.hasOwn(runtime.modules, specifier) ? [[specifier, artifactRuntimeUrl(runtime.modules[specifier])]] : []))
+}
+
+/** `dark:` classes follow the theme the bootstrap sets, not the operating system. */
+const TAILWIND_CONFIG = `window.tailwind&&(tailwind.config={darkMode:['selector','[data-theme="dark"]']})`
+
 function renderReact(source: string, options: RenderOptions): string {
-    const { code, component } = compileReactArtifact(source)
-    const importMap = JSON.stringify({ imports: REACT_IMPORT_MAP }, null, 2)
+    const { code, component, imports } = compileReactArtifact(source)
+    const importMap = JSON.stringify({ imports: reactImportMap(imports, options.runtime) }, null, 2)
+    const tailwind = options.runtime ? artifactRuntimeUrl(options.runtime.tailwind) : 'https://cdn.tailwindcss.com/3.4.17'
     const mount = `
 import { createElement as __cyCreateElement } from 'react';
 import { createRoot as __cyCreateRoot } from 'react-dom/client';
 __cyCreateRoot(document.getElementById('root')).render(__cyCreateElement(${component}));`
     return page(options,
         `${BASE_STYLE}
-<script src="https://cdn.tailwindcss.com"></script>
+<script src="${tailwind}"></script>
+<script>${TAILWIND_CONFIG}</script>
 <script type="importmap">${scriptSafe(importMap)}</script>`,
         `<div id="root"></div>
 <script type="module">
@@ -307,7 +359,7 @@ export function renderArtifactError(message: string, options: RenderOptions): st
     return page(options,
         `${BASE_STYLE}<style>body{padding:24px;font-size:14px}pre{white-space:pre-wrap;color:#b42318}</style>`,
         `<pre>${escapeHtml(message)}</pre>
-<script>window.addEventListener('load',function(){try{parent.postMessage({source:'cynosure-artifact',type:'error',message:${JSON.stringify(message).replace(/</g, '\\u003c')}},'*')}catch(e){}})</script>`)
+<script>window.addEventListener('load',function(){try{parent.postMessage({source:'cynosure-artifact',type:'error',message:${inlineJson(message)}},'*')}catch(e){}})</script>`)
 }
 
 /** File extension and type for a standalone download. */

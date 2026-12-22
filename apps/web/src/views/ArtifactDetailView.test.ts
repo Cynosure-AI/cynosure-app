@@ -18,7 +18,7 @@ import { useProjectsStore } from '../stores/projects.store'
 
 const detail: ArtifactDetail = {
   id: 'a1', title: 'Tip calculator', type: 'html', currentVersion: 2,
-  conversationId: null, conversationTitle: null, projectId: null, createdAt: 1, updatedAt: 2,
+  conversationId: null, conversationTitle: null, projectId: null, createdAt: 1, updatedAt: 2, hasSavedData: false,
   versions: [],
 }
 

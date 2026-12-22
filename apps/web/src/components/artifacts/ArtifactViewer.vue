@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { ArtifactDetail, ArtifactVersionContent } from '@shared/types'
 import { api } from '../../api/client'
+import { askConfirm } from '../../composables/useConfirm'
 import { useArtifactsStore } from '../../stores/artifacts.store'
 import { handleMarkdownClick, renderMarkdown } from '../../utils/markdown'
 import SelectField from '../shared/SelectField.vue'
@@ -12,6 +13,7 @@ import IconButton from '../shared/IconButton.vue'
 import type { SelectOption } from '../shared/select'
 import ArtifactFrame from './ArtifactFrame.vue'
 import ArtifactNativeView from './ArtifactNativeView.vue'
+import { clearArtifactData, unsavedArtifacts } from './artifact-data'
 import { ARTIFACT_TYPE_META, codeFence, rendersInFrame } from './artifact-meta'
 
 const props = defineProps<{
@@ -40,6 +42,7 @@ const renaming = ref(false)
 const titleDraft = ref('')
 const titleInput = ref<HTMLInputElement | null>(null)
 const copied = ref(false)
+const clearingData = ref(false)
 
 const shownVersion = computed(() => props.version ?? detail.value?.currentVersion ?? null)
 const meta = computed(() => detail.value ? ARTIFACT_TYPE_META[detail.value.type] : null)
@@ -62,28 +65,38 @@ const highlighted = computed(() => content.value && meta.value
   ? renderMarkdown(codeFence(content.value.content, meta.value.codeLanguage))
   : '')
 
+const hasSavedData = computed(() => store.details[props.artifactId]?.hasSavedData ?? false)
+
 async function loadDetail(force = false): Promise<void> {
+  const id = props.artifactId
   try {
-    detail.value = await store.loadDetail(props.artifactId, force)
+    const loaded = await store.loadDetail(id, force)
+    if (id !== props.artifactId) return
+    detail.value = loaded
     loadError.value = null
   } catch {
+    if (id !== props.artifactId) return
     detail.value = null
     loadError.value = 'This artifact no longer exists.'
   }
 }
 
 async function loadContent(): Promise<void> {
+  const id = props.artifactId
   const version = shownVersion.value
   if (!version) return
-  const cached = store.cachedVersion(props.artifactId, version)
+  // Another artifact or version may be selected while this one loads.
+  const isCurrent = () => id === props.artifactId && version === shownVersion.value
+  const cached = store.cachedVersion(id, version)
   if (cached) {
     content.value = cached
     return
   }
   try {
-    content.value = await store.loadVersion(props.artifactId, version)
+    const loaded = await store.loadVersion(id, version)
+    if (isCurrent()) content.value = loaded
   } catch {
-    loadError.value = `Version ${version} could not be loaded.`
+    if (isCurrent()) loadError.value = `Version ${version} could not be loaded.`
   }
 }
 
@@ -95,7 +108,8 @@ watch(() => props.artifactId, async () => {
   await loadDetail()
 }, { immediate: true })
 
-watch(shownVersion, () => {
+// Two artifacts can have the same version selected, so the number alone does not tell.
+watch([() => props.artifactId, shownVersion], () => {
   runtimeError.value = null
   void loadContent()
 }, { immediate: true })
@@ -110,6 +124,28 @@ function selectVersion(version: number): void {
 function reload(): void {
   runtimeError.value = null
   reloadKey.value++
+}
+
+async function clearSavedData(): Promise<void> {
+  const id = props.artifactId
+  await askConfirm({
+    title: `Clear the saved data of “${title.value}”?`,
+    message: 'Everything you entered in this artifact is deleted, for all its versions. The artifact itself stays.',
+    confirmLabel: 'Clear data',
+    tone: 'danger',
+    icon: 'lucide:eraser',
+    action: async () => {
+      // Take the page away first, so it cannot save again meanwhile.
+      clearingData.value = true
+      try {
+        await clearArtifactData(id)
+        store.setHasSavedData(id, false)
+        runtimeError.value = null
+      } finally {
+        clearingData.value = false
+      }
+    },
+  })
 }
 
 function onFrameError(message: string, errorDetail: string): void {
@@ -259,6 +295,11 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
         v-if="!isLatest"
         class="ml-2 truncate text-xs text-status-warning"
       >Earlier version</span>
+      <span
+        v-if="unsavedArtifacts.has(artifactId)"
+        class="ml-2 truncate text-xs text-status-warning"
+        role="status"
+      >Latest changes not saved</span>
       <div class="ml-auto flex items-center">
         <button
           v-if="content && rendersInFrame(content.type) && store.tab === 'preview'"
@@ -270,6 +311,19 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
         >
           <Icon
             icon="lucide:rotate-cw"
+            class="h-4 w-4"
+          />
+        </button>
+        <button
+          v-if="hasSavedData && content && rendersInFrame(content.type) && store.tab === 'preview'"
+          type="button"
+          :class="iconButton"
+          title="Clear saved data"
+          aria-label="Clear saved data"
+          @click="clearSavedData"
+        >
+          <Icon
+            icon="lucide:eraser"
             class="h-4 w-4"
           />
         </button>
@@ -378,8 +432,9 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
       </div>
       <template v-else-if="content && shownVersion">
         <template v-if="store.tab === 'preview'">
+          <template v-if="clearingData" />
           <ArtifactFrame
-            v-if="rendersInFrame(content.type)"
+            v-else-if="rendersInFrame(content.type)"
             :artifact-id="artifactId"
             :version="shownVersion"
             :reload-key="reloadKey"
@@ -389,6 +444,7 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
             v-else
             :type="nativeType"
             :content="content.content"
+            @error="onFrameError"
           />
         </template>
         <div

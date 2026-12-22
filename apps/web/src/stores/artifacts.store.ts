@@ -70,6 +70,11 @@ export const useArtifactsStore = defineStore('artifacts', () => {
     revision.value++
   }
 
+  function setHasSavedData(id: string, hasSavedData: boolean): void {
+    const detail = details.value[id]
+    if (detail && detail.hasSavedData !== hasSavedData) details.value = { ...details.value, [id]: { ...detail, hasSavedData } }
+  }
+
   async function remove(id: string): Promise<void> {
     await api.artifacts.remove(id)
     if (openId.value === id) close()
@@ -81,7 +86,7 @@ export const useArtifactsStore = defineStore('artifacts', () => {
 
   return {
     openId, openVersion, tab, panelWidth, details, revision,
-    loadDetail, loadVersion, cachedVersion, open, close, noteToolResult, rename, remove,
+    loadDetail, loadVersion, cachedVersion, open, close, noteToolResult, rename, setHasSavedData, remove,
   }
 })
 

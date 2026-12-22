@@ -72,6 +72,21 @@ async function renderSvg(source: string, theme: string): Promise<string | null> 
     return svg
 }
 
+/** Why a diagram cannot be drawn, or null when it can. */
+export function mermaidError(source: string): Promise<string | null> {
+    const result = queue.then(async () => {
+        const mermaid = await loadMermaid().catch(() => null)
+        try {
+            await mermaid?.parse(source.trim())
+            return null
+        } catch (error) {
+            return error instanceof Error ? error.message : String(error)
+        }
+    })
+    queue = result.then(() => undefined)
+    return result
+}
+
 function showDiagram(block: HTMLElement, svg: string, theme: string): void {
     const target = block.querySelector('.mermaid-diagram')
     if (!target) return

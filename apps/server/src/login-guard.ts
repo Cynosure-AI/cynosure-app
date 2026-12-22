@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { ARTIFACT_RUNTIME_ROUTE } from './core/artifacts/artifact-runtime.js'
 import { isPasswordSet, isSession, SESSION_DAYS } from './core/login.js'
 
 /** Sent by the desktop app, which starts this server with the same secret. */
@@ -7,11 +8,11 @@ export const DESKTOP_TOKEN_HEADER = 'x-cynosure-desktop-token'
 
 /**
  * Routes that work before signing in, as registered, so that an unusual spelling
- * of a URL cannot pass for one. The web interface holds no data of its own, and
- * the OAuth callback checks its own one-time state.
+ * of a URL cannot pass for one. The web interface and the packages for artifacts
+ * hold no data of their own, and the OAuth callback checks its own one-time state.
  */
 const PUBLIC_ROUTES = new Set([
-  '/', '/*', '/api/health', '/api/login',
+  '/', '/*', '/api/health', '/api/login', ARTIFACT_RUNTIME_ROUTE,
   '/api/mcp/oauth/callback', '/api/mcp/oauth/callback/:serverId',
 ])
 

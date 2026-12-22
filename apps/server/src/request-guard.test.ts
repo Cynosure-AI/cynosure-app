@@ -19,6 +19,8 @@ beforeEach(async () => {
   })
   await app.register(fastifyWebsocket)
   app.post('/api/settings', write)
+  app.get('/api/settings', write)
+  app.get('/api/artifacts/runtime/:file', async () => 'code')
   app.register(async (instance) => {
     instance.get('/ws', { websocket: true }, (socket) => socket.close())
   })
@@ -56,6 +58,15 @@ describe('request guard', () => {
     const response = await post(host, origin)
     expect(response.statusCode).toBe(403)
     expect(response.headers['access-control-allow-origin']).toBeUndefined()
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  test('lets sandboxed artifacts load their packages and no other script', async () => {
+    const load = (url: string, headers: Record<string, string>) => app.inject({ url, headers: { host: '127.0.0.1:3099', 'sec-fetch-dest': 'script', ...headers } })
+    expect((await load('/api/artifacts/runtime/react.js', { origin: 'null' })).statusCode).toBe(200)
+    expect((await load('/api/artifacts/runtime/react.js', {})).statusCode).toBe(200)
+    expect((await load('/api/settings', {})).statusCode).toBe(403)
+    expect((await load('/api/settings', { origin: 'null', 'sec-fetch-dest': 'empty' })).statusCode).toBe(403)
     expect(write).not.toHaveBeenCalled()
   })
 

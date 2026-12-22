@@ -1023,6 +1023,18 @@ const MIGRATIONS: SchemaMigration[] = [
             }
         },
     },
+    {
+        version: 53,
+        description: 'Keep what artifacts save with localStorage',
+        up: (db) => db.exec(`
+            CREATE TABLE IF NOT EXISTS artifact_data (
+                artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+                key TEXT NOT NULL,
+                value TEXT NOT NULL,
+                PRIMARY KEY (artifact_id, key)
+            );
+        `),
+    },
 ]
 
 /**

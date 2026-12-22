@@ -1,10 +1,14 @@
+import type { ArtifactCheckRequest } from '@shared/types'
 import Fastify from 'fastify'
+import { EventEmitter } from 'node:events'
 import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { WebSocket } from 'ws'
 import { closeDb, getDb } from '../../db/database.js'
 import { registerArtifactRoutes } from '../../routes/artifacts.js'
+import { addClient, broadcast, removeClient, setClientConversationSubscriptions } from '../../ws.js'
 import { isReadOnlyModeTool, isSystemAutoApprovedTool } from '../tools/tool-policy.js'
 import { BUILTIN_TOOL_NAMES, getBuiltInNamespace } from '../tools/built-in-tools.js'
 import {
@@ -15,7 +19,12 @@ import {
     renderArtifactDocument,
     validateArtifactContent,
 } from './artifact-render.js'
-import { addArtifactVersion, createArtifact, deleteArtifact, getArtifact, getArtifactVersion, listArtifacts } from './artifact-store.js'
+import { reportArtifactCheck } from './artifact-check.js'
+import { readArtifactRuntime, type ArtifactRuntime } from './artifact-runtime.js'
+import {
+    MAX_ARTIFACT_DATA_BYTES, addArtifactVersion, createArtifact, deleteArtifact, getArtifact, getArtifactData, getArtifactVersion,
+    listArtifacts, saveArtifactData,
+} from './artifact-store.js'
 import { ARTIFACT_TOOL_NAMES, makeArtifactTools } from './artifact-tools.js'
 
 vi.mock('../memory/memory-folder-watcher.js', () => ({ watchMemoryFolder: vi.fn(), stopWatchingMemoryFolder: vi.fn() }))
@@ -84,6 +93,80 @@ describe('artifact store', () => {
     })
 })
 
+describe('saved data', () => {
+    test('belongs to the artifact, not to a version, and goes with it', () => {
+        const { artifactId } = createArtifact({ title: 'Habits', type: 'html', content: '<p>v1</p>' })
+        expect(getArtifact(artifactId)?.hasSavedData).toBe(false)
+        expect(saveArtifactData(artifactId, [['a', '1'], ['__proto__', 'x'], ['b', '2']])).toBe('saved')
+        addArtifactVersion(artifactId, { content: '<p>v2</p>' })
+        expect(saveArtifactData(artifactId, [['a', '3'], ['b', null]])).toBe('saved')
+        expect(getArtifactData(artifactId)).toEqual([['a', '3'], ['__proto__', 'x']])
+        expect(getArtifact(artifactId)?.hasSavedData).toBe(true)
+
+        deleteArtifact(artifactId)
+        expect(getDb().prepare('SELECT COUNT(*) AS count FROM artifact_data').get()).toEqual({ count: 0 })
+        expect(saveArtifactData(artifactId, [['a', '1']])).toBe('missing')
+    })
+
+    test('keeps what was saved when a change is too large', () => {
+        const { artifactId } = createArtifact({ title: 'Notes', type: 'html', content: '<p>v1</p>' })
+        saveArtifactData(artifactId, [['note', 'short']])
+        expect(saveArtifactData(artifactId, [['note', 'x'.repeat(MAX_ARTIFACT_DATA_BYTES)]])).toBe('too-large')
+        expect(getArtifactData(artifactId)).toEqual([['note', 'short']])
+    })
+})
+
+describe('artifact checks', () => {
+    /** An open window that follows a chat and answers check requests. */
+    function openWindow(conversationId: string, answer: (request: ArtifactCheckRequest) => void) {
+        const send = vi.fn((message: string) => answer((JSON.parse(message) as { data: ArtifactCheckRequest }).data))
+        const socket = Object.assign(new EventEmitter(), { OPEN: 1, readyState: 1, send }) as unknown as WebSocket
+        addClient(socket)
+        setClientConversationSubscriptions(socket, [conversationId])
+        return { send, close: () => removeClient(socket) }
+    }
+    const create = (type: string, content: string, signal = new AbortController().signal) =>
+        makeArtifactTools({ conversationId: 'chat', broadcast })[0].execute({ title: 'Page', type, content }, signal)
+
+    test('tell the model what went wrong when the page was opened', async () => {
+        insertConversation('chat')
+        const page = openWindow('chat', ({ checkId }) => reportArtifactCheck(checkId, [{ message: 'x is not defined', detail: 'ReferenceError: x is not defined\n    at App (artifact:3:1)' }]))
+        const result = await create('react', COUNTER)
+        page.close()
+        expect(result.success).toBe(true)
+        expect(result.output).toContain('- x is not defined\n    ReferenceError: x is not defined\n    at App (artifact:3:1)')
+        expect(result.output).toContain('artifact_update')
+        const { artifact } = result.structuredContent as { artifact: { id: string } }
+        expect(JSON.parse(page.send.mock.calls[0][0])).toMatchObject({ event: 'artifact:check', data: { artifactId: artifact.id, version: 1, type: 'react', conversationId: 'chat' } })
+    })
+
+    test('confirm a page without errors, and claim nothing when it could not be checked', async () => {
+        insertConversation('chat')
+        const working = openWindow('chat', ({ checkId }) => reportArtifactCheck(checkId, []))
+        expect((await create('html', '<p>hi</p>')).output).toContain('reported no errors')
+        expect((await create('markdown', '# hi')).output).not.toContain('errors')
+        expect(working.send).toHaveBeenCalledOnce()
+        working.close()
+
+        const unable = openWindow('chat', ({ checkId }) => reportArtifactCheck(checkId, null))
+        expect((await create('html', '<p>hi</p>')).output).not.toContain('errors')
+        unable.close()
+
+        const elsewhere = openWindow('other', () => undefined)
+        expect((await create('html', '<p>hi</p>')).output).not.toContain('errors')
+        expect(elsewhere.send).not.toHaveBeenCalled()
+        elsewhere.close()
+    })
+
+    test('do not hold up a stopped run', async () => {
+        insertConversation('chat')
+        const stop = new AbortController()
+        const silent = openWindow('chat', () => stop.abort())
+        expect((await create('html', '<p>hi</p>', stop.signal)).success).toBe(true)
+        silent.close()
+    })
+})
+
 describe('artifact tools', () => {
     test('are built-ins in their own namespace, approved without asking and allowed in Read Only chats', () => {
         for (const name of ARTIFACT_TOOL_NAMES) {
@@ -143,6 +226,62 @@ describe('artifact tools', () => {
 })
 
 describe('artifact rendering', () => {
+    test('text that looks like an import or export does not count as one', () => {
+        const source = [
+            '// import x from "foo"',
+            'const code = `import axios from "axios"\nexport default 1`',
+            'function App() { return <pre>{code}</pre> }',
+            'export { App as default }',
+        ].join('\n')
+        const { code, component, imports } = compileReactArtifact(source)
+        expect(component).toBe('App')
+        expect(imports).toEqual(['react/jsx-runtime'])
+        expect(code).toContain('export default 1`')
+
+        const last = compileReactArtifact('const text = `export default x`\nexport default () => <p>{text}</p>')
+        expect(last.code).toContain('`export default x`')
+        expect(last.code).toMatch(/const __CynosureArtifactDefault =\s*\(\) =>/)
+        expect(compileReactArtifact("import { Component } from 'react'\nexport default class extends Component { render() { return null } }").component).toBe('__CynosureArtifactDefault')
+        expect(() => compileReactArtifact("export default () => import('axios')")).toThrow('axios')
+    })
+
+    const runtime: ArtifactRuntime = {
+        directory: '', files: new Set(), tailwind: 'tw.js',
+        modules: { 'react': 'r.js', 'react/jsx-runtime': 'j.js', 'react-dom': 'd.js', 'react-dom/client': 'c.js', 'lodash/debounce': 'ld.js' },
+    }
+
+    test('packages come from Cynosure when all are bundled, otherwise all from the CDN', () => {
+        const local = renderArtifactDocument('react', "import debounce from 'lodash/debounce'\nexport default () => debounce", { title: 'x', runtime })
+        expect(local).toContain('"lodash/debounce": "/api/artifacts/runtime/ld.js"')
+        expect(local).toContain('<script src="/api/artifacts/runtime/tw.js">')
+        expect(local).not.toContain('https://')
+
+        // A second React from the CDN would break hooks.
+        for (const specifier of ['lodash/fp', 'https://esm.sh/some-hook']) {
+            const mixed = renderArtifactDocument('react', `import x from '${specifier}'\nexport default () => x`, { title: 'x', runtime })
+            expect(mixed).toContain(REACT_IMPORT_MAP.react)
+            expect(mixed).not.toContain('r.js')
+        }
+    })
+
+    test('bundled versions match the CDN versions', async () => {
+        const { devDependencies } = JSON.parse(await fs.readFile(new URL('../../../package.json', import.meta.url), 'utf8')) as { devDependencies: Record<string, string> }
+        for (const [specifier, url] of Object.entries(REACT_IMPORT_MAP)) {
+            const [, name, version] = url.match(/^https:\/\/esm\.sh\/([^@]+)@([\d.]+)/)!
+            expect(devDependencies[name], specifier).toBe(version)
+        }
+    })
+
+    test('a missing bundle folder means the CDN', () => {
+        expect(readArtifactRuntime(path.join(sandbox, 'none'))).toBeNull()
+    })
+
+    test('dark classes follow the theme, and saved data cannot end the script', () => {
+        const html = renderArtifactDocument('react', COUNTER, { title: 'x', theme: 'dark', savedData: [['note', '</script><script>alert(1)</script>']] })
+        expect(html).toContain(`darkMode:['selector','[data-theme="dark"]']`)
+        expect(html).not.toContain('</script><script>alert(1)')
+    })
+
     test('compiles React to ESM and mounts the default export', () => {
         const { code, component } = compileReactArtifact(COUNTER)
         expect(component).toBe('Counter')
@@ -186,7 +325,10 @@ describe('artifact rendering', () => {
         expect(csp).not.toContain('allow-same-origin')
         expect(csp).toContain("default-src 'none'")
         expect(csp).toMatch(/connect-src https:\/\/esm\.sh/)
-        expect(csp).not.toMatch(/connect-src[^;]*'self'/)
+        expect(csp).not.toContain("'self'")
+        const local = artifactContentSecurityPolicy({ localRuntime: true })
+        expect(local.match(/'self'/g)).toHaveLength(1)
+        expect(local).toMatch(/script-src[^;]*'self'/)
     })
 })
 
@@ -218,6 +360,25 @@ describe('artifact routes', () => {
         const missing = await server.inject({ method: 'GET', url: `/api/artifacts/${created.artifactId}/versions/9/render` })
         expect(missing.statusCode).toBe(404)
         expect(missing.headers['content-security-policy']).toContain('sandbox')
+        await server.close()
+    })
+
+    test('save data, show it to the next page and clear it', async () => {
+        const { artifactId } = createArtifact({ title: 'Notes', type: 'html', content: '<p>Notes</p>' })
+        const server = await app()
+        const save = (id: string, changes: unknown) => server.inject({ method: 'PATCH', url: `/api/artifacts/${id}/data`, payload: { changes } })
+        expect((await save(artifactId, [['note', 'milk']])).statusCode).toBe(204)
+        expect((await save(artifactId, [['note', 5]])).statusCode).toBe(400)
+        expect((await save('gone', [['note', 'x']])).statusCode).toBe(404)
+        expect((await save(artifactId, [['note', 'x'.repeat(MAX_ARTIFACT_DATA_BYTES)]])).statusCode).toBe(413)
+
+        const render = () => server.inject({ method: 'GET', url: `/api/artifacts/${artifactId}/versions/1/render` })
+        expect((await render()).body).toContain('[["note","milk"]]')
+        const exported = await server.inject({ method: 'GET', url: `/api/artifacts/${artifactId}/versions/1/export` })
+        expect(exported.body).not.toContain('milk')
+        expect((await server.inject({ method: 'DELETE', url: `/api/artifacts/${artifactId}/data` })).statusCode).toBe(204)
+        expect((await render()).body).not.toContain('milk')
+        expect((await server.inject({ method: 'GET', url: '/api/artifacts/runtime/manifest.json' })).statusCode).toBe(404)
         await server.close()
     })
 

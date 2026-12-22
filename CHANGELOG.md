@@ -13,6 +13,14 @@ All notable changes to Cynosure are documented in this file.
   `artifact_rewrite` and `artifact_read` (namespace `builtin:artifacts`,
   auto-approved). Includes a version switcher, code view, standalone HTML and
   source download, full screen, and **Fix with AI** for runtime errors.
+- **Artifact errors reach the assistant:** each new version is opened once out of
+  sight in the open chat window, and errors are part of the tool result, so they
+  can be fixed in the same turn.
+- **Artifacts keep their data:** `localStorage` is saved per artifact, across
+  versions and restarts, and can be cleared in the panel. Schema migration `v53`;
+  included in backups.
+- **React artifacts work offline** and open faster: React, Tailwind and the
+  supported packages are served by Cynosure instead of a CDN.
 - Artifacts are listed in the **Library** with type filter, search, rename and
   delete. **Edit in new chat** on an
   artifact's page changes it from a fresh chat, also when its own is deleted.

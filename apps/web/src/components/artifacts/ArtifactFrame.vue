@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { api } from '../../api/client'
+import { useArtifactsStore } from '../../stores/artifacts.store'
 import { usePreferencesStore } from '../../stores/preferences.store'
+import { flushArtifactData, hasPendingArtifactData, saveArtifactData } from './artifact-data'
+import { ARTIFACT_SANDBOX, readFrameMessage } from './frame-messages'
 
-/**
- * Shows an artifact page in a sandboxed frame. The frame never gets
- * allow-same-origin, so model-written code runs at an opaque origin and cannot
- * reach the app, its storage, the Electron bridge or the API with our origin.
- */
+/** Shows an artifact page in a sandboxed frame and saves what it writes to localStorage. */
 const props = defineProps<{
   artifactId: string
   version: number
@@ -20,51 +19,50 @@ const emit = defineEmits<{
   ready: []
 }>()
 
-const SANDBOX = 'allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads'
-
+const store = useArtifactsStore()
 const prefs = usePreferencesStore()
 const frameRef = ref<HTMLIFrameElement | null>(null)
 const loading = ref(true)
 
-const src = computed(() => api.artifacts.renderUrl(props.artifactId, props.version, prefs.activeTheme.scheme))
+const wanted = computed(() => {
+  const src = api.artifacts.renderUrl(props.artifactId, props.version, prefs.activeTheme.scheme)
+  return { artifactId: props.artifactId, src, key: `${src}#${props.reloadKey ?? 0}` }
+})
+/** The page in the frame. It carries its artifact's id, because it can still write while the next one is prepared. */
+const shown = shallowRef<{ artifactId: string; src: string; key: string } | null>(null)
 
-watch([src, () => props.reloadKey], () => { loading.value = true })
-
-interface FrameMessage { source: 'cynosure-artifact'; type: string; message?: unknown; detail?: unknown }
-
-function isFrameMessage(data: unknown): data is FrameMessage {
-  return Boolean(data && typeof data === 'object' && (data as { source?: unknown }).source === 'cynosure-artifact')
-}
+watch(wanted, async (next) => {
+  loading.value = true
+  // The page starts with the saved data, so what is still being saved comes first.
+  if (hasPendingArtifactData(next.artifactId)) await flushArtifactData(next.artifactId)
+  if (wanted.value === next) shown.value = next
+}, { immediate: true })
 
 function onMessage(event: MessageEvent): void {
-  // Only our own frame may report; any other window is ignored.
-  if (!frameRef.value || event.source !== frameRef.value.contentWindow || !isFrameMessage(event.data)) return
-  const { type, message, detail } = event.data
-  if (type === 'ready') {
+  const message = readFrameMessage(event, frameRef.value)
+  if (message?.type === 'ready') {
     loading.value = false
     emit('ready')
-  } else if (type === 'error' || type === 'console-error') {
-    // Logged errors carry their stack in the text; show its first line and keep the rest as detail.
-    const text = String(message ?? 'Unknown error')
-    const [first, ...rest] = text.split('\n')
-    const extra = String(detail ?? '') || rest.join('\n')
-    emit('error', first.slice(0, 2000), extra.slice(0, 4000))
+  } else if (message?.type === 'error') {
+    emit('error', message.message, message.detail)
+  } else if (message?.type === 'storage' && shown.value) {
+    saveArtifactData(shown.value.artifactId, message.changes)
+    store.setHasSavedData(shown.value.artifactId, true)
   }
 }
 
 onMounted(() => window.addEventListener('message', onMessage))
 onBeforeUnmount(() => window.removeEventListener('message', onMessage))
-
-defineExpose({ isFrameMessage })
 </script>
 
 <template>
   <div class="relative h-full w-full bg-white dark:bg-theme-950">
     <iframe
-      :key="`${src}#${reloadKey ?? 0}`"
+      v-if="shown"
+      :key="shown.key"
       ref="frameRef"
-      :src="src"
-      :sandbox="SANDBOX"
+      :src="shown.src"
+      :sandbox="ARTIFACT_SANDBOX"
       referrerpolicy="no-referrer"
       allow="clipboard-write; fullscreen"
       title="Artifact preview"

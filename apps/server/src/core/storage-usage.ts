@@ -48,8 +48,10 @@ export async function getStorageUsage(): Promise<StorageUsage> {
 
 /** octet_length() reads the stored size without loading the content. */
 function artifactBytes(): number {
-    const row = getDb().prepare('SELECT SUM(octet_length(content)) AS bytes FROM artifact_versions').get() as { bytes: number | null }
-    return row.bytes ?? 0
+    const row = getDb().prepare(`SELECT
+        (SELECT TOTAL(octet_length(content)) FROM artifact_versions)
+        + (SELECT TOTAL(octet_length(key) + octet_length(value)) FROM artifact_data) AS bytes`).get() as { bytes: number }
+    return row.bytes
 }
 
 /**

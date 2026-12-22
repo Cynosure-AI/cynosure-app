@@ -16,7 +16,7 @@ import type {
   UserProfile,
 } from './types'
 import type { WsHandler } from './http'
-import type { ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationMessagesResponse, LibraryEntry, LibraryKind, McpElicitation, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto, LoginStatus, RemoteAccessStatus, StorageUsage } from '@shared/types'
+import type { ArtifactCheckError, ArtifactCheckRequest, ArtifactDataChange, ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationMessagesResponse, LibraryEntry, LibraryKind, McpElicitation, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto, LoginStatus, RemoteAccessStatus, StorageUsage } from '@shared/types'
 
 export interface ConversationRow {
   id: string
@@ -572,6 +572,14 @@ export const api = {
       get<ArtifactVersionContent>(`/api/artifacts/${encodeURIComponent(id)}/versions/${version}`),
     rename: (id: string, title: string) => patch<ArtifactSummary>(`/api/artifacts/${encodeURIComponent(id)}`, { title }),
     remove: (id: string) => del<void>(`/api/artifacts/${encodeURIComponent(id)}`),
+    /** Changes to what the artifact keeps in localStorage. */
+    saveData: (id: string, changes: ArtifactDataChange[], keepalive?: boolean) =>
+      patch<void>(`/api/artifacts/${encodeURIComponent(id)}/data`, { changes }, keepalive),
+    clearData: (id: string) => del<void>(`/api/artifacts/${encodeURIComponent(id)}/data`),
+    onCheckRequest: (cb: (request: ArtifactCheckRequest) => void) => onWsEvent('artifact:check', cb as WsHandler),
+    /** The errors a new version reported; null when it could not be checked. */
+    reportCheck: (checkId: string, errors: ArtifactCheckError[] | null) =>
+      post<void>(`/api/artifacts/checks/${encodeURIComponent(checkId)}`, { errors }),
     /** The sandboxed page for an iframe; it always runs at an opaque origin. */
     renderUrl: (id: string, version: number, theme: 'light' | 'dark') =>
       `${BASE_URL}/api/artifacts/${encodeURIComponent(id)}/versions/${version}/render?theme=${theme}`,

@@ -133,11 +133,17 @@ Adding a channel means adding its folder with a `ChannelProvider` class, a trans
 
 ## Artifacts
 
-An artifact is a versioned, standalone page the assistant builds: React component, HTML, SVG, Mermaid or Markdown. Source lives in SQLite (`artifacts` and `artifact_versions`, migration v47); there is no artifact folder. Artifacts keep their chat and project link (`ON DELETE SET NULL`), so deleting a chat leaves them in the gallery.
+An artifact is a versioned, standalone page the assistant builds: React component, HTML, SVG, Mermaid or Markdown. Source lives in SQLite (`artifacts` and `artifact_versions`, migration v47) and so does the data artifacts save (`artifact_data`, v53); there is no artifact folder. Artifacts keep their chat and project link (`ON DELETE SET NULL`), so deleting a chat leaves them in the gallery.
 
 Four built-in tools in the `builtin:artifacts` namespace (`core/artifacts/artifact-tools.ts`) create, edit (exact replacements through the file tools' `applyFileEdits`), rewrite and read artifacts. Content is validated before it is saved: React compiles with sucrase and may import only pinned packages, so compile errors and unknown imports return to the model in the same turn. Each result carries `structuredContent.artifact` (`id`, `version`, `title`, `type`), which the chat turns into a card and, for a result that arrives live, opens in the panel. The tools are system auto-approved and allowed in Read Only mode because they only add versions. `ARTIFACTS_PROMPT` joins the system prompt when the tools are offered.
 
-`GET /api/artifacts/:id/versions/:v/render` builds the page (`artifact-render.ts`). A bootstrap script runs first: in-memory `localStorage`/`sessionStorage`, theme, and error forwarding to the parent with `postMessage`. React pages get an import map pinning React 18 and the allowed packages on esm.sh with `?external=react,react-dom`, so React loads once, and Tailwind's CDN. Untrusted code always runs at an opaque origin: the frame is sandboxed without `allow-same-origin`, and the response repeats that with a CSP `sandbox` directive, so a render URL opened as a tab is opaque too. The CSP allows scripts and styles only from the CDN allowlist, images from https, and no other connections. This matters because the API has no authentication and Electron exposes a preload bridge to the app origin; `/api/files` never serves HTML for the same reason. The parent accepts messages only from its own frame. Markdown and Mermaid render natively in the panel through the sanitized Markdown renderer. `/export` returns the same page as a standalone download or the raw source.
+Whether a page works only shows in a browser. Before a create, update or rewrite returns, `artifact-check.ts` sends `artifact:check` to the windows that follow the chat and waits up to 8 seconds. `ArtifactChecker.vue` opens the version in a hidden frame (or parses the diagram) and posts the errors to `/api/artifacts/checks/:checkId`; they join the tool result. Without such a window, as in scheduled and channel runs, the tool returns at once and makes no claim.
+
+`GET /api/artifacts/:id/versions/:v/render` builds the page (`artifact-render.ts`). A bootstrap script runs first: stand-ins for `localStorage`/`sessionStorage`, theme, and forwarding of errors and `localStorage` changes to the parent with `postMessage`. The saved data is written into the page when it is rendered, because `localStorage` is synchronous; the parent saves changes per key with `PATCH /api/artifacts/:id/data` (`artifact-data.ts` in the web app). Only the viewer saves, not thumbnails or checks.
+
+React pages get an import map for React 18 and the allowed packages. `apps/server/scripts/build-artifact-runtime.mjs` bundles those with Tailwind's Play script (`vendor/tailwind-play`) into `dist/artifact-runtime`, served at `/api/artifacts/runtime/:file`; the server's `dev` and `build` scripts run it when something changed. When an import is not bundled, all packages come from esm.sh with `?external=react,react-dom` instead, so React still loads once. Exports always use the CDN. Sandboxed pages have the origin `null` and no cookie, so the request and login guards let them load this one route, and the request guard refuses scripts from any other API route.
+
+Untrusted code always runs at an opaque origin: the frame is sandboxed without `allow-same-origin`, and the response repeats that with a CSP `sandbox` directive, so a render URL opened as a tab is opaque too. The CSP allows scripts and styles only from the CDN allowlist, scripts also from Cynosure, images from https, and no other connections. This matters because the API has no authentication and Electron exposes a preload bridge to the app origin; `/api/files` never serves HTML for the same reason. The parent accepts messages only from its own frame. Markdown and Mermaid render natively in the panel through the sanitized Markdown renderer. `/export` returns the same page as a standalone download or the raw source.
 
 ```mermaid
 flowchart TD
@@ -149,6 +155,9 @@ flowchart TD
   F --> G[Sandboxed iframe loads /render]
   G --> H[CSP sandbox: opaque origin, CDN allowlist]
   G -->|Runtime error via postMessage| I[Fix with AI fills the composer]
+  D --> J[Open window runs it hidden]
+  J -->|Errors| E
+  G -->|localStorage changes via postMessage| K[Parent saves them in SQLite]
 ```
 
 ## Projects

@@ -2,6 +2,7 @@ import type { ArtifactToolResultRef, ArtifactType, ArtifactVersionContent } from
 import type { ToolDefinition, ToolResult } from '../gateway/providers/base.provider.js'
 import { applyFileEdits, compactDiff } from '../tools/builtin/file-text.js'
 import { getProjectForConversation } from '../projects/project-store.js'
+import { checkArtifact, describeArtifactCheck } from './artifact-check.js'
 import {
     ARTIFACT_TYPES,
     MAX_ARTIFACT_BYTES,
@@ -23,12 +24,14 @@ export function isArtifactToolName(name: string): boolean {
 export const ARTIFACTS_PROMPT = [
     'You can build artifacts: standalone pages shown in a panel beside the chat, which the user can open again, download and share. Use artifact_create for substantial, self-contained output the user will use or keep: interactive tools (calculators, converters, games, small apps), data visualizations and dashboards, diagrams, and reports or documents longer than a few paragraphs. Answer in chat instead for short answers, explanations and code the user will paste into their own project.',
     'Types: "react" (one component file, default export, Tailwind classes available; preferred for interactive tools), "html" (a complete document with inline CSS/JS), "svg", "mermaid" (diagram source) and "markdown" (reports and documents).',
-    `React artifacts may import only: ${REACT_IMPORTABLE_PACKAGES.join(', ')} (subpaths such as lodash/debounce work). Scripts and styles may load only from ${ARTIFACT_CDN_ORIGINS.join(', ')}, and images from any https URL; every other request (fetch, APIs, other hosts) is blocked, so embed the data you need. The page runs in a sandbox: localStorage and sessionStorage work but are cleared on reload, and there is no access to Cynosure or the user's files.`,
-    'To change an artifact, prefer artifact_update with small exact edits; use artifact_rewrite for large changes. Each change makes a new version the user can switch between. Use artifact_read when you need the current source. After creating or changing one, say briefly what it does rather than repeating its content.',
+    `React artifacts may import only: ${REACT_IMPORTABLE_PACKAGES.join(', ')} (subpaths such as lodash/debounce work). Scripts and styles may load only from ${ARTIFACT_CDN_ORIGINS.join(', ')}, and images from any https URL; every other request (fetch, APIs, other hosts) is blocked, so embed the data you need. The page runs in a sandbox without access to Cynosure or the user's files. localStorage is saved per artifact and shared by all its versions (up to about 1 MB), so use it to keep what the user enters, and keep reading data that earlier versions stored; sessionStorage is cleared on reload.`,
+    'To change an artifact, prefer artifact_update with small exact edits; use artifact_rewrite for large changes. Each change makes a new version the user can switch between. Use artifact_read when you need the current source. After creating or changing one, say briefly what it does rather than repeating its content. If the result reports errors from opening the page, fix them before you answer.',
 ].join('\n')
 
 export interface ArtifactToolContext {
     conversationId: string
+    /** Asks open windows to check new versions; without it they are not checked. */
+    broadcast?: (event: string, data: unknown) => void
 }
 
 function ref(version: ArtifactVersionContent): ArtifactToolResultRef {
@@ -68,6 +71,14 @@ const idSchema = { type: 'string', description: 'Artifact id returned by artifac
 
 export function makeArtifactTools(ctx: ArtifactToolContext): ToolDefinition[] {
     const projectId = () => ctx.conversationId ? getProjectForConversation(ctx.conversationId)?.id ?? null : null
+    /** The result for a new version, with the errors it reports when a window opens it. */
+    const checked = async (output: string, version: ArtifactVersionContent, signal?: AbortSignal): Promise<ToolResult> => {
+        const errors = ctx.broadcast ? await checkArtifact({
+            artifactId: version.artifactId, version: version.version, type: version.type,
+            conversationId: ctx.conversationId, broadcast: ctx.broadcast, signal,
+        }) : null
+        return success(output + describeArtifactCheck(errors), version)
+    }
     const annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 
     return [
@@ -88,14 +99,14 @@ export function makeArtifactTools(ctx: ArtifactToolContext): ToolDefinition[] {
                     content: { type: 'string', description: 'Complete source: a React component module, an HTML document, an <svg> element, Mermaid source or Markdown.' },
                 },
             },
-            execute: async (params) => {
+            execute: async (params, signal) => {
                 const { title, type, content } = params as { title?: unknown; type?: unknown; content?: unknown }
                 if (typeof title !== 'string' || !title.trim()) return failure('title is required.')
                 if (!isArtifactType(type)) return failure(`type must be one of ${ARTIFACT_TYPES.join(', ')}.`)
                 const problem = checkContent(type, content)
                 if (problem) return failure(problem)
                 const created = createArtifact({ title, type, content: content as string, conversationId: ctx.conversationId || null, projectId: projectId() })
-                return success(`Created artifact "${created.title}" (id ${created.artifactId}, ${type}, version 1). It is open beside the chat.`, created)
+                return checked(`Created artifact "${created.title}" (id ${created.artifactId}, ${type}, version 1). It is open beside the chat.`, created, signal)
             },
         },
         {
@@ -128,7 +139,7 @@ export function makeArtifactTools(ctx: ArtifactToolContext): ToolDefinition[] {
                     title: { type: 'string', minLength: 1, maxLength: MAX_ARTIFACT_TITLE_CHARS, description: 'New title, when it should change.' },
                 },
             },
-            execute: async (params) => {
+            execute: async (params, signal) => {
                 const { id, edits, title } = params as { id: string; edits: { oldText: string; newText: string; replaceAll?: boolean }[]; title?: string }
                 const current = getArtifactVersion(id)
                 if (!current) return failure(`Artifact ${id} was not found.`)
@@ -139,7 +150,7 @@ export function makeArtifactTools(ctx: ArtifactToolContext): ToolDefinition[] {
                 const saved = addArtifactVersion(id, { content: applied.content, title })
                 if (!saved) return failure(`Artifact ${id} was not found.`)
                 const diff = compactDiff(`${saved.title}`, current.content, applied.content)
-                return success(`Updated artifact "${saved.title}" to version ${saved.version}.\n${diff}`, saved)
+                return checked(`Updated artifact "${saved.title}" to version ${saved.version}.\n${diff}`, saved, signal)
             },
         },
         {
@@ -159,7 +170,7 @@ export function makeArtifactTools(ctx: ArtifactToolContext): ToolDefinition[] {
                     title: { type: 'string', minLength: 1, maxLength: MAX_ARTIFACT_TITLE_CHARS, description: 'New title, when it should change.' },
                 },
             },
-            execute: async (params) => {
+            execute: async (params, signal) => {
                 const { id, content, title } = params as { id: string; content?: unknown; title?: string }
                 const current = getArtifactVersion(id)
                 if (!current) return failure(`Artifact ${id} was not found.`)
@@ -167,7 +178,7 @@ export function makeArtifactTools(ctx: ArtifactToolContext): ToolDefinition[] {
                 if (problem) return failure(problem)
                 const saved = addArtifactVersion(id, { content: content as string, title })
                 if (!saved) return failure(`Artifact ${id} was not found.`)
-                return success(`Rewrote artifact "${saved.title}" as version ${saved.version}.`, saved)
+                return checked(`Rewrote artifact "${saved.title}" as version ${saved.version}.`, saved, signal)
             },
         },
         {

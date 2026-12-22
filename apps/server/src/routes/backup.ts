@@ -123,6 +123,9 @@ interface BackupTable {
 const inRestoredConversation = (row: Row, ctx: RestoreContext): Row | null =>
     ctx.conversationIds.has(String(row.conversation_id)) ? row : null
 
+const inRestoredArtifact = (row: Row): Row | null =>
+    getDb().prepare('SELECT 1 FROM artifacts WHERE id = ?').get(row.artifact_id) ? row : null
+
 /**
  * Tables backed up generically, in restore order. Providers, settings, tool
  * approvals, memory and attachment files have their own formats and are
@@ -222,8 +225,9 @@ const BACKUP_TABLES: Record<string, BackupTable[]> = {
             table: 'artifact_versions',
             orderBy: 'artifact_id, version',
             counted: false,
-            prepare: (row) => (getDb().prepare('SELECT 1 FROM artifacts WHERE id = ?').get(row.artifact_id) ? row : null),
+            prepare: inRestoredArtifact,
         },
+        { table: 'artifact_data', orderBy: 'artifact_id, rowid', counted: false, prepare: inRestoredArtifact },
     ],
     usage: [{ table: 'execution_logs' }, { table: 'auxiliary_model_usage' }],
 }

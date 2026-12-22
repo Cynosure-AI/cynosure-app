@@ -595,6 +595,25 @@ export interface ArtifactVersionInfo {
 
 export interface ArtifactDetail extends ArtifactSummary {
   versions: ArtifactVersionInfo[]
+  /** The artifact saved something with localStorage. */
+  hasSavedData: boolean
+}
+
+/** A key an artifact wrote to its localStorage, with its new value, or null when it was removed. */
+export type ArtifactDataChange = [key: string, value: string | null]
+
+/** Event `artifact:check`: asks a window that follows the chat to run a new version and report its errors. */
+export interface ArtifactCheckRequest {
+  checkId: string
+  conversationId: string
+  artifactId: string
+  version: number
+  type: ArtifactType
+}
+
+export interface ArtifactCheckError {
+  message: string
+  detail?: string
 }
 
 export interface ArtifactVersionContent extends ArtifactVersionInfo {

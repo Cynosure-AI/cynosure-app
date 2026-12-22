@@ -114,7 +114,7 @@ const BUILTIN_TOOL_HYDRATORS = {
     web_fetch: (ctx: BuiltInHydrationContext) => makeWebFetchTool({ conversationId: ctx.conversationId }),
     ...Object.fromEntries(ARTIFACT_TOOL_NAMES.map((name, index) => [
         name,
-        (ctx: BuiltInHydrationContext) => makeArtifactTools({ conversationId: ctx.conversationId })[index],
+        (ctx: BuiltInHydrationContext) => makeArtifactTools({ conversationId: ctx.conversationId, broadcast: ctx.broadcast })[index],
     ])),
     manage_mcp: () => makeManageMcpTool(),
     notify_user: (ctx: BuiltInHydrationContext) => makeNotificationTool({ conversationId: ctx.conversationId }),

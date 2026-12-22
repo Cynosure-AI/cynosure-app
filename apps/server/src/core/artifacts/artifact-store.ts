@@ -1,4 +1,5 @@
 import type {
+    ArtifactDataChange,
     ArtifactDetail,
     ArtifactSummary,
     ArtifactType,
@@ -17,6 +18,8 @@ import { getDb } from '../../db/database.js'
 export const ARTIFACT_TYPES: readonly ArtifactType[] = ['html', 'react', 'svg', 'mermaid', 'markdown']
 export const MAX_ARTIFACT_BYTES = 1024 * 1024
 export const MAX_ARTIFACT_TITLE_CHARS = 120
+/** Room for the characters the page itself allows (see artifact-render.ts), at up to three bytes each. */
+export const MAX_ARTIFACT_DATA_BYTES = 4 * 1024 * 1024
 
 export function isArtifactType(value: unknown): value is ArtifactType {
     return typeof value === 'string' && (ARTIFACT_TYPES as readonly string[]).includes(value)
@@ -131,7 +134,8 @@ export function getArtifact(id: string): ArtifactDetail | null {
     if (!row) return null
     const versions = db.prepare(`SELECT version, title, created_at, message_id FROM artifact_versions
         WHERE artifact_id = ? ORDER BY version`).all(id) as VersionRow[]
-    return { ...toSummary(row), versions: versions.map(toVersionInfo) }
+    const hasSavedData = Boolean(db.prepare('SELECT 1 FROM artifact_data WHERE artifact_id = ? LIMIT 1').get(id))
+    return { ...toSummary(row), versions: versions.map(toVersionInfo), hasSavedData }
 }
 
 /** A version's source; the current version when none is given. */
@@ -190,4 +194,43 @@ export function renameArtifact(id: string, title: string): ArtifactSummary | nul
 
 export function deleteArtifact(id: string): boolean {
     return getDb().prepare('DELETE FROM artifacts WHERE id = ?').run(id).changes > 0
+}
+
+// ─── Saved data ───────────────────────────────────────────
+
+/** What an artifact keeps in localStorage. All versions share it, so a change to the page keeps the user's data. */
+export function getArtifactData(id: string): [key: string, value: string][] {
+    const rows = getDb().prepare('SELECT key, value FROM artifact_data WHERE artifact_id = ? ORDER BY rowid').all(id) as { key: string; value: string }[]
+    return rows.map(({ key, value }) => [key, value])
+}
+
+/** Apply changes to single keys, so two open views of an artifact do not undo each other's. All or nothing. */
+export function saveArtifactData(id: string, changes: ArtifactDataChange[]): 'saved' | 'missing' | 'too-large' {
+    const db = getDb()
+    const apply = db.transaction(() => {
+        if (!db.prepare('SELECT 1 FROM artifacts WHERE id = ?').get(id)) return 'missing'
+        const remove = db.prepare('DELETE FROM artifact_data WHERE artifact_id = ? AND key = ?')
+        const set = db.prepare(`INSERT INTO artifact_data (artifact_id, key, value) VALUES (?, ?, ?)
+            ON CONFLICT (artifact_id, key) DO UPDATE SET value = excluded.value`)
+        for (const [key, value] of changes) {
+            if (value === null) remove.run(id, key)
+            else set.run(id, key, value)
+        }
+        const { bytes } = db.prepare('SELECT SUM(octet_length(key) + octet_length(value)) AS bytes FROM artifact_data WHERE artifact_id = ?').get(id) as { bytes: number | null }
+        if ((bytes ?? 0) > MAX_ARTIFACT_DATA_BYTES) throw new DataTooLargeError()
+        return 'saved'
+    })
+    try {
+        return apply()
+    } catch (error) {
+        if (error instanceof DataTooLargeError) return 'too-large'
+        throw error
+    }
+}
+
+/** Thrown inside the transaction to roll it back. */
+class DataTooLargeError extends Error {}
+
+export function clearArtifactData(id: string): void {
+    getDb().prepare('DELETE FROM artifact_data WHERE artifact_id = ?').run(id)
 }
