@@ -93,6 +93,16 @@ Subagents are delegated tool runs, not separate user-facing conversations. The o
 
 Fitting frees room down to 70% of the budget instead of just enough, and never touches the system prompt, because every change to earlier messages starts the provider's prompt cache over. Token estimates are corrected by the counts the provider reports. If a provider still refuses a request as too long, it is shortened and sent once more.
 
+## Evals
+
+`apps/server/evals/` holds small tasks that run through the real agent loop with a real model: edits, search, large outputs, a small context window, refused calls, instructions hidden in a file. Code checks each result, and each run reports time, rounds, parallel tools, tokens, cached tokens and summaries. They do not cover tool and memory routing, which happen before the loop. Run them before and after a change to the loop, its tools or its prompts:
+
+```bash
+CYNOSURE_EVAL_API_KEY=... pnpm --filter cynosure-server eval --provider anthropic --model <id> --repeat 3 --out results.json
+```
+
+This sends requests to the provider, which costs money for paid models. Data and workspaces are temporary; the user's own data and saved keys are not used. `tests/integration/evals.test.ts` checks the tasks themselves without a model.
+
 ## Image, video, and audio in chat
 
 These capabilities use the same conversation, message history, and chat send endpoint; they are not separate conversation types. A user can attach supported image/audio inputs to ordinary turns, and generated media is saved to the conversation's media folder and rendered in the chat transcript. Provider/model capabilities decide which execution path handles a turn.

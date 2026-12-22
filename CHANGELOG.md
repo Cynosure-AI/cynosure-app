@@ -80,6 +80,9 @@ All notable changes to Cynosure are documented in this file.
   large old tool results are saved as session content and older steps are
   summarized while it works, instead of being dropped. Summaries now also keep
   file paths and what the tools were called with.
+- **Evals for the agent loop:** `pnpm --filter cynosure-server eval` runs small
+  tasks against a model of your choice and reports success, time, tokens and
+  cache use. See `ARCHITECTURE.md`.
 
 ### Changed
 
