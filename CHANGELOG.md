@@ -82,7 +82,7 @@ All notable changes to Cynosure are documented in this file.
   file paths and what the tools were called with.
 - **Evals for the agent loop:** `pnpm --filter cynosure-server eval` runs small
   tasks against a model of your choice and reports success, time, tokens and
-  cache use. See `ARCHITECTURE.md`.
+  cache use. `--free` uses only free models of OpenRouter. See `ARCHITECTURE.md`.
 
 ### Changed
 

@@ -101,6 +101,15 @@ Fitting frees room down to 70% of the budget instead of just enough, and never t
 CYNOSURE_EVAL_API_KEY=... pnpm --filter cynosure-server eval --provider anthropic --model <id> --repeat 3 --out results.json
 ```
 
+Free models of OpenRouter cost nothing. `--free` refuses every other model, and shows the choices when `--model` is missing:
+
+```bash
+pnpm --filter cynosure-server eval --free
+CYNOSURE_EVAL_API_KEY=... pnpm --filter cynosure-server eval --free --model <id>
+```
+
+OpenRouter allows 20 requests a minute to free models, and 50 a day, or 1000 once the account has bought 10 credits. One pass over all tasks takes at least 52 requests, 27 of them for `outgrow-context` and `summarize-own-work`; choose with `--tasks` to stay below 50. Requests are spaced to fit the limit per minute, and the waiting does not count as time of a run. Runs the provider refused are shown as `n/a`, not as failed. Free models are weaker and come and go, so compare only runs of the same model, and use a paid model to judge speed and cache use.
+
 This sends requests to the provider, which costs money for paid models. Data and workspaces are temporary; the user's own data and saved keys are not used. `tests/integration/evals.test.ts` checks the tasks themselves without a model.
 
 ## Image, video, and audio in chat

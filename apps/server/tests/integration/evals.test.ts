@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { requestPace, testableFreeModels } from '../../evals/free-models.js'
 import { runEvalTask } from '../../evals/harness.js'
 import { EVAL_TASKS } from '../../evals/tasks.js'
 import { LLMGateway } from '../../src/core/gateway/gateway.js'
@@ -154,5 +155,57 @@ describe('eval tasks', () => {
         const { passed, problems } = await run('edit-setting', () => { throw new Error('no connection') })
         expect(passed).toBe(false)
         expect(problems).toEqual(['The run failed: no connection'])
+    })
+
+    test.each([
+        ['at a rate limit', { status: 429 }, true],
+        ['at a rate limit in the middle of a stream', { code: 429 }, true],
+        ['for a request that is wrong', { status: 400 }, false],
+    ])('tells a refusal by the provider %s from a failed task', async (_when, fields, unavailable) => {
+        expect(await run('edit-setting', () => { throw Object.assign(new Error('refused'), fields) })).toMatchObject({ passed: false, unavailable })
+    })
+
+    test('a refusal the run recovered from does not hide a failed task', async () => {
+        let refused = false
+        const result = await run('edit-setting', (moment) => {
+            if (moment.step === 0) return read('config.toml')(moment)
+            if (!refused) {
+                refused = true
+                throw Object.assign(new Error('refused'), { status: 429 })
+            }
+            return 'All done.\nSTATUS: done'
+        })
+        expect(refused).toBe(true)
+        expect(result).toMatchObject({ passed: false, unavailable: false })
+    })
+
+    test('waiting for a rate limit counts neither as time of the run nor against its limit', async () => {
+        const target = {
+            gateway: scriptedGateway(SOLUTIONS['edit-setting']), providerId: 'scripted', model: 'scripted',
+            beforeRequest: () => new Promise<void>((resolve) => setTimeout(resolve, 1_500)),
+        }
+        const result = await runEvalTask(EVAL_TASKS.find(({ id }) => id === 'edit-setting')!, target, root, 2_000)
+        expect(result).toMatchObject({ passed: true, metrics: { requests: 2 } })
+        expect(result.metrics.durationMs).toBeLessThan(1_500)
+    })
+
+    test('keeps a gap between requests', async () => {
+        const wait = requestPace(50)
+        const start = performance.now()
+        await Promise.all([wait(), wait(), wait()])
+        expect(performance.now() - start).toBeGreaterThanOrEqual(95)
+    })
+
+    test('offers only free models that can use tools and stay the same', () => {
+        const free = { prompt: 0, completion: 0 }
+        expect(testableFreeModels([
+            { id: 'vendor/good:free', supportsToolCalls: true, pricing: free },
+            { id: 'vendor/no-tools:free', supportsToolCalls: false, pricing: free },
+            { id: 'vendor/paid', supportsToolCalls: true, pricing: { prompt: 0, completion: 0.000001 } },
+            { id: 'vendor/per-request', supportsToolCalls: true, pricing: { ...free, request: 0.01 } },
+            { id: 'vendor/unknown-price', supportsToolCalls: true },
+            { id: 'openrouter/free', supportsToolCalls: true, pricing: free },
+            { id: '~vendor/latest:free', supportsToolCalls: true, pricing: free },
+        ]).map(({ id }) => id)).toEqual(['vendor/good:free'])
     })
 })

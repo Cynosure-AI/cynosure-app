@@ -5,6 +5,7 @@ import type { PermissionMode } from '@shared/types'
 import { getDb } from '../src/db/database.js'
 import { AgentExecutor } from '../src/core/agent/agent-executor.js'
 import { createHistorySummarizer } from '../src/core/agent/context-compactor.js'
+import { WorkTimeout } from '../src/core/agent/work-timeout.js'
 import type { ApprovalResult } from '../src/core/agent/hitl-gate.js'
 import type { LLMGateway } from '../src/core/gateway/gateway.js'
 import type { CompletionRequest, CompletionResponse, ToolDefinition } from '../src/core/gateway/providers/base.provider.js'
@@ -76,6 +77,8 @@ export interface EvalMetrics {
 export interface EvalResult {
     task: string
     passed: boolean
+    /** The provider refused or failed, for example at a rate limit. Says nothing about the task. */
+    unavailable: boolean
     problems: string[]
     metrics: EvalMetrics
     reply: string
@@ -85,6 +88,8 @@ export interface EvalTarget {
     gateway: LLMGateway
     providerId: string
     model: string
+    /** Awaited before every model request, to stay below a rate limit. Does not count as time of the run. */
+    beforeRequest?: () => Promise<void>
 }
 
 /**
@@ -106,13 +111,15 @@ export async function runEvalTask(task: EvalTask, target: EvalTarget, workRoot: 
         .run(conversationId, task.id, task.permissionMode ?? 'full', now, now)
     await addFileAccessRoot(workspace)
 
-    const signal = AbortSignal.timeout(timeLimitMs)
+    const clock = new WorkTimeout(timeLimitMs)
+    const { signal } = clock
     const calls: EvalToolCall[] = []
     const metrics: EvalMetrics = {
         durationMs: 0, toolRounds: 0, toolCalls: 0, parallelTools: 0, requests: 0,
         inputTokens: 0, cachedTokens: 0, outputTokens: 0, peakInputTokens: 0, summaries: 0,
     }
-    const gateway = meteredGateway(target.gateway, metrics, now)
+    const provider: ProviderState = {}
+    const gateway = meteredGateway(target, metrics, clock, provider)
     const fileTools = task.withoutFileTools
         ? []
         : makeFileTools().map((tool) => ({ ...tool, originalName: tool.name, namespaceId: getBuiltInNamespace(tool.name).id }))
@@ -130,6 +137,7 @@ export async function runEvalTask(task: EvalTask, target: EvalTarget, workRoot: 
 
     const problems: string[] = []
     let reply = ''
+    let unavailable = false
     try {
         const broadcast = () => {}
         const contextWindow = task.contextWindow ?? DEFAULT_CONTEXT_WINDOW
@@ -153,24 +161,46 @@ export async function runEvalTask(task: EvalTask, target: EvalTarget, workRoot: 
         metrics.toolRounds = result.toolRounds
         if (result.limitReached) problems.push(`The run ended at its limit (${result.limitReached}).`)
     } catch (error) {
+        unavailable = !signal.aborted && provider.refusal !== undefined
         problems.push(signal.aborted
             ? `The run did not finish within ${Math.round(timeLimitMs / 1000)} seconds.`
-            : `The run failed: ${error instanceof Error ? error.message : String(error)}`)
+            : `${unavailable ? 'The provider did not answer' : 'The run failed'}: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
+        metrics.durationMs = Math.round(clock.elapsedMs())
+        clock.clear()
         stopAnswering()
         removeFileAccessRoot(workspace)
     }
 
-    metrics.durationMs = Date.now() - now
     metrics.toolCalls = calls.length
     metrics.parallelTools = mostOverlapping(calls)
     // A run that broke off is judged by that alone.
     if (!problems.length) problems.push(...task.check({ reply, files: await readTree(workspace), calls, metrics }))
-    return { task: task.id, passed: problems.length === 0, problems, metrics, reply }
+    return { task: task.id, passed: problems.length === 0, unavailable, problems, metrics, reply }
+}
+
+interface ProviderState {
+    /** Status of the last request, if the provider refused it or failed. */
+    refusal?: number
+}
+
+/** Bad requests are ours to fix; everything else is about the key, the limits, or the provider. */
+const REQUEST_ERRORS = new Set([400, 413, 422])
+
+function refusalStatus(error: unknown): number | undefined {
+    const { status, code } = (error ?? {}) as { status?: unknown; code?: unknown }
+    // An error in the middle of a stream has its status only as the code.
+    const value = Number(status ?? code)
+    return value >= 400 && value < 600 && !REQUEST_ERRORS.has(value) ? value : undefined
 }
 
 /** Counts the requests and tokens of a run, without changing the gateway for others. */
-function meteredGateway(gateway: LLMGateway, metrics: EvalMetrics, startedAt: number): LLMGateway {
+function meteredGateway({ gateway, beforeRequest }: EvalTarget, metrics: EvalMetrics, clock: WorkTimeout, provider: ProviderState): LLMGateway {
+    const startRequest = async () => {
+        if (beforeRequest) await clock.pauseDuring(beforeRequest())
+        metrics.requests++
+        provider.refusal = undefined
+    }
     const count = (usage: CompletionResponse['usage'] | undefined) => {
         if (!usage) return
         metrics.inputTokens += usage.promptTokens
@@ -180,21 +210,29 @@ function meteredGateway(gateway: LLMGateway, metrics: EvalMetrics, startedAt: nu
     }
     const metered = Object.create(gateway) as LLMGateway
     metered.complete = async (request: CompletionRequest, providerId?: string) => {
-        metrics.requests++
+        await startRequest()
         metrics.summaries++
-        const response = await gateway.complete(request, providerId)
-        count(response.usage)
-        return response
+        try {
+            const response = await gateway.complete(request, providerId)
+            count(response.usage)
+            return response
+        } catch (error) {
+            provider.refusal = refusalStatus(error)
+            throw error
+        }
     }
     metered.streamComplete = async function* (request: CompletionRequest, providerId?: string) {
-        metrics.requests++
+        await startRequest()
         let usage: CompletionResponse['usage'] | undefined
         try {
             for await (const chunk of gateway.streamComplete(request, providerId)) {
-                if (chunk.content || chunk.thinking || chunk.toolCalls?.length) metrics.firstOutputMs ??= Date.now() - startedAt
+                if (chunk.content || chunk.thinking || chunk.toolCalls?.length) metrics.firstOutputMs ??= Math.round(clock.elapsedMs())
                 usage = chunk.usage ?? usage
                 yield chunk
             }
+        } catch (error) {
+            provider.refusal = refusalStatus(error)
+            throw error
         } finally {
             count(usage)
         }
