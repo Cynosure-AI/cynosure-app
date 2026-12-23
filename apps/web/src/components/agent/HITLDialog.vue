@@ -10,6 +10,7 @@ import MenuItem from '../shared/MenuItem.vue'
 import MenuSeparator from '../shared/MenuSeparator.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import McpQuestion from './McpQuestion.vue'
+import UserQuestions from './UserQuestions.vue'
 import ToolNamespaceIcon from '../chat/ToolNamespaceIcon.vue'
 import { useToolPresentation } from '../../composables/useToolPresentation'
 
@@ -23,6 +24,7 @@ const approveMenuButton = ref<HTMLElement | null>(null)
 const fileAccessCall = computed(() => agentStore.pendingHITL?.toolCalls.find(tc => tc.fileAccess))
 const fileAccess = computed(() => fileAccessCall.value?.fileAccess)
 const question = computed(() => agentStore.pendingHITL?.toolCalls.find(tc => tc.elicitation)?.elicitation)
+const assistantQuestions = computed(() => agentStore.pendingHITL?.toolCalls.find(tc => tc.questions)?.questions)
 type ToolEffect = 'destructive' | 'write' | 'read' | 'unknown'
 
 function toolEffect(toolCall: ToolCallDisplay): ToolEffect {
@@ -119,7 +121,7 @@ function resetState(): void {
   >
     <div class="relative shrink-0 mt-1">
       <div class="relative w-8 h-8 rounded-full flex items-center justify-center bg-status-warning/20 text-status-warning border border-status-warning/30 shadow-sm">
-        <Icon icon="mdi:warning-circle-outline" />
+        <Icon :icon="assistantQuestions ? 'lucide:message-circle-question' : 'mdi:warning-circle-outline'" />
       </div>
     </div>
 
@@ -127,10 +129,10 @@ function resetState(): void {
       <div class="hitl-card-header flex items-center justify-between gap-3 px-4 py-2.5 bg-status-warning/5 border-b border-theme-700/50">
         <div class="min-w-0">
           <div class="text-xs font-semibold text-status-warning tracking-wide uppercase">
-            Action Required
+            {{ assistantQuestions ? 'Question for you' : 'Action Required' }}
           </div>
           <p class="hitl-card-description mt-0.5 text-xs text-ink-muted">
-            {{ question ? `${question.serverName} needs your input to continue.` : fileAccess ? 'Allow this folder for AI file tools?' : 'Review the requested tool actions before allowing them to run.' }}
+            {{ assistantQuestions ? 'Answer here or with a message. Work continues once you do.' : question ? `${question.serverName} needs your input to continue.` : fileAccess ? 'Allow this folder for AI file tools?' : 'Review the requested tool actions before allowing them to run.' }}
           </p>
         </div>
         <div class="flex items-center gap-2">
@@ -150,8 +152,15 @@ function resetState(): void {
         </div>
       </div>
 
+      <UserQuestions
+        v-if="assistantQuestions"
+        :key="agentStore.pendingHITL.taskId"
+        :questions="assistantQuestions"
+        @answer="answers => agentStore.respondHITL(true, undefined, 'once', undefined, { answers })"
+        @skip="agentStore.respondHITL(false)"
+      />
       <McpQuestion
-        v-if="question"
+        v-else-if="question"
         :key="agentStore.pendingHITL.taskId"
         :elicitation="question"
         @answer="content => agentStore.respondHITL(true, undefined, 'once', undefined, content)"
@@ -283,7 +292,7 @@ function resetState(): void {
 
       <Transition name="slide-down">
         <div
-          v-if="showReasonInput && !fileAccess && !question"
+          v-if="showReasonInput && !fileAccess && !question && !assistantQuestions"
           class="px-4 pb-3"
         >
           <input
@@ -299,7 +308,7 @@ function resetState(): void {
       </Transition>
 
       <div
-        v-if="!question"
+        v-if="!question && !assistantQuestions"
         class="hitl-card-footer flex items-center justify-end gap-2 px-4 py-2.5 border-t border-theme-700/50 bg-theme-800/80"
       >
         <template v-if="fileAccess">

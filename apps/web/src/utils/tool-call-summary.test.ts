@@ -4,6 +4,11 @@ import { toolCallSummary } from './tool-call-summary'
 const args = (value: Record<string, unknown>) => JSON.stringify(value)
 
 describe('toolCallSummary', () => {
+  test('shows the first question and how many more were asked', () => {
+    expect(toolCallSummary('ask_user', args({ questions: [{ question: 'Which?' }, { question: 'When?' }] }))).toEqual({ text: 'Which? +1', title: 'Which?\nWhen?' })
+    expect(toolCallSummary('ask_user', args({ questions: [null] }))).toBeNull()
+  })
+
   test('uses the shell explanation and falls back to the command', () => {
     expect(toolCallSummary('shell_execute', args({ command: 'curl https://vol.at', explanation: 'Fetch the vol.at homepage' }))?.text).toBe('Fetch the vol.at homepage')
     expect(toolCallSummary('shell_execute', args({ command: 'ls -la' }))?.text).toBe('ls -la')

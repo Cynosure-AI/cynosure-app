@@ -3,7 +3,7 @@ import type { Interaction, Message } from 'discord.js'
 import type { ChannelProvider, ChannelStatus } from '../base.channel.js'
 import { handleChannelCommand, projectSuggestions, runProjectCommand, runProjectSuggestion, type ChannelCommandStyle } from '../channel-commands.js'
 import { cancelExecutionsWhere } from '../../chat/active-executions.js'
-import { parseHITLActionId, resolveChannelHITL, findHomeConversation, isTargetBusy, resolveHomeConversation, sessionIdleMsFromConfig, subscribeChannelHITL, type ActiveChannelTurn, type BroadcastFn, type ChannelMedia, type ChannelSessionState, type ConversationSendFn } from '../channel-session.js'
+import { parseHITLActionId, resolveChannelHITL, findHomeConversation, isTargetBusy, resolveHomeConversation, sessionIdleMsFromConfig, subscribeChannelHITL, channelQuestionButtons, channelQuestionHint, channelQuestionOutcome, type ActiveChannelTurn, type ChannelHITLRequest, type ChannelQuestionButton, type BroadcastFn, type ChannelMedia, type ChannelSessionState, type ConversationSendFn } from '../channel-session.js'
 import { receiveChannelMessage, type ChannelTransport } from '../channel-turn.js'
 import { sendLongMessage, dataUrlToBuffer, extractAttachments, type DiscordSendChannel } from './discord.api.js'
 
@@ -21,7 +21,9 @@ export interface PendingHITL {
     actions?: string
     discordChannelId: string
     messageId: string
-    resolve: (result: { approved: boolean; reason?: string }) => void
+    /** Set when the assistant asks a question instead of an approval. */
+    questionButtons?: ChannelQuestionButton[]
+    resolve: ChannelHITLRequest['resolve']
 }
 
 /** Discord state; targets are Discord text-channel ids. */
@@ -105,7 +107,9 @@ export function subscribeToHITL(ctx: DiscordCtx): () => void {
         const channel = ctx.client.channels.cache.get(discordChannelId)
         if (!channel || !('send' in channel)) return
 
-        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+        const questionButtons = channelQuestionButtons(request)
+        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(questionButtons ? questionButtons.map(({ id, label }) =>
+            new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(id.endsWith(':deny') ? ButtonStyle.Secondary : ButtonStyle.Primary)) : [
             new ButtonBuilder()
                 .setCustomId(`hitl:${request.taskId}:approve`)
                 .setLabel('Approve')
@@ -115,10 +119,10 @@ export function subscribeToHITL(ctx: DiscordCtx): () => void {
                 .setCustomId(`hitl:${request.taskId}:deny`)
                 .setLabel('Decline')
                 .setStyle(ButtonStyle.Danger)
-                .setEmoji('❌')
-        )
+                .setEmoji('❌'),
+        ])
         const sentMsg = await (channel as DiscordSendChannel).send({
-            content: `🔐 **Approval needed**\n\nTo continue, I need permission for:\n${actions}\n\nWork is paused until you choose.`,
+            content: questionButtons ? `❓ **Question**\n\n${actions}\n\n${channelQuestionHint(questionButtons)}` : `🔐 **Approval needed**\n\nTo continue, I need permission for:\n${actions}\n\nWork is paused until you choose.`,
             components: [row],
         })
         ctx.pendingHITL.set(request.taskId, {
@@ -126,6 +130,7 @@ export function subscribeToHITL(ctx: DiscordCtx): () => void {
             actions,
             discordChannelId,
             messageId: sentMsg.id,
+            questionButtons,
             resolve: request.resolve,
         })
     }, async (taskId, cancelled) => {
@@ -135,7 +140,8 @@ export function subscribeToHITL(ctx: DiscordCtx): () => void {
         const channel = ctx.client.channels.cache.get(pending.discordChannelId)
         if (!channel || !('messages' in channel)) return
         const message = await channel.messages.fetch(pending.messageId)
-        await message.edit({ content: [cancelled ? '⏹ Approval no longer needed.' : '✓ Approval answered in Cynosure.', pending.actions].filter(Boolean).join('\n\n'), components: [] })
+        await message.edit({ content: [pending.questionButtons ? (cancelled ? '⏹ Question closed.' : '✓ Answered in Cynosure.')
+            : cancelled ? '⏹ Approval no longer needed.' : '✓ Approval answered in Cynosure.', pending.actions].filter(Boolean).join('\n\n'), components: [] })
     })
 }
 
@@ -174,9 +180,10 @@ export async function handleInteraction(ctx: DiscordCtx, interaction: Interactio
     }
 
     ctx.pendingHITL.delete(action.taskId)
-    resolveChannelHITL(ctx.broadcast, pending, action.taskId, action.approved, 'Discord')
+    resolveChannelHITL(ctx.broadcast, pending, action.taskId, action.approved, 'Discord', undefined, action.option)
 
-    const decision = action.approved ? '✅ **Approved** — continuing…' : '❌ **Declined** — I’ll continue without these actions.'
+    const decision = pending.questionButtons ? channelQuestionOutcome(pending.questionButtons, interaction.customId)
+        : action.approved ? '✅ **Approved** — continuing…' : '❌ **Declined** — I’ll continue without these actions.'
     const statusText = [decision, pending.actions].filter(Boolean).join('\n\n')
     await interaction.update({ content: statusText, components: [] }).catch(() => { })
 }

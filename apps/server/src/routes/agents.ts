@@ -17,6 +17,7 @@ import { getChannelManager } from '../core/channels/channel-manager.js'
 import { getHITLGate } from '../core/agent/hitl-gate.js'
 import { getToolRegistry } from '../core/tools/tool-registry.js'
 import { BUILTIN_NAMESPACES } from '../core/tools/built-in-tools.js'
+import { makeAskUserTool } from '../core/tools/builtin/ask-user.js'
 import { makePlanningTools } from '../core/tools/builtin/planning-tools.js'
 import { TOOL_SEARCH_TOOL_NAME } from '../core/tools/builtin/expand-available-toolset.js'
 import { makeSessionContentTools } from '../core/tools/builtin/session-content-tools.js'
@@ -212,7 +213,7 @@ export async function registerAgentDefinitionRoutes(app: FastifyInstance): Promi
         const explicitApprovals = gate.getAllApprovals()
         const items = registry.listRegisteredTools()
         const dynamicBuiltIns = [
-            ...makePlanningTools('').map((tool) => ({
+            ...[...makePlanningTools(''), makeAskUserTool('')].map((tool) => ({
                 key: `${BUILTIN_NAMESPACES.utility.id}::${tool.name}`,
                 name: tool.name,
                 executionName: tool.name,

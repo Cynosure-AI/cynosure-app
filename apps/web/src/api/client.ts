@@ -16,7 +16,7 @@ import type {
   UserProfile,
 } from './types'
 import type { WsHandler } from './http'
-import type { ArtifactCheckError, ArtifactCheckRequest, ArtifactDataChange, ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationMessagesResponse, LibraryEntry, LibraryKind, McpElicitation, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto, LoginStatus, RemoteAccessStatus, StorageUsage } from '@shared/types'
+import type { ArtifactCheckError, ArtifactCheckRequest, ArtifactDataChange, ArtifactDetail, ArtifactSummary, ArtifactType, ArtifactVersionContent, ChatEvent, ChatQueueRequest, ChatQueueStateDto, ChatResendAttachments, ChatRunSettings, ChatSendRequest, ConversationDto, ConversationMessagesResponse, LibraryEntry, LibraryKind, McpElicitation, MessageSearchHit, PermissionMode, CynoProfile, CynoProfileView, ProjectBriefRevisionDto, ProjectDiffSegment, ProjectDto, ProjectTaskAttachmentDto, ProjectTaskDto, ProjectTimelineEntry, ProjectTaskStatus, QueuedChatMessageDto, LoginStatus, RemoteAccessStatus, StorageUsage, UserQuestion } from '@shared/types'
 
 export interface ConversationRow {
   id: string
@@ -207,7 +207,7 @@ export const api = {
       get<{ events: ChatEvent[]; latestSequence: number }>(`/api/chat/conversations/${encodeURIComponent(conversationId)}/events?after=${after}&limit=${limit}${types?.length ? `&types=${types.join(',')}` : ''}`),
     onEvent: (cb: (event: ChatEvent) => void) => onWsEvent('chat:event', cb as WsHandler),
     getPendingHITL: (conversationId: string) =>
-      get<{ taskId: string; toolCalls: { name: string; arguments: string; fileAccess?: { path: string; folder: string; toolName: string }; shell?: { command: string; explanation?: string; cwd?: string; readOnly: boolean; reasons: string[] }; reviewReason?: string; elicitation?: McpElicitation }[] }[]>(
+      get<{ taskId: string; toolCalls: { name: string; arguments: string; fileAccess?: { path: string; folder: string; toolName: string }; shell?: { command: string; explanation?: string; cwd?: string; readOnly: boolean; reasons: string[] }; reviewReason?: string; elicitation?: McpElicitation; questions?: UserQuestion[] }[] }[]>(
         `/api/chat/conversations/${encodeURIComponent(conversationId)}/hitl`
       ),
     getPlanningState: (conversationId: string) =>

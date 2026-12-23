@@ -1,7 +1,7 @@
 import type { ChannelProvider, ChannelStatus } from '../base.channel.js'
 import { currentChannelProject, handleChannelCommand, projectSuggestions, runProjectSuggestion, type ChannelCommandStyle } from '../channel-commands.js'
 import { cancelExecutionsWhere } from '../../chat/active-executions.js'
-import { agentCommandName, getAvailableAgents, parseHITLActionId, resolveChannelHITL, findHomeConversation, isTargetBusy, resolveHomeConversation, sessionIdleMsFromConfig, subscribeChannelHITL, type ActiveChannelTurn, type BroadcastFn, type ChannelMedia, type ChannelSessionState, type ConversationSendFn } from '../channel-session.js'
+import { agentCommandName, getAvailableAgents, parseHITLActionId, resolveChannelHITL, findHomeConversation, isTargetBusy, resolveHomeConversation, sessionIdleMsFromConfig, subscribeChannelHITL, channelQuestionButtons, channelQuestionHint, channelQuestionOutcome, type ActiveChannelTurn, type ChannelHITLRequest, type ChannelQuestionButton, type BroadcastFn, type ChannelMedia, type ChannelSessionState, type ConversationSendFn } from '../channel-session.js'
 import { receiveChannelMessage, type ChannelTransport } from '../channel-turn.js'
 import { getCynoProfile } from '../../cyno/cyno-profile.js'
 import { findDeliveryConversation, recordChannelDeliveries } from '../channel-delivery.js'
@@ -63,7 +63,9 @@ export interface PendingHITL {
     chatId: number
     userId: number
     messageId: number
-    resolve: (result: { approved: boolean; reason?: string }) => void
+    /** Set when the assistant asks a question instead of an approval. */
+    questionButtons?: ChannelQuestionButton[]
+    resolve: ChannelHITLRequest['resolve']
 }
 
 /** Telegram state; targets are numeric private-chat ids. */
@@ -255,13 +257,15 @@ export function subscribeToHITL(ctx: TelegramCtx): () => void {
         const userId = ctx.conversationToUser.get(request.conversationId)
         if (userId === undefined || !isTelegramUserAllowed(ctx.allowedUserIds, userId)) return
 
+        const questionButtons = channelQuestionButtons(request)
         const messageId = await sendMessageReturningId(
             ctx,
             chatId,
-            `🔐 **Approve to continue?**\n\n${actions}`,
+            questionButtons ? `❓ ${actions}\n\n${channelQuestionHint(questionButtons)}` : `🔐 **Approve to continue?**\n\n${actions}`,
             {
                 reply_markup: {
-                    inline_keyboard: [[
+                    // Answers can be long, so each gets its own row.
+                    inline_keyboard: questionButtons ? questionButtons.map(({ id, label }) => [{ text: label, callback_data: id }]) : [[
                         { text: '✅ Approve', callback_data: `hitl:${request.taskId}:approve` },
                         { text: '✖️ Decline', callback_data: `hitl:${request.taskId}:deny` }
                     ]]
@@ -275,6 +279,7 @@ export function subscribeToHITL(ctx: TelegramCtx): () => void {
                 chatId,
                 userId,
                 messageId,
+                questionButtons,
                 resolve: request.resolve,
             })
         }
@@ -282,6 +287,12 @@ export function subscribeToHITL(ctx: TelegramCtx): () => void {
         const pending = ctx.pendingHITL.get(taskId)
         if (!pending) return
         ctx.pendingHITL.delete(taskId)
+        if (pending.questionButtons) {
+            // The question stays readable above the user's reply.
+            await editMessage(ctx, pending.chatId, pending.messageId,
+                [pending.actions, cancelled ? '' : '✓ Answered elsewhere.'].filter(Boolean).join('\n\n'), { reply_markup: { inline_keyboard: [] } })
+            return
+        }
         await retireApprovalPrompt(ctx, pending, cancelled ? '⏹ Approval no longer needed.' : '✓ Approval answered elsewhere.')
     })
 }
@@ -325,8 +336,15 @@ export async function handleCallbackQuery(ctx: TelegramCtx, query: NonNullable<T
     }
 
     ctx.pendingHITL.delete(action.taskId)
-    resolveChannelHITL(ctx.broadcast, pending, action.taskId, action.approved, 'Telegram')
+    resolveChannelHITL(ctx.broadcast, pending, action.taskId, action.approved, 'Telegram', undefined, action.option)
 
+    if (pending.questionButtons) {
+        // The question stays with its answer, since the status card does not show either.
+        await answerCallbackQuery(ctx, query.id)
+        await editMessage(ctx, pending.chatId, pending.messageId,
+            `${pending.actions}\n\n${channelQuestionOutcome(pending.questionButtons, query.data!)}`, { reply_markup: { inline_keyboard: [] } })
+        return
+    }
     await answerCallbackQuery(ctx, query.id, action.approved ? '✅ Approved — continuing' : 'Declined — continuing without it')
     await retireApprovalPrompt(ctx, pending, action.approved ? '✅ **Approved**' : '✖️ **Declined**')
 }

@@ -19,7 +19,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { closeDb, getDb, getDbPath } from './db/database.js'
 import { migrateLegacyMediaDir } from './core/media/media-root.js'
 import { DatabaseVersionError } from './db/migrations.js'
-import type { McpElicitation } from '@shared/types'
+import type { McpElicitation, UserQuestion } from '@shared/types'
 import { type ApprovalResult, type ShellApprovalDetails, getHITLGate } from './core/agent/hitl-gate.js'
 import { setPermissionMode } from './core/chat/permission-mode.js'
 import { getRAGStore } from './core/memory/rag.js'
@@ -524,12 +524,13 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
         shell?: ShellApprovalDetails
         reviewReason?: string
         elicitation?: McpElicitation
+        questions?: UserQuestion[]
       }>
       resolve: (result: ApprovalResult) => void
     }
 
     pendingHITLResolvers.set(data.taskId, data.resolve)
-    if (data.conversationId && data.toolCalls.some((toolCall) => toolCall.fileAccess || toolCall.elicitation)) {
+    if (data.conversationId && data.toolCalls.some((toolCall) => toolCall.fileAccess || toolCall.elicitation || toolCall.questions)) {
       getHITLGate().trackExternalRequest(data.taskId, data.conversationId)
     }
 
@@ -547,6 +548,7 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
         shell: tc.shell,
         reviewReason: tc.reviewReason,
         elicitation: tc.elicitation,
+        questions: tc.questions,
       }))),
       Date.now()
     )
@@ -562,6 +564,7 @@ async function startServer(options: StartServerOptions): Promise<RunningServer> 
         shell: toolCall.shell,
         reviewReason: toolCall.reviewReason,
         elicitation: toolCall.elicitation,
+        questions: toolCall.questions,
       }))
     })
   }

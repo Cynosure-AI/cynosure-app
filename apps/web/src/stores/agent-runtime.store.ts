@@ -1,7 +1,7 @@
 import { defineStore, acceptHMRUpdate } from 'pinia'
 import { computed, reactive, ref, type Ref } from 'vue'
 import { api } from '../api/client'
-import type { ChatEvent, McpElicitation } from '@shared/types'
+import type { ChatEvent, McpElicitation, UserQuestion } from '@shared/types'
 import type { ChatExecutionState, PlanningState } from '../api/types'
 import { isAutoManagedBuiltInToolName, isBuiltInNamespaceId } from '../utils/internal-tools'
 
@@ -44,6 +44,8 @@ export interface ToolCallDisplay {
   reviewReason?: string
   /** A question from an MCP server instead of a tool approval. */
   elicitation?: McpElicitation
+  /** Questions the assistant asks instead of a tool approval. */
+  questions?: UserQuestion[]
 }
 
 export interface ShellApprovalDisplay {

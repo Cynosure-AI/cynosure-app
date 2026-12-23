@@ -33,6 +33,10 @@ All notable changes to Cynosure are documented in this file.
   **Discover** and use them.
 - **MCP public ID file:** services that support it can recognize Cynosure by a
   published file instead of registering each installation.
+- **Questions from the assistant:** before or during its work, the assistant can
+  ask up to four questions with suggested answers (new built-in tool `ask_user`).
+  Pick an option, type your own answer, reply with a message, or skip. Works in
+  chats, Telegram, Discord and Slack; scheduled runs and sub-agents never ask.
 - **MCP questions:** a server can ask for input while a tool runs, as a form or
   a link in the chat.
 - **MCP resources and prompts:** resources are readable through `list_resources`

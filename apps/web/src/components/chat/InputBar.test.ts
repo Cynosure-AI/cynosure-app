@@ -33,6 +33,10 @@ const projects = [{ id: 'project-1', name: 'Garden Planner', rootPath: '/srv/gar
 vi.mock('../../stores/chat.store', () => ({
   useChatStore: () => chatStore,
 }))
+const agentStore = reactive({ pendingHITL: null as { toolCalls: { name: string; questions?: unknown[] }[] } | null })
+vi.mock('../../stores/agent-runtime.store', () => ({
+  useAgentStore: () => agentStore,
+}))
 vi.mock('../../stores/projects.store', () => ({
   useProjectsStore: () => ({
     get: (id: string | null) => projects.find(project => project.id === id),
@@ -264,6 +268,23 @@ describe('InputBar drafts', () => {
 
     expect(chatStore.queueMessage).toHaveBeenCalledWith('Do this next', 'next', undefined, undefined, undefined, undefined)
     expect(chatStore.sendMessage).not.toHaveBeenCalled()
+  })
+
+  test('a message answers an open question, but not an approval', async () => {
+    chatStore.isConversationLocked = true
+    agentStore.pendingHITL = { toolCalls: [{ name: 'shell_execute' }] }
+    const wrapper = mountInputBar()
+    const textarea = wrapper.get('textarea')
+    expect(textarea.attributes('placeholder')).toBe('Queue a message…')
+
+    agentStore.pendingHITL = { toolCalls: [{ name: 'ask_user', questions: [{ question: 'Which?' }] }] }
+    await textarea.setValue('The second one')
+    expect(textarea.attributes('placeholder')).toBe('Reply to the question…')
+    await textarea.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    agentStore.pendingHITL = null
+
+    expect(chatStore.queueMessage).toHaveBeenCalledWith('The second one', 'steer', undefined, undefined, undefined, undefined)
   })
 
   test('uses the secondary composer action for steering', async () => {

@@ -141,6 +141,28 @@ describe('Telegram approval flow', () => {
         unsubscribe()
     })
 
+    test('answers a question with the tapped option and keeps both readable', async () => {
+        const { ctx, unsubscribe } = setup()
+        const resolve = vi.fn()
+        getEventBus().emit('hitl:request', { conversationId: 'conversation', taskId: 'question', resolve, toolCalls: [{ id: 'call',
+            function: { name: 'ask_user', arguments: '{}' }, questions: [{ question: 'Which database?', options: [{ label: 'Postgres' }, { label: 'SQLite' }] }] }] })
+        await vi.waitFor(() => expect(ctx.pendingHITL.size).toBe(2))
+        expect(mocks.sendMessageReturningId.mock.calls[1][3].reply_markup.inline_keyboard).toEqual([
+            [{ text: 'Postgres', callback_data: 'hitl:question:option-0' }],
+            [{ text: 'SQLite', callback_data: 'hitl:question:option-1' }],
+            [{ text: 'Skip', callback_data: 'hitl:question:deny' }],
+        ])
+
+        await handleCallbackQuery(ctx, { id: 'click', from: { id: 42, first_name: 'User' },
+            message: { message_id: 100, chat: { id: 42, type: 'private' } }, data: 'hitl:question:option-1' })
+
+        expect(resolve).toHaveBeenCalledWith({ approved: true, reason: undefined, content: { option: 1 } })
+        expect(mocks.deleteMessage).not.toHaveBeenCalled()
+        expect(mocks.editMessage).toHaveBeenCalledOnce()
+        expect(mocks.editMessage.mock.calls[0][3]).toMatch(/Which database\?[\s\S]*✓ SQLite$/)
+        unsubscribe()
+    })
+
     test('removes the prompt when answered in Cynosure without resolving twice', async () => {
         const { ctx, resolve, unsubscribe } = setup()
         await vi.waitFor(() => expect(ctx.pendingHITL.size).toBe(1))

@@ -23,13 +23,14 @@ export function useHITLNotifications(): void {
 
       const conversation = chatStore.conversations.find((chat) => chat.id === request.conversationId)
       const id = `hitl:${request.taskId}`
+      const asks = request.toolCalls.some((call) => call.questions || call.elicitation)
       toastIds.add(id)
       notifications.showToast({
         id,
         conversationId: request.conversationId,
         agentId: conversation?.agentId ?? '',
-        title: 'Approval needed',
-        body: `${conversation?.title || 'A conversation'} is waiting for your approval.`,
+        title: asks ? 'Question for you' : 'Approval needed',
+        body: `${conversation?.title || 'A conversation'} is waiting for your ${asks ? 'answer' : 'approval'}.`,
         priority: 'action',
       }, 10000)
     }

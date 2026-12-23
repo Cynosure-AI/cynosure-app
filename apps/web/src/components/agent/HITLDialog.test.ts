@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { McpElicitation } from '@shared/types'
+import type { McpElicitation, UserQuestion } from '@shared/types'
 import HITLDialog from './HITLDialog.vue'
 import MenuItem from '../shared/MenuItem.vue'
 import { useAgentStore } from '../../stores/agent-runtime.store'
@@ -117,6 +117,59 @@ describe('HITLDialog', () => {
     await wrapper.get('form').trigger('submit')
     expect(respond).toHaveBeenCalledWith(true, undefined, 'once', undefined, undefined)
     await button('Decline').trigger('click')
+    expect(respond).toHaveBeenLastCalledWith(false)
+  })
+
+  function askUser(questions: UserQuestion[]) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const agent = useAgentStore()
+    const respond = vi.spyOn(agent, 'respondHITL').mockResolvedValue()
+    agent.handleHITLRequest({ taskId: 'ask', toolCalls: [{ name: 'ask_user', arguments: '{}', questions }] })
+    const wrapper = mount(HITLDialog, { global: { plugins: [pinia], stubs: { Icon: true } } })
+    const button = (label: string) => wrapper.findAll('button').find(item => item.text() === label)!
+    return { wrapper, respond, button }
+  }
+
+  test('asks the assistant\'s questions with options and sends all answers', async () => {
+    const { wrapper, respond, button } = askUser([
+      { question: 'Which database?', options: [{ label: 'Postgres', description: 'Scales well' }, { label: 'SQLite' }] },
+      { question: 'Which extras?', options: [{ label: 'Tests' }, { label: 'Docs' }, { label: 'CI' }], multiSelect: true },
+      { question: 'What name?' },
+    ])
+    expect(wrapper.text()).toContain('Question for you')
+    expect(wrapper.text()).toContain('Scales well')
+    expect(wrapper.text()).not.toContain('Deny')
+    expect(button('Send answer').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
+    expect(respond).not.toHaveBeenCalled()
+
+    const radios = wrapper.findAll('input[type="radio"]')
+    await radios[0].setValue(true)
+    await radios[1].setValue(true)
+    const boxes = wrapper.findAll('input[type="checkbox"]')
+    await boxes[0].setValue(true)
+    await boxes[1].setValue(true)
+    await boxes[0].setValue(false)
+    await wrapper.get('[aria-label="Another answer to: Which extras?"]').setValue(' Docker ')
+    await wrapper.get('form').trigger('submit')
+    expect(respond).toHaveBeenCalledWith(true, undefined, 'once', undefined, { answers: [['SQLite'], ['Docs', 'Docker'], []] })
+  })
+
+  test('lets a typed answer replace the chosen option, and a chosen option the typed answer', async () => {
+    const { wrapper, respond, button } = askUser([{ question: 'Which?', options: [{ label: 'A' }, { label: 'B' }] }])
+    const [a] = wrapper.findAll<HTMLInputElement>('input[type="radio"]')
+    const own = wrapper.get<HTMLInputElement>('input[type="text"]')
+    await a.setValue(true)
+    await own.setValue('C')
+    expect(a.element.checked).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    expect(respond).toHaveBeenLastCalledWith(true, undefined, 'once', undefined, { answers: [['C']] })
+    await a.setValue(true)
+    expect(own.element.value).toBe('')
+    await wrapper.get('form').trigger('submit')
+    expect(respond).toHaveBeenLastCalledWith(true, undefined, 'once', undefined, { answers: [['A']] })
+    await button('Skip').trigger('click')
     expect(respond).toHaveBeenLastCalledWith(false)
   })
 

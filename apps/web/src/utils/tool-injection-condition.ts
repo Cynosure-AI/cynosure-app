@@ -10,6 +10,7 @@ export function toolInjectionCondition(toolName: string, namespaceId: string): s
     if (toolName.startsWith('session_content_')) return 'Large tool output or files'
     if (toolName === 'expand_available_toolset') return 'Auto-tool routing enabled'
     if (toolName === 'spawn_subagent' || toolName === 'continue_subagent') return 'Sub-agent assigned'
+    if (toolName === 'ask_user') return 'Tool-capable chat, not scheduled'
     if (toolName === 'manage_mcp') return 'Selected explicitly'
     return ''
 }

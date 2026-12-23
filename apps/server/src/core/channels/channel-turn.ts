@@ -273,7 +273,7 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
     // One message that shows elapsed time and the agent's recent steps. It is
     // created only once work takes a while and removed when the answer arrives.
     const steps: ChannelProgressStep[] = []
-    const approvals = new Map<string, { resolve?: ChannelHITLRequest['resolve']; callIds: string[] }>()
+    const approvals = new Map<string, { resolve?: ChannelHITLRequest['resolve']; callIds: string[]; question: boolean }>()
     let note: string | undefined
     let card: H | null = null
     let cardWanted = false
@@ -286,7 +286,8 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
             renderQueued = false
             // A new card would land below the approval prompt; post it once that is answered.
             if (progressClosed || (card === null && approvals.size)) return
-            const text = renderChannelProgress({ elapsedMs: Date.now() - startedAt, awaitingApproval: approvals.size > 0, steps, note })
+            const text = renderChannelProgress({ elapsedMs: Date.now() - startedAt, awaitingApproval: approvals.size > 0,
+                awaitingAnswer: [...approvals.values()].every(approval => approval.question), steps, note })
             if (card === null) card = await transport.reply(text)
             else await transport.edit(card, text)
         })
@@ -326,7 +327,8 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
     unsubs.push(eventBus.on('hitl:request', (...args: unknown[]) => {
         const data = args[0] as Partial<ChannelHITLRequest> & { taskId: string }
         if (data.conversationId !== conversationId) return
-        approvals.set(data.taskId, { resolve: data.resolve, callIds: (data.toolCalls ?? []).map(call => call.id) })
+        approvals.set(data.taskId, { resolve: data.resolve, callIds: (data.toolCalls ?? []).map(call => call.id),
+            question: Boolean(data.toolCalls?.some(call => call.questions)) })
         showProgress()
     }))
     const approvalFinished = (...args: unknown[]) => {
@@ -368,7 +370,7 @@ async function runChannelTurn<K extends ChannelTargetId, H>(
                 content: text || mediaPlaceholder(steerMedia), delivery: 'steer', run: {},
                 imageDataUrls: steerMedia.imageDataUrls, audioDataUrls: steerMedia.audioDataUrls,
             })
-            // An open approval would hold the follow-up back until answered.
+            // An open approval would hold the follow-up back until answered. Questions take the follow-up as their answer.
             for (const [taskId, approval] of approvals) {
                 if (approval.resolve) resolveChannelHITL(state.broadcast, { conversationId, resolve: approval.resolve }, taskId, false, transport.logTag, STEERING_DECLINE_REASON)
             }

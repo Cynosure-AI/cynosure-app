@@ -20,6 +20,7 @@ export type AutoMemoryToolName = (typeof AUTO_MEMORY_TOOL_NAMES)[number]
 
 const INTERNAL_TOOL_NAMES = new Set([
   'expand_available_toolset',
+  'ask_user',
   'spawn_subagent',
   'continue_subagent',
 ])
@@ -34,6 +35,7 @@ const AUTO_MANAGED_BUILT_IN_TOOL_PREFIXES = [
 const AUTO_MANAGED_BUILT_IN_TOOL_NAMES = new Set<string>([
   ...AUTO_MEMORY_TOOL_NAMES,
   'expand_available_toolset',
+  'ask_user',
   'spawn_subagent',
   'continue_subagent',
 ])

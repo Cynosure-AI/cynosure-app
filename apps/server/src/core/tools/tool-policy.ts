@@ -6,6 +6,7 @@ import { isConversationHistoryToolName } from './builtin/conversation-history-to
 import type { ToolBehaviorAnnotations } from '../gateway/providers/base.provider.js'
 import { isProjectToolName } from '../projects/project-tools.js'
 import { isArtifactToolName } from '../artifacts/artifact-tools.js'
+import { ASK_USER_TOOL_NAME } from './builtin/ask-user-name.js'
 import { MANAGE_MCP_TOOL_NAME } from './builtin/manage-mcp-name.js'
 
 const SHELL_NAMESPACE = 'builtin:shell'
@@ -23,6 +24,7 @@ export function isSubAgentDelegationTool(toolName: string): boolean {
 export function isInternalTool(toolName: string): boolean {
   return (
     toolName === TOOL_SEARCH_TOOL_NAME ||
+    toolName === ASK_USER_TOOL_NAME ||
     isSubAgentDelegationTool(toolName) ||
     isPlanningToolName(toolName) ||
     isMemoryReadToolName(toolName) ||
@@ -48,7 +50,7 @@ export function isAnnotationAutoApprovedTool(annotations?: ToolBehaviorAnnotatio
 
 /**
  * Tools a Read Only chat may use: tools that declare themselves read-only,
- * internal tools, which only touch the run's own state (plans, tool discovery,
+ * internal tools, which only touch the run's own state (plans, questions to the user, tool discovery,
  * memory, session content and past conversation reads, delegation to sub-agents that inherit the mode),
  * project tools for keeping the brief and task board current, and artifact
  * tools, which only add versions to Cynosure artifacts.
