@@ -497,12 +497,12 @@ An agent's **Run all tools without asking** skips approvals and the automatic re
 
 ### 9.3 Questions from the assistant
 
-When a request leaves something open that only you can decide, the assistant can ask with `ask_user` before it starts or while it works. The run pauses and shows up to four questions, most with suggested answers. You can:
+When a request leaves something open that only you can decide, the assistant can ask with `ask_user` before it starts or while it works. The run pauses and shows up to four questions, most with suggested answers. Several questions appear one at a time: choosing an answer moves to the next, unless several can be chosen. Move between them with the tabs or arrows, and send all answers after the last one. A check marks the ones you answered. You can:
 
 - choose an option, or several where the question allows it
 - type an answer of your own
 - reply with a normal message, which closes the card and is taken as the answer
-- choose **Skip**, and the assistant continues with its own judgement and says what it assumed
+- choose **Skip** (**Skip all** for several questions), and the assistant continues with its own judgement and says what it assumed
 
 In Telegram, Discord and Slack, a single question with one answer has a button per option. Answer any other question with a message.
 

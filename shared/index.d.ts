@@ -523,6 +523,8 @@ export type ProjectTimelineEntry =
 /** A question an MCP server asks the user while one of its tools runs. */
 export interface UserQuestion {
   question: string
+  /** The topic in a word or two, for the question's tab. */
+  header?: string
   /** Suggested answers; the user can always type another one. */
   options?: { label: string; description?: string }[]
   multiSelect?: boolean

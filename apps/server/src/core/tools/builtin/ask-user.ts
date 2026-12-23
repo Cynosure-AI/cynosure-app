@@ -110,6 +110,7 @@ export function makeAskUserTool(conversationId: string): ToolDefinition {
             additionalProperties: false,
             properties: {
               question: { type: 'string', minLength: 1, description: 'One specific question that can be understood on its own.' },
+              header: { type: 'string', description: 'The topic in one or two words, such as "Style". Names the question\'s tab when you ask several.' },
               options: {
                 type: 'array',
                 minItems: 2,

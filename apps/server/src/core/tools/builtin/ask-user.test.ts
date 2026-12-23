@@ -15,7 +15,7 @@ vi.mock('../../../db/database.js', () => ({ getDb: () => ({ prepare: () => ({ ge
 interface Request { taskId: string; conversationId: string; toolCalls: { questions: UserQuestion[] }[]; resolve: (answer: ApprovalResult) => void }
 
 const questions: UserQuestion[] = [
-    { question: 'Which database?', options: [{ label: 'Postgres' }, { label: 'SQLite' }] },
+    { question: 'Which database?', header: 'Database', options: [{ label: 'Postgres' }, { label: 'SQLite' }] },
     { question: 'What name?' },
 ]
 
