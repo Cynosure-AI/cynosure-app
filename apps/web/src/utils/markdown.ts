@@ -80,6 +80,11 @@ marked.use(
     })
 )
 
+/** Source as highlighted HTML, escaped, with its characters unchanged; for text that must line up with the original. */
+export function highlightSource(code: string, language: string): string {
+    return hljs.highlight(code, { language: hljs.getLanguage(language) ? language : 'plaintext' }).value
+}
+
 const mermaidToggleBtn = `<button class="mermaid-toggle-btn" title="Show code"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></button>`
 
 marked.use({

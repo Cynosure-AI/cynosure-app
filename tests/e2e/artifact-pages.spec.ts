@@ -92,3 +92,42 @@ test('an open window runs a new version out of sight and reports its errors', as
   expect(flow[0].message).toContain('Parse error')
   await expect(page.locator('.artifact-checker')).toHaveCount(0)
 })
+
+test('source edited in the Code tab becomes a new version', async ({ page }) => {
+  const lines = Array.from({ length: 80 }, (_, index) => `<p>Line ${index}${index === 40 ? ' long'.repeat(80) : ''}</p>`)
+  addArtifact('by-hand', 'html', lines.join('\n'))
+  await openOffline(page, '/artifacts/by-hand')
+  await page.getByRole('tab', { name: 'Code' }).click()
+  const source = page.getByRole('textbox', { name: 'Artifact source' })
+
+  // The typed text lies exactly over the highlighted text, and only their container scrolls.
+  const layers = await source.evaluate((area: HTMLTextAreaElement) => {
+    const text = area.previousElementSibling as HTMLElement
+    const [a, b] = [area, text].map((element) => element.getBoundingClientRect())
+    const [c, d] = [area, text].map((element) => getComputedStyle(element))
+    return {
+      sameBox: a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height,
+      sameText: c.font === d.font && c.lineHeight === d.lineHeight && c.padding === d.padding,
+      overflow: [area.scrollWidth - area.clientWidth, area.scrollHeight - area.clientHeight],
+    }
+  })
+  expect(layers).toEqual({ sameBox: true, sameText: true, overflow: [0, 0] })
+
+  await source.focus()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('\n<h1>By hand</h1>')
+  // The caret stays in view.
+  expect(await source.evaluate((area) => {
+    const view = area.closest('.code-editor')!
+    return view.scrollHeight - view.clientHeight - view.scrollTop
+  })).toBeLessThan(30)
+  await page.keyboard.press('Tab')
+  await expect(source).toHaveValue(/<\/h1> {2}$/)
+  await page.keyboard.press('Control+z')
+  await expect(source).not.toHaveValue(/ {2}$/)
+
+  await page.keyboard.press('Control+s')
+  await expect(page.getByRole('combobox', { name: 'Version' })).toHaveText(/v2/)
+  await page.getByRole('tab', { name: 'Preview' }).click()
+  await expect(page.frameLocator('iframe[title="Artifact preview"]').getByRole('heading', { name: 'By hand' })).toBeVisible()
+})

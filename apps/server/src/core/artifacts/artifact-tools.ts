@@ -25,7 +25,7 @@ export const ARTIFACTS_PROMPT = [
     'You can build artifacts: standalone pages shown in a panel beside the chat, which the user can open again, download and share. Use artifact_create for substantial, self-contained output the user will use or keep: interactive tools (calculators, converters, games, small apps), data visualizations and dashboards, diagrams, and reports or documents longer than a few paragraphs. Answer in chat instead for short answers, explanations and code the user will paste into their own project.',
     'Types: "react" (one component file, default export, Tailwind classes available; preferred for interactive tools), "html" (a complete document with inline CSS/JS), "svg", "mermaid" (diagram source) and "markdown" (reports and documents).',
     `React artifacts may import only: ${REACT_IMPORTABLE_PACKAGES.join(', ')} (subpaths such as lodash/debounce work). Scripts and styles may load only from ${ARTIFACT_CDN_ORIGINS.join(', ')}, and images from any https URL; every other request (fetch, APIs, other hosts) is blocked, so embed the data you need. The page runs in a sandbox without access to Cynosure or the user's files. localStorage is saved per artifact and shared by all its versions (up to about 1 MB), so use it to keep what the user enters, and keep reading data that earlier versions stored; sessionStorage is cleared on reload.`,
-    'To change an artifact, prefer artifact_update with small exact edits; use artifact_rewrite for large changes. Each change makes a new version the user can switch between. Use artifact_read when you need the current source. After creating or changing one, say briefly what it does rather than repeating its content. If the result reports errors from opening the page, fix them before you answer.',
+    'To change an artifact, prefer artifact_update with small exact edits; use artifact_rewrite for large changes. Each change makes a new version the user can switch between. Use artifact_read when you need the current source; the user can edit it by hand, so read it before rewriting an artifact you made earlier. After creating or changing one, say briefly what it does rather than repeating its content. If the result reports errors from opening the page, fix them before you answer.',
 ].join('\n')
 
 export interface ArtifactToolContext {
@@ -46,7 +46,8 @@ function success(output: string, version: ArtifactVersionContent): ToolResult {
     return { success: true, output, structuredContent: { artifact: ref(version) } }
 }
 
-function checkContent(type: ArtifactType, content: unknown): string | null {
+/** Why this content cannot be saved, or null when it can. */
+export function checkContent(type: ArtifactType, content: unknown): string | null {
     if (typeof content !== 'string' || !content.trim()) return 'content is required.'
     if (Buffer.byteLength(content, 'utf8') > MAX_ARTIFACT_BYTES) return `content is over ${MAX_ARTIFACT_BYTES / 1024} KB; keep artifacts smaller.`
     try {

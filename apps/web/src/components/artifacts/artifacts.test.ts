@@ -7,6 +7,7 @@ import type { ArtifactCheckRequest, ArtifactDetail, ArtifactVersionContent } fro
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   getVersion: vi.fn(),
+  addVersion: vi.fn(),
   saveData: vi.fn(),
   clearData: vi.fn(),
   reportCheck: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock('../../api/client', async (importOriginal) => {
         ...actual.api.artifacts,
         get: mocks.get,
         getVersion: mocks.getVersion,
+        addVersion: mocks.addVersion,
         saveData: mocks.saveData,
         clearData: mocks.clearData,
         reportCheck: mocks.reportCheck,
@@ -64,6 +66,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   mocks.get.mockReset().mockResolvedValue(detail)
   mocks.getVersion.mockReset().mockImplementation(async (_id: string, n: number) => version(n))
+  mocks.addVersion.mockReset()
   mocks.saveData.mockReset().mockResolvedValue(undefined)
   mocks.clearData.mockReset().mockResolvedValue(undefined)
   mocks.reportCheck.mockReset().mockResolvedValue(undefined)
@@ -174,6 +177,80 @@ describe('artifact viewer', () => {
     const text = wrapper.emitted('fix')?.[0]?.[0] as string
     expect(text).toContain('"Tip calculator" (id a1, version 2)')
     expect(text).toContain('x is not defined')
+  })
+})
+
+describe('editing the source', () => {
+  async function openCode(shown: number | null = null) {
+    const wrapper = mount(ArtifactViewer, {
+      props: { artifactId: 'a1', version: shown, 'onUpdate:version': (next: number | null) => wrapper.setProps({ version: next }) },
+      global: { stubs: { Icon: true, ArtifactFrame: true } },
+    })
+    useArtifactsStore().tab = 'code'
+    await flushPromises()
+    return wrapper
+  }
+  const sourceOf = (wrapper: Awaited<ReturnType<typeof openCode>>) => (wrapper.get('textarea').element as HTMLTextAreaElement).value
+
+  test('saves edits as a new version and shows it', async () => {
+    const wrapper = await openCode(1)
+    expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
+    await wrapper.get('textarea').setValue('<p>mine</p>')
+    expect(wrapper.get('pre').text()).toBe('<p>mine</p>')
+
+    const saved = { ...version(3), content: '<p>mine</p>' }
+    mocks.addVersion.mockResolvedValue(saved)
+    mocks.get.mockResolvedValue({ ...detail, currentVersion: 3, versions: [...detail.versions, { version: 3, title: detail.title, createdAt: 3, messageId: null }] })
+    await wrapper.get('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(mocks.addVersion).toHaveBeenCalledExactlyOnceWith('a1', '<p>mine</p>')
+    expect(wrapper.props('version')).toBeNull()
+    expect(sourceOf(wrapper)).toBe('<p>mine</p>')
+    expect(wrapper.text()).toContain('v3')
+    expect(wrapper.text()).not.toContain('Earlier version')
+    expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
+  })
+
+  test('keeps the edits and says why when they cannot be saved', async () => {
+    const wrapper = await openCode()
+    await wrapper.get('textarea').setValue('<p>broken')
+    mocks.addVersion.mockRejectedValue(new Error('Unexpected token (3:1)'))
+    await wrapper.get('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('Unexpected token (3:1)')
+    expect(sourceOf(wrapper)).toBe('<p>broken')
+  })
+
+  test('typing the saved source again leaves nothing to save', async () => {
+    const wrapper = await openCode()
+    await wrapper.get('textarea').setValue('<p>x</p>')
+    await wrapper.get('textarea').setValue('<p>v2</p>')
+    expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
+  })
+
+  test('edits survive closing the panel and a new version from the assistant', async () => {
+    const first = await openCode()
+    await first.get('textarea').setValue('<p>mine</p>')
+    first.unmount()
+
+    const wrapper = await openCode()
+    expect(sourceOf(wrapper)).toBe('<p>mine</p>')
+    mocks.get.mockResolvedValue({ ...detail, currentVersion: 3, versions: [...detail.versions, { version: 3, title: detail.title, createdAt: 3, messageId: null }] })
+    useArtifactsStore().noteToolResult({ id: 'a1', version: 3, title: detail.title, type: 'html' }, false)
+    await flushPromises()
+    expect(sourceOf(wrapper)).toBe('<p>v3</p>')
+    await wrapper.findAll('button').find((button) => button.text() === 'Unsaved edits in v2')!.trigger('click')
+    await flushPromises()
+    expect(sourceOf(wrapper)).toBe('<p>mine</p>')
+  })
+
+  test('Tab indents the selected lines', async () => {
+    const wrapper = await openCode()
+    await wrapper.get('textarea').setValue('a\nb\n\nc')
+    const area = wrapper.get('textarea').element as HTMLTextAreaElement
+    area.setSelectionRange(2, 6)
+    await wrapper.get('textarea').trigger('keydown', { key: 'Tab' })
+    expect(area.value).toBe('a\n  b\n\n  c')
   })
 })
 

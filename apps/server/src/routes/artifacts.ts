@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify'
 import { reportArtifactCheck } from '../core/artifacts/artifact-check.js'
 import { getArtifactRuntime } from '../core/artifacts/artifact-runtime.js'
 import {
+    addArtifactVersion,
     clearArtifactData,
     deleteArtifact,
     getArtifact,
@@ -22,6 +23,7 @@ import {
     renderArtifactDocument,
     renderArtifactError,
 } from '../core/artifacts/artifact-render.js'
+import { checkContent } from '../core/artifacts/artifact-tools.js'
 
 function parseVersion(value: string): number | null {
     const version = Number(value)
@@ -117,6 +119,17 @@ export async function registerArtifactRoutes(app: FastifyInstance): Promise<void
     app.delete<{ Params: { id: string } }>('/:id/data', async (req, reply) => {
         clearArtifactData(req.params.id)
         return reply.status(204).send()
+    })
+
+    // The user edited the source by hand.
+    app.post<{ Params: { id: string }; Body: { content?: unknown } }>('/:id/versions', async (req, reply) => {
+        const current = getArtifactVersion(req.params.id)
+        if (!current) return reply.status(404).send({ error: 'Artifact not found' })
+        const content = req.body?.content
+        const problem = checkContent(current.type, content)
+        if (problem) return reply.status(400).send({ error: problem })
+        const saved = addArtifactVersion(req.params.id, { content: content as string })
+        return saved ? reply.status(201).send(saved) : reply.status(404).send({ error: 'Artifact not found' })
     })
 
     app.get<{ Params: { id: string; version: string } }>('/:id/versions/:version', async (req, reply) => {

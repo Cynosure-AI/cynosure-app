@@ -382,6 +382,25 @@ describe('artifact routes', () => {
         await server.close()
     })
 
+    test('save source edited by hand as a new version, unless it cannot work', async () => {
+        const { artifactId } = createArtifact({ title: 'Counter', type: 'react', content: COUNTER })
+        const server = await app()
+        const save = (id: string, content: unknown) => server.inject({ method: 'POST', url: `/api/artifacts/${id}/versions`, payload: { content } })
+        const edited = COUNTER.replace('Clicked', 'Pressed')
+        const saved = await save(artifactId, edited)
+        expect(saved.statusCode).toBe(201)
+        expect(saved.json()).toMatchObject({ artifactId, version: 2, title: 'Counter', content: edited })
+        expect(getArtifactVersion(artifactId, 1)?.content).toBe(COUNTER)
+
+        expect((await save(artifactId, 'export default function (')).statusCode).toBe(400)
+        expect((await save(artifactId, "import pad from 'left-pad'\nexport default () => pad('a', 2)")).json().error).toContain('left-pad')
+        expect((await save(artifactId, ' ')).statusCode).toBe(400)
+        expect((await save(artifactId, 5)).statusCode).toBe(400)
+        expect((await save('gone', edited)).statusCode).toBe(404)
+        expect(getArtifact(artifactId)?.currentVersion).toBe(2)
+        await server.close()
+    })
+
     test('list, rename and delete', async () => {
         const created = createArtifact({ title: 'Report', type: 'markdown', content: '# Report' })
         const server = await app()

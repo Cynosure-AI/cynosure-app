@@ -1,6 +1,6 @@
 import { defineStore, acceptHMRUpdate } from 'pinia'
 import { ref } from 'vue'
-import { useLocalStorage } from '@vueuse/core'
+import { useEventListener, useLocalStorage } from '@vueuse/core'
 import { api } from '../api/client'
 import type { ArtifactDetail, ArtifactToolResultRef, ArtifactVersionContent } from '@shared/types'
 import { SK_ARTIFACT_PANEL_WIDTH } from '@/utils/storage-keys'
@@ -16,6 +16,8 @@ export const useArtifactsStore = defineStore('artifacts', () => {
   const panelWidth = useLocalStorage(SK_ARTIFACT_PANEL_WIDTH, 640)
   const details = ref<Record<string, ArtifactDetail>>({})
   const versions = ref<Record<string, ArtifactVersionContent>>({})
+  /** Source edited by hand and not saved yet, per version. Kept here so it survives closing the panel or opening another artifact. */
+  const drafts = ref<Record<string, string>>({})
   /** Bumped when artifacts change, so lists reload. */
   const revision = ref(0)
 
@@ -40,6 +42,45 @@ export const useArtifactsStore = defineStore('artifacts', () => {
   function cachedVersion(id: string, version: number): ArtifactVersionContent | undefined {
     return versions.value[versionKey(id, version)]
   }
+
+  function draft(id: string, version: number): string | undefined {
+    return drafts.value[versionKey(id, version)]
+  }
+
+  /** Keep edited source; null, or the saved source again, drops the draft. */
+  function setDraft(id: string, version: number, content: string | null): void {
+    const key = versionKey(id, version)
+    if (content !== null && content !== versions.value[key]?.content) drafts.value[key] = content
+    else delete drafts.value[key]
+  }
+
+  /** Versions of an artifact with unsaved edits, newest first. */
+  function draftVersions(id: string): number[] {
+    return (details.value[id]?.versions ?? []).map((entry) => entry.version)
+      .filter((version) => draft(id, version) !== undefined).reverse()
+  }
+
+  /** Save the edits made to a version as a new version, which becomes the latest. */
+  async function saveDraft(id: string, version: number): Promise<void> {
+    const content = draft(id, version)
+    if (content === undefined) return
+    const { artifactId, type, content: savedContent, ...info } = await api.artifacts.addVersion(id, content)
+    versions.value = { ...versions.value, [versionKey(id, info.version)]: { artifactId, type, content: savedContent, ...info } }
+    const detail = details.value[id]
+    if (detail) {
+      details.value = { ...details.value, [id]: {
+        ...detail, title: info.title, currentVersion: info.version, updatedAt: info.createdAt, versions: [...detail.versions, info],
+      } }
+    }
+    setDraft(id, version, null)
+    revision.value++
+  }
+
+  useEventListener(window, 'beforeunload', (event) => {
+    if (!Object.keys(drafts.value).length) return
+    event.preventDefault()
+    event.returnValue = ''
+  })
 
   /** Open an artifact; without a version, its latest. */
   function open(id: string, version?: number): void {
@@ -78,6 +119,7 @@ export const useArtifactsStore = defineStore('artifacts', () => {
   async function remove(id: string): Promise<void> {
     await api.artifacts.remove(id)
     if (openId.value === id) close()
+    for (const version of draftVersions(id)) setDraft(id, version, null)
     const { [id]: _removed, ...rest } = details.value
     void _removed
     details.value = rest
@@ -86,7 +128,7 @@ export const useArtifactsStore = defineStore('artifacts', () => {
 
   return {
     openId, openVersion, tab, panelWidth, details, revision,
-    loadDetail, loadVersion, cachedVersion, open, close, noteToolResult, rename, setHasSavedData, remove,
+    loadDetail, loadVersion, cachedVersion, draft, setDraft, draftVersions, saveDraft, open, close, noteToolResult, rename, setHasSavedData, remove,
   }
 })
 

@@ -13,6 +13,7 @@ All notable changes to Cynosure are documented in this file.
   `artifact_rewrite` and `artifact_read` (namespace `builtin:artifacts`,
   auto-approved). Includes a version switcher, code view, standalone HTML and
   source download, full screen, and **Fix with AI** for runtime errors.
+- **Edit artifact code by hand** in the Code tab and save it as a new version.
 - **Artifact errors reach the assistant:** each new version is opened once out of
   sight in the open chat window, and errors are part of the tool result, so they
   can be fixed in the same turn.

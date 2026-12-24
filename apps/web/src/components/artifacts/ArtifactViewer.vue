@@ -1,20 +1,20 @@
 <script setup lang="ts">
-/* eslint-disable vue/no-v-html -- renderMarkdown sanitizes the highlighted source. */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { ArtifactDetail, ArtifactVersionContent } from '@shared/types'
 import { api } from '../../api/client'
 import { askConfirm } from '../../composables/useConfirm'
 import { useArtifactsStore } from '../../stores/artifacts.store'
-import { handleMarkdownClick, renderMarkdown } from '../../utils/markdown'
 import SelectField from '../shared/SelectField.vue'
 import BaseButton from '../shared/BaseButton.vue'
 import IconButton from '../shared/IconButton.vue'
+import SaveBar from '../shared/SaveBar.vue'
 import type { SelectOption } from '../shared/select'
+import ArtifactCodeEditor from './ArtifactCodeEditor.vue'
 import ArtifactFrame from './ArtifactFrame.vue'
 import ArtifactNativeView from './ArtifactNativeView.vue'
 import { clearArtifactData, unsavedArtifacts } from './artifact-data'
-import { ARTIFACT_TYPE_META, codeFence, rendersInFrame } from './artifact-meta'
+import { ARTIFACT_TYPE_META, rendersInFrame } from './artifact-meta'
 
 const props = defineProps<{
   artifactId: string
@@ -61,9 +61,13 @@ const versionOptions = computed<SelectOption<number>[]>(() =>
 /** Markdown and Mermaid render without the frame. */
 const nativeType = computed(() => content.value?.type === 'mermaid' ? 'mermaid' : 'markdown')
 
-const highlighted = computed(() => content.value && meta.value
-  ? renderMarkdown(codeFence(content.value.content, meta.value.codeLanguage))
-  : '')
+/** Unsaved edits to the shown version. */
+const draft = computed(() => shownVersion.value ? store.draft(props.artifactId, shownVersion.value) : undefined)
+const source = computed(() => draft.value ?? content.value?.content ?? '')
+/** Another version with unsaved edits, for example because the assistant saved a new one meanwhile. */
+const otherDraft = computed(() => store.draftVersions(props.artifactId).find((version) => version !== shownVersion.value))
+const saving = ref(false)
+const saveError = ref('')
 
 const hasSavedData = computed(() => store.details[props.artifactId]?.hasSavedData ?? false)
 
@@ -111,6 +115,7 @@ watch(() => props.artifactId, async () => {
 // Two artifacts can have the same version selected, so the number alone does not tell.
 watch([() => props.artifactId, shownVersion], () => {
   runtimeError.value = null
+  saveError.value = ''
   void loadContent()
 }, { immediate: true })
 
@@ -119,6 +124,42 @@ watch(() => store.revision, () => { void loadDetail(true) })
 
 function selectVersion(version: number): void {
   emit('update:version', version === detail.value?.currentVersion ? null : version)
+}
+
+function editSource(text: string): void {
+  if (!content.value) return
+  saveError.value = ''
+  store.setDraft(props.artifactId, content.value.version, text)
+}
+
+function discardDraft(): void {
+  saveError.value = ''
+  if (shownVersion.value) store.setDraft(props.artifactId, shownVersion.value, null)
+}
+
+function showOtherDraft(version: number): void {
+  selectVersion(version)
+  store.tab = 'code'
+}
+
+async function saveDraft(): Promise<void> {
+  const id = props.artifactId
+  const version = shownVersion.value
+  if (!version || saving.value) return
+  // Another artifact or version may be opened while this one is saved.
+  const isCurrent = () => id === props.artifactId && version === shownVersion.value
+  saving.value = true
+  saveError.value = ''
+  try {
+    await store.saveDraft(id, version)
+    if (!isCurrent()) return
+    detail.value = store.details[id] ?? detail.value
+    emit('update:version', null)
+  } catch (error) {
+    if (isCurrent()) saveError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    saving.value = false
+  }
 }
 
 function reload(): void {
@@ -185,7 +226,7 @@ async function commitRename(): Promise<void> {
 async function copySource(): Promise<void> {
   if (!content.value) return
   try {
-    await navigator.clipboard.writeText(content.value.content)
+    await navigator.clipboard.writeText(store.tab === 'code' ? source.value : content.value.content)
     copied.value = true
     setTimeout(() => { copied.value = false }, 1500)
   } catch {
@@ -300,6 +341,15 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
         class="ml-2 truncate text-xs text-status-warning"
         role="status"
       >Latest changes not saved</span>
+      <button
+        v-if="otherDraft"
+        type="button"
+        class="ml-2 truncate rounded text-xs text-status-warning underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/60"
+        :title="`Show your unsaved edits to version ${otherDraft}`"
+        @click="showOtherDraft(otherDraft)"
+      >
+        Unsaved edits in v{{ otherDraft }}
+      </button>
       <div class="ml-auto flex items-center">
         <button
           v-if="content && rendersInFrame(content.type) && store.tab === 'preview'"
@@ -447,11 +497,13 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
             @error="onFrameError"
           />
         </template>
-        <div
+        <ArtifactCodeEditor
           v-else
-          class="artifact-code msg-markdown h-full overflow-auto p-3 text-[12px]"
-          @click="handleMarkdownClick"
-          v-html="highlighted"
+          :key="`${content.artifactId}@${content.version}`"
+          :model-value="source"
+          :language="ARTIFACT_TYPE_META[content.type].codeLanguage"
+          :readonly="saving"
+          @update:model-value="editSource"
         />
       </template>
       <div
@@ -464,15 +516,16 @@ const iconButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
         />
       </div>
     </div>
+
+    <SaveBar
+      docked
+      :dirty="draft !== undefined"
+      :saving="saving"
+      :error="saveError"
+      save-label="Save as new version"
+      @save="saveDraft"
+      @discard="discardDraft"
+      @dismiss-error="saveError = ''"
+    />
   </section>
 </template>
-
-<style scoped>
-.artifact-code :deep(.code-block-wrapper) {
-  margin: 0;
-}
-
-.artifact-code :deep(pre) {
-  overflow: visible;
-}
-</style>

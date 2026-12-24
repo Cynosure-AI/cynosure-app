@@ -570,6 +570,9 @@ export const api = {
     get: (id: string) => get<ArtifactDetail>(`/api/artifacts/${encodeURIComponent(id)}`),
     getVersion: (id: string, version: number) =>
       get<ArtifactVersionContent>(`/api/artifacts/${encodeURIComponent(id)}/versions/${version}`),
+    /** Save edited source as a new version, which becomes the latest. */
+    addVersion: (id: string, content: string) =>
+      post<ArtifactVersionContent>(`/api/artifacts/${encodeURIComponent(id)}/versions`, { content }),
     rename: (id: string, title: string) => patch<ArtifactSummary>(`/api/artifacts/${encodeURIComponent(id)}`, { title }),
     remove: (id: string) => del<void>(`/api/artifacts/${encodeURIComponent(id)}`),
     /** Changes to what the artifact keeps in localStorage. */
