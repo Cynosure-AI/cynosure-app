@@ -35,6 +35,8 @@ export interface ChannelProgressStep {
 export interface ChannelProgress {
     elapsedMs: number
     awaitingApproval: boolean
+    /** What is awaited is an answer to the assistant's question. */
+    awaitingAnswer?: boolean
     steps: ChannelProgressStep[]
     /** One line about the user's follow-up, e.g. that it is being taken into account. */
     note?: string
@@ -55,7 +57,7 @@ export function formatElapsed(ms: number): string {
 /** The live status card of a running turn: one header line, recent steps, and an optional note. */
 export function renderChannelProgress(progress: ChannelProgress): string {
     const header = progress.awaitingApproval
-        ? '🔐 **Waiting for your approval**'
+        ? progress.awaitingAnswer ? '❓ **Waiting for your answer**' : '🔐 **Waiting for your approval**'
         : `⏳ **Working** · ${formatElapsed(progress.elapsedMs)}`
     const hidden = Math.max(0, progress.steps.length - PROGRESS_VISIBLE_STEPS)
     const lines = progress.steps.slice(hidden).map(step =>

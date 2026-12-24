@@ -3,7 +3,7 @@ import type { WebClient } from '@slack/web-api'
 import type { ChannelProvider, ChannelStatus } from '../base.channel.js'
 import { handleChannelCommand, projectSuggestions, runProjectCommand, runProjectSuggestion, type ChannelCommandStyle } from '../channel-commands.js'
 import { cancelExecutionsWhere } from '../../chat/active-executions.js'
-import { parseHITLActionId, resolveChannelHITL, findHomeConversation, isTargetBusy, resolveHomeConversation, sessionIdleMsFromConfig, subscribeChannelHITL, type ActiveChannelTurn, type BroadcastFn, type ChannelMedia, type ChannelSessionState, type ConversationSendFn } from '../channel-session.js'
+import { parseHITLActionId, resolveChannelHITL, findHomeConversation, isTargetBusy, resolveHomeConversation, sessionIdleMsFromConfig, subscribeChannelHITL, channelQuestionButtons, channelQuestionHint, channelQuestionOutcome, type ActiveChannelTurn, type ChannelHITLRequest, type ChannelQuestionButton, type BroadcastFn, type ChannelMedia, type ChannelSessionState, type ConversationSendFn } from '../channel-session.js'
 import { receiveChannelMessage, type ChannelTransport } from '../channel-turn.js'
 import { sendLongSlackMessage, uploadImage, extractAttachments } from './slack.api.js'
 
@@ -20,7 +20,9 @@ export interface PendingHITL {
     actions?: string
     slackChannelId: string
     messageTs: string
-    resolve: (result: { approved: boolean; reason?: string }) => void
+    /** Set when the assistant asks a question instead of an approval. */
+    questionButtons?: ChannelQuestionButton[]
+    resolve: ChannelHITLRequest['resolve']
 }
 
 /** Slack state; targets are Slack channel ids. */
@@ -138,17 +140,20 @@ export async function handleMessage(ctx: SlackCtx, msg: SlackMessage, client: We
 
 export function subscribeToHITL(ctx: SlackCtx): () => void {
     return subscribeChannelHITL(ctx, async (request, slackChannelId, actions) => {
+        const questionButtons = channelQuestionButtons(request)
+        const question = questionButtons && `❓ *Question*\n\n${actions}\n\n${channelQuestionHint(questionButtons)}`
         const result = await ctx.app.client.chat.postMessage({
             channel: slackChannelId,
-            text: `🔐 *Approval needed*\n\nTo continue, I need permission for:\n${actions}\n\nWork is paused until you choose.`,
+            text: question ?? `🔐 *Approval needed*\n\nTo continue, I need permission for:\n${actions}\n\nWork is paused until you choose.`,
             blocks: [
                 {
                     type: 'section',
-                    text: { type: 'mrkdwn', text: `🔐 *Approval needed*\n\nTo continue, I need permission for:\n${actions}` }
+                    text: { type: 'mrkdwn', text: question ?? `🔐 *Approval needed*\n\nTo continue, I need permission for:\n${actions}` }
                 },
                 {
                     type: 'actions',
-                    elements: [
+                    elements: questionButtons ? questionButtons.map(({ id, label }) => (
+                        { type: 'button' as const, text: { type: 'plain_text' as const, text: label }, action_id: id })) : [
                         {
                             type: 'button',
                             text: { type: 'plain_text', text: 'Approve' },
@@ -171,6 +176,7 @@ export function subscribeToHITL(ctx: SlackCtx): () => void {
                 actions,
                 slackChannelId,
                 messageTs: result.ts,
+                questionButtons,
                 resolve: request.resolve,
             })
         }
@@ -179,7 +185,8 @@ export function subscribeToHITL(ctx: SlackCtx): () => void {
         if (!pending) return
         ctx.pendingHITL.delete(taskId)
         await ctx.app.client.chat.update({ channel: pending.slackChannelId, ts: pending.messageTs,
-            text: [cancelled ? '⏹ Approval no longer needed.' : '✓ Approval answered in Cynosure.', pending.actions].filter(Boolean).join('\n\n'), blocks: [] })
+            text: [pending.questionButtons ? (cancelled ? '⏹ Question closed.' : '✓ Answered in Cynosure.')
+                : cancelled ? '⏹ Approval no longer needed.' : '✓ Approval answered in Cynosure.', pending.actions].filter(Boolean).join('\n\n'), blocks: [] })
     })
 }
 
@@ -190,9 +197,10 @@ export async function handleHITLAction(ctx: SlackCtx, actionId: string, client: 
     if (!pending) return
 
     ctx.pendingHITL.delete(action.taskId)
-    resolveChannelHITL(ctx.broadcast, pending, action.taskId, action.approved, 'Slack')
+    resolveChannelHITL(ctx.broadcast, pending, action.taskId, action.approved, 'Slack', undefined, action.option)
 
-    const decision = action.approved ? '✅ *Approved* — continuing…' : '❌ *Declined* — I’ll continue without these actions.'
+    const decision = pending.questionButtons ? channelQuestionOutcome(pending.questionButtons, actionId)
+        : action.approved ? '✅ *Approved* — continuing…' : '❌ *Declined* — I’ll continue without these actions.'
     const statusText = [decision, pending.actions].filter(Boolean).join('\n\n')
     await client.chat.update({
         channel: pending.slackChannelId,

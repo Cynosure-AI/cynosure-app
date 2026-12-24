@@ -51,6 +51,11 @@ describe('HITL notifications', () => {
     expect(notifications.toasts).toEqual([])
   })
 
+  it('says when a chat waits for an answer instead of an approval', () => {
+    mocks.agent.hitlQueue = [{ ...request, toolCalls: [{ name: 'ask_user', arguments: '{}', questions: [{ question: 'Which?' }] }] }]
+    expect(useNotificationStore().toasts[0]).toMatchObject({ title: 'Question for you', body: 'Research is waiting for your answer.' })
+  })
+
   it('suppresses requests for the viewed chat and requests without a conversation', () => {
     mocks.route.params.conversationId = 'chat-1'
     mocks.agent.hitlQueue = [request, { taskId: 'unknown', toolCalls: [] }]

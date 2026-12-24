@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { closeDb } from '../../../db/database.js'
+import { makeAskUserTool } from './ask-user.js'
 import { makePlanningTools } from './planning-tools.js'
 import { makeNotificationTool } from './notification.js'
 import { makeSearchAvailableMcpToolsTool } from './expand-available-toolset.js'
@@ -50,6 +51,7 @@ describe('internal tool behavior annotations', () => {
     test('declares complete annotations for dynamic internal tools', () => {
         const tools = [
             ...makePlanningTools('run'),
+            makeAskUserTool('conversation'),
             ...makeSessionContentTools('conversation'),
             makeNotificationTool({ conversationId: 'conversation', availableChannels: ['telegram'] }),
             makeSearchAvailableMcpToolsTool({ allTools: [], getLoadedToolNames: () => new Set() }),

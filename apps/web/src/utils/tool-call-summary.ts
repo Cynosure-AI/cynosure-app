@@ -66,8 +66,15 @@ function memoryRef(value: unknown): ToolCallSummary | null {
   return ref ? { text: ref.replace(/#[^#]*$/, ''), title: ref } : null
 }
 
+function questions(value: unknown): ToolCallSummary | null {
+  const asked = Array.isArray(value) ? value.map(item => text((item as Args | null)?.question)).filter((q): q is string => Boolean(q)) : []
+  if (!asked.length) return null
+  return { text: asked.length > 1 ? `${asked[0]} +${asked.length - 1}` : asked[0], title: asked.join('\n') }
+}
+
 const SUMMARIES: Record<string, (args: Args) => ToolCallSummary | null> = {
   shell_execute: (a) => plain(a.explanation) ?? plain(a.command),
+  ask_user: (a) => questions(a.questions),
   web_fetch: (a) => plain(a.url),
   file_info: (a) => file(a.path),
   file_read: (a) => file(a.path) ?? files(a.paths),

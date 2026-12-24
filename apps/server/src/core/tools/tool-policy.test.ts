@@ -11,6 +11,11 @@ describe('tool approval policy', () => {
         expect(isSystemAutoApprovedTool('memory_patch')).toBe(false)
     })
 
+    test('never asks for approval to ask the user a question', () => {
+        expect(isSystemAutoApprovedTool('ask_user')).toBe(true)
+        expect(isReadOnlyModeTool({ name: 'ask_user' })).toBe(true)
+    })
+
     test('blocks memory creation, patch, and delete in Read Only mode', () => {
         const annotations = { readOnlyHint: false, destructiveHint: false }
         expect(isReadOnlyModeTool({ name: 'memory_create', annotations })).toBe(false)

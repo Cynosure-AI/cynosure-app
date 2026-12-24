@@ -14,6 +14,7 @@ import { planExecution, type PlannedExecution } from '../agent/pre-execution/exe
 import type { RunSettings } from '../agent/run-settings.js'
 import type { LLMGateway } from '../gateway/gateway.js'
 import type { ChatMessage } from '../gateway/providers/base.provider.js'
+import { answerQuestionsByMessage } from '../tools/builtin/ask-user.js'
 import type { ToolRegistry } from '../tools/tool-registry.js'
 import { resolveContextWindow } from './attachment-context.js'
 import { getChatRunSettings } from './chat-run-settings.js'
@@ -51,7 +52,7 @@ export interface ConversationTurn {
   usedToolNames?: Set<string>
   /** 'per-round' streams each model round as its own message, for runs nobody watches live. */
   streamMode?: 'single' | 'per-round'
-  /** Follow-ups sent during the turn steer it instead of waiting for the next one. */
+  /** The user is there: follow-ups sent during the turn steer it, and the assistant can ask questions. */
   steerable?: boolean
   /** Called once the run's model and planning run are known. */
   onPlanned?(planned: PlannedExecution): void
@@ -102,6 +103,7 @@ export async function runConversationTurn(turn: ConversationTurn): Promise<TurnO
         ...settings.plan,
         ...(turn.systemPromptSuffix !== undefined && { systemPromptSuffix: turn.systemPromptSuffix }),
         ...(turn.usedToolNames && { usedToolNames: turn.usedToolNames }),
+        canAskUser: turn.steerable === true,
       },
     })
     turn.onPlanned?.(planned)
@@ -169,7 +171,10 @@ export async function runConversationTurn(turn: ConversationTurn): Promise<TurnO
       eventMeta: { executionId: streamId },
     })
     const unregisterSteering = turn.steerable
-      ? registerChatSteeringHandler(conversationId, () => activeExecutor.requestSteering())
+      ? registerChatSteeringHandler(conversationId, () => {
+        activeExecutor.requestSteering()
+        answerQuestionsByMessage(conversationId)
+      })
       : () => {}
     try {
       result = await activeExecutor.run(messages)

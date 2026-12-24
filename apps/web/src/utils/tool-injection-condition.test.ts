@@ -9,6 +9,7 @@ describe('toolInjectionCondition', () => {
         ['session_content_read', 'builtin:utility', 'Large tool output or files'],
         ['expand_available_toolset', 'builtin:utility', 'Auto-tool routing enabled'],
         ['spawn_subagent', 'builtin:utility', 'Sub-agent assigned'],
+        ['ask_user', 'builtin:utility', 'Tool-capable chat, not scheduled'],
         ['schedule_create', 'builtin:scheduling', ''],
         ['manage_mcp', 'builtin:utility', 'Selected explicitly'],
         ['notify_user', 'builtin:notifications', ''],

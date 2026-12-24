@@ -14,6 +14,7 @@ import {
     parseGoalObjective,
     PLANNING_SYSTEM_PROMPT,
 } from '../../tools/builtin/planning-tools.js'
+import { makeAskUserTool } from '../../tools/builtin/ask-user.js'
 import { isProjectToolName } from '../../projects/project-tools.js'
 import { DIRECT_TOOL_SELECTION_LIMIT } from '../../runtime-limits.js'
 import type { ExecutionRequest } from './execution-input.js'
@@ -141,7 +142,10 @@ export async function planExecution(request: ExecutionRequest): Promise<PlannedE
     )
 
     return {
-        tools: planning.tools,
+        // Added after planning: being able to ask does not call for a todo list.
+        tools: run.canAskUser && responseSupportsToolCalls
+            ? [...planning.tools, makeAskUserTool(conversationId)]
+            : planning.tools,
         messages: assembleExecutionMessages(planning.contextMessages, messages),
         providerId: prepared.providerId,
         responseProvider,

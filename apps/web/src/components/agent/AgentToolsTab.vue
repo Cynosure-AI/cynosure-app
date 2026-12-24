@@ -28,6 +28,10 @@ const automaticToolStates = computed(() => ({
     active: hasSelectableExecutionTools.value,
     criteria: 'visible execution tools',
   },
+  ask_user: {
+    active: true,
+    criteria: 'chats and messaging channels; not scheduled runs or sub-agents',
+  },
   ...memoryAutomaticToolStates(hasMemoryScope.value),
   session_content_grep: {
     active: false,

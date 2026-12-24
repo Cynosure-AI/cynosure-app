@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { McpElicitation } from '@shared/types'
+import type { McpElicitation, UserQuestion } from '@shared/types'
 import HITLDialog from './HITLDialog.vue'
 import MenuItem from '../shared/MenuItem.vue'
 import { useAgentStore } from '../../stores/agent-runtime.store'
@@ -117,6 +117,116 @@ describe('HITLDialog', () => {
     await wrapper.get('form').trigger('submit')
     expect(respond).toHaveBeenCalledWith(true, undefined, 'once', undefined, undefined)
     await button('Decline').trigger('click')
+    expect(respond).toHaveBeenLastCalledWith(false)
+  })
+
+  function askUser(questions: UserQuestion[]) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const agent = useAgentStore()
+    const respond = vi.spyOn(agent, 'respondHITL').mockResolvedValue()
+    agent.handleHITLRequest({ taskId: 'ask', toolCalls: [{ name: 'ask_user', arguments: '{}', questions }] })
+    const wrapper = mount(HITLDialog, { global: { plugins: [pinia], stubs: { Icon: true } } })
+    const button = (label: string) => wrapper.findAll('button').find(item => item.text() === label)!
+    return { wrapper, respond, button }
+  }
+
+  test('asks several questions one at a time and sends all answers', async () => {
+    const { wrapper, respond, button } = askUser([
+      { question: 'Which database?', header: 'Database', options: [{ label: 'Postgres', description: 'Scales well' }, { label: 'SQLite' }] },
+      { question: 'Which extras?', options: [{ label: 'Tests' }, { label: 'Docs' }, { label: 'CI' }], multiSelect: true },
+      { question: 'What name?', header: ' ' },
+    ])
+    const tabs = () => wrapper.findAll('[role="tab"]')
+    const arrow = (label: string) => wrapper.get(`[aria-label="${label} question"]`)
+    expect(wrapper.text()).toContain('Question for you')
+    expect(wrapper.text()).toContain('Scales well')
+    expect(wrapper.text()).not.toContain('Which extras?')
+    expect(wrapper.text()).not.toContain('Deny')
+    expect(tabs().map(tab => tab.text())).toEqual(['Database', 'Question 2', 'Question 3'])
+    expect(arrow('Previous').attributes('disabled')).toBeDefined()
+
+    const radios = wrapper.findAll('input[type="radio"]')
+    await radios[0].setValue(true)
+    await radios[1].setValue(true)
+    expect(tabs().map(tab => tab.find('[icon="lucide:check"]').exists())).toEqual([true, false, false])
+    await wrapper.get('form').trigger('submit')
+    expect(respond).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Which extras?')
+
+    const boxes = wrapper.findAll('input[type="checkbox"]')
+    await boxes[0].setValue(true)
+    await boxes[1].setValue(true)
+    await boxes[0].setValue(false)
+    await wrapper.get('[aria-label="Another answer to: Which extras?"]').setValue(' Docker ')
+
+    await arrow('Previous').trigger('click')
+    expect(wrapper.findAll<HTMLInputElement>('input[type="radio"]').map(radio => radio.element.checked)).toEqual([false, true])
+    expect(button('Send answer')).toBeUndefined()
+    await tabs()[2].trigger('click')
+    expect(wrapper.text()).toContain('What name?')
+    expect(arrow('Next').attributes('disabled')).toBeDefined()
+    await button('Send answer').trigger('submit')
+    expect(respond).toHaveBeenCalledWith(true, undefined, 'once', undefined, { answers: [['SQLite'], ['Docs', 'Docker'], []] })
+  })
+
+  test('moves on after a choice, but not while several can be chosen, with arrow keys, or on the last question', async () => {
+    vi.useFakeTimers()
+    try {
+      const options = [{ label: 'A' }, { label: 'B' }]
+      const { wrapper, respond } = askUser([{ question: 'One?', options }, { question: 'Two?', options, multiSelect: true }, { question: 'Three?', options }])
+      const shown = () => wrapper.get('legend').text()
+      const wait = () => vi.advanceTimersByTimeAsync(300)
+
+      await wrapper.get('input[type="radio"]').trigger('keydown', { key: 'ArrowDown' })
+      await wrapper.findAll('input[type="radio"]')[1].setValue(true)
+      await wait()
+      expect(shown()).toBe('One?')
+
+      await wrapper.get('input[type="radio"]').trigger('pointerdown')
+      await wrapper.findAll('input[type="radio"]')[0].setValue(true)
+      expect(shown()).toBe('One?')
+      await wait()
+      expect(shown()).toContain('Two?')
+
+      await wrapper.get('input[type="checkbox"]').setValue(true)
+      await wait()
+      expect(shown()).toContain('Two?')
+
+      await wrapper.findAll('[role="tab"]')[0].trigger('click')
+      await wrapper.findAll('input[type="radio"]')[1].setValue(true)
+      await wrapper.findAll('[role="tab"]')[2].trigger('click')
+      await wrapper.findAll('input[type="radio"]')[0].setValue(true)
+      await wait()
+      expect(shown()).toBe('Three?')
+      expect(respond).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('cannot send without any answer, and shows no tabs for a single question', async () => {
+    const { wrapper, respond, button } = askUser([{ question: 'What name?' }])
+    expect(wrapper.find('[role="tab"]').exists()).toBe(false)
+    expect(button('Send answer').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
+    expect(respond).not.toHaveBeenCalled()
+  })
+
+  test('lets a typed answer replace the chosen option, and a chosen option the typed answer', async () => {
+    const { wrapper, respond, button } = askUser([{ question: 'Which?', options: [{ label: 'A' }, { label: 'B' }] }])
+    const [a] = wrapper.findAll<HTMLInputElement>('input[type="radio"]')
+    const own = wrapper.get<HTMLInputElement>('input[type="text"]')
+    await a.setValue(true)
+    await own.setValue('C')
+    expect(a.element.checked).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    expect(respond).toHaveBeenLastCalledWith(true, undefined, 'once', undefined, { answers: [['C']] })
+    await a.setValue(true)
+    expect(own.element.value).toBe('')
+    await wrapper.get('form').trigger('submit')
+    expect(respond).toHaveBeenLastCalledWith(true, undefined, 'once', undefined, { answers: [['A']] })
+    await button('Skip').trigger('click')
     expect(respond).toHaveBeenLastCalledWith(false)
   })
 

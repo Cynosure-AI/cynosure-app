@@ -42,7 +42,7 @@ export interface ApprovalResult {
   refusals?: ToolCallRefusal[]
   denied?: boolean
   reason?: string
-  /** Values the user entered when an MCP server asked a question. */
+  /** What the user answered when an MCP server or the assistant asked a question. */
   content?: Record<string, unknown>
 }
 

@@ -16,7 +16,7 @@ import { getEventBus } from '../telemetry/event-bus.js'
 import { cancelExecutionsWhere, isConversationRunning } from '../chat/active-executions.js'
 import type { ChannelType } from './base.channel.js'
 import type { ToolBehaviorAnnotations } from '../gateway/providers/base.provider.js'
-import type { McpElicitation } from '@shared/types'
+import type { McpElicitation, UserQuestion } from '@shared/types'
 
 export type BroadcastFn = (event: string, data: unknown) => void
 export type ChannelTargetId = string | number
@@ -240,8 +240,8 @@ export async function withTargetLock<K extends ChannelTargetId>(
 export interface ChannelHITLRequest {
     taskId: string
     conversationId: string
-    toolCalls: { id: string; function: { name: string; arguments: string }; annotations?: ToolBehaviorAnnotations; elicitation?: McpElicitation; reviewReason?: string }[]
-    resolve: (result: { approved: boolean; reason?: string }) => void
+    toolCalls: { id: string; function: { name: string; arguments: string }; annotations?: ToolBehaviorAnnotations; elicitation?: McpElicitation; questions?: UserQuestion[]; reviewReason?: string }[]
+    resolve: (result: { approved: boolean; reason?: string; content?: Record<string, unknown> }) => void
 }
 
 /**
@@ -328,8 +328,59 @@ export function toolDisplayName(name: string, title?: string): string {
     return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+export interface ChannelQuestionButton {
+    id: string
+    label: string
+}
+
+/** The questions the assistant asks with this request; undefined for approvals. */
+function channelQuestions(request: ChannelHITLRequest): UserQuestion[] | undefined {
+    return request.toolCalls.find(tc => tc.questions)?.questions
+}
+
+/**
+ * The buttons under the assistant's questions; undefined for approvals. A tap can
+ * answer one single-choice question. Everything else is answered with a message.
+ */
+export function channelQuestionButtons(request: ChannelHITLRequest): ChannelQuestionButton[] | undefined {
+    const questions = channelQuestions(request)
+    if (!questions) return undefined
+    const options = questions.length === 1 && !questions[0].multiSelect ? questions[0].options ?? [] : []
+    return [
+        // Slack allows the shortest button text, 75 characters.
+        ...options.map(({ label }, index) => ({ id: `hitl:${request.taskId}:option-${index}`, label: label.length > 75 ? `${label.slice(0, 74)}…` : label })),
+        { id: `hitl:${request.taskId}:deny`, label: 'Skip' },
+    ]
+}
+
+/** How to answer the questions above these buttons. */
+export function channelQuestionHint(buttons: ChannelQuestionButton[]): string {
+    return buttons.length > 1 ? 'Choose below, or reply with your own answer.' : 'Reply with your answer.'
+}
+
+/** What a tapped question button did, for the message it was under. */
+export function channelQuestionOutcome(buttons: ChannelQuestionButton[], id: string): string {
+    const button = buttons.find(item => item.id === id)
+    return !button || id.endsWith(':deny') ? '⏭ Skipped' : `✓ ${button.label}`
+}
+
+function describeChannelQuestions(questions: UserQuestion[]): string {
+    const inline = (value: string, limit: number) => value.replace(/[\r\n`*_<>]/g, ' ').slice(0, limit)
+    const describe = (withDescriptions: boolean) => questions.map(({ question, options, multiSelect }, index) => [
+        `**${questions.length > 1 ? `${index + 1}. ` : ''}${inline(question, 400)}**${multiSelect ? ' (several possible)' : ''}`,
+        ...(options ?? []).map(({ label, description }) =>
+            `• ${inline(label, 100)}${withDescriptions && description ? ` — ${inline(description, 200)}` : ''}`),
+    ].join('\n')).join('\n\n')
+    // Discord accepts 2000 characters per message, including the text around this.
+    const full = describe(true)
+    const text = full.length > 1700 ? describe(false) : full
+    return text.length > 1700 ? `${text.slice(0, 1700)}…\nSee all of it in the Cynosure app.` : text
+}
+
 /** Include a readable action and its target, without dumping tool payloads into chat. */
 export function describeChannelApproval(request: ChannelHITLRequest): string {
+    const questions = channelQuestions(request)
+    if (questions) return describeChannelQuestions(questions)
     const inline = (value: string, limit: number) => value.replace(/[\r\n`*_<>]/g, ' ').slice(0, limit)
     const code = (value: string, limit: number) => value.replace(/[\r\n`]/g, ' ').slice(0, limit)
     const lines = request.toolCalls.slice(0, 6).map(tc => {
@@ -367,16 +418,21 @@ export function resolveChannelHITL(
     approved: boolean,
     platformName: string,
     reason?: string,
+    option?: number,
 ): void {
-    pending.resolve({ approved, reason: approved ? undefined : reason ?? `Denied via ${platformName}` })
+    pending.resolve({
+        approved, reason: approved ? undefined : reason ?? `Denied via ${platformName}`,
+        ...(option !== undefined && { content: { option } }),
+    })
     broadcast('agent:hitl-resolved', { taskId, conversationId: pending.conversationId, approved })
     getEventBus().emit('hitl:resolved', { taskId, conversationId: pending.conversationId, approved })
     try { getDb().prepare('DELETE FROM pending_hitl WHERE task_id = ?').run(taskId) } catch { /* best effort */ }
 }
 
-/** Parse a `hitl:<taskId>:<approve|deny>` button id. */
-export function parseHITLActionId(id: string): { taskId: string; approved: boolean } | null {
+/** Parse a `hitl:<taskId>:<approve|deny|option-n>` button id. */
+export function parseHITLActionId(id: string): { taskId: string; approved: boolean; option?: number } | null {
     const [prefix, taskId, action] = id.split(':')
     if (prefix !== 'hitl' || !taskId) return null
-    return { taskId, approved: action === 'approve' }
+    const option = /^option-(\d+)$/.exec(action ?? '')?.[1]
+    return { taskId, approved: action === 'approve' || option !== undefined, ...(option !== undefined && { option: Number(option) }) }
 }

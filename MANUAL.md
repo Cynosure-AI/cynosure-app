@@ -495,7 +495,22 @@ Each shell command comes with a one-sentence purpose written by the assistant. I
 
 An agent's **Run all tools without asking** skips approvals and the automatic review. The permission selector then shows Full Access, set by the agent. Read Only still applies.
 
-### 9.3 Folder permission is separate
+### 9.3 Questions from the assistant
+
+When a request leaves something open that only you can decide, the assistant can ask with `ask_user` before it starts or while it works. The run pauses and shows up to four questions, most with suggested answers. Several questions appear one at a time: choosing an answer moves to the next, unless several can be chosen. Move between them with the tabs or arrows, and send all answers after the last one. A check marks the ones you answered. You can:
+
+- choose an option, or several where the question allows it
+- type an answer of your own
+- reply with a normal message, which closes the card and is taken as the answer
+- choose **Skip** (**Skip all** for several questions), and the assistant continues with its own judgement and says what it assumed
+
+In Telegram, Discord and Slack, a single question with one answer has a button per option. Answer any other question with a message.
+
+A question is not an approval: it appears in every permission mode, including Full Access, and answering it permits no tool. Waiting does not use up time limits, and an open question survives a page reload but not a server restart. The tool is offered to every tool-capable model in chats and channels. Scheduled runs and sub-agents do not get it, because nobody may be there to answer. To avoid questions, say so in your message or in the agent's instructions.
+
+Source: [ask_user](../apps/server/src/core/tools/builtin/ask-user.ts), [question card](../apps/web/src/components/agent/UserQuestions.vue).
+
+### 9.4 Folder permission is separate
 
 A native file operation outside effective allowed roots requests folder access. **Allow folder and run** adds the folder to File Access and permits that invocation. Project roots also grant access during their conversations.
 

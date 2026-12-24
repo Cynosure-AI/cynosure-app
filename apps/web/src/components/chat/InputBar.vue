@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onBeforeUnmount, onMounted } from 'vue'
 import { useChatStore } from '../../stores/chat.store'
+import { useAgentStore } from '../../stores/agent-runtime.store'
 import { useProviderStore } from '../../stores/provider.store'
 import type { MediaGenerationSettings } from '@shared/types'
 import { SK_CHAT_DRAFT_PREFIX } from '../../utils/storage-keys'
@@ -23,6 +24,7 @@ import type { ProjectFileContent, StagedChatAttachment } from '../../api/types'
 import { TASK_ATTACHMENT_SOURCE_PREFIX } from '../../composables/useProjectChat'
 
 const chatStore = useChatStore()
+const agentStore = useAgentStore()
 const providerStore = useProviderStore()
 
 function getDraftStorageKey(conversationId: string | null, agentId: string | null): string {
@@ -243,8 +245,12 @@ function handleSlashSubmit(): boolean {
   return true
 }
 
+/** The assistant waits for an answer, which a message gives too. */
+const answeringQuestion = computed(() => Boolean(agentStore.pendingHITL?.toolCalls.some((call) => call.questions)))
+
 async function send(delivery: 'next' | 'steer' = 'next'): Promise<void> {
   if (handleSlashSubmit()) return
+  if (answeringQuestion.value) delivery = 'steer'
   const content = inputText.value.trim()
   if (!content && !attachedAudio.value.length) return
   const images = attachedImages.value.map((i) => i.url)
@@ -926,7 +932,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
           id="chat-textarea"
           ref="textareaRef"
           v-model="inputText"
-          :placeholder="editingQueueId ? 'Edit queued message…' : chatStore.isConversationLocked ? 'Queue a message…' : chatStore.activeIsTemporary ? 'This chat won\'t be recorded and is lost when you leave it' : 'Type a message, or / for commands'"
+          :placeholder="editingQueueId ? 'Edit queued message…' : answeringQuestion ? 'Reply to the question…' : chatStore.isConversationLocked ? 'Queue a message…' : chatStore.activeIsTemporary ? 'This chat won\'t be recorded and is lost when you leave it' : 'Type a message, or / for commands'"
           rows="1"
           class="w-full bg-transparent text-theme-100 px-4 pt-3 pb-2 text-sm resize-none focus:outline-none placeholder:text-ink-muted"
           aria-label="Type a message"

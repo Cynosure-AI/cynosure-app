@@ -20,7 +20,7 @@ import { collectOrphanedAttachmentAssets, preserveReferencedAttachmentAssets } f
 import { discardStagedChatAttachments, listStagedChatAttachments } from '../core/media/staged-attachments.js'
 import { defaultMemorySelection } from '../core/memory/memory-folder-scope.js'
 import { buildInitialExecutionConfig, parseExecutionConfig } from '../core/chat/run-config.js'
-import type { ContentBlock, ConversationExecutionConfig, McpElicitation, MessageToolCall, PermissionMode } from '@shared/types'
+import type { ContentBlock, ConversationExecutionConfig, McpElicitation, MessageToolCall, PermissionMode, UserQuestion } from '@shared/types'
 import { getPermissionMode, isPermissionMode, setPermissionMode } from '../core/chat/permission-mode.js'
 import { invalidateDreamConversation } from '../core/memory/dream-worker.js'
 import { getProject, setConversationProject } from '../core/projects/project-store.js'
@@ -817,6 +817,7 @@ export async function registerConversationRoutes(app: FastifyInstance): Promise<
                 shell?: ShellApprovalDetails
                 reviewReason?: string
                 elicitation?: McpElicitation
+                questions?: UserQuestion[]
             }>
         }))
     })
