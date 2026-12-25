@@ -15,7 +15,7 @@ import {
     toFileUrl,
     type MediaKind,
 } from '../core/media/media-files.js'
-import { deleteSessionContent } from '../core/tools/session-content.js'
+import { deleteConversationFolders } from '../core/tools/conversation-folders.js'
 import { collectOrphanedAttachmentAssets, preserveReferencedAttachmentAssets } from '../core/media/attachment-store.js'
 import { discardStagedChatAttachments, listStagedChatAttachments } from '../core/media/staged-attachments.js'
 import { defaultMemorySelection } from '../core/memory/memory-folder-scope.js'
@@ -109,7 +109,7 @@ async function cleanupConversationMediaAndIndexes(conversationIds: string[]): Pr
         }
 
         cleanupConversationMedia(convId)
-        deleteSessionContent(convId)
+        await deleteConversationFolders(convId)
     }
     await collectOrphanedAttachmentAssets()
 }

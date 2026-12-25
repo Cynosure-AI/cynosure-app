@@ -7,6 +7,7 @@ import type { LLMGateway } from '../gateway/gateway.js'
 import type { CompletionRequest } from '../gateway/providers/base.provider.js'
 import { saveChatRunSettings } from '../chat/chat-run-settings.js'
 import { waitMessageHeading } from '../triggers/wait-message.js'
+import { getScratchpadDir } from '../tools/conversation-folders.js'
 import { REVIEW_FAILED_REASON, reviewToolCalls, type ReviewCall } from './approval-review.js'
 
 const shell = (id: string, command: string, explanation = 'Run the tests'): ReviewCall => ({
@@ -101,6 +102,6 @@ describe('reviewToolCalls', () => {
         answer([{ call: '1', decision: 'allow', reason: '' }])
         await review([shell('a', 'npm test')])
         expect(sent().userMessages).toEqual(['Run the tests', 'Now fix them'])
-        expect(sent().calls).toEqual([expect.objectContaining({ command: 'npm test', statedPurpose: 'Run the tests', runsIn: process.cwd() })])
+        expect(sent().calls).toEqual([expect.objectContaining({ command: 'npm test', statedPurpose: 'Run the tests', runsIn: getScratchpadDir('chat') })])
     })
 })

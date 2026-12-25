@@ -9,7 +9,8 @@ import { ToolRunner } from '../agent/execution/tool-runner.js'
 import type { ToolCall, ToolDefinition } from '../gateway/providers/base.provider.js'
 import { assignAttachmentSessionRefs, listConversationFileAttachments } from '../media/attachment-store.js'
 import type { FileAttachment } from '../media/file-attachments.js'
-import { deleteSessionContent, formatFileAttachmentForModel, getSessionContentDir, limitToolOutput, listSessionContent, normalizeSessionRef } from './session-content.js'
+import { deleteConversationFolders, getSessionContentDir } from './conversation-folders.js'
+import { formatFileAttachmentForModel, limitToolOutput, listSessionContent, normalizeSessionRef } from './session-content.js'
 import { makeSessionContentTools } from './builtin/session-content-tools.js'
 import { isSystemAutoApprovedTool } from './tool-policy.js'
 
@@ -93,7 +94,7 @@ describe('limitToolOutput', () => {
 
     it('deletes saved outputs with the conversation', async () => {
         await limitToolOutput({ conversationId: CONVERSATION, toolName: 'tool', output: bigOutput() })
-        deleteSessionContent(CONVERSATION)
+        await deleteConversationFolders(CONVERSATION)
         expect(listSessionContent(CONVERSATION)).toEqual([])
     })
 })

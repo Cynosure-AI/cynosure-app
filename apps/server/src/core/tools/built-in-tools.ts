@@ -109,7 +109,8 @@ function scheduleOptions(ctx: BuiltInHydrationContext) {
 const BUILTIN_TOOL_HYDRATORS = {
     ...Object.fromEntries(makeFileTools().map((tool) => [tool.name, () => tool])),
     shell_execute: (ctx: BuiltInHydrationContext) => makeShellTool({
-        defaultCwd: ctx.conversationId ? getProjectForConversation(ctx.conversationId)?.rootPath : undefined,
+        projectDir: ctx.conversationId ? getProjectForConversation(ctx.conversationId)?.rootPath : undefined,
+        conversationId: ctx.conversationId || undefined,
     }),
     web_fetch: (ctx: BuiltInHydrationContext) => makeWebFetchTool({ conversationId: ctx.conversationId }),
     ...Object.fromEntries(ARTIFACT_TOOL_NAMES.map((name, index) => [

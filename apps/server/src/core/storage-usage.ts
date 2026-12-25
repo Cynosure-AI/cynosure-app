@@ -11,6 +11,7 @@ const CATEGORY_BY_ENTRY: Record<string, StorageCategoryId> = {
     [LEGACY_MEDIA_DIR_NAME]: 'media',
     sqlite: 'chats',
     'session-content': 'chats',
+    scratchpad: 'chats',
     lancedb: 'embeddings',
     memories: 'memories',
 }

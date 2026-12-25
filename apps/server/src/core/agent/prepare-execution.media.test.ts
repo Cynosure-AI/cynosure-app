@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
     publishExecutionStep: vi.fn(),
     applyAutoToolRouting: vi.fn(async () => []),
     applyAutoMemoryRouting: vi.fn(async () => null),
+    tools: [] as Array<{ name: string; description: string; annotations?: { readOnlyHint: boolean } }>,
+    permissionMode: 'default',
+    resolveSystemPromptMessages: vi.fn(async (_input: { suffix?: string }) => []),
 }))
 
 vi.mock('../gateway/gateway.js', () => {
@@ -24,7 +27,7 @@ vi.mock('../gateway/gateway.js', () => {
 vi.mock('../tools/tool-registry.js', () => ({
     getToolRegistry: () => ({
         listRegisteredTools: () => [],
-        resolveForExecution: () => [],
+        resolveForExecution: () => mocks.tools,
         getNamespaceMetadataForTools: () => new Map(),
     }),
 }))
@@ -40,12 +43,12 @@ vi.mock('./pre-execution/auto-tool-routing.js', () => ({
 vi.mock('./pre-execution/auto-memory-routing.js', () => ({
     applyAutoMemoryRoutingWithEvidence: mocks.applyAutoMemoryRouting,
 }))
-vi.mock('./pre-execution/execution-prompts.js', () => ({ resolveSystemPromptMessages: async () => [] }))
+vi.mock('./pre-execution/execution-prompts.js', () => ({ resolveSystemPromptMessages: mocks.resolveSystemPromptMessages }))
 vi.mock('../projects/project-context.js', () => ({
     resolveProjectExecutionContext: () => null,
     mergeProjectMemoryScope: () => undefined,
 }))
-vi.mock('../chat/permission-mode.js', () => ({ getPermissionMode: () => 'default' }))
+vi.mock('../chat/permission-mode.js', () => ({ getPermissionMode: () => mocks.permissionMode }))
 vi.mock('../chat/chat-run-settings.js', () => ({ getChatRunSettings: () => ({ helperProviderId: '', helperModel: '' }) }))
 vi.mock('../user-settings.js', () => ({ getUserSettings: () => ({ name: '', instructions: '' }) }))
 vi.mock('../memory/memory-folder-scope.js', () => ({ getAssignedMemoryFolders: () => [] }))
@@ -59,6 +62,7 @@ vi.mock('../tools/builtin/conversation-history-tools.js', async (importOriginal)
     isConversationHistoryAvailable: () => false,
 }))
 
+import { getScratchpadDir } from '../tools/conversation-folders.js'
 import { prepareAgentExecution } from './prepare-execution.js'
 
 const prepare = () => prepareAgentExecution({
@@ -95,5 +99,31 @@ describe('automatic routing by model output', () => {
         expect(mocks.complete).toHaveBeenCalled()
         expect(mocks.applyAutoToolRouting).toHaveBeenCalledOnce()
         expect(mocks.applyAutoMemoryRouting).toHaveBeenCalledOnce()
+    })
+})
+
+describe('scratchpad prompt', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mocks.outputModalities = ['text']
+        mocks.complete.mockRejectedValue(new Error('no router'))
+    })
+
+    test.each([
+        ['a run with file work', 'file_write', 'default', true],
+        ['a run without', 'web_fetch', 'default', false],
+        ['a Read Only run', 'shell_execute', 'read-only', false],
+    ])('is decided for %s', async (_case, name, permissionMode, expected) => {
+        mocks.tools = [{ name, description: name, annotations: { readOnlyHint: true } }]
+        mocks.permissionMode = permissionMode
+        try {
+            const prepared = await prepare()
+            expect(prepared.tools.map((tool) => tool.name)).toContain(name)
+            const suffix = mocks.resolveSystemPromptMessages.mock.calls.at(-1)![0].suffix ?? ''
+            expect(suffix.includes(getScratchpadDir('c1'))).toBe(expected)
+        } finally {
+            mocks.tools = []
+            mocks.permissionMode = 'default'
+        }
     })
 })

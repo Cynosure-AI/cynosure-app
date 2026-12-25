@@ -402,7 +402,9 @@ A tool is a callable capability available to the assistant. Availability, automa
 
 Native file tools include `file_read`, `file_grep`, `file_write`, and `file_edit`. Edits use exact matches and support a dry run. File tools enforce allowed folders. A folder grant is shared server configuration; use **Settings → File Access** to review/remove saved grants.
 
-A tool output longer than **32,000 characters** (about 8k tokens) is not sent to the model whole. It is saved as **session content** with a short ref such as `out-3`, and the model sees its numbered first and last lines plus example calls. JSON packed on a few long lines is reformatted to one value per line first. File attachments are session content too, as `att-1`, `att-2`, and so on; a ref never changes once given. The model reaches session content only by ref, never by path, through two read-only tools that run without approval: `session_content_grep` finds lines (regular expression or plain text, ignoring case by default, across one ref or all of them) and `session_content_read` reads numbered lines by offset and limit. Their errors list the session content available and an example call. They are offered whenever the conversation has session content. Saved outputs are deleted with their conversation.
+A tool output longer than **32,000 characters** (about 8k tokens) is not sent to the model whole. It is saved as **session content** with a short ref such as `out-3`, and the model sees its numbered first and last lines plus example calls. JSON packed on a few long lines is reformatted to one value per line first. File attachments are session content too, as `att-1`, `att-2`, and so on; a ref never changes once given. The model reaches session content by ref, through two read-only tools that run without approval: `session_content_grep` finds lines (regular expression or plain text, ignoring case by default, across one ref or all of them) and `session_content_read` reads numbered lines by offset and limit. Their errors list the session content available and an example call. They are offered whenever the conversation has session content. A run that has the shell also gets the file path of a saved output, so it can process it with `jq` or a script. Saved outputs are deleted with their conversation.
+
+Every conversation has a **scratchpad**, a private folder at `data/scratchpad/<conversation id>` for scripts, downloads, exported attachments and intermediate files. It is created on first use, shared with the conversation's sub-agents, left out of backups, and deleted with the conversation. Relative paths in file tools and shell commands start in the project directory, or in the scratchpad when there is none. Finished files belong in the project directory or where you ask for them.
 
 `shell_execute` runs with the permissions and environment of the server process. It is not limited by the native file-tool folder allowlist. Its default timeout is **120 seconds**, maximum requested timeout **600 seconds**, and collected output cap **8 MiB**; output over the 32,000-character limit is saved as session content as described above. A guard refuses recognized destructive system commands, but it is not an operating-system sandbox.
 
@@ -513,6 +515,8 @@ Source: [ask_user](../apps/server/src/core/tools/builtin/ask-user.ts), [question
 ### 9.4 Folder permission is separate
 
 A native file operation outside effective allowed roots requests folder access. **Allow folder and run** adds the folder to File Access and permits that invocation. Project roots also grant access during their conversations.
+
+A conversation's own scratchpad needs neither a folder grant nor a tool approval: a file tool that touches nothing else runs at once, including overwriting and deleting. Tools you set to **Ask** still ask, and Read Only still blocks changes. A link that leads out of the scratchpad counts as the place it leads to. Shell commands are not confined to the scratchpad, so they keep their normal approval.
 
 Full Access and agent auto-approval do not populate the folder allowlist. File preflight can still ask for a grant. These checks apply to native file tools; shell commands and external MCP servers have their own access behavior.
 
@@ -1108,6 +1112,8 @@ Other services work too, but the switch does not control them. Set a login passw
       conversations/         Conversation media
       attachment-assets/     Original uploads and parsed copies
       projects/              Project task attachments
+    session-content/         Tool outputs too large for the context, per conversation
+    scratchpad/              Working files of the assistant, per conversation
     cache/thumbnails/        Rebuildable document previews
     logs/                    JSONL logs where written by the history service
     ui-prefs.json            Electron UI preferences

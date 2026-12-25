@@ -2,7 +2,7 @@ import type { ToolBehaviorAnnotations, ToolCall, ToolDefinition } from '../gatew
 import { getEventBus } from '../telemetry/event-bus.js'
 import { getDb } from '../../db/database.js'
 import { isAnnotationAutoApprovedTool, isAutoModeTool, isReadOnlyModeTool, isSystemAutoApprovedTool, needsUserApproval } from '../tools/tool-policy.js'
-import { fileToolNeedsFolderApproval, runInFileAccessScope } from '../tools/builtin/file-access-policy.js'
+import { fileToolNeedsFolderApproval, isScratchpadOnlyCall, runInFileAccessScope } from '../tools/builtin/file-access-policy.js'
 import { getPermissionMode } from '../chat/permission-mode.js'
 import { reviewShellCommand, type ShellCommandReview } from '../tools/builtin/shell-classifier.js'
 import type { ReviewCall, ReviewVerdict } from './approval-review.js'
@@ -188,8 +188,9 @@ export class HITLGate {
     if (options.autoApprove) return { approved: true }
 
     // A folder card authorizes that file tool invocation, read-only shell
-    // commands need no card, and Auto runs local, non-destructive calls. All other
-    // calls use the normal tool approval policy.
+    // commands need no card, file tools are free in the conversation's own
+    // scratchpad, and Auto runs local, non-destructive calls. All other calls
+    // use the normal tool approval policy.
     const sessionSet = conversationId ? this.getSessionApprovals(conversationId) : undefined
     const specificallyApprovedCalls = new Set<string>()
     for (const tc of toolCalls) {
@@ -207,9 +208,11 @@ export class HITLGate {
         specificallyApprovedCalls.add(tc.id)
       }
       if (tool?.namespaceId !== 'builtin:files') continue
-      if (await runInFileAccessScope(conversationId, () => fileToolNeedsFolderApproval(tool.originalName || tool.name, args))) {
-        specificallyApprovedCalls.add(tc.id)
-      }
+      const fileTool = tool.originalName || tool.name
+      const approvedByFolder = await runInFileAccessScope(conversationId, async () =>
+        await fileToolNeedsFolderApproval(fileTool, args)
+        || (this.getSavedChoice(tc.function.name) !== false && await isScratchpadOnlyCall(fileTool, args)))
+      if (approvedByFolder) specificallyApprovedCalls.add(tc.id)
     }
     const unapproved = toolCalls.filter(
       (tc) => !specificallyApprovedCalls.has(tc.id)
