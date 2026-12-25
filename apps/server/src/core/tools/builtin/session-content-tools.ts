@@ -9,6 +9,7 @@ import {
     splitLines,
     type SessionContentItem,
 } from '../session-content.js'
+import { LineSearch, PatternTooSlowError, type LineMatch } from './line-search.js'
 
 const DEFAULT_READ_LINES = 200
 const MAX_READ_LINES = 1000
@@ -43,19 +44,24 @@ function escapeRegExp(text: string): string {
 }
 
 /** Show a long line as an excerpt around its first match. */
-function excerpt(line: string, regex: RegExp): string {
+function excerpt(line: string, { column: index, length }: LineMatch): string {
     if (line.length <= GREP_EXCERPT_CHARS * 2 + 80) return line
-    regex.lastIndex = 0
-    const match = regex.exec(line)
-    const index = match?.index ?? 0
     const start = Math.max(0, index - GREP_EXCERPT_CHARS)
-    const end = Math.min(line.length, index + (match?.[0].length ?? 0) + GREP_EXCERPT_CHARS)
+    const end = Math.min(line.length, index + length + GREP_EXCERPT_CHARS)
     return `${start > 0 ? '…' : ''}${line.slice(start, end)}${end < line.length ? '…' : ''} [column ${index + 1} of ${line.length.toLocaleString('en-US')}]`
 }
 
 interface GrepSection { item: SessionContentItem; matches: number; lines: string[]; firstMatch: number }
 
-async function grepItems(items: SessionContentItem[], regex: RegExp, context: number, maxResults: number): Promise<{ sections: GrepSection[]; total: number; stopped: boolean }> {
+interface GrepResult { sections: GrepSection[]; total: number; stopped: boolean }
+
+async function grepItems(items: SessionContentItem[], regex: RegExp, context: number, maxResults: number): Promise<GrepResult> {
+    const search = new LineSearch(regex)
+    try { return await collectMatches(items, search, context, maxResults) }
+    finally { await search.close() }
+}
+
+async function collectMatches(items: SessionContentItem[], search: LineSearch, context: number, maxResults: number): Promise<GrepResult> {
     const sections: GrepSection[] = []
     let total = 0
     let used = 0
@@ -65,9 +71,10 @@ async function grepItems(items: SessionContentItem[], regex: RegExp, context: nu
         try { lines = await readLines(item) } catch { continue }
         const section: GrepSection = { item, matches: 0, lines: [], firstMatch: 0 }
         let shownUpTo = -1
-        for (let i = 0; i < lines.length; i++) {
-            regex.lastIndex = 0
-            if (!regex.test(lines[i])) continue
+        // One match more shows that the results were cut; `context` more mark matches in the last match's context.
+        const found = await search.find(lines, maxResults - total + 1 + context)
+        const matchAt = new Map(found.map((match) => [match.line, match]))
+        for (const { line: i } of found) {
             if (total >= maxResults || used > OUTPUT_BUDGET) { stopped = true; break }
             if (!section.matches) section.firstMatch = i + 1
             section.matches++
@@ -75,9 +82,8 @@ async function grepItems(items: SessionContentItem[], regex: RegExp, context: nu
             const from = Math.max(i - context, shownUpTo + 1)
             if (section.lines.length && from > shownUpTo + 1) section.lines.push('--')
             for (let j = from; j <= Math.min(i + context, lines.length - 1); j++) {
-                regex.lastIndex = 0
-                const isMatch = j === i || regex.test(lines[j])
-                const rendered = `${j + 1}${isMatch ? ':' : '-'} ${isMatch ? excerpt(lines[j], regex) : lines[j].slice(0, GREP_EXCERPT_CHARS * 2)}`
+                const match = matchAt.get(j)
+                const rendered = `${j + 1}${match ? ':' : '-'} ${match ? excerpt(lines[j], match) : lines[j].slice(0, GREP_EXCERPT_CHARS * 2)}`
                 section.lines.push(rendered)
                 used += rendered.length + 1
             }
@@ -130,7 +136,12 @@ export function makeSessionContentTools(conversationId: string): ToolDefinition[
                 let note = ''
                 try { regex = new RegExp(pattern, flags) }
                 catch { regex = new RegExp(escapeRegExp(pattern), flags); note = ' (not a valid regular expression, so it was searched as plain text)' }
-                let result = await grepItems(items, regex, context, maxResults)
+                let result: GrepResult
+                try { result = await grepItems(items, regex, context, maxResults) }
+                catch (error) {
+                    if (error instanceof PatternTooSlowError) return { success: false, output: error.message }
+                    throw error
+                }
                 const literal = new RegExp(escapeRegExp(pattern), flags)
                 if (!result.total && !note && literal.source !== regex.source) {
                     // A pattern like "foo(bar)" is valid regex but was meant literally.

@@ -7,7 +7,8 @@ import { z } from 'zod';
 import { getFileAccessConversationId, listEffectiveFileAccessRoots, resolveFileAccessPath } from './file-access-policy.js';
 import { findExportableAttachment, formatExportableAttachments, listExportableAttachments } from '../../media/attachment-export.js';
 import { getDb } from '../../../db/database.js';
-import { DEFAULT_READ_LINES, applyFileEdits, compactDiff, fileGlobToRegExp, grepText, renderTextWindow, type ReadWindow } from './file-text.js';
+import { DEFAULT_READ_LINES, applyFileEdits, compactDiff, fileGlobToRegExp, renderGrepMatches, renderTextWindow, splitLines, type ReadWindow } from './file-text.js';
+import { LineSearch } from './line-search.js';
 import type { ToolDefinition, ToolResult, ToolResultContent } from '../../gateway/providers/base.provider.js';
 
 type SortBy = 'name' | 'size' | 'modified';
@@ -768,22 +769,30 @@ export function makeFileTools(): ToolDefinition[] {
                 let matchedFiles = 0;
                 let truncated = false;
                 const maxMatchesPerFile = mode === 'files' ? 1 : mode === 'count' ? Number.MAX_SAFE_INTEGER : undefined;
-                for await (const file of walkTextFiles(absPath, excludePatterns ?? [], fileFilter)) {
-                    // Once content mode is full, a zero budget still reports whether another match exists.
-                    const block = grepText(file.text, regex, mode === 'content' ? context ?? 0 : 0, maxMatchesPerFile ?? limit - matchedLines);
-                    if (!block.matches.length) {
-                        if (block.more) { truncated = true; break; }
-                        continue;
+                const search = new LineSearch(regex);
+                try {
+                    for await (const file of walkTextFiles(absPath, excludePatterns ?? [], fileFilter)) {
+                        // Once content mode is full, a zero budget still reports whether another match exists.
+                        const maxMatches = maxMatchesPerFile ?? limit - matchedLines;
+                        const lines = splitLines(file.text);
+                        const found = (await search.find(lines, maxMatches + 1)).map(({ line }) => line + 1);
+                        const block = renderGrepMatches(lines, found, mode === 'content' ? context ?? 0 : 0, maxMatches);
+                        if (!block.matches.length) {
+                            if (block.more) { truncated = true; break; }
+                            continue;
+                        }
+                        if (mode !== 'content' && matchedFiles >= limit) { truncated = true; break; }
+                        matchedFiles++;
+                        if (mode === 'files') sections.push(file.path);
+                        else if (mode === 'count') sections.push(`${file.path}: ${block.matches.length}`);
+                        else {
+                            sections.push([file.path, ...block.lines.map(line => `  ${line}`)].join('\n'));
+                            matchedLines += block.matches.length;
+                            if (block.more) { truncated = true; break; }
+                        }
                     }
-                    if (mode !== 'content' && matchedFiles >= limit) { truncated = true; break; }
-                    matchedFiles++;
-                    if (mode === 'files') sections.push(file.path);
-                    else if (mode === 'count') sections.push(`${file.path}: ${block.matches.length}`);
-                    else {
-                        sections.push([file.path, ...block.lines.map(line => `  ${line}`)].join('\n'));
-                        matchedLines += block.matches.length;
-                        if (block.more) { truncated = true; break; }
-                    }
+                } finally {
+                    await search.close();
                 }
                 if (!sections.length) return textResult(`No matches for /${pattern}/${glob ? ` in ${glob} files` : ''}.`);
                 const summary = mode === 'content'

@@ -276,6 +276,12 @@ All notable changes to Cynosure are documented in this file.
 
 ### Fixed
 
+- **Attached images could be hidden from the assistant.** With six or more images
+  in a message, it saw only the last few. It now sees all images of the message
+  it answers and all images a tool just returned; only older ones are left out.
+- **A complicated search pattern could freeze Cynosure.** `file_grep` and
+  `session_content_grep` now stop such a search after 10 seconds, and everything
+  else keeps running meanwhile.
 - **Sub-agents and scheduled jobs could outgrow the model's context** and fail,
   because they had no limit. They now fit it like chats do.
 - **Token estimates were too low for JSON and similar text**, so a request could

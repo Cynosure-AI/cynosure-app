@@ -1,4 +1,5 @@
 import type { ChatMessage, ReasoningReplay, ToolCall } from '../../gateway/providers/base.provider.js'
+import { activeRequestIndex, newestRoundStart } from '../context-trimmer.js'
 import type { SavedRow, ToolCallResult, Usage } from './types.js'
 
 /** The assistant turn a model round appends to the context, with the reasoning its provider wants back. */
@@ -38,7 +39,9 @@ const IMAGE_DROP_BATCH = 3
  * Limit images in the conversation context to the latest few.
  * Older `image_url` parts are replaced with a short text placeholder so the
  * LLM still knows an image was present. This keeps token usage manageable
- * while preserving recent visual context.
+ * while preserving recent visual context. Images of the request being answered
+ * and of the newest round always stay: the model has to see what it is asked
+ * about, and what a tool just returned, however many there are.
  *
  * Replacing an image changes the prompt from there on, so it has to be read
  * again without the cache. Dropping several at once, with up to
@@ -59,7 +62,11 @@ export function trimOldImages(messages: ChatMessage[], keep = 3): ChatMessage[] 
     const dropCount = Math.floor(Math.max(0, positions.length - keep) / IMAGE_DROP_BATCH) * IMAGE_DROP_BATCH
     if (!dropCount) return messages
 
-    const toReplace = new Set(positions.slice(0, dropCount).map(p => `${p.msgIdx}:${p.partIdx}`))
+    const requestIndex = activeRequestIndex(messages)
+    const newestRound = newestRoundStart(messages)
+    const isCurrent = (index: number) => index === requestIndex || (newestRound >= 0 && index > newestRound)
+    const toReplace = new Set(positions.slice(0, dropCount).filter(p => !isCurrent(p.msgIdx)).map(p => `${p.msgIdx}:${p.partIdx}`))
+    if (!toReplace.size) return messages
 
     return messages.map((msg, i) => {
         if (!Array.isArray(msg.content)) return msg

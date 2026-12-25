@@ -102,19 +102,14 @@ export interface GrepMatchBlock {
     lines: string[];
 }
 
-/** Find matching lines in one file, with optional context, up to `maxMatches`. */
-export function grepText(text: string, regex: RegExp, context: number, maxMatches: number, maxLineChars = 300): GrepMatchBlock {
-    const lines = splitLines(text);
-    const matches: number[] = [];
-    let more = false;
-    for (let index = 0; index < lines.length; index++) {
-        if (!regex.test(lines[index])) continue;
-        if (matches.length === maxMatches) {
-            more = true;
-            break;
-        }
-        matches.push(index + 1);
-    }
+/**
+ * Render the matching lines of one file with optional context, up to `maxMatches`.
+ * `found` holds their 1-based numbers in order; one beyond `maxMatches` shows that more exist.
+ */
+export function renderGrepMatches(lines: string[], found: number[], context: number, maxMatches: number, maxLineChars = 300): GrepMatchBlock {
+    const matches = found.slice(0, maxMatches);
+    const more = found.length > maxMatches;
+    const matching = new Set(matches);
     const rendered: string[] = [];
     let lastShown = 0;
     for (const lineNumber of matches) {
@@ -122,7 +117,7 @@ export function grepText(text: string, regex: RegExp, context: number, maxMatche
         if (lastShown > 0 && from > lastShown + 1) rendered.push('--');
         for (let current = from; current <= Math.min(lines.length, lineNumber + context); current++) {
             if (current <= lastShown) continue;
-            const marker = matches.includes(current) ? ':' : '-';
+            const marker = matching.has(current) ? ':' : '-';
             rendered.push(`${current}${marker} ${clipLine(lines[current - 1], maxLineChars)}`);
             lastShown = current;
         }
