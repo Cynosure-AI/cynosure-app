@@ -2,6 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import * as path from 'node:path'
 import type { ToolDefinition, ToolResult } from '../../gateway/providers/base.provider.js'
 import { getDataDir } from '../../data-dir.js'
+import { ensureScratchpad } from '../conversation-folders.js'
 import { findBlockedShellCommand } from './shell-guard.js'
 
 // Large output is saved as session content by the executor; this only bounds memory.
@@ -14,8 +15,10 @@ const MAX_EXPLANATION_LENGTH = 500
 const runningChildren = new Set<ChildProcess>()
 let exitHookInstalled = false
 
-export function makeShellTool(options: { defaultCwd?: string } = {}): ToolDefinition {
-    const defaultCwd = options.defaultCwd || undefined
+/** Commands start in the project directory, else in the conversation's scratchpad, else where the server runs. */
+export function makeShellTool(options: { projectDir?: string; conversationId?: string } = {}): ToolDefinition {
+    const projectDir = options.projectDir || undefined
+    const conversationId = options.conversationId || undefined
     const operatingSystems: Partial<Record<NodeJS.Platform, string>> = { linux: 'Linux', win32: 'Windows', darwin: 'macOS' }
     const operatingSystem = operatingSystems[process.platform] ?? process.platform
     // Match Node's default shell and use the same executable advertised to the model.
@@ -44,9 +47,11 @@ export function makeShellTool(options: { defaultCwd?: string } = {}): ToolDefini
                 },
                 cwd: {
                     type: 'string',
-                    description: defaultCwd
-                        ? `Directory in which to execute the command. Defaults to the project directory ${defaultCwd}.`
-                        : 'Directory in which to execute the command. Defaults to the current server working directory.',
+                    description: projectDir
+                        ? `Directory in which to execute the command. Defaults to the project directory ${projectDir}.`
+                        : conversationId
+                            ? 'Directory in which to execute the command. Defaults to your scratchpad.'
+                            : 'Directory in which to execute the command. Defaults to the current server working directory.',
                 },
                 timeoutSeconds: {
                     type: 'integer',
@@ -73,11 +78,14 @@ export function makeShellTool(options: { defaultCwd?: string } = {}): ToolDefini
             if (input.timeoutSeconds !== undefined && (!Number.isInteger(input.timeoutSeconds) || Number(input.timeoutSeconds) < 1 || Number(input.timeoutSeconds) > MAX_COMMAND_TIMEOUT_SECONDS)) {
                 return { success: false, output: 'timeoutSeconds must be an integer from 1 to 600.' }
             }
-            const cwd = path.resolve(defaultCwd ?? process.cwd(), typeof input.cwd === 'string' ? input.cwd : '.')
+            // A project command may name the scratchpad as its cwd, so it has to exist either way.
+            const scratchpad = conversationId ? ensureScratchpad(conversationId) : undefined
+            const defaultCwd = projectDir ?? scratchpad ?? process.cwd()
+            const cwd = path.resolve(defaultCwd, typeof input.cwd === 'string' ? input.cwd : '.')
             const timeoutMs = Number(input.timeoutSeconds ?? DEFAULT_COMMAND_TIMEOUT_SECONDS) * 1000
             const blocked = findBlockedShellCommand(input.command, {
                 cwd,
-                protectedPaths: [defaultCwd ?? '', process.cwd(), getDataDir()],
+                protectedPaths: [defaultCwd, process.cwd(), getDataDir()],
             })
             if (blocked) {
                 return {

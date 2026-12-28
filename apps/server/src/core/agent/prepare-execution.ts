@@ -33,6 +33,8 @@ import { getPermissionMode } from '../chat/permission-mode.js'
 import { isOfferedInReadOnlyMode } from '../tools/tool-policy.js'
 import { resolveMediaOutput } from '../media/media-output.js'
 import { buildMcpInstructionsPrompt } from '../tools/mcp/mcp-instructions.js'
+import { buildScratchpadPrompt, usesScratchpad } from '../tools/conversation-folders.js'
+import { TOOL_SEARCH_TOOL_NAME } from '../tools/builtin/expand-available-toolset.js'
 
 const MEMORY_STEWARDSHIP_PROMPT = `When maintaining memory, treat canonical files as the source of truth and retrieval chunks as search-only indexes. Search before creating, patch matching files instead of duplicating facts or appending change logs, and include enough unchanged context for every patch hunk to resolve uniquely. Keep related information together in coherent files; chunk boundaries are not editing boundaries.`
 
@@ -263,6 +265,9 @@ export async function prepareAgentExecution(rawInput: PrepareExecutionInput): Pr
                 : []),
             toolLayer.tools.some(tool => isConversationHistoryToolName(tool.name)) ? CONVERSATION_HISTORY_PROMPT : '',
             toolLayer.tools.some(tool => isArtifactToolName(tool.originalName ?? tool.name)) ? ARTIFACTS_PROMPT : '',
+            // Tool search can add file tools later in the run.
+            conversationId && !readOnlyTools && toolLayer.tools.some(({ originalName, name }) => name === TOOL_SEARCH_TOOL_NAME || usesScratchpad(originalName ?? name))
+                ? buildScratchpadPrompt(conversationId, project?.project.rootPath) : '',
         ].filter(Boolean).join('\n') || systemPromptSuffix,
         subAgents: toolLayer.effectiveSubAgents,
         smartTagContext: {

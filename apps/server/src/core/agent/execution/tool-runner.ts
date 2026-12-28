@@ -217,6 +217,7 @@ export class ToolRunner {
             conversationId: this.config.conversationId,
             toolName: (tool as RegistryAwareToolDefinition | undefined)?.originalName ?? result.name,
             output: result.output,
+            showPath: this.config.tools.some((candidate) => (candidate as RegistryAwareToolDefinition).namespaceId === 'builtin:shell'),
         })
         if (limited.output === result.output) return result
         if (limited.ref) this.addLoadedTools(makeSessionContentTools(this.config.conversationId))

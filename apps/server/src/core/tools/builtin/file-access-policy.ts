@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { getDb } from '../../../db/database.js'
 import { getEventBus } from '../../telemetry/event-bus.js'
 import { getProjectForConversation } from '../../projects/project-store.js'
+import { ensureScratchpad, getScratchpadDir, getSessionContentDir } from '../conversation-folders.js'
 
 const SETTINGS_KEY = 'fileAccessAllowedDirectories'
 
@@ -37,15 +38,17 @@ export function getFileAccessConversationId(): string | undefined {
     return fileAccessScope.getStore()?.conversationId
 }
 
-/** Folders granted only to the conversation in scope, such as its project directory. */
+/** Folders granted only to the conversation in scope: its project directory, if it has one, and its scratchpad. */
 export function listScopedFileAccessRoots(conversationId = fileAccessScope.getStore()?.conversationId): string[] {
     if (!conversationId) return []
-    try {
-        const rootPath = getProjectForConversation(conversationId)?.rootPath
-        return rootPath ? [rootPath] : []
-    } catch {
-        return []
-    }
+    let rootPath: string | undefined
+    try { rootPath = getProjectForConversation(conversationId)?.rootPath } catch { /* no database */ }
+    return [...(rootPath ? [rootPath] : []), getScratchpadDir(conversationId)]
+}
+
+/** Where relative paths and shell commands start: the project directory, or the scratchpad without one. */
+export function getWorkingDirectory(conversationId = fileAccessScope.getStore()?.conversationId): string {
+    return listScopedFileAccessRoots(conversationId)[0] ?? process.cwd()
 }
 
 /** Saved folders plus folders granted to the conversation in scope. */
@@ -82,9 +85,16 @@ export class FileAccessDeniedError extends Error {
     }
 }
 
+async function isWithinReal(root: string, resolved: string): Promise<boolean> {
+    return isWithin(await fs.realpath(root).catch(() => root), resolved)
+}
+
+/** The real path of a file a tool names, with links resolved. Throws when it is outside the allowed folders. */
 export async function resolveFileAccessPath(input: string): Promise<string> {
     if (!input?.trim()) throw new Error('Path is required.')
-    const absolute = path.resolve(input)
+    const conversationId = getFileAccessConversationId()
+    const absolute = path.resolve(getWorkingDirectory(conversationId), input)
+    if (conversationId && isWithin(getScratchpadDir(conversationId), absolute)) ensureScratchpad(conversationId)
     let resolved = absolute
     try {
         resolved = await fs.realpath(absolute)
@@ -108,9 +118,10 @@ export async function resolveFileAccessPath(input: string): Promise<string> {
             }
         }
     }
-    for (const root of listEffectiveFileAccessRoots()) {
-        const canonicalRoot = await fs.realpath(root).catch(() => root)
-        if (isWithin(canonicalRoot, resolved)) return resolved
+    // The model gets the paths of its saved tool outputs, so opening one needs no folder permission.
+    const savedOutputs = conversationId ? [getSessionContentDir(conversationId)] : []
+    for (const root of [...listEffectiveFileAccessRoots(), ...savedOutputs]) {
+        if (await isWithinReal(root, resolved)) return resolved
     }
     const stats = await fs.stat(resolved).catch(() => null)
     let folder = stats?.isDirectory() ? resolved : path.dirname(resolved)
@@ -179,7 +190,7 @@ export function getFileToolPaths(toolName: string, args: Record<string, unknown>
             addPath(args.archivePath)
             if (typeof args.destination === 'string') addPath(args.destination)
             else if (typeof args.archivePath === 'string') {
-                const archive = path.resolve(args.archivePath)
+                const archive = args.archivePath
                 addPath(path.join(path.dirname(archive), path.basename(archive, path.extname(archive))))
             }
         }
@@ -198,6 +209,21 @@ export async function fileToolNeedsFolderApproval(toolName: string, args: Record
         }
     }
     return false
+}
+
+/** True when a file tool touches nothing but the scratchpad of the conversation in scope, with links resolved. */
+export async function isScratchpadOnlyCall(toolName: string, args: Record<string, unknown>): Promise<boolean> {
+    const conversationId = getFileAccessConversationId()
+    const paths = getFileToolPaths(toolName, args)
+    if (!conversationId || !paths.length) return false
+    try {
+        for (const requestedPath of paths) {
+            if (!await isWithinReal(getScratchpadDir(conversationId), await resolveFileAccessPath(requestedPath))) return false
+        }
+        return true
+    } catch {
+        return false
+    }
 }
 
 /** Ask for missing folder permissions before the file tool's execution timer starts. */

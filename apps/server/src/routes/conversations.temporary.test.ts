@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { existsSync } from 'node:fs'
 import { closeDb, getDb } from '../db/database.js'
+import { ensureScratchpad } from '../core/tools/conversation-folders.js'
 import { purgeTemporaryConversations, registerConversationRoutes } from './conversations.js'
 import { createCronJob, getWaitJobsForConversation } from '../core/triggers/cron-scheduler.js'
 
@@ -68,9 +70,11 @@ describe('incognito conversations', () => {
         insert.run('saved', 'Kept', 0)
         db.prepare("INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES ('m1', 'incognito', 'user', 'hi', 1)").run()
 
+        const [discardedPad, keptPad] = ['incognito', 'saved'].map(ensureScratchpad)
         await withApp(async (app) => {
             const discarded = await app.inject({ method: 'POST', url: '/api/chat/conversations/incognito/discard' })
             expect(discarded.json()).toEqual({ success: true, discarded: true })
+            expect([existsSync(discardedPad), existsSync(keptPad)]).toEqual([false, true])
             const kept = await app.inject({ method: 'POST', url: '/api/chat/conversations/saved/discard' })
             expect(kept.json()).toEqual({ success: true, discarded: false })
         })

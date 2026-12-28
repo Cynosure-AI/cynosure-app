@@ -3,7 +3,7 @@ import { getChatRunSettings } from '../chat/chat-run-settings.js'
 import { configuredModel } from '../chat/configured-model.js'
 import type { LLMGateway } from '../gateway/gateway.js'
 import type { ToolBehaviorAnnotations, ToolDefinition } from '../gateway/providers/base.provider.js'
-import { listEffectiveFileAccessRoots, listScopedFileAccessRoots, runInFileAccessScope } from '../tools/builtin/file-access-policy.js'
+import { getWorkingDirectory, listEffectiveFileAccessRoots, runInFileAccessScope } from '../tools/builtin/file-access-policy.js'
 import { isWaitMessage } from '../triggers/wait-message.js'
 import { selectRoutingCandidates } from './pre-execution/routing-kernel.js'
 
@@ -174,7 +174,7 @@ export async function reviewToolCalls(input: {
     try {
         const reviewer = resolveReviewer(gateway, chatModel)
         const workingFolders = runInFileAccessScope(conversationId, listEffectiveFileAccessRoots)
-        const defaultFolder = listScopedFileAccessRoots(conversationId)[0] ?? process.cwd()
+        const defaultFolder = getWorkingDirectory(conversationId)
         const timeout = AbortSignal.timeout(REVIEW_TIMEOUT_MS)
         const reviewSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
         verdicts = await selectRoutingCandidates({

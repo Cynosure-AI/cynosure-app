@@ -16,6 +16,7 @@ import { writeFileSync } from 'fs'
 import { extractFilePathFromFileUrl, getConversationMediaDir, toFileUrl } from '../core/media/media-files.js'
 import { getLegacyMediaRoot, getMediaRoot, isInsideDirectory } from '../core/media/media-root.js'
 import { getStorageUsage } from '../core/storage-usage.js'
+import { deleteAllConversationFolders } from '../core/tools/conversation-folders.js'
 import { getRAGStore } from '../core/memory/rag.js'
 import { loadEmbeddingServiceFromDb } from '../core/memory/embedding.js'
 import { basename, dirname, join } from 'path'
@@ -453,6 +454,7 @@ async function resetConversations(db = getDb()): Promise<void> {
     for (const mediaDir of [getMediaRoot(), getLegacyMediaRoot()]) {
         if (existsSync(mediaDir)) rmSync(mediaDir, { recursive: true, force: true })
     }
+    await deleteAllConversationFolders()
 }
 
 function resetUsage(db = getDb()): void {

@@ -93,6 +93,10 @@ Subagents are delegated tool runs, not separate user-facing conversations. The o
 
 Fitting frees room down to 70% of the budget instead of just enough, and never touches the system prompt, because every change to earlier messages starts the provider's prompt cache over. Token estimates are corrected by the counts the provider reports. If a provider still refuses a request as too long, it is shortened and sent once more.
 
+## Conversation folders
+
+`core/tools/conversation-folders.ts` owns two folders per conversation, both deleted with it: `session-content/<id>` for saved tool outputs and `scratchpad/<id>` for files the assistant works on. The scratchpad is a file access root of its conversation only. `HITLGate` lets a file tool call run without approval when every path it names resolves, links included, to a place inside it. The shell cannot be confined to a folder, so its approval does not change. `getWorkingDirectory` decides where relative paths and shell commands start: the project directory, else the scratchpad. The scratchpad's path is in the system prompt and not in tool descriptions, because those lead the prompt cache that conversations share.
+
 ## Image, video, and audio in chat
 
 These capabilities use the same conversation, message history, and chat send endpoint; they are not separate conversation types. A user can attach supported image/audio inputs to ordinary turns, and generated media is saved to the conversation's media folder and rendered in the chat transcript. Provider/model capabilities decide which execution path handles a turn.

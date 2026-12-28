@@ -4,15 +4,14 @@
  * text of file attachments is att-N. session_content_grep and
  * session_content_read search and read it by line.
  */
-import { promises as fs, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { createHash } from 'node:crypto'
+import { promises as fs, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { getDb } from '../../db/database.js'
-import { getAppDataDir } from '../data-dir.js'
 import { TOOL_OUTPUT_LIMITS } from '../runtime-limits.js'
 import { listConversationFileAttachments } from '../media/attachment-store.js'
 import { readFileAttachmentText, type FileAttachment } from '../media/file-attachments.js'
 import { isSessionContentToolName } from './builtin/session-content-tool-names.js'
+import { getSessionContentDir } from './conversation-folders.js'
 
 export interface SessionContentItem {
     ref: string
@@ -27,20 +26,6 @@ interface OutputMeta {
     createdAt: number
     lines: number
     reformattedJson?: boolean
-}
-
-function conversationDirName(conversationId: string): string {
-    return /^[A-Za-z0-9_-]{1,100}$/.test(conversationId)
-        ? conversationId
-        : createHash('sha256').update(conversationId).digest('hex').slice(0, 32)
-}
-
-export function getSessionContentDir(conversationId: string): string {
-    return join(getAppDataDir(), 'session-content', conversationDirName(conversationId))
-}
-
-export function deleteSessionContent(conversationId: string): void {
-    try { rmSync(getSessionContentDir(conversationId), { recursive: true, force: true }) } catch { /* best effort */ }
 }
 
 function listToolOutputs(conversationId: string): Array<SessionContentItem & { meta?: OutputMeta }> {
@@ -201,9 +186,10 @@ function formatSize(chars: number): string {
 /**
  * Keep a tool output within the context budget. A larger output is saved as
  * session content (out-N) and replaced by its numbered first and last lines
- * and how to search and read the rest.
+ * and how to search and read the rest. `showPath` adds the file's path, for
+ * runs that can process it with shell commands.
  */
-export async function limitToolOutput(input: { conversationId: string; toolName: string; output: string }): Promise<{ output: string; ref?: string }> {
+export async function limitToolOutput(input: { conversationId: string; toolName: string; output: string; showPath?: boolean }): Promise<{ output: string; ref?: string }> {
     const { output, toolName, conversationId } = input
     if (output.length <= TOOL_OUTPUT_LIMITS.inlineChars) return { output }
 
@@ -238,6 +224,7 @@ export async function limitToolOutput(input: { conversationId: string; toolName:
         `${SAVED_OUTPUT_NOTICE} (${lines.length.toLocaleString('en-US')} lines, ${formatSize(text.length)}). Saved in full as ${ref}${reformatted ? '; the JSON was reformatted to one value per line' : ''}.`,
         `Find lines: session_content_grep {"ref": "${ref}", "pattern": "<text or regex>"}`,
         `Read lines: session_content_read {"ref": "${ref}", "offset": 1, "limit": 200}`,
+        ...(input.showPath ? [`Process it with shell_execute, for example with jq or a script: ${join(getSessionContentDir(conversationId), `${ref}.txt`)}`] : []),
         'Use these instead of running the tool again. The first and last lines follow, numbered.]',
     ].join('\n')
     return { output: `${notice}\n\n${preview.join('\n')}`, ref }

@@ -648,7 +648,7 @@ async function extractZipArchive(archivePath: string, destination: string | unde
 }
 
 
-const pathField = z.string().min(1).describe('Absolute or relative filesystem path inside an allowed directory.');
+const pathField = z.string().min(1).describe('Filesystem path inside an allowed directory. A relative path starts in the project directory, or in your scratchpad when there is no project.');
 const excludeField = z.array(z.string()).optional().describe('Additional names or glob patterns to exclude.');
 
 function textResult(output: string): ToolResult {

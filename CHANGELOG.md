@@ -89,6 +89,12 @@ All notable changes to Cynosure are documented in this file.
 - **Storage used:** **Settings → Backup & Restore** shows roughly how much disk
   space Cynosure takes up, split into uploads, media and artifacts, chats, the
   embedding database and memories.
+- **A scratchpad for every chat:** the assistant has a private folder for scripts,
+  downloads and intermediate files. File tools work there without asking, except
+  in Read Only chats and for tools set to Ask; shell commands follow the same
+  rules as before. It is deleted with the chat.
+- **Saved tool outputs can be processed with shell commands:** the assistant now
+  gets the path of an output that was too large for the context.
 - **Long runs summarize their own work.** When a run outgrows the model's context,
   large old tool results are saved as session content and older steps are
   summarized while it works, instead of being dropped. Summaries now also keep
@@ -96,6 +102,11 @@ All notable changes to Cynosure are documented in this file.
 
 ### Changed
 
+- **Without a project directory, shell commands start in the chat's scratchpad**
+  instead of the folder the server runs in. Relative paths in file tools now start
+  in the same place as shell commands.
+- **Reset Data** also deletes scratchpads and saved tool outputs when it removes
+  conversations.
 - **Read-only tools run at the same time** when the assistant calls several in one
   step, up to eight at once. Everything that changes something still runs alone
   and in order.
