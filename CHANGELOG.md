@@ -287,6 +287,10 @@ All notable changes to Cynosure are documented in this file.
 
 ### Fixed
 
+- **Attached videos reach the video model.** They were read as text, which
+  destroyed them, and then left out of the request, so the model made an
+  unrelated video. Models that cannot take the video now say so before a paid
+  job starts. Public video links in the message work as source videos too.
 - **Attached images could be hidden from the assistant.** With six or more images
   in a message, it saw only the last few. It now sees all images of the message
   it answers and all images a tool just returned; only older ones are left out.

@@ -20,7 +20,7 @@ import { useSlashCommands } from '../../composables/useSlashCommands'
 import { useComposerChips } from '../../composables/useComposerChips'
 import { findSlashCommand, composerCommandAt, slashSuggestions, type SlashOption } from '../../utils/slash-commands'
 import { api } from '../../api/client'
-import type { ProjectFileContent, StagedChatAttachment } from '../../api/types'
+import type { ProjectFileContent, StagedChatAttachment, VideoGenerationModelInfo } from '../../api/types'
 import { TASK_ATTACHMENT_SOURCE_PREFIX } from '../../composables/useProjectChat'
 
 const chatStore = useChatStore()
@@ -60,7 +60,7 @@ const inputText = ref(readDraft(draftStorageKey.value))
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const attachedImages = ref<{ url: string; name: string; sourceId?: string }[]>([])
-type DraftFile = { clientId: string; name: string; content?: string; sourceId?: string; stagedId?: string; existingAttachmentId?: string; stagedConversationId?: string; status: 'processing' | 'ready' | 'error'; controller?: AbortController; error?: string }
+type DraftFile = { clientId: string; name: string; content?: string; sourceId?: string; stagedId?: string; existingAttachmentId?: string; stagedConversationId?: string; status: 'processing' | 'ready' | 'error'; controller?: AbortController; error?: string; errorLabel?: string }
 const attachedFiles = ref<DraftFile[]>([])
 const attachedAudio = ref<{ url: string; name: string; sourceId?: string }[]>([])
 const mediaSettings = computed<MediaGenerationSettings | null>({
@@ -120,6 +120,30 @@ function currentMediaSettings(): MediaGenerationSettings | undefined {
 const audioInputUnsupported = computed(() =>
   !transcriptionOutputSelected.value && modelHasInputModality('audio') === false
 )
+const hasVideoFile = computed(() => attachedFiles.value.some((file) => isVideoFile(file.name)))
+const videoModel = ref<VideoGenerationModelInfo | null>(null)
+watch(() => [hasVideoFile.value && videoOutputSelected.value, chatStore.resolvedModelProvider?.providerId, chatStore.resolvedModelProvider?.model] as const,
+  async ([needed, providerId, model], _previous, onCleanup) => {
+    let cancelled = false
+    onCleanup(() => { cancelled = true })
+    videoModel.value = null
+    if (!needed || !providerId || !model) return
+    try {
+      const models = await api.provider.listVideoModels(providerId)
+      if (!cancelled) videoModel.value = models.find((item) => item.id === model || item.canonical_slug === model) || null
+    } catch {
+      // The server checks the video again before it starts a paid job.
+    }
+  }, { immediate: true })
+/** Why the selected model will not receive an attached video. */
+const videoFileProblem = computed(() => {
+  if (!videoOutputSelected.value) return 'The selected model cannot watch videos. It only sees the file name.'
+  const model = videoModel.value
+  if (!model) return ''
+  if (!model.input_modalities?.some((item) => item.type === 'video')) return 'The selected model does not accept a source video.'
+  if (!model.accepts_video_upload) return 'The selected model only takes a source video from a public https link. Paste a direct link into your message instead, or choose a Gemini Omni model.'
+  return ''
+})
 const attachmentsProcessing = computed(() => attachedFiles.value.some(file => file.status === 'processing'))
 const hasAttachmentError = computed(() => attachedFiles.value.some(file => file.status === 'error'))
 /** Something is being composed, even if it can't be sent yet. */
@@ -389,6 +413,12 @@ function isParseableDoc(filename: string): boolean {
   return PARSEABLE_DOC_EXTENSIONS.has(ext)
 }
 
+const VIDEO_FILE = /\.(mp4|m4v|mov|webm|mkv|avi)$/i
+
+function isVideoFile(filename: string): boolean {
+  return VIDEO_FILE.test(filename)
+}
+
 async function stageFile(name: string, content: string, sourceId?: string): Promise<void> {
   const controller = new AbortController()
   const draft: DraftFile = { clientId: crypto.randomUUID(), name, content, sourceId, status: 'processing', controller }
@@ -481,7 +511,10 @@ function scheduleStagedRefresh(delay: number): void {
 function processFiles(files: File[]): void {
   const generation = fileReadGeneration
   for (const file of files) {
-    if (file.size > 20 * 1024 * 1024) continue // 20MB limit
+    if (file.size > 20 * 1024 * 1024) {
+      attachedFiles.value.push({ clientId: crypto.randomUUID(), name: file.name, status: 'error', error: 'Files over 20 MB cannot be attached.', errorLabel: 'Over 20 MB' })
+      continue
+    }
 
     if (file.type.startsWith('image/')) {
       const reader = new FileReader()
@@ -503,8 +536,8 @@ function processFiles(files: File[]): void {
         })
       }
       reader.readAsDataURL(file)
-    } else if (isParseableDoc(file.name)) {
-      // Read document files as base64 for server-side parsing (officeparser)
+    } else if (isParseableDoc(file.name) || isVideoFile(file.name)) {
+      // Read documents (parsed on the server) and videos as base64: reading them as text destroys them
       const reader = new FileReader()
       reader.onload = () => {
         if (generation !== fileReadGeneration) return
@@ -815,7 +848,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
           class="relative group flex items-center gap-1.5 rounded-lg border border-theme-700 bg-theme-800 px-2.5 py-1.5"
         >
           <Icon
-            :icon="file.status === 'processing' ? 'lucide:loader-2' : file.status === 'error' ? 'lucide:circle-alert' : 'mdi:file-document-outline'"
+            :icon="file.status === 'processing' ? 'lucide:loader-2' : file.status === 'error' ? 'lucide:circle-alert' : isVideoFile(file.name) ? 'lucide:video' : 'mdi:file-document-outline'"
             class="h-4 w-4 shrink-0"
             :class="file.status === 'processing' ? 'animate-spin text-accent-fg' : file.status === 'error' ? 'text-status-danger' : 'text-ink-secondary'"
           />
@@ -832,7 +865,26 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
             v-else-if="file.status === 'error'"
             class="text-xs text-status-danger"
             :title="file.error"
-          >Failed</span>
+          >{{ file.errorLabel || 'Failed' }}</span>
+          <HoverTooltip
+            v-else-if="videoFileProblem && isVideoFile(file.name)"
+            placement="above"
+            :max-width="260"
+          >
+            <span
+              class="h-4 w-4 rounded-full bg-status-warning text-theme-950 flex items-center justify-center shrink-0"
+              role="img"
+              :aria-label="videoFileProblem"
+            >
+              <Icon
+                icon="mdi:alert"
+                class="h-3 w-3"
+              />
+            </span>
+            <template #content>
+              {{ videoFileProblem }}
+            </template>
+          </HoverTooltip>
           <button
             class="hit-area ml-1 h-4 w-4 rounded-full bg-status-danger-solid text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
             :aria-label="file.status === 'processing' ? `Cancel upload of ${file.name}` : `Remove ${file.name}`"

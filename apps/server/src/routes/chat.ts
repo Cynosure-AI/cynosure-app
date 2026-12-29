@@ -402,7 +402,7 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
           const mediaInput = {
             gateway, conversationId, model: responseModel, providerId: responseProvider,
             prompt: normalizedContent, imageDataUrls: activeUserImages.length ? activeUserImages : providerImageDataUrls,
-            audioDataUrls: providerAudioDataUrls, mediaSettings: reqMediaGeneration,
+            audioDataUrls: providerAudioDataUrls, files: storedFileAttachments, mediaSettings: reqMediaGeneration,
             signal: abortController.signal,
           }
           const media = mediaOutput === 'video'

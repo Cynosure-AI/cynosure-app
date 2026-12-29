@@ -7,6 +7,7 @@ import type { Database } from 'better-sqlite3'
 import { releaseAttachmentAsset, retainAttachmentAsset } from './attachment-asset-references.js'
 import { getMediaRoot } from './media-root.js'
 import { isParseableDocument, parseDocument } from '../utils/document-parser.js'
+import { videoMimeType } from './source-videos.js'
 
 export interface FileAttachmentInput {
     name: string
@@ -119,7 +120,9 @@ async function createAttachmentAsset(
 
     let extractedText = text
 
-    if (isParseableDocument(file.name) && file.content.startsWith('data:')) {
+    if (videoMimeType(file.name)) {
+        extractedText = '[Video file. Its content cannot be read as text.]'
+    } else if (isParseableDocument(file.name) && file.content.startsWith('data:')) {
         try {
             extractedText = await parseDocument(buffer, file.name)
         } catch (err) {

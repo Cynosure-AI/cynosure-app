@@ -30,6 +30,14 @@ export function videoParameters(settings: MediaParameterPlan, model?: VideoGener
     result.frame_mode = settings.frame_mode
   }
 
+  if (settings.video_task != null) {
+    if (!['generate', 'edit', 'extend'].includes(settings.video_task)) throw new Error('Invalid video task')
+    if (model && !model.supported_tasks?.includes(settings.video_task)) {
+      throw new Error(`This video model does not support the task "${settings.video_task}"`)
+    }
+    result.video_task = settings.video_task
+  }
+
   for (const [key, supported] of [
     ['duration', model?.supported_durations],
     ['resolution', model?.supported_resolutions],

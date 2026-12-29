@@ -1,5 +1,10 @@
-import { describe, expect, test, vi } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import type { getGateway } from '../gateway/gateway.js'
+import type { VideoGenerationModelInfo } from '../gateway/providers/base.provider.js'
+import { testMp4 } from '../media/source-videos.test-helper.js'
 import { executeImageModel, executeTranscriptionModel, executeVideoModel } from './media-execution.js'
 
 vi.mock('../media/media-files.js', () => ({
@@ -117,5 +122,79 @@ describe('media generation requests', () => {
       prompt: 'A mountain lake', mediaSettings: { kind: 'image', n: 3, resolution: '4K', aspect_ratio: '9:16' },
       signal })).rejects.toThrow('does not support resolution 4K')
     expect(generateImage).not.toHaveBeenCalled()
+  })
+})
+
+describe('source videos', () => {
+  const signal = new AbortController().signal
+  let directory: string
+  const clip = (name: string, data: Buffer) => {
+    const originalPath = join(directory, name)
+    writeFileSync(originalPath, data)
+    return { name, originalPath }
+  }
+  beforeAll(() => { directory = mkdtempSync(join(tmpdir(), 'source-videos-')) })
+  afterAll(() => { rmSync(directory, { recursive: true, force: true }) })
+
+  const video = [{ type: 'text' }, { type: 'image' }, { type: 'video' }]
+  const editor: VideoGenerationModelInfo = {
+    id: 'editor', name: 'Editor', input_modalities: video, supported_tasks: ['generate', 'edit', 'extend'],
+    supported_durations: [3, 5, 10, 15], supported_frame_images: ['first_frame'], accepts_video_upload: true, source_video_needs_duration: true,
+  }
+  const linkOnly: VideoGenerationModelInfo = { id: 'link-only', name: 'Link Only', input_modalities: video, supported_tasks: null, accepts_video_upload: false }
+
+  function run(model: VideoGenerationModelInfo, input: Partial<Parameters<typeof executeVideoModel>[0]>) {
+    const generateVideo = vi.fn().mockResolvedValue({ id: 'job', status: 'completed' })
+    const gateway = {
+      listVideoModels: vi.fn().mockResolvedValue([model]), generateVideo,
+      getVideoGenerationContent: vi.fn().mockResolvedValue({ data: new ArrayBuffer(1), contentType: 'video/mp4' }),
+    } as unknown as ReturnType<typeof getGateway>
+    const result = executeVideoModel({ gateway, conversationId: 'c1', providerId: 'p1', model: model.id, prompt: 'Make it modern', signal, ...input })
+    return { result, generateVideo }
+  }
+
+  test('sends an attached video to be edited at its own length, with images as references', async () => {
+    const data = testMp4(9.6)
+    const { result, generateVideo } = run(editor, { files: [clip('old.mp4', data)], imageDataUrls: ['data:image/png;base64,YQ=='] })
+    await result
+    const request = generateVideo.mock.calls[0][0]
+    expect(request).toMatchObject({ prompt: 'Make it modern', task: 'edit', duration: 10 })
+    expect(request.frame_images).toBeUndefined()
+    expect(request.input_references).toEqual([
+      { type: 'video_url', video_url: { url: `data:video/mp4;base64,${data.toString('base64')}` } },
+      { type: 'image_url', image_url: { url: 'data:image/png;base64,YQ==' } },
+    ])
+  })
+
+  test('keeps the chosen task and duration', async () => {
+    const { result, generateVideo } = run(editor, {
+      files: [clip('scene.mp4', testMp4(4))], mediaSettings: { kind: 'video', video_task: 'extend', duration: 5 },
+    })
+    await result
+    expect(generateVideo.mock.calls[0][0]).toMatchObject({ task: 'extend', duration: 5 })
+  })
+
+  test('sends a public link in the prompt as the source video', async () => {
+    const link = 'https://example.com/clips/old.mp4?sig=a.b'
+    const { result, generateVideo } = run(linkOnly, { prompt: `Make ${link} modern` })
+    await result
+    const request = generateVideo.mock.calls[0][0]
+    expect(request.prompt).toBe('Make Video 1 modern')
+    expect(request.input_references).toEqual([{ type: 'video_url', video_url: { url: link } }])
+    expect(request.task).toBeUndefined()
+  })
+
+  test.each<[string, VideoGenerationModelInfo, () => Partial<Parameters<typeof executeVideoModel>[0]>, string]>([
+    ['a model without video input', { ...editor, input_modalities: [{ type: 'text' }] }, () => ({ files: [clip('a.mp4', testMp4(5))] }), 'does not accept a source video'],
+    ['an upload to a model that needs a link', linkOnly, () => ({ files: [clip('b.mp4', testMp4(5))] }), 'public https link'],
+    ['a video longer than the model can edit', editor, () => ({ files: [clip('c.mp4', testMp4(32))] }), '32 seconds long'],
+    ['a video that was stored as text', editor, () => ({ files: [clip('d.mp4', Buffer.from(testMp4(5).toString('utf8')))] }), 'Attach the original file again'],
+    ['files a video model never sees', editor, () => ({ files: [clip('notes.txt', Buffer.from('x'))] }), 'Remove "notes.txt"'],
+    ['frame images next to a source video', editor, () => ({ files: [clip('e.mp4', testMp4(5))], imageDataUrls: ['data:image/png;base64,YQ=='], mediaSettings: { kind: 'video', frame_mode: 'first' } }), 'cannot be combined'],
+    ['editing without a video', editor, () => ({ mediaSettings: { kind: 'video', video_task: 'edit' } }), 'exactly one video'],
+  ])('refuses %s before starting a paid job', async (_case, model, input, message) => {
+    const { result, generateVideo } = run(model, input())
+    await expect(result).rejects.toThrow(message)
+    expect(generateVideo).not.toHaveBeenCalled()
   })
 })

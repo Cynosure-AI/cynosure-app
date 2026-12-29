@@ -83,15 +83,24 @@ export interface VideoGenerationReferenceImage {
     image_url: { url: string }
 }
 
+export interface VideoGenerationReferenceVideo {
+    type: 'video_url'
+    video_url: { url: string }
+}
+
+/** What a request does: make a new video, change the source video, or continue it. */
+export type VideoGenerationTask = 'generate' | 'edit' | 'extend'
+
 export interface VideoGenerationRequest {
     model: string
     prompt: string
+    task?: VideoGenerationTask
     duration?: number
     resolution?: string
     aspect_ratio?: string
     size?: string
     frame_images?: VideoGenerationFrameImage[]
-    input_references?: VideoGenerationReferenceImage[]
+    input_references?: Array<VideoGenerationReferenceImage | VideoGenerationReferenceVideo>
     generate_audio?: boolean
     seed?: number
     callback_url?: string
@@ -131,6 +140,12 @@ export interface VideoGenerationModelInfo {
     supported_aspect_ratios?: string[] | null
     supported_sizes?: string[] | null
     supported_frame_images?: string[] | null
+    supported_tasks?: string[] | null
+    input_modalities?: Array<{ type: string }> | null
+    /** Takes a source video as uploaded data. Other models that accept video fetch it from a public https link. */
+    accepts_video_upload?: boolean
+    /** Editing or extending a source video needs an explicit duration. */
+    source_video_needs_duration?: boolean
     pricing_skus?: Record<string, string> | null
     allowed_passthrough_parameters?: string[] | null
 }

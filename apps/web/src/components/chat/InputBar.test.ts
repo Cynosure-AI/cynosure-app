@@ -409,6 +409,38 @@ describe('InputBar drafts', () => {
     )
   })
 
+  test('attaches a video undamaged and says when the model cannot use it', async () => {
+    const stage = vi.spyOn(api.chat, 'stageAttachment').mockResolvedValue({ id: 'v1', conversationId: 'conversation-1', name: 'old.mp4', status: 'ready' } as never)
+    const accepting = { id: 'm1', input_modalities: [{ type: 'video' }], accepts_video_upload: true }
+    vi.spyOn(api.provider, 'listVideoModels').mockResolvedValue([accepting, { ...accepting, id: 'm2', accepts_video_upload: false }])
+    chatStore.modelModalities = { input: ['text', 'video'], output: ['video'] }
+    chatStore.resolvedModelProvider = { providerId: 'p1', model: 'm1' }
+    const wrapper = mountInputBar()
+    const input = wrapper.get('input[type="file"]')
+    const bytes = new Uint8Array([0, 0, 0, 24, 0xff, 0xfe, 0x80])
+    Object.defineProperty(input.element, 'files', { value: [new File([bytes], 'old.mp4', { type: 'video/mp4' })] })
+    await input.trigger('change')
+    await vi.waitFor(() => expect(stage).toHaveBeenCalled())
+    expect(stage.mock.calls[0][1].content).toBe(`data:video/mp4;base64,${btoa(String.fromCharCode(...bytes))}`)
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'HoverTooltip' }).exists()).toBe(false)
+
+    chatStore.resolvedModelProvider = { providerId: 'p1', model: 'm2' }
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'HoverTooltip' }).exists()).toBe(true)
+  })
+
+  test('shows a file over the size limit as not attached', async () => {
+    const wrapper = mountInputBar()
+    const input = wrapper.get('input[type="file"]')
+    const file = new File(['x'], 'long.mp4', { type: 'video/mp4' })
+    Object.defineProperty(file, 'size', { value: 21 * 1024 * 1024 })
+    Object.defineProperty(input.element, 'files', { value: [file] })
+    await input.trigger('change')
+    expect(wrapper.text()).toContain('long.mp4')
+    expect(wrapper.text()).toContain('Over 20 MB')
+  })
+
   test('re-enables sending when attachment preprocessing completes', async () => {
     let finish!: (value: Awaited<ReturnType<typeof api.chat.stageAttachment>>) => void
     const stage = vi.spyOn(api.chat, 'stageAttachment').mockReturnValue(new Promise(resolve => { finish = resolve }))

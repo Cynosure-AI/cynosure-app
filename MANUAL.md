@@ -667,7 +667,8 @@ Media belongs to ordinary conversations and the Library. Model metadata and prov
 | Image generation | Select an image-output model or suitable tool | Dedicated image-model branch currently checks OpenRouter's dedicated catalog |
 | Image editing | Follow a generated image with edit instructions/references | Previous generated image can be supplied automatically as reference |
 | Video generation | Choose a model advertising video output | Dedicated generation is implemented by OpenRouter; settings depend on metadata |
-| Video input | Use an appropriate external tool/provider workflow | A general browser video-input path is not established |
+| Video editing and references | Attach a video (up to 20 MB), or paste a public link to one, with a video-output model | OpenRouter takes attached videos only for Gemini Omni; other models, such as Wan and HappyWan, need the link |
+| Watching a video | Use an appropriate external tool/provider workflow | Chat models only see an attached video's file name |
 | Audio input | Attach audio to an audio-capable model | Unsupported models/providers cannot reason over it directly |
 | Dedicated transcription | Select a transcription-output model and attach audio | Catalogs enabled for OpenRouter, Groq, Requesty |
 | Voice input | Record, transcribe into composer, send text | Local Whisper or configured remote transcription |
@@ -676,7 +677,9 @@ Media belongs to ordinary conversations and the Library. Model metadata and prov
 
 Image settings can include resolution, aspect ratio, and count where supported. Video settings can include duration, resolution, aspect ratio, generated audio, and first/last/reference images. First-and-last-frame requests need two images. Unsupported combinations can be rejected.
 
-Video polls every four seconds for up to ten minutes. An app polling timeout does not establish that the remote provider stopped working.
+**Source videos.** A direct `https` link ending in `.mp4`, `.m4v`, `.mov` or `.webm` in your message is sent to the video model as a source video. **Source video** in the video settings decides what happens with it: edit it, continue it, or use it as a reference for a new video. Automatic edits a single video when the model can, and otherwise leaves the choice to the model. Models without this setting, such as Wan 3.0, take the video as a reference, so describe the change in your message. A video the model would not receive, or one longer than it can edit, is refused before a paid job starts.
+
+Video polls every four seconds for up to 30 minutes. An app polling timeout does not establish that the remote provider stopped working.
 
 ### 13.1 Voice input with Whisper
 
@@ -912,7 +915,8 @@ Sources: [trimmer](../apps/server/src/core/agent/context-trimmer.ts), [compactor
 | Channel `/project` | Available | Platform-specific command/picker setup |
 | Image input, generation/editing | Available | Supported model/provider or tool |
 | Video generation | Available | Implemented provider media path |
-| General video input | Not established | No general browser path verified |
+| Video editing from a source video | Available | Gemini Omni: attached file; other OpenRouter models: public link |
+| Watching videos in chat models | Not established | No general browser path verified |
 | Audio input/transcription | Available | Supported model or Local Whisper |
 | Audio tool output/playback | Available | Tool returning supported audio content |
 | Dedicated built-in text-to-speech branch | None found | Use an appropriate external tool |
@@ -1309,7 +1313,7 @@ Sources: [main](../apps/electron/src/main/index.ts), [preload](../apps/electron/
 | Sub-agent continuation fails | Use original parent conversation/invocation ID and retain assignment/agent. |
 | Context budget error | Reduce system/tool load, use larger known window, lower reasoning/cap, or compact. |
 | Voice fails | Check microphone permission, download/worker error; use configured remote transcription if suitable. |
-| Video times out | Inspect provider job/error; app polling ends after ten minutes. |
+| Video times out | Inspect provider job/error; app polling ends after 30 minutes. |
 | Old approval/queue after restart | Executors do not survive; approvals clear and queues pause for explicit resumption. |
 | Update information unavailable | Check feed/metadata; development builds do not support updates. |
 
