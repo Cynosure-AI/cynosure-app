@@ -30,6 +30,16 @@ import { ensurePricingLoaded, getModelOutputModalities, modelSupportsOutputModal
 const MODEL_CACHE_TTL_MS = 10 * 60 * 1000
 
 /**
+ * How a video model takes a source video. The catalogue does not say, only the
+ * docs: Gemini Omni alone accepts data URLs, and needs a duration to edit them.
+ * https://openrouter.ai/docs/api_reference/videos#reference-urls
+ */
+function sourceVideoRules(modelId: string): Pick<VideoGenerationModelInfo, 'accepts_video_upload' | 'source_video_needs_duration'> {
+    const geminiOmni = modelId.startsWith('google/gemini-omni')
+    return { accepts_video_upload: geminiOmni, source_video_needs_duration: geminiOmni }
+}
+
+/**
  * OpenRouter's models endpoint currently reports reranker prompt/completion
  * pricing as zero even when the model is billed using rerank-specific units.
  * Keep the billing SKUs that OpenRouter publishes on its model pages here so
@@ -1154,7 +1164,7 @@ export class OpenRouterProvider extends BaseLLMProvider {
         }
         this.videoModelsPromise ??= this.requestOpenRouter<{ data?: VideoGenerationModelInfo[] }>('/videos/models')
             .then((data) => {
-                const models = Array.isArray(data.data) ? data.data : []
+                const models = (Array.isArray(data.data) ? data.data : []).map((model) => ({ ...model, ...sourceVideoRules(model.id) }))
                 if (models.length) this.videoModelsCache = { models, ts: Date.now() }
                 return models
             })

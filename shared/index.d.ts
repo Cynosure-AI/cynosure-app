@@ -229,6 +229,8 @@ export interface MediaGenerationSettings {
   generate_audio?: boolean
   /** How attached images should be used for video generation. */
   frame_mode?: 'auto' | 'first' | 'last' | 'first_last' | 'reference'
+  /** What to do with an attached video; unset edits it where the model can. */
+  video_task?: 'generate' | 'edit' | 'extend'
 }
 
 export interface ChatAttachmentInput {

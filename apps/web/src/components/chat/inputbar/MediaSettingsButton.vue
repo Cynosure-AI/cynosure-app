@@ -53,6 +53,14 @@ const frameOptions = computed(() => {
   ] satisfies SelectOption[]
 })
 
+const VIDEO_TASK_LABELS: Record<string, string> = {
+  edit: 'Edit it', extend: 'Continue it', generate: 'Use as reference for a new video',
+}
+const videoTaskOptions = computed<SelectOption[]>(() => {
+  const tasks = Object.keys(VIDEO_TASK_LABELS).filter((task) => videoModel.value?.supported_tasks?.includes(task))
+  return tasks.length ? [{ value: '', label: 'Automatic' }, ...tasks.map((value) => ({ value, label: VIDEO_TASK_LABELS[value] }))] : []
+})
+
 /** The first choice leaves the setting out, so the model decides. */
 function withDefault<T extends string | number>(values: T[], suffix = ''): SelectOption<T | ''>[] {
   return [{ value: '', label: 'Default' }, ...values.map(value => ({ value, label: `${value}${suffix}` }))]
@@ -148,6 +156,17 @@ function reset(): void { emit('change', null) }
         Loading model options…
       </p>
       <div class="grid gap-3 text-xs">
+        <FormField
+          v-if="videoTaskOptions.length"
+          label="Source video"
+        >
+          <SelectField
+            :model-value="value?.video_task || ''"
+            :options="videoTaskOptions"
+            size="sm"
+            @update:model-value="update('video_task', $event)"
+          />
+        </FormField>
         <FormField label="Resolution">
           <SelectField
             :model-value="value?.resolution || ''"

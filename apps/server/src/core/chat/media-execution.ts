@@ -1,7 +1,9 @@
-import type { VideoGenerationJob, VideoGenerationModelInfo, VideoGenerationRequest } from '../gateway/providers/base.provider.js'
+import type { VideoGenerationJob, VideoGenerationModelInfo, VideoGenerationRequest, VideoGenerationTask } from '../gateway/providers/base.provider.js'
 import type { MediaGenerationSettings } from '@shared/types'
 import type { getGateway } from '../gateway/gateway.js'
+import type { FileAttachment } from '../media/file-attachments.js'
 import { materializeMediaBuffer } from '../media/media-files.js'
+import { readSourceVideo, videoMimeType, type SourceVideo } from '../media/source-videos.js'
 import { imageParameters, videoParameters, type MediaParameterPlan } from './media-parameters.js'
 
 type Gateway = ReturnType<typeof getGateway>
@@ -14,6 +16,7 @@ export interface MediaExecutionInput {
   prompt: string
   imageDataUrls?: string[]
   audioDataUrls?: string[]
+  files?: Pick<FileAttachment, 'name' | 'originalPath'>[]
   mediaSettings?: MediaGenerationSettings
   signal: AbortSignal
 }
@@ -34,8 +37,9 @@ export async function executeVideoModel(input: MediaExecutionInput): Promise<Med
     .catch(() => undefined)
   if (input.mediaSettings && input.mediaSettings.kind !== 'video') throw new Error('Image settings cannot be used with a video model')
   const plan = videoParameters(input.mediaSettings || {}, videoModel)
+  const source = collectSourceVideos(input, videoModel)
   const submittedJob = await gateway.generateVideo(buildVideoGenerationRequest({
-    model, prompt: input.prompt, imageDataUrls: input.imageDataUrls, videoModel, plan, signal,
+    model, prompt: source.prompt, videos: source.videos, imageDataUrls: input.imageDataUrls, videoModel, plan, signal,
   }), providerId)
   const completedJob = await pollVideoGeneration(gateway, providerId, submittedJob, signal)
   signal.throwIfAborted()
@@ -120,9 +124,12 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
+/** Long edits take many minutes, and giving up loses a video that is still billed. */
+const VIDEO_POLL_TIMEOUT_MS = 30 * 60 * 1000
+
 async function pollVideoGeneration(gateway: Gateway, providerId: string, initialJob: VideoGenerationJob, signal?: AbortSignal): Promise<VideoGenerationJob> {
   let job = initialJob
-  const deadline = Date.now() + 10 * 60 * 1000
+  const deadline = Date.now() + VIDEO_POLL_TIMEOUT_MS
   while (!['completed', 'failed', 'cancelled', 'expired'].includes(job.status.toLowerCase()) && Date.now() < deadline) {
     await sleep(4_000, signal)
     job = await gateway.getVideoGenerationJob(job.id, providerId)
@@ -134,9 +141,62 @@ async function pollVideoGeneration(gateway: Gateway, providerId: string, initial
   return job
 }
 
+/** Public video links in a prompt. A video model cannot open them itself, so they are sent as source videos. */
+const VIDEO_LINK = /https:\/\/[^\s<>"'()[\]]+\.(?:mp4|m4v|mov|webm)(?:\?[^\s<>"'()[\]]*)?/gi
+
+/**
+ * The source videos of a request: attached files, then links in the prompt.
+ * Anything the model would not receive is refused here, because a job that
+ * ignores an attachment still costs money and returns an unrelated video.
+ */
+function collectSourceVideos(input: MediaExecutionInput, videoModel?: VideoGenerationModelInfo): { prompt: string; videos: SourceVideo[] } {
+  const attached = (input.files || []).filter((file) => videoMimeType(file.name))
+  const unusable = (input.files || []).filter((file) => !videoMimeType(file.name)).map((file) => `"${file.name}"`)
+  if (input.audioDataUrls?.length) unusable.push('the attached audio')
+  if (unusable.length) throw new Error(`Video models only receive your text, images and videos. Remove ${unusable.join(', ')} and send again.`)
+
+  const links: string[] = []
+  // Models refer to their source videos by position.
+  const prompt = input.prompt.replace(VIDEO_LINK, (link) => {
+    if (!links.includes(link)) links.push(link)
+    return `Video ${attached.length + links.indexOf(link) + 1}`
+  })
+  if (!attached.length && !links.length) return { prompt, videos: [] }
+
+  if (!videoModel) throw new Error('Could not check whether this model accepts a source video. Try again in a moment.')
+  const name = videoModel.name || videoModel.id
+  if (!videoModel.input_modalities?.some((modality) => modality.type === 'video')) {
+    throw new Error(`${name} does not accept a source video. Choose a model with video input, or remove the video.`)
+  }
+  if (attached.length && !videoModel.accepts_video_upload) {
+    throw new Error(`${name} only takes a source video from a public https link, not as an attached file. `
+      + 'Remove the file and paste a direct link to the video (ending in .mp4, .mov or .webm) into your message, or choose a Gemini Omni model.')
+  }
+  return { prompt, videos: [...attached.map(readSourceVideo), ...links.map((url) => ({ name: url, url }))] }
+}
+
+/** Editing keeps the source video's length, so a longer one than the model can make is refused before it costs anything. */
+function assertEditableLength(video: SourceVideo, model: VideoGenerationModelInfo): void {
+  const longest = Math.max(0, ...(model.supported_durations || []))
+  if (video.seconds && longest && video.seconds > longest + 0.5) {
+    throw new Error(`"${video.name}" is ${Math.round(video.seconds)} seconds long. ${model.name || model.id} edits videos of up to ${longest} seconds, so shorten it first.`)
+  }
+}
+
+/** The duration for a model that insists on one: the source video's own length when editing. */
+function requiredDuration(video: SourceVideo, task: VideoGenerationTask, model: VideoGenerationModelInfo): number {
+  if (task !== 'edit' || !video.seconds) {
+    throw new Error(`Choose a duration in the video settings. ${model.name || model.id} needs one to ${task} this video.`)
+  }
+  const seconds = Math.max(1, Math.round(video.seconds))
+  return (model.supported_durations || []).reduce((best, value) =>
+    Math.abs(value - seconds) < Math.abs(best - seconds) ? value : best, model.supported_durations?.[0] ?? seconds)
+}
+
 function buildVideoGenerationRequest(input: {
   model: string
   prompt: string
+  videos: SourceVideo[]
   imageDataUrls?: string[]
   videoModel?: VideoGenerationModelInfo
   plan: MediaParameterPlan
@@ -148,9 +208,31 @@ function buildVideoGenerationRequest(input: {
   if (input.plan.aspect_ratio) request.aspect_ratio = input.plan.aspect_ratio
   if (input.plan.generate_audio != null) request.generate_audio = input.plan.generate_audio
   const images = (input.imageDataUrls || []).filter((url) => typeof url === 'string' && url.trim())
+  const { videos, videoModel } = input
+  const chosenTask = input.plan.video_task
+  if ((chosenTask === 'edit' || chosenTask === 'extend') && videos.length !== 1) {
+    throw new Error(`Attach exactly one video to ${chosenTask}`)
+  }
   if (input.plan.frame_mode && !images.length) throw new Error('Attach an image for the requested video frame or reference')
   if (input.plan.frame_mode === 'first_last' && images.length < 2) {
     throw new Error('First and last frame generation requires two attached images')
+  }
+  if (videos.length && videoModel) {
+    // Frame images would turn the request into image-to-video and drop the source video.
+    if (input.plan.frame_mode && input.plan.frame_mode !== 'reference') {
+      throw new Error('First and last frames cannot be combined with a source video. Set attached images to style references.')
+    }
+    const task = chosenTask ?? (videos.length === 1 && videoModel.supported_tasks?.includes('edit') ? 'edit' : undefined)
+    if (task) request.task = task
+    if (task === 'edit') assertEditableLength(videos[0], videoModel)
+    if (task && task !== 'generate' && request.duration == null && videoModel.source_video_needs_duration) {
+      request.duration = requiredDuration(videos[0], task, videoModel)
+    }
+    request.input_references = [
+      ...videos.map(({ url }) => ({ type: 'video_url' as const, video_url: { url } })),
+      ...images.map((url) => ({ type: 'image_url' as const, image_url: { url } })),
+    ]
+    return request
   }
   if (!images.length) return request
   const frameMode = input.plan.frame_mode

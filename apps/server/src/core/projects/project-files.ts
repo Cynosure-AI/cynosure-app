@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs'
 import * as path from 'node:path'
 import ignore from 'ignore'
+import { videoMimeType } from '../media/source-videos.js'
 import { isParseableDocument } from '../utils/document-parser.js'
 
 /** Same cap the composer applies to uploads from the user's device. */
@@ -182,7 +183,7 @@ export function toAttachableContent(buffer: Buffer, name: string): ProjectFileCo
     const dataUrl = (mime: string) => `data:${mime};base64,${buffer.toString('base64')}`
     if (IMAGE_TYPES[extension]) return { kind: 'image', name, content: dataUrl(IMAGE_TYPES[extension]) }
     if (AUDIO_TYPES[extension]) return { kind: 'audio', name, content: dataUrl(AUDIO_TYPES[extension]) }
-    if (isParseableDocument(name)) return { kind: 'file', name, content: dataUrl('application/octet-stream') }
+    if (isParseableDocument(name) || videoMimeType(name)) return { kind: 'file', name, content: dataUrl('application/octet-stream') }
     if (buffer.subarray(0, 8000).includes(0)) throw new ProjectFileError(415, 'Binary files cannot be attached.')
     return { kind: 'file', name, content: buffer.toString('utf8') }
 }
