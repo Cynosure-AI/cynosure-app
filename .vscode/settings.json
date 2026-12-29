@@ -106,7 +106,7 @@
         "modernActivityBar.background": "#050507",
         "modernActivityBar.border": "#40222a",
         "modernActivityBarItem.activeBackground": "#2a070b",
-        "modernActivityBarItem.activeForeground": "#ff5a64",
+        "modernActivityBarItem.activeForeground": "#e7e7e7",
         "modernActivityBarItem.hoverBackground": "#2a171b",
         "modernTab.activeBackground": "#131012",
         "modernTab.activeForeground": "#ff5a64"

@@ -64,7 +64,7 @@ export const REACT_IMPORT_MAP: Record<string, string> = {
     'react-dom': `${ESM}/react-dom@${REACT_VERSION}?external=react`,
     'react-dom/client': `${ESM}/react-dom@${REACT_VERSION}/client?external=react`,
     'recharts': `${ESM}/recharts@2.12.7${WITH_REACT}`,
-    'lucide-react': `${ESM}/lucide-react@0.383.0${WITH_REACT}`,
+    'lucide-react': `${ESM}/lucide-react@0.577.0${WITH_REACT}`,
     'framer-motion': `${ESM}/framer-motion@11.2.10${WITH_REACT}`,
     'clsx': `${ESM}/clsx@2.1.1`,
     'd3': `${ESM}/d3@7.9.0`,
