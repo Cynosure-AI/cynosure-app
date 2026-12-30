@@ -10,14 +10,17 @@ import { getToolNamespaceIcon } from '../utils/tool-namespace-icons'
 /** A page of the composer's "+" menu. */
 export type ChatOptionsPanel = 'main' | 'project' | 'tools' | 'memory' | 'agents'
 
+/** Where a chip leads: a page of the "+" menu, or the editor for the chat's instructions. */
+export type ComposerChipTarget = ChatOptionsPanel | 'instructions'
+
 export interface ComposerChip {
   id: string
   label: string
   title: string
   icon: string
   iconUrl?: string | null
-  /** Where a click leads in the "+" menu. */
-  panel: ChatOptionsPanel
+  /** Where a click leads. */
+  panel: ComposerChipTarget
   toolNamespace?: string
   removeLabel: string
   remove: () => void
@@ -25,8 +28,8 @@ export interface ComposerChip {
 
 /**
  * What is set up for this chat, shown on the composer without opening the "+"
- * menu: its project, the MCP servers of a new chat, and every setting of that
- * menu that differs from the agent's default.
+ * menu: its project, the MCP servers of a new chat, and every setting without a
+ * button of its own that the user changed. Reasoning and model show theirs.
  */
 export function useComposerChips() {
   const chatStore = useChatStore()
@@ -65,7 +68,6 @@ export function useComposerChips() {
       .filter(tool => tool.namespace.id === namespaceId)
       .map(tool => tool.key))
     chatStore.setSelectedToolNames(chatStore.selectedToolNames.filter(key => !keys.has(key)))
-    chatStore.markOverridesModified()
   }
 
   /** Servers added to a new chat have their own chips, so "Tools" would only repeat them. */
@@ -89,7 +91,7 @@ export function useComposerChips() {
     return summary === 'None' ? 'No memory' : summary
   })
 
-  function settingChip(field: string, label: string, icon: string, panel: ChatOptionsPanel): ComposerChip {
+  function settingChip(field: string, label: string, icon: string, panel: ComposerChipTarget): ComposerChip {
     return {
       id: field,
       label,
@@ -97,16 +99,22 @@ export function useComposerChips() {
       icon,
       panel,
       removeLabel: `Reset ${field} to the default`,
-      remove: () => chatStore.resetChangedField(field),
+      remove: () => { void chatStore.resetChangedField(field) },
     }
   }
 
-  const changedChips = computed<ComposerChip[]>(() => {
+  const changedFields = computed<string[]>(() => {
     // Without the agent there is nothing to compare with yet.
     if (chatStore.loadingMessages || (chatStore.activeAgentId && !agentDefs.get(chatStore.activeAgentId))) return []
-    const changed = new Set(chatStore.activeAgentId ? chatStore.agentOverrideFields : chatStore.cynoOverrideFields)
+    return chatStore.activeAgentId ? chatStore.agentOverrideFields : chatStore.cynoOverrideFields
+  })
+
+  const changedChips = computed<ComposerChip[]>(() => {
+    const changed = new Set(changedFields.value)
     const toolCount = chatStore.selectedToolNames.length
     return [
+      ...(changed.has('Instructions')
+        ? [settingChip('Instructions', 'Own instructions', 'lucide:scroll-text', 'instructions')] : []),
       ...(changed.has('Tools') && !toolsCoveredByServers.value
         ? [settingChip('Tools', toolCount ? `${toolCount} tool${toolCount === 1 ? '' : 's'}` : 'No tools selected', 'lucide:wrench', 'tools')] : []),
       ...(changed.has('Automatic tools')
@@ -121,7 +129,9 @@ export function useComposerChips() {
   })
 
   const chips = computed(() => [...serverChips.value, ...changedChips.value])
-  const hasChips = computed(() => Boolean(project.value) || chips.value.length > 0)
+  /** The settings "Reset all" puts back; one change is quicker to take back where it was made. */
+  const resettable = computed(() => changedFields.value.length > 1 ? changedFields.value : [])
+  const hasChips = computed(() => Boolean(project.value) || chips.value.length > 0 || resettable.value.length > 0)
 
-  return { project, chips, hasChips }
+  return { project, chips, resettable, hasChips }
 }

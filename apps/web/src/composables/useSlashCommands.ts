@@ -98,13 +98,11 @@ export function useSlashCommands(actions: SlashCommandActions) {
 
   function setAutoMemory(on: boolean): SlashResult {
     chatStore.sessionAutoMemory = on
-    chatStore.markOverridesModified()
     return `Automatic memory ${on ? 'on' : 'off'}`
   }
 
   function setAutoTools(on: boolean): SlashResult {
     chatStore.sessionAutoToolRouting = on
-    chatStore.markOverridesModified()
     return `Automatic tools ${on ? 'on' : 'off'}`
   }
 
@@ -117,7 +115,6 @@ export function useSlashCommands(actions: SlashCommandActions) {
     const index = chatStore.sessionSubAgentIds.indexOf(id)
     if (index < 0) chatStore.sessionSubAgentIds.push(id)
     else chatStore.sessionSubAgentIds.splice(index, 1)
-    chatStore.markOverridesModified()
     return `Sub-agent ${name} ${index < 0 ? 'on' : 'off'}`
   }
 
@@ -126,7 +123,6 @@ export function useSlashCommands(actions: SlashCommandActions) {
     if (index < 0) chatStore.sessionMemoryFolderIds.push(id)
     else chatStore.sessionMemoryFolderIds.splice(index, 1)
     chatStore.sessionMemorySelectionInitialized = true
-    chatStore.markOverridesModified()
     return `Memory folder ${name} ${index < 0 ? 'on' : 'off'}`
   }
 
@@ -173,8 +169,6 @@ export function useSlashCommands(actions: SlashCommandActions) {
 
   const commands = computed<SlashCommand[]>(() => {
     const conversationId = chatStore.activeConversationId
-    const canReset = chatStore.hasAgentOverrides || (!chatStore.activeAgentId && chatStore.hasCynoOverrides)
-      || Boolean(chatStore.activeProjectId)
     const reasoning = chatStore.sessionThinkingEnabled ? chatStore.sessionReasoningEffort : 'off'
     const list: SlashCommand[] = []
 
@@ -400,10 +394,9 @@ export function useSlashCommands(actions: SlashCommandActions) {
       description: 'Reset this chat\'s settings to the defaults',
       icon: 'lucide:rotate-ccw',
       group: 'Settings',
-      unavailable: canReset ? undefined : 'Nothing has been changed.',
+      unavailable: chatStore.differsFromDefaults ? undefined : 'This chat already uses the defaults.',
       run: async () => {
-        await chatStore.resetToDefaults()
-        return 'Settings reset to defaults'
+        if (await chatStore.resetToDefaults()) return 'Settings reset to defaults'
       },
     })
     list.push({

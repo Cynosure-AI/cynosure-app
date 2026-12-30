@@ -17,7 +17,7 @@ import MemoryFilePickerModal from './modals/MemoryFilePickerModal.vue'
 import SystemPromptModal from './modals/SystemPromptModal.vue'
 import SlashCommandMenu from './inputbar/SlashCommandMenu.vue'
 import { useSlashCommands } from '../../composables/useSlashCommands'
-import { useComposerChips } from '../../composables/useComposerChips'
+import { useComposerChips, type ComposerChipTarget } from '../../composables/useComposerChips'
 import { findSlashCommand, composerCommandAt, slashSuggestions, type SlashOption } from '../../utils/slash-commands'
 import { api } from '../../api/client'
 import type { ProjectFileContent, StagedChatAttachment, VideoGenerationModelInfo } from '../../api/types'
@@ -72,7 +72,12 @@ const showFileLibrary = ref(false)
 const showProjectFiles = ref(false)
 const showMemoryFiles = ref(false)
 const toolbarRef = ref<InstanceType<typeof InputToolbar> | null>(null)
-const { project: activeProject, chips, hasChips } = useComposerChips()
+const { project: activeProject, chips, resettable, hasChips } = useComposerChips()
+
+function openChipTarget(target: ComposerChipTarget, toolNamespace?: string): void {
+  if (target === 'instructions') showSystemPrompt.value = true
+  else toolbarRef.value?.openOptions(target, toolNamespace)
+}
 
 const projectSourcePrefix = computed(() => `project:${chatStore.activeProjectId}:`)
 /** Project-relative paths of project files already in the draft. */
@@ -1023,7 +1028,9 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
         v-if="hasChips"
         :project="activeProject"
         :chips="chips"
-        @open="(panel, toolNamespace) => toolbarRef?.openOptions(panel, toolNamespace)"
+        :resettable="resettable"
+        @open="openChipTarget"
+        @reset="chatStore.resetToDefaults()"
       />
     </div>
 
@@ -1060,7 +1067,7 @@ defineExpose({ processFiles, focus, sendSuggestion, setText })
     <SystemPromptModal
       v-model="showSystemPrompt"
       :system-prompt="chatStore.sessionSystemPrompt"
-      @update:system-prompt="(value: string) => { chatStore.sessionSystemPrompt = value; chatStore.markOverridesModified() }"
+      @update:system-prompt="(value: string) => { chatStore.sessionSystemPrompt = value }"
     />
 
     <!-- Context window usage ring — pinned to the far right of the bar. The

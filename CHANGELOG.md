@@ -102,6 +102,15 @@ All notable changes to Cynosure are documented in this file.
 
 ### Changed
 
+- **Resetting a chat's settings moved to the composer.** Instructions written for
+  a chat now have a chip like the other changes, and **Reset all** appears once
+  two settings differ. The **⋯** menu no longer has Reset, the list of changes or
+  the dot. Reset (`/reset` too) keeps the chat in its project and asks before it
+  replaces instructions you wrote.
+- **Save to Cyno:** changes in a Cyno chat can become its defaults, as with other
+  agents. The **⋯** menu shows what is saved first, and offers this and **Save as
+  New Agent** only when something was changed.
+- The model list says that a model picked in a Cyno chat becomes Cyno's model.
 - **Without a project directory, shell commands start in the chat's scratchpad**
   instead of the folder the server runs in. Relative paths in file tools now start
   in the same place as shell commands.
@@ -287,6 +296,10 @@ All notable changes to Cynosure are documented in this file.
 
 ### Fixed
 
+- **Chats were marked as changed although nobody changed them:** after automatic
+  tools used a tool, with an agent that has no model of its own, or after its
+  defaults were edited. Saving such a chat to its agent also wrote those values.
+- **Reconnecting to the server** no longer puts an open chat back to the defaults.
 - **Attached videos reach the video model.** They were read as text, which
   destroyed them, and then left out of the request, so the model made an
   unrelated video. Models that cannot take the video now say so before a paid

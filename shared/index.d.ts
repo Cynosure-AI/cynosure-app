@@ -193,6 +193,11 @@ export interface SubAgentAssignmentDto {
   agentId: string
 }
 
+/** A chat setting, named as in ConversationExecutionConfig. `model` includes the provider. */
+export type ChatSettingKey =
+  | 'allowedTools' | 'subAgents' | 'memoryFolderIds' | 'systemPrompt' | 'model'
+  | 'thinkingEnabled' | 'reasoningEffort' | 'autoToolRouting' | 'autoMemory'
+
 export interface ChatRunConfig {
   model?: string
   providerOverride?: string
@@ -206,6 +211,8 @@ export interface ChatRunConfig {
   autoMemory?: boolean
   autoRouterProviderId?: string
   autoRouterModel?: string
+  /** The settings the user changed for this chat. */
+  changedSettings?: ChatSettingKey[]
   /** Settings chosen for this message's image or video generation. */
   mediaGeneration?: MediaGenerationSettings
 }
@@ -361,6 +368,10 @@ export interface ConversationExecutionConfig {
   autoMemory: boolean
   autoRouterProviderId?: string
   autoRouterModel?: string
+  /** Tools automatic routing found and the assistant used, kept apart from the user's selection. */
+  autoSelectedTools?: string[]
+  /** The settings the user changed for this chat. Unset in chats saved before this was recorded. */
+  changedSettings?: ChatSettingKey[]
 }
 
 export interface ConversationDto {

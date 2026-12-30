@@ -5,7 +5,7 @@ import { useAgentDefinitionsStore } from '../stores/agent-definitions.store'
 import type { SubAgentAssignment } from '../api/types'
 import type { DisplayMessage } from '../stores/chat.store'
 import type { ChatStreamingState } from './useChatStreaming'
-import type { ChatAttachmentInput, ChatQueueDelivery, ChatQueueRequest, ChatSendRequest, MediaGenerationSettings, ReasoningEffort } from '@shared/types'
+import type { ChatAttachmentInput, ChatSettingKey, ChatQueueDelivery, ChatQueueRequest, ChatSendRequest, MediaGenerationSettings, ReasoningEffort } from '@shared/types'
 
 export interface ChatMessagesApi {
     sendMessage(content: string, imageDataUrls?: string[], files?: ChatAttachmentInput[], audioDataUrls?: string[], mediaGeneration?: MediaGenerationSettings): Promise<void>
@@ -31,6 +31,7 @@ export function useChatMessages(
         sessionReasoningEffort: Ref<ReasoningEffort>
         sessionAutoToolRouting: Ref<boolean>
         sessionAutoMemory: Ref<boolean>
+        changedSettings: Readonly<Ref<ChatSettingKey[]>>
         selectedToolNames: Ref<string[]>
         sessionSubAgentIds: Ref<string[]>
         sessionMemoryFolderIds: Ref<string[]>
@@ -116,6 +117,7 @@ export function useChatMessages(
                 reasoningEffort: agentConfig.sessionReasoningEffort.value,
                 autoToolRouting: agentConfig.sessionAutoToolRouting.value,
                 autoMemory: agentConfig.sessionAutoMemory.value,
+                changedSettings: agentConfig.changedSettings.value,
                 autoRouterProviderId: activeAgent?.autoRouterProviderId || undefined,
                 autoRouterModel: activeAgent?.autoRouterModel || undefined,
                 mediaGeneration,

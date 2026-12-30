@@ -34,6 +34,7 @@ import {
 import { withConversationLock } from '../core/chat/conversation-locks.js'
 import { shouldGenerateConversationTitle } from '../core/chat/conversation-title.js'
 import { resolveInlineAttachmentTextLimit } from '../core/chat/attachment-context.js'
+import { parseChangedSettings } from '../core/chat/run-config.js'
 import { getChatRunSettings, readChatRunSettings, saveChatRunSettings } from '../core/chat/chat-run-settings.js'
 import { configuredModel } from '../core/chat/configured-model.js'
 import { attachPreviousGeneratedImageToActiveUser, buildConversationHistory, buildRecentImageFilesHint, insertTurnLocalContext } from '../core/chat/message-history.js'
@@ -95,11 +96,13 @@ function persistStickyUsedTools(
   const stickyTools = usedToolKeysFromNames(tools, usedToolNames, toolRegistry)
   if (!stickyTools.length) return
 
-  const allowedTools = Array.from(new Set([...executionConfig.allowedTools, ...stickyTools]))
-  if (allowedTools.length === executionConfig.allowedTools.length) return
+  // Kept apart from allowedTools, so the chat never presents them as the user's own selection.
+  const known = executionConfig.autoSelectedTools ?? []
+  const added = stickyTools.filter((key) => !executionConfig.allowedTools.includes(key) && !known.includes(key))
+  if (!added.length) return
 
   db.prepare('UPDATE conversations SET execution_config_json = ? WHERE id = ?').run(
-    JSON.stringify({ ...executionConfig, allowedTools }),
+    JSON.stringify({ ...executionConfig, autoSelectedTools: [...known, ...added] }),
     conversationId
   )
 }
@@ -215,6 +218,7 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
         autoMemory: reqAutoMemory,
         autoRouterProviderId: reqAutoRouterProviderId,
         autoRouterModel: reqAutoRouterModel,
+        changedSettings: reqChangedSettings,
         mediaGeneration: reqMediaGeneration,
       } = run
       cancelPostActions(conversationId)
@@ -322,6 +326,7 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
       messages = attachPreviousGeneratedImageToActiveUser(filteredRows, messages)
 
       const resolvedAgent = agentId ? getAgent(agentId) : null
+      const savedConfig = JSON.parse(convRow?.execution_config_json || '{}') as Partial<ConversationExecutionConfig>
       // The chat's session settings take precedence over the agent's; a Cyno chat sends all of them.
       const settings = resolveRunSettings(resolvedAgent, {
         providerId: providerOverride,
@@ -329,7 +334,7 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
         allowedTools,
         systemPrompt,
         subAgents: reqSubAgents,
-        memoryFolderIds: reqMemoryFolderIds ?? JSON.parse(convRow?.execution_config_json || '{}').memoryFolderIds
+        memoryFolderIds: reqMemoryFolderIds ?? savedConfig.memoryFolderIds
           ?? defaultMemorySelection(agentId, getProjectForConversation(conversationId)?.memoryFolderId),
         thinkingEnabled: reqThinkingEnabled,
         reasoningEffort: reqReasoningEffort,
@@ -337,6 +342,8 @@ export async function registerChatRoutes(app: FastifyInstance, broadcast: Broadc
         autoMemory: reqAutoMemory,
         autoRouterProviderId: reqAutoRouterProviderId,
         autoRouterModel: reqAutoRouterModel,
+        autoSelectedTools: savedConfig.autoSelectedTools,
+        changedSettings: parseChangedSettings(reqChangedSettings ?? savedConfig.changedSettings),
       }, toolRegistry)
 
       const usedToolNames = new Set<string>()

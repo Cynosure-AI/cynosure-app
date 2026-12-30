@@ -87,6 +87,7 @@ describe('chat run configuration', () => {
             reasoningEffort: 'high',
             autoToolRouting: true,
             autoMemory: true,
+            changedSettings: [],
         })
         expect(result.allowedTools).not.toBe(agent.tools)
         expect(buildInitialExecutionConfig().thinkingEnabled).toBe(true)
@@ -104,6 +105,8 @@ describe('chat run configuration', () => {
             reasoningEffort: 'extreme',
             autoToolRouting: 1,
             autoMemory: true,
+            autoSelectedTools: ['tool-b', 2],
+            changedSettings: ['systemPrompt', 'systemPrompt', 'other', 3],
         }))
 
         expect(parsed).toEqual({
@@ -117,7 +120,11 @@ describe('chat run configuration', () => {
             reasoningEffort: 'medium',
             autoToolRouting: false,
             autoMemory: true,
+            autoSelectedTools: ['tool-b'],
+            changedSettings: ['systemPrompt'],
         })
         expect(parseExecutionConfig(null)).toEqual(buildInitialExecutionConfig())
+        // Chats saved before changes were recorded must stay recognizable.
+        expect(parseExecutionConfig('{}')).not.toHaveProperty('changedSettings')
     })
 })

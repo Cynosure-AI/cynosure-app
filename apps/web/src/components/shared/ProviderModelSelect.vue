@@ -68,6 +68,8 @@ const props = withDefaults(
     /** Omit providers that finished loading without any models of the requested type. */
     hideEmptyProviders?: boolean;
     refreshKey?: string | number;
+    /** What else the choice affects, shown above the list. */
+    note?: string;
   }>(),
   {
     modelType: "llm",
@@ -86,6 +88,7 @@ const props = withDefaults(
     onlyShowAvailableModels: false,
     hideEmptyProviders: false,
     refreshKey: 0,
+    note: undefined,
   },
 );
 
@@ -724,10 +727,17 @@ function onSelectionChange(value: string): void {
     @open-change="onOpenChange"
   >
     <template
-      v-if="listedModels.length > 1"
+      v-if="note || listedModels.length > 1"
       #toolbar
     >
+      <p
+        v-if="note"
+        class="border-b border-theme-800 px-3 py-2 text-xs text-ink-muted"
+      >
+        {{ note }}
+      </p>
       <ModelListFilters
+        v-if="listedModels.length > 1"
         v-model:type="typeFilter"
         v-model:free-only="freeOnly"
         v-model:sort="sort"

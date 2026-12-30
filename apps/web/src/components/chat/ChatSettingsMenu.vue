@@ -4,7 +4,9 @@ import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { useChatStore } from '../../stores/chat.store'
 import { useAgentDefinitionsStore } from '../../stores/agent-definitions.store'
+import { useCynoStore } from '../../stores/cyno.store'
 import { useProviderStore } from '../../stores/provider.store'
+import { askConfirm } from '../../composables/useConfirm'
 import FormField from '../shared/FormField.vue'
 import TextField from '../shared/TextField.vue'
 import BaseButton from '../shared/BaseButton.vue'
@@ -19,6 +21,7 @@ const emit = defineEmits<{ search: [] }>()
 const chatStore = useChatStore()
 const agentDefs = useAgentDefinitionsStore()
 const providerStore = useProviderStore()
+const cyno = useCynoStore()
 const router = useRouter()
 
 const buttonRef = ref<HTMLElement | null>(null)
@@ -28,27 +31,12 @@ const newAgentName = ref('')
 const newAgentDescription = ref('')
 const savingAgent = ref(false)
 
-const hasOverrides = computed(() => chatStore.hasAgentOverrides)
+/** The settings the user changed for this chat, which can become defaults or a new agent. */
 const changedFields = computed(() => chatStore.activeAgentId ? chatStore.agentOverrideFields : chatStore.cynoOverrideFields)
-const canSaveAsAgent = computed(() => (
-  chatStore.selectedToolNames.length > 0 ||
-  chatStore.sessionSubAgentIds.length > 0 ||
-  chatStore.hasCynoOverrides ||
-  chatStore.sessionSystemPrompt.trim().length > 0
-))
-// A project is where the chat lives, not a settings change, so it doesn't mark the
-// menu as changed. Reset still takes the chat out of it.
-const hasCustomConfig = computed(() => hasOverrides.value || (
-  !chatStore.activeAgentId && chatStore.hasCynoOverrides
-))
-const canReset = computed(() => hasCustomConfig.value || Boolean(chatStore.activeProjectId))
-const canShowSaveAction = computed(() => hasOverrides.value || (
-  !chatStore.activeAgentId && canSaveAsAgent.value
-))
+const agentName = computed(() => (chatStore.activeAgentId ? agentDefs.get(chatStore.activeAgentId)?.name : cyno.name) ?? 'agent')
 const activeConversation = computed(() => chatStore.activeConversation)
 const hasActiveChat = computed(() => Boolean(chatStore.activeConversationId))
 const activeConversationPinned = computed(() => activeConversation.value?.pinned === true)
-const hasAgentActions = computed(() => canReset.value || canShowSaveAction.value)
 
 async function togglePin(): Promise<void> {
   const conversationId = chatStore.activeConversationId
@@ -57,6 +45,17 @@ async function togglePin(): Promise<void> {
   const pinned = chatStore.activeConversation?.pinned === true
   await chatStore.pinConversation(conversationId, !pinned)
   await chatStore.loadConversations()
+}
+
+function saveToAgent(): void {
+  void askConfirm({
+    title: `Save to ${agentName.value}?`,
+    message: `${agentName.value} will use the settings you changed here in new chats, channels and schedules. Your other chats keep theirs.`,
+    detail: `Changes: ${changedFields.value.join(', ')}`,
+    confirmLabel: 'Save',
+    icon: 'lucide:save',
+    action: () => chatStore.applyOverridesToAgent(),
+  })
 }
 
 function openSaveModal(): void {
@@ -113,7 +112,7 @@ async function saveAsNewAgent(): Promise<void> {
     <button
       ref="buttonRef"
       type="button"
-      class="relative flex h-7 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-theme-800 hover:text-theme-200"
+      class="flex h-7 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-theme-800 hover:text-theme-200"
       title="Chat / Agent Settings"
       aria-label="Chat / Agent Settings"
       aria-haspopup="menu"
@@ -123,11 +122,6 @@ async function saveAsNewAgent(): Promise<void> {
       <Icon
         icon="lucide:ellipsis"
         class="h-4 w-4"
-      />
-      <span
-        v-if="hasCustomConfig"
-        class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-status-warning"
-        aria-label="Unsaved configuration changes"
       />
     </button>
 
@@ -161,44 +155,22 @@ async function saveAsNewAgent(): Promise<void> {
         No chat selected
       </p>
 
-      <MenuSeparator />
-      <MenuLabel>Agent</MenuLabel>
-      <p
-        v-if="changedFields.length"
-        class="px-2.5 py-1.5 text-xs leading-relaxed text-ink-muted"
-      >
-        Changed: {{ changedFields.join(', ') }}
-      </p>
-      <MenuItem
-        v-if="hasOverrides"
-        icon="lucide:check"
-        tone="warning"
-        :title="'Apply Updated: ' + chatStore.agentOverrideFields.join(',')"
-        @select="chatStore.applyOverridesToAgent()"
-      >
-        Apply Changes
-      </MenuItem>
-      <MenuItem
-        v-if="canReset"
-        icon="lucide:rotate-ccw"
-        tone="warning"
-        @select="chatStore.resetToDefaults()"
-      >
-        Reset to Defaults
-      </MenuItem>
-      <MenuItem
-        v-if="canShowSaveAction"
-        icon="lucide:bot"
-        @select="openSaveModal"
-      >
-        Save as New Agent
-      </MenuItem>
-      <p
-        v-if="!hasAgentActions"
-        class="px-2.5 py-2 text-[13px] text-ink-faint"
-      >
-        No agent changes
-      </p>
+      <template v-if="changedFields.length">
+        <MenuSeparator />
+        <MenuLabel>Agent</MenuLabel>
+        <MenuItem
+          icon="lucide:save"
+          @select="saveToAgent"
+        >
+          Save to {{ agentName }}
+        </MenuItem>
+        <MenuItem
+          icon="lucide:bot"
+          @select="openSaveModal"
+        >
+          Save as New Agent
+        </MenuItem>
+      </template>
     </Menu>
   </div>
 

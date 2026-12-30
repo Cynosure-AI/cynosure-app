@@ -166,13 +166,23 @@ Cyno's **Advanced** tab has only the reasoning level. The blanket tool approval,
 
 An agent or Cyno profile supplies the starting configuration. The web client keeps session choices and sends them with each turn. The server resolves them into a per-execution snapshot and saves the effective configuration, including resolved provider/model, on the conversation.
 
-Changing an agent definition does not rewrite every existing conversation's saved configuration. You can keep changes in a chat, reset overrides, or apply supported overrides back to the reusable agent/profile. Check current chat choices when an older conversation behaves differently from a new one.
+Changing an agent definition does not rewrite every existing conversation's saved configuration. A new chat always starts from the current defaults.
+
+Only settings you changed yourself are marked in a chat. Tools that automatic routing found, the model chosen for an agent without one, and defaults edited later are not. Changes stay in the chat; from there you can:
+
+- take back one change with the **×** on its chip, or all of them with **Reset all** or `/reset`. The chat stays in its project. Resetting instructions you wrote asks first.
+- keep them for new chats, channels and schedules with **Save to** (the agent, or Cyno) in the chat's **⋯** menu. It lists what changes before saving.
+- turn them into a separate agent with **Save as New Agent** in the same menu.
+
+The model is different in a Cyno chat: picking one saves it as Cyno's model right away, so it is not a change of the chat, and reset keeps it. The model list says so. In an agent's chat the choice applies to that chat only.
+
+Chats saved by older versions have no record of what you changed. In them, a default edited later can still look like your own change until you reset it.
 
 The snapshot covers execution choices; it is not a frozen copy of every workspace setting. Permissions, project state, available tools, and other runtime policies can still be resolved during execution.
 
 ### 4.4 Composer commands
 
-The **+** button has two parts. **Attach** adds files from your device, the Library, Memory, or the folder of the chat's project. **Chat setup** chooses the project, tools, memory and sub-agents for this chat; **Automatic tools** and **Automatic memory** are switches at the top of the Tools and Memory pages. Whatever differs from the agent's defaults is shown as a chip below the composer, next to the project: click a chip to change it, or its **×** to return to the default. Changes apply from the next message.
+The **+** button has two parts. **Attach** adds files from your device, the Library, Memory, or the folder of the chat's project. **Chat setup** chooses the project, tools, memory and sub-agents for this chat; **Automatic tools** and **Automatic memory** are switches at the top of the Tools and Memory pages. Whatever you changed there, and your own instructions for the chat, is shown as a chip below the composer, next to the project: click a chip to change it, or its **×** to return to the default. With two or more changes, including reasoning and the model, **Reset all** returns them together. Changes apply from the next message.
 
 Type `/` in the web composer to discover commands and arguments.
 
@@ -194,7 +204,7 @@ Type `/` in the web composer to discover commands and arguments.
 | `/agent` (`/subagent`) | Toggle a sub-agent assignment for the session |
 | `/project` | Associate the chat with a project or leave it |
 | `/system` (`/prompt`) | Edit the instructions for this chat (its system prompt) |
-| `/reset` | Reset supported session settings |
+| `/reset` | Reset this chat's settings to the defaults; it stays in its project |
 | `/settings` | Open settings |
 
 These are composer actions, not a guarantee that identical commands exist on messaging platforms. Web `/agent` manages delegated agents; channel commands named after agents switch the assistant for that target.
@@ -1293,7 +1303,7 @@ Sources: [main](../apps/electron/src/main/index.ts), [preload](../apps/electron/
 | Local list fails | Start runtime, check reachable URL and expected API base from server host. |
 | Unsloth requires a key | Validation requires one, unlike Ollama/LM Studio. |
 | New hosted model missing | Refresh the cached list or enter its model name in the form. |
-| Agent edits absent in old chat | Inspect/reset saved overrides or start fresh. |
+| Agent edits absent in old chat | Saved chats keep their settings. Use `/reset` to move one to the current defaults, or start fresh. |
 | Tool absent | Check connection/enabled state, registry key, routing, mode, and model tool support. |
 | Manual selection discovers other tools | Disable auto routing for a static small selection. |
 | Ask tool runs automatically | Check Full Access, blanket agent approval, conversation approvals, internal/project exceptions. |

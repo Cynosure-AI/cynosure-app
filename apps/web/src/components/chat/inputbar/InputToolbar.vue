@@ -3,6 +3,7 @@ import { ref, computed } from "vue";
 import { useChatStore } from "../../../stores/chat.store";
 import { usePreferencesStore } from "../../../stores/preferences.store";
 import { useAgentDefinitionsStore } from "../../../stores/agent-definitions.store";
+import { useCynoStore } from "../../../stores/cyno.store";
 import { useProviderStore } from "../../../stores/provider.store";
 import { useWhisper } from "../../../composables/useWhisper";
 import { Icon } from "@iconify/vue";
@@ -50,6 +51,7 @@ const chatStore = useChatStore();
 const prefs = usePreferencesStore();
 const agentDefs = useAgentDefinitionsStore();
 const providerStore = useProviderStore();
+const cyno = useCynoStore();
 
 const optionsMenuRef = ref<InstanceType<typeof ChatOptionsMenu> | null>(null);
 function openOptions(panel: ChatOptionsPanel, toolNamespace?: string): void {
@@ -74,6 +76,11 @@ const agentDefaultLabel = computed(() => {
   const model = selectedAgent.value?.model;
   return model || "Agent defaults";
 });
+
+/** Unlike an agent's chat, a Cyno chat saves the picked model as Cyno's own. */
+const modelNote = computed(() => chatStore.activeAgentId
+  ? undefined
+  : `${cyno.name} also uses this model in new chats, channels and schedules.`);
 
 const currentProviderId = computed(
   () =>
@@ -257,6 +264,7 @@ async function toggleMic(): Promise<void> {
             default-tag="Default"
             placeholder="Select provider/model"
             aria-label="Model"
+            :note="modelNote"
             placement="above"
             align="center"
             bare

@@ -1,9 +1,10 @@
 import { ref, computed, watch, type Ref, type ComputedRef } from 'vue'
 import { useAgentStore } from '../stores/agent-runtime.store'
 import { useAgentDefinitionsStore } from '../stores/agent-definitions.store'
+import type { AgentDefinition } from '../api/types'
 import type { Conversation, DisplayMessage } from '../stores/chat.store'
 import { useCynoStore } from '../stores/cyno.store'
-import type { ConversationExecutionConfig, CynoProfile, CynoProfileView, ReasoningEffort } from '@shared/types'
+import type { ChatSettingKey, ConversationExecutionConfig, CynoProfile, CynoProfileView, ReasoningEffort } from '@shared/types'
 import { SK_ACTIVE_AGENT } from '../utils/storage-keys'
 import { syncPrefsToElectron } from '../utils/electron-prefs'
 import { isAutoManagedBuiltInToolName, isBuiltInNamespaceId } from '../utils/internal-tools'
@@ -21,6 +22,35 @@ interface ChatPreset {
     providerOverride: string | null
 }
 
+type PresetSettingKey = Exclude<ChatSettingKey, 'model'>
+
+/** Where a preset holds each setting. The model is compared separately, since unset means the agent's. */
+const PRESET_FIELDS = {
+    allowedTools: 'tools',
+    subAgents: 'subAgentIds',
+    memoryFolderIds: 'memoryFolderIds',
+    systemPrompt: 'systemPrompt',
+    thinkingEnabled: 'thinkingEnabled',
+    reasoningEffort: 'reasoningEffort',
+    autoToolRouting: 'autoToolRouting',
+    autoMemory: 'autoMemory',
+} as const satisfies Record<PresetSettingKey, keyof ChatPreset>
+const PRESET_SETTING_KEYS = Object.keys(PRESET_FIELDS) as PresetSettingKey[]
+
+/** The names the override fields use, also shown to the user. */
+const SETTING_LABELS: Record<ChatSettingKey, string> = {
+    allowedTools: 'Tools',
+    subAgents: 'Sub-agents',
+    memoryFolderIds: 'Memory',
+    systemPrompt: 'Instructions',
+    // One control sets both.
+    thinkingEnabled: 'Reasoning',
+    reasoningEffort: 'Reasoning',
+    autoToolRouting: 'Automatic tools',
+    autoMemory: 'Automatic memory',
+    model: 'Model / provider',
+}
+
 export interface ChatAgentConfigApi {
     activeAgentId: Ref<string | null>
     sessionModelOverride: Ref<string | null>
@@ -31,22 +61,20 @@ export interface ChatAgentConfigApi {
     sessionAutoToolRouting: Ref<boolean>
     sessionAutoMemory: Ref<boolean>
     selectedToolNames: Ref<string[]>
-    agentOriginalSystemPrompt: Ref<string>
     sessionSubAgentIds: Ref<string[]>
     sessionMemoryFolderIds: Ref<string[]>
-    agentOriginalTools: Ref<string[]>
-    agentOriginalSubAgentIds: Ref<string[]>
-    agentOriginalMemoryFolderIds: Ref<string[]>
     sessionMemorySelectionInitialized: Ref<boolean>
+    /** The settings the user changed for this chat. */
+    changedSettings: ComputedRef<ChatSettingKey[]>
+    differsFromDefaults: ComputedRef<boolean>
     hasAgentOverrides: ComputedRef<boolean>
     agentOverrideFields: ComputedRef<string[]>
     cynoOverrideFields: ComputedRef<string[]>
     hasCynoOverrides: ComputedRef<boolean>
     defaultToolNames: ComputedRef<string[]>
-    markOverridesModified(): void
+    usesDefaultMemory(): boolean
     resetChangedField(field: string): void
     setSelectedToolNames(names: string[]): void
-    resetAgentOverrides(): void
     resetToDefaults(): void
     applyOverridesToAgent(): Promise<void>
     setActiveAgent(id: string | null): Promise<void>
@@ -56,7 +84,6 @@ export interface ChatAgentConfigApi {
     setSessionReasoningEffort(effort: ReasoningEffort | 'off'): void
     syncAgentBaseline(): void
     ensureCynoPreset(): void
-    captureCynoPreset(): void
 }
 
 function arraysEqual(a: string[], b: string[]): boolean {
@@ -66,26 +93,20 @@ function arraysEqual(a: string[], b: string[]): boolean {
     return sorted1.every((v, i) => v === sorted2[i])
 }
 
-function clonePreset(preset: ChatPreset): ChatPreset {
-    return {
-        ...preset,
-        tools: [...preset.tools],
-        subAgentIds: [...preset.subAgentIds],
-        memoryFolderIds: [...preset.memoryFolderIds],
-    }
+function sameSetting(key: PresetSettingKey, a: Partial<ChatPreset>, b: Partial<ChatPreset>): boolean {
+    const field = PRESET_FIELDS[key]
+    const [left, right] = [a[field], b[field]]
+    return Array.isArray(left) && Array.isArray(right) ? arraysEqual(left, right) : left === right
+}
+
+function copySetting(key: PresetSettingKey, from: ChatPreset, to: Partial<ChatPreset>): void {
+    const field = PRESET_FIELDS[key]
+    const value = from[field]
+    Object.assign(to, { [field]: Array.isArray(value) ? [...value] : value })
 }
 
 function presetsEqualWithoutProviderModel(a: ChatPreset, b: ChatPreset): boolean {
-    return (
-        arraysEqual(a.tools, b.tools) &&
-        arraysEqual(a.subAgentIds, b.subAgentIds) &&
-        arraysEqual(a.memoryFolderIds, b.memoryFolderIds) &&
-        a.systemPrompt === b.systemPrompt &&
-        a.thinkingEnabled === b.thinkingEnabled &&
-        a.reasoningEffort === b.reasoningEffort &&
-        a.autoToolRouting === b.autoToolRouting &&
-        a.autoMemory === b.autoMemory
-    )
+    return PRESET_SETTING_KEYS.every((key) => sameSetting(key, a, b))
 }
 
 function loadStoredValue(key: string): string | null {
@@ -135,20 +156,23 @@ export function useChatAgentConfig(
     const sessionAutoToolRouting = ref<boolean>(!activeAgentId.value)
     const sessionAutoMemory = ref<boolean>(true)
     const selectedToolNames = ref<string[]>([])
-    const agentOriginalAutoToolRouting = ref<boolean>(false)
-    const agentOriginalAutoMemory = ref<boolean>(true)
-    const agentOriginalThinkingEnabled = ref<boolean>(true)
-    const agentOriginalReasoningEffort = ref<ReasoningEffort>('medium')
-    const agentOriginalSystemPrompt = ref<string>('')
-    const agentOriginalModelOverride = ref<string | null>(null)
-    const agentOriginalProviderOverride = ref<string | null>(null)
     const sessionSubAgentIds = ref<string[]>([])
     const sessionMemoryFolderIds = ref<string[]>([])
     const sessionMemorySelectionInitialized = ref<boolean>(false)
-    const agentOriginalTools = ref<string[]>([])
-    const agentOriginalSubAgentIds = ref<string[]>([])
-    const agentOriginalMemoryFolderIds = ref<string[]>([])
-    const cynoSessionPreset = ref<ChatPreset | null>(null)
+    /**
+     * What this chat has without the user's changes: the defaults it started
+     * with, or what a reopened chat was saved with. A setting that still has this
+     * value was not changed by the user, even if the agent's default has moved on.
+     * Settings a reopened chat was saved with as changed are left out.
+     */
+    const baseline = ref<Partial<ChatPreset>>(currentPreset())
+    /** The baseline's tools, including those that are unavailable right now. */
+    let baselineToolNames: string[] = []
+
+    function setBaseline(preset: Partial<ChatPreset>, toolNames: string[]): void {
+        baseline.value = { ...preset }
+        baselineToolNames = [...toolNames]
+    }
 
     function filterToolsForChatContext(names: string[], _hasAgent = Boolean(activeAgentId.value)): string[] {
         return [...names]
@@ -171,15 +195,14 @@ export function useChatAgentConfig(
     }
 
     watch(() => agentStore.availableTools, () => {
+        if (!agentStore.availableTools.length) return
         const availableKeys = selectableToolKeys()
-        if (activeAgentId.value) {
-            agentOriginalTools.value = agentOriginalTools.value.filter((name) => availableKeys.has(name))
-        }
-        const filtered = selectedToolNames.value.filter((name) => availableKeys.has(name))
-        if (!arraysEqual(filtered, selectedToolNames.value)) {
-            selectedToolNames.value = filtered
-            captureCynoPreset()
-        }
+        const usable = (names: string[]) => normalizeToolKeys(names).filter((name) => availableKeys.has(name))
+        // An untouched selection gets its tools back when their server returns.
+        const untouched = arraysEqual(selectedToolNames.value, baseline.value.tools ?? [])
+        if (baseline.value.tools) baseline.value.tools = usable(baselineToolNames)
+        const next = untouched && baseline.value.tools ? [...baseline.value.tools] : usable(selectedToolNames.value)
+        if (!arraysEqual(next, selectedToolNames.value)) selectedToolNames.value = next
     }, { deep: true })
 
     function defaultFolders(ids: string[]): string[] {
@@ -238,19 +261,6 @@ export function useChatAgentConfig(
         sessionProviderOverride.value = providerId
     }
 
-    function setAgentBaseline(preset: ChatPreset): void {
-        agentOriginalTools.value = [...preset.tools]
-        agentOriginalSubAgentIds.value = [...preset.subAgentIds]
-        agentOriginalMemoryFolderIds.value = [...preset.memoryFolderIds]
-        agentOriginalSystemPrompt.value = preset.systemPrompt
-        agentOriginalThinkingEnabled.value = preset.thinkingEnabled
-        agentOriginalReasoningEffort.value = preset.reasoningEffort
-        agentOriginalAutoToolRouting.value = preset.autoToolRouting
-        agentOriginalAutoMemory.value = preset.autoMemory
-        agentOriginalModelOverride.value = preset.modelOverride
-        agentOriginalProviderOverride.value = preset.providerOverride
-    }
-
     function agentPreset(id: string): { preset: ChatPreset; model: string | null; providerId: string | null } {
         const agentDefs = useAgentDefinitionsStore()
         const agent = agentDefs.get(id)
@@ -273,17 +283,7 @@ export function useChatAgentConfig(
     }
 
     function ensureCynoPreset(): void {
-        if (!cynoSessionPreset.value) {
-            cynoSessionPreset.value = cynoDefaultPreset()
-        }
-        if (!activeAgentId.value && !sessionMemorySelectionInitialized.value) {
-            applyPreset(cynoSessionPreset.value)
-        }
-    }
-
-    function captureCynoPreset(): void {
-        if (activeAgentId.value) return
-        cynoSessionPreset.value = currentPreset()
+        if (!activeAgentId.value && !sessionMemorySelectionInitialized.value) syncAgentBaseline()
     }
 
     function setSelectedToolNames(names: string[]): void {
@@ -294,7 +294,17 @@ export function useChatAgentConfig(
             seen.add(name)
             return true
         })
-        captureCynoPreset()
+    }
+
+    /** Move the settings the user has not changed to the current defaults. */
+    function followDefaults(): void {
+        const next = currentPreset()
+        const defaults = currentDefaults()
+        for (const key of PRESET_SETTING_KEYS) {
+            if (sameSetting(key, next, baseline.value)) copySetting(key, defaults, next)
+        }
+        applyPreset(next)
+        setBaseline(defaults, defaultToolKeys())
     }
 
     /**
@@ -302,191 +312,156 @@ export function useChatAgentConfig(
      * A new chat, or one still on the old defaults, moves to the new ones.
      */
     function refreshCynoDefaults(previousDefault: ChatPreset): void {
-        const nextDefault = cynoDefaultPreset()
-        if (!cynoSessionPreset.value) {
-            cynoSessionPreset.value = clonePreset(nextDefault)
-        } else if (presetsEqualWithoutProviderModel(cynoSessionPreset.value, previousDefault)) {
-            cynoSessionPreset.value = {
-                ...clonePreset(nextDefault),
-                modelOverride: cynoSessionPreset.value.modelOverride,
-                providerOverride: cynoSessionPreset.value.providerOverride,
-            }
-        }
-        if (
-            !activeAgentId.value &&
-            (
-                !sessionMemorySelectionInitialized.value ||
-                presetsEqualWithoutProviderModel(currentPreset(), previousDefault)
-            )
-        ) {
-            applyPreset(cynoSessionPreset.value)
-        }
+        if (activeAgentId.value) return
+        if (!activeConversationId.value || presetsEqualWithoutProviderModel(currentPreset(), previousDefault)) followDefaults()
     }
 
-    function presetChangedFields(preset: ChatPreset): string[] {
-        const fields: string[] = []
-        if (!arraysEqual(selectedToolNames.value, preset.tools)) fields.push('Tools')
-        if (!arraysEqual(sessionSubAgentIds.value, preset.subAgentIds)) fields.push('Sub-agents')
-        if (!arraysEqual(sessionMemoryFolderIds.value, preset.memoryFolderIds)) fields.push('Memory')
-        if (sessionSystemPrompt.value !== preset.systemPrompt) fields.push('System prompt')
-        if (sessionThinkingEnabled.value !== preset.thinkingEnabled) fields.push('Thinking mode')
-        if (sessionReasoningEffort.value !== preset.reasoningEffort) fields.push('Reasoning effort')
-        if (sessionAutoToolRouting.value !== preset.autoToolRouting) fields.push('Automatic tools')
-        if (sessionAutoMemory.value !== preset.autoMemory) fields.push('Automatic memory')
-        return fields
+    /** Provider and model a preset runs with; unset falls back to the agent's. */
+    function agentModel(preset: Partial<ChatPreset>): string {
+        const { model, providerId } = agentPreset(activeAgentId.value!)
+        return JSON.stringify([
+            preset.providerOverride ?? providerId,
+            preset.providerOverride && !preset.modelOverride ? null : preset.modelOverride ?? model,
+        ])
     }
 
-    const cynoOverrideFields = computed(() =>
-        activeAgentId.value ? [] : presetChangedFields(cynoDefaultPreset())
-    )
-
-    const agentOverrideFields = computed(() => {
-        if (!activeAgentId.value) return []
-        const { preset, model, providerId } = agentPreset(activeAgentId.value)
-        const fields = presetChangedFields(preset)
-
-        const effectiveProvider = sessionProviderOverride.value ?? providerId
-        const effectiveModel = sessionProviderOverride.value && !sessionModelOverride.value
-            ? null
-            : sessionModelOverride.value ?? model
-        if (effectiveProvider !== providerId || effectiveModel !== model) fields.push('Model / provider')
-        return fields
+    const changedSettings = computed<ChatSettingKey[]>(() => {
+        const current = currentPreset()
+        const defaults = currentDefaults()
+        const changed: ChatSettingKey[] = PRESET_SETTING_KEYS.filter((key) =>
+            !sameSetting(key, current, defaults) && !sameSetting(key, current, baseline.value))
+        // Cyno's model is saved to its profile when picked, so it is never a change of the chat.
+        if (activeAgentId.value
+            && agentModel(current) !== agentModel(defaults)
+            && agentModel(current) !== agentModel(baseline.value)) changed.push('model')
+        return changed
     })
 
+    /** Also true for settings the user did not change, such as a default that was edited after this chat. */
+    const differsFromDefaults = computed(() => {
+        const defaults = currentDefaults()
+        return !presetsEqualWithoutProviderModel(currentPreset(), defaults)
+            || Boolean(activeAgentId.value && agentModel(currentPreset()) !== agentModel(defaults))
+    })
+
+    const changedFields = computed(() => [...new Set(changedSettings.value.map((key) => SETTING_LABELS[key]))])
+    const cynoOverrideFields = computed(() => activeAgentId.value ? [] : changedFields.value)
+    const agentOverrideFields = computed(() => activeAgentId.value ? changedFields.value : [])
     const hasAgentOverrides = computed(() => agentOverrideFields.value.length > 0)
-
-    const hasCynoOverrides = computed(() => {
-        if (activeAgentId.value) return false
-        return !presetsEqualWithoutProviderModel(currentPreset(), cynoDefaultPreset())
-    })
+    const hasCynoOverrides = computed(() => cynoOverrideFields.value.length > 0)
 
     /** What the current agent, or Cyno, starts a chat with. */
     function currentDefaults(): ChatPreset {
         return activeAgentId.value ? agentPreset(activeAgentId.value).preset : cynoDefaultPreset()
     }
 
-    const defaultToolNames = computed(() => currentDefaults().tools)
-
-    function markOverridesModified(): void {
-        captureCynoPreset()
+    /** The chat's memory is exactly the default, so it can move with the chat's project. */
+    function usesDefaultMemory(): boolean {
+        return sameSetting('memoryFolderIds', currentPreset(), currentDefaults())
     }
+
+    /** The default tools as saved, including those that are unavailable right now. */
+    function defaultToolKeys(): string[] {
+        return activeAgentId.value
+            ? useAgentDefinitionsStore().get(activeAgentId.value)?.tools ?? []
+            : cyno.profile?.effective.tools ?? []
+    }
+
+    const defaultToolNames = computed(() => currentDefaults().tools)
 
     /** Put one setting, as named in the override fields, back to the agent's default. */
     function resetChangedField(field: string): void {
+        const preset = currentPreset()
         const defaults = currentDefaults()
-        switch (field) {
-            case 'Tools': selectedToolNames.value = [...defaults.tools]; break
-            case 'Sub-agents': sessionSubAgentIds.value = [...defaults.subAgentIds]; break
-            case 'Memory': sessionMemoryFolderIds.value = [...defaults.memoryFolderIds]; break
-            case 'Automatic tools': sessionAutoToolRouting.value = defaults.autoToolRouting; break
-            case 'Automatic memory': sessionAutoMemory.value = defaults.autoMemory; break
-            default: return
+        for (const key of PRESET_SETTING_KEYS) {
+            if (SETTING_LABELS[key] !== field) continue
+            copySetting(key, defaults, preset)
+            copySetting(key, defaults, baseline.value)
+            if (key === 'allowedTools') baselineToolNames = [...defaultToolKeys()]
         }
-        captureCynoPreset()
-    }
-
-    function resetAgentOverrides(): void {
-        if (!activeAgentId.value) return
-        const { preset } = agentPreset(activeAgentId.value)
         applyPreset(preset)
-        setAgentBaseline(preset)
     }
 
+    /** Put every setting back to the agent's defaults. Cyno keeps the chat's model, which is no change. */
     function resetToDefaults(): void {
-        if (activeAgentId.value) {
-            resetAgentOverrides()
-            return
-        }
-        const modelOverride = sessionModelOverride.value
-        const providerOverride = sessionProviderOverride.value
-        const preset = cynoDefaultPreset()
-        cynoSessionPreset.value = clonePreset(preset)
-        applyPreset(preset)
-        sessionModelOverride.value = modelOverride
-        sessionProviderOverride.value = providerOverride
+        const defaults = currentDefaults()
+        applyPreset(activeAgentId.value ? defaults : {
+            ...defaults,
+            modelOverride: sessionModelOverride.value,
+            providerOverride: sessionProviderOverride.value,
+        })
+        setBaseline(defaults, defaultToolKeys())
     }
 
-    /** Save the current chat's changes as Cyno's defaults. */
-    async function applyOverridesToCyno(): Promise<void> {
-        const defaults = cynoDefaultPreset()
-        const updates: Partial<CynoProfile> = {}
-        if (!arraysEqual(selectedToolNames.value, defaults.tools)) updates.tools = [...selectedToolNames.value]
-        if (!arraysEqual(sessionSubAgentIds.value, defaults.subAgentIds)) {
-            updates.subAgents = sessionSubAgentIds.value.map((agentId) => ({ agentId }))
-        }
-        if (!arraysEqual(sessionMemoryFolderIds.value, defaults.memoryFolderIds)) updates.memoryFolders = [...sessionMemoryFolderIds.value]
-        if (sessionSystemPrompt.value !== defaults.systemPrompt) updates.systemPrompt = sessionSystemPrompt.value
-        if (sessionThinkingEnabled.value !== defaults.thinkingEnabled) updates.thinkingEnabled = sessionThinkingEnabled.value
-        if (sessionReasoningEffort.value !== defaults.reasoningEffort) updates.reasoningEffort = sessionReasoningEffort.value
-        if (sessionAutoToolRouting.value !== defaults.autoToolRouting) updates.autoToolRouting = sessionAutoToolRouting.value
-        if (sessionAutoMemory.value !== defaults.autoMemory) updates.autoMemory = sessionAutoMemory.value
-        if (Object.keys(updates).length) await cyno.update(updates)
-        syncAgentBaseline()
+    /** The project's folder belongs to the chat's project, so it is not saved to the agent. */
+    function foldersToSave(ownFolders: string[]): string[] {
+        const projectOnly = projectFolder()
+        const folders = sessionMemoryFolderIds.value.filter((id) => id !== projectOnly || ownFolders.includes(id))
+        return folders.length ? folders : [...sessionMemoryFolderIds.value]
     }
 
+    /** Save the user's changes in this chat as the defaults of its agent, or of Cyno. */
     async function applyOverridesToAgent(): Promise<void> {
-        if (!activeAgentId.value) {
-            await applyOverridesToCyno()
-            return
-        }
+        const changed = new Set(changedSettings.value)
+        if (!changed.size) return
+        const agentId = activeAgentId.value
         const agentDefs = useAgentDefinitionsStore()
-        const updates: Record<string, unknown> = {}
-        const { preset: actualPreset, model: actualModel, providerId: actualProviderId } = agentPreset(activeAgentId.value)
-
-        if (!arraysEqual(selectedToolNames.value, actualPreset.tools)) {
-            updates.tools = [...selectedToolNames.value]
+        const agent = agentId ? agentDefs.get(agentId) : null
+        const saved = currentPreset()
+        const updates: Partial<Pick<AgentDefinition, 'tools' | 'subAgents' | 'memoryFolders' | 'systemPrompt' | 'thinkingEnabled'
+            | 'reasoningEffort' | 'autoToolRouting' | 'autoMemory' | 'providerId' | 'model'>> = {}
+        if (changed.has('allowedTools')) updates.tools = saved.tools
+        if (changed.has('subAgents')) updates.subAgents = saved.subAgentIds.map((id) => ({ agentId: id }))
+        if (changed.has('memoryFolderIds')) {
+            updates.memoryFolders = foldersToSave((agentId ? agent?.memoryFolders : cyno.profile?.effective.memoryFolders) ?? [])
         }
-        if (!arraysEqual(sessionSubAgentIds.value, actualPreset.subAgentIds)) {
-            updates.subAgents = sessionSubAgentIds.value.map(id => ({ agentId: id }))
-        }
-        if (!arraysEqual(sessionMemoryFolderIds.value, actualPreset.memoryFolderIds)) {
-            updates.memoryFolders = [...sessionMemoryFolderIds.value]
-        }
-        if (sessionSystemPrompt.value !== actualPreset.systemPrompt) updates.systemPrompt = sessionSystemPrompt.value
-        if (sessionThinkingEnabled.value !== actualPreset.thinkingEnabled) updates.thinkingEnabled = sessionThinkingEnabled.value
-        if (sessionReasoningEffort.value !== actualPreset.reasoningEffort) updates.reasoningEffort = sessionReasoningEffort.value
-        if (sessionAutoToolRouting.value !== actualPreset.autoToolRouting) updates.autoToolRouting = sessionAutoToolRouting.value
-        if (sessionAutoMemory.value !== actualPreset.autoMemory) updates.autoMemory = sessionAutoMemory.value
-
-        const nextProviderId = sessionProviderOverride.value ?? actualProviderId
-        // A provider-only override deliberately means "use that provider's
-        // default". Persist an empty model instead of pairing the new provider
-        // with the agent's previous model.
-        const nextModel = sessionProviderOverride.value && !sessionModelOverride.value
-            ? ''
-            : sessionModelOverride.value ?? actualModel
-        if (nextProviderId !== actualProviderId) {
-            updates.providerId = nextProviderId
-            updates.model = nextModel
-        } else if (nextModel !== actualModel) {
-            updates.model = nextModel
+        if (changed.has('systemPrompt')) updates.systemPrompt = saved.systemPrompt
+        if (changed.has('thinkingEnabled')) updates.thinkingEnabled = saved.thinkingEnabled
+        if (changed.has('reasoningEffort')) updates.reasoningEffort = saved.reasoningEffort
+        if (changed.has('autoToolRouting')) updates.autoToolRouting = saved.autoToolRouting
+        if (changed.has('autoMemory')) updates.autoMemory = saved.autoMemory
+        if (changed.has('model')) {
+            const currentProviderId = agent?.providerId || null
+            const nextProviderId = saved.providerOverride ?? currentProviderId
+            if (nextProviderId !== currentProviderId) updates.providerId = nextProviderId ?? ''
+            // A provider-only override deliberately means "use that provider's
+            // default". Persist an empty model instead of pairing the new provider
+            // with the agent's previous model.
+            updates.model = saved.providerOverride && !saved.modelOverride ? '' : saved.modelOverride ?? agent?.model ?? ''
         }
 
-        if (Object.keys(updates).length === 0) {
-            resetAgentOverrides()
-            return
+        if (agentId) await agentDefs.update(agentId, updates)
+        else await cyno.update(updates)
+        // Meanwhile another chat may have been opened.
+        if (activeAgentId.value !== agentId) return
+        // What was saved is the default now, no longer a change of this chat.
+        for (const key of changed) {
+            if (key === 'model') continue
+            copySetting(key, saved, baseline.value)
+            if (key === 'allowedTools') baselineToolNames = [...saved.tools]
         }
-        await agentDefs.update(activeAgentId.value, updates)
-        applyAgentSelection(activeAgentId.value)
+        if (changed.has('model')
+            && sessionModelOverride.value === saved.modelOverride
+            && sessionProviderOverride.value === saved.providerOverride) {
+            sessionModelOverride.value = null
+            sessionProviderOverride.value = null
+        }
+    }
+
+    /** Start from the defaults of the current agent, or Cyno. */
+    function syncAgentBaseline(): void {
+        const defaults = currentDefaults()
+        applyPreset(defaults)
+        if (!activeAgentId.value) restoreCynoModelSelection()
+        setBaseline(defaults, defaultToolKeys())
     }
 
     function applyAgentSelection(id: string | null): void {
-        if (!activeAgentId.value) captureCynoPreset()
         activeAgentId.value = id
-        if (id) {
-            sessionStorage.setItem(SK_ACTIVE_AGENT, id)
-            persistStoredValue(SK_ACTIVE_AGENT, id)
-            const { preset } = agentPreset(id)
-            applyPreset(preset)
-            setAgentBaseline(preset)
-        } else {
-            sessionStorage.removeItem(SK_ACTIVE_AGENT)
-            persistStoredValue(SK_ACTIVE_AGENT, null)
-            ensureCynoPreset()
-            applyPreset(cynoSessionPreset.value || cynoDefaultPreset())
-            restoreCynoModelSelection()
-            setAgentBaseline(cynoDefaultPreset())
-        }
+        if (id) sessionStorage.setItem(SK_ACTIVE_AGENT, id)
+        else sessionStorage.removeItem(SK_ACTIVE_AGENT)
+        persistStoredValue(SK_ACTIVE_AGENT, id)
+        syncAgentBaseline()
         syncPrefsToElectron()
     }
 
@@ -504,6 +479,8 @@ export function useChatAgentConfig(
 
     function normalizeToolKeys(names: string[], hasAgent = Boolean(activeAgentId.value)): string[] {
         const tools = agentStore.availableTools
+        // Before the tools are known, keep the names; the watch above sorts them out.
+        if (!tools.length) return [...new Set(names)]
         const byKey = new Set(tools.map((tool) => tool.key))
         const byName = new Map<string, string[]>()
         for (const tool of tools) {
@@ -558,11 +535,32 @@ export function useChatAgentConfig(
         }
 
         applyPreset(preset)
-        if (activeAgentId.value) {
-            setAgentBaseline(agentPreset(activeAgentId.value).preset)
-        } else {
-            captureCynoPreset()
+        const unchanged: Partial<ChatPreset> = { ...preset }
+        const changed = config.changedSettings ?? unrecordedChanges(config, preset)
+        for (const key of changed) {
+            if (key !== 'model') {
+                delete unchanged[PRESET_FIELDS[key]]
+                continue
+            }
+            delete unchanged.modelOverride
+            delete unchanged.providerOverride
         }
+        setBaseline(unchanged, config.allowedTools)
+    }
+
+    /**
+     * The changes in a chat saved before they were recorded: everything, except
+     * what the server itself wrote there. That is tools found by automatic routing
+     * and the model a run resolved to for an agent without one.
+     */
+    function unrecordedChanges(config: ConversationExecutionConfig, preset: ChatPreset): ChatSettingKey[] {
+        const defaultTools = currentDefaults().tools
+        const onlyAddedTools = config.autoToolRouting && defaultTools.every((key) => preset.tools.includes(key))
+        const agentHasModel = Boolean(activeAgentId.value && useAgentDefinitionsStore().get(activeAgentId.value)?.model)
+        return [
+            ...PRESET_SETTING_KEYS.filter((key) => key !== 'allowedTools' || !onlyAddedTools),
+            ...(agentHasModel ? ['model' as const] : []),
+        ]
     }
 
     function setSessionModel(model: string | null, providerId?: string | null): void {
@@ -574,20 +572,16 @@ export function useChatAgentConfig(
                 // provider as the agent. This is distinct from agent default.
                 sessionProviderOverride.value = providerId
                 sessionModelOverride.value = null
-                markOverridesModified()
                 return
             }
             const nextProviderId = providerId || activeAgent?.providerId || null
             sessionProviderOverride.value = nextProviderId !== (activeAgent?.providerId || null) ? nextProviderId : null
             sessionModelOverride.value = (model || null) !== (activeAgent?.model || null) ? (model || null) : null
-            markOverridesModified()
             return
         }
 
         sessionModelOverride.value = model || null
         sessionProviderOverride.value = providerId || null
-        // Keep the chat's preset in step, or the profile refresh after the save below re-applies the old model.
-        captureCynoPreset()
         // The model picked in a Cyno chat stays Cyno's model for later chats and channels.
         const current = profileModel(cyno.profile)
         if (current.model !== sessionModelOverride.value || current.providerId !== sessionProviderOverride.value) {
@@ -599,22 +593,6 @@ export function useChatAgentConfig(
     function setSessionReasoningEffort(effort: ReasoningEffort | 'off'): void {
         sessionThinkingEnabled.value = effort !== 'off'
         if (effort !== 'off') sessionReasoningEffort.value = effort
-        markOverridesModified()
-    }
-
-    function syncAgentBaseline(): void {
-        if (!activeAgentId.value) {
-            const preset = cynoDefaultPreset()
-            applyPreset(preset)
-            restoreCynoModelSelection()
-            // The chat's preset carries Cyno's model, so a later profile refresh keeps it.
-            cynoSessionPreset.value = currentPreset()
-            setAgentBaseline(preset)
-            return
-        }
-        const { preset } = agentPreset(activeAgentId.value)
-        applyPreset(preset)
-        setAgentBaseline(preset)
     }
 
     watch(() => cyno.profile, (next, previous) => {
@@ -625,14 +603,12 @@ export function useChatAgentConfig(
             && sessionModelOverride.value === previousModel.model
             && sessionProviderOverride.value === previousModel.providerId) {
             restoreCynoModelSelection()
-            if (cynoSessionPreset.value) {
-                cynoSessionPreset.value = {
-                    ...cynoSessionPreset.value,
-                    modelOverride: sessionModelOverride.value,
-                    providerOverride: sessionProviderOverride.value,
-                }
-            }
         }
+    })
+
+    // A new chat follows edits of its agent, as it does for Cyno. A saved chat keeps its settings.
+    watch(() => activeAgentId.value ? useAgentDefinitionsStore().get(activeAgentId.value) : null, (next, previous) => {
+        if (next && next.id === previous?.id && !activeConversationId.value) followDefaults()
     })
 
     return {
@@ -645,22 +621,19 @@ export function useChatAgentConfig(
         sessionAutoToolRouting,
         sessionAutoMemory,
         selectedToolNames,
-        agentOriginalSystemPrompt,
         sessionSubAgentIds,
         sessionMemoryFolderIds,
         sessionMemorySelectionInitialized,
-        agentOriginalTools,
-        agentOriginalSubAgentIds,
-        agentOriginalMemoryFolderIds,
+        changedSettings,
+        differsFromDefaults,
         hasAgentOverrides,
         agentOverrideFields,
         cynoOverrideFields,
         hasCynoOverrides,
         defaultToolNames,
-        markOverridesModified,
+        usesDefaultMemory,
         resetChangedField,
         setSelectedToolNames,
-        resetAgentOverrides,
         resetToDefaults,
         applyOverridesToAgent,
         setActiveAgent,
@@ -670,6 +643,5 @@ export function useChatAgentConfig(
         setSessionReasoningEffort,
         syncAgentBaseline,
         ensureCynoPreset,
-        captureCynoPreset,
     }
 }

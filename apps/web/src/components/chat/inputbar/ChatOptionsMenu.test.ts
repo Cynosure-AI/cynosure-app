@@ -17,7 +17,6 @@ const chatStore = reactive({
   sessionSubAgentIds: [] as string[],
   memoryFolders: [] as unknown[],
   sessionMemorySelectionInitialized: false,
-  markOverridesModified: vi.fn(),
   loadMemoryFolders: vi.fn().mockResolvedValue(undefined),
   setSelectedToolNames: vi.fn((names: string[]) => { chatStore.selectedToolNames = names }),
   setSessionReasoningEffort: vi.fn(),
@@ -58,7 +57,6 @@ describe('ChatOptionsMenu', () => {
     chatStore.sessionAutoMemory = false
     chatStore.selectedToolNames = []
     agentStore.availableTools = []
-    chatStore.markOverridesModified.mockClear()
   })
 
   test.each([
@@ -183,7 +181,6 @@ describe('ChatOptionsMenu', () => {
 
     expect(chatStore.sessionAutoToolRouting).toBe(true)
     expect(toggle.getAttribute('aria-checked')).toBe('true')
-    expect(chatStore.markOverridesModified).toHaveBeenCalledOnce()
     ;(document.querySelector('[aria-label="Back to chat options"]') as HTMLButtonElement).click()
     await flushPromises()
     expect(tools().textContent).toContain('Automatic')

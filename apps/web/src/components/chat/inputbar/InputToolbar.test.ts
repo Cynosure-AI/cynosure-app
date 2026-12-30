@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 const chat = vi.hoisted(() => ({
   activeConversationHasRunningInstance: true,
-  activeAgentId: null,
+  activeAgentId: null as string | null,
   sessionProviderOverride: null,
   sessionModelOverride: null,
   modelPricing: null,
@@ -15,6 +15,7 @@ const chat = vi.hoisted(() => ({
 }))
 
 vi.mock('../../../stores/chat.store', () => ({ useChatStore: () => chat }))
+vi.mock('../../../stores/cyno.store', () => ({ useCynoStore: () => ({ name: 'Cyno' }) }))
 vi.mock('../../../stores/preferences.store', () => ({ usePreferencesStore: () => ({ whisperEnabled: false, activeTheme: { scheme: 'dark' } }) }))
 vi.mock('../../../stores/agent-definitions.store', () => ({ useAgentDefinitionsStore: () => ({ get: () => null }) }))
 vi.mock('../../../stores/provider.store', () => ({ useProviderStore: () => ({
@@ -128,4 +129,19 @@ test.each(['toggle', 'escape', 'outside', 'selection'])('hides model details whi
   await tooltipTrigger.trigger('mouseenter')
   expect(document.body.textContent).toContain('Capabilities')
   wrapper.unmount()
+})
+
+test('the model picker says that Cyno keeps the model, which an agent\'s chat does not', async () => {
+  const options = {
+    props: { canSend: false, hasInput: false, isRunning: false, editingQueue: false },
+    global: { stubs: { Icon: true, ProviderModelSelect: true, SplitButton: true, ChatOptionsMenu: true, ThinkingModeButton: true } },
+  }
+  const note = () => mount(InputToolbar, options).findComponent({ name: 'ProviderModelSelect' }).attributes('note')
+  expect(note()).toBe('Cyno also uses this model in new chats, channels and schedules.')
+  chat.activeAgentId = 'agent-1'
+  try {
+    expect(note()).toBeUndefined()
+  } finally {
+    chat.activeAgentId = null
+  }
 })

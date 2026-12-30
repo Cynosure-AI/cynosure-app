@@ -118,7 +118,6 @@ function entryChanged(field: string): boolean {
 function setMemoryFolders(ids: string[]): void {
   chatStore.sessionMemoryFolderIds.splice(0, chatStore.sessionMemoryFolderIds.length, ...ids)
   chatStore.sessionMemorySelectionInitialized = true
-  chatStore.markOverridesModified()
 }
 function toggleTool(tool: ToolInfo): void {
   const selected = new Set(chatStore.selectedToolNames)
@@ -146,15 +145,12 @@ function toggleAgent(id: string): void {
   const index = chatStore.sessionSubAgentIds.indexOf(id)
   if (index < 0) chatStore.sessionSubAgentIds.push(id)
   else chatStore.sessionSubAgentIds.splice(index, 1)
-  chatStore.markOverridesModified()
 }
 function setAutoTools(): void {
   chatStore.sessionAutoToolRouting = !chatStore.sessionAutoToolRouting
-  chatStore.markOverridesModified()
 }
 function setAutoMemory(): void {
   chatStore.sessionAutoMemory = !chatStore.sessionAutoMemory
-  chatStore.markOverridesModified()
 }
 function navigate(next: Panel): void {
   panel.value = next

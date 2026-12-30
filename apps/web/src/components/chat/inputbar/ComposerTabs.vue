@@ -1,15 +1,23 @@
 <script setup lang="ts">
 /** The tab below the composer with what is set up for this chat. */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useChatStore } from '../../../stores/chat.store'
 import { useProjectsStore } from '../../../stores/projects.store'
 import type { ProjectDto } from '@shared/types'
-import type { ChatOptionsPanel, ComposerChip as Chip } from '../../../composables/useComposerChips'
+import type { ComposerChip as Chip, ComposerChipTarget } from '../../../composables/useComposerChips'
+import { Icon } from '@iconify/vue'
 import ProjectIcon from '../../project/ProjectIcon.vue'
 import ComposerChip from './ComposerChip.vue'
 
-defineProps<{ project?: ProjectDto | null; chips: Chip[] }>()
-const emit = defineEmits<{ open: [panel: ChatOptionsPanel, toolNamespace?: string] }>()
+const props = withDefaults(defineProps<{
+  project?: ProjectDto | null
+  chips: Chip[]
+  /** Names of the changed settings "Reset all" puts back; empty hides it. */
+  resettable?: string[]
+}>(), { project: null, resettable: () => [] })
+const emit = defineEmits<{ open: [target: ComposerChipTarget, toolNamespace?: string]; reset: [] }>()
+
+const hasSettings = computed(() => props.chips.length > 0 || props.resettable.length > 0)
 
 const chatStore = useChatStore()
 const projectsStore = useProjectsStore()
@@ -50,7 +58,7 @@ async function removeProject(): Promise<void> {
     <div
       v-if="project"
       class="composer-project-segment relative flex h-full min-w-0 shrink-0 items-center pl-3 pr-1.5"
-      :class="chips.length ? 'max-w-[45%]' : 'composer-project-segment-only max-w-full pr-3'"
+      :class="hasSettings ? 'max-w-[45%]' : 'composer-project-segment-only max-w-full pr-3'"
     >
       <ComposerChip
         class="shrink!"
@@ -71,17 +79,18 @@ async function removeProject(): Promise<void> {
       </ComposerChip>
     </div>
     <span
-      v-if="project && chips.length"
+      v-if="project && hasSettings"
       class="composer-project-divider mb-px h-[calc(100%-1px)] w-px shrink-0"
       aria-hidden="true"
       data-testid="composer-tabs-divider"
     />
     <div
-      v-if="chips.length"
+      v-if="hasSettings"
       class="flex h-full min-w-0 flex-1 items-center pr-3"
       :class="project ? 'pl-1' : 'pl-3'"
     >
       <div
+        v-if="chips.length"
         class="relative h-full min-w-0 flex-1 overflow-x-auto overflow-y-hidden [mask-image:linear-gradient(to_right,black_calc(100%-1rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         @wheel="scrollSideways"
       >
@@ -110,6 +119,21 @@ async function removeProject(): Promise<void> {
           />
         </TransitionGroup>
       </div>
+      <button
+        v-if="resettable.length"
+        type="button"
+        class="hit-area inline-flex shrink-0 items-center gap-1.5 rounded-sm px-1 text-ink-secondary transition-colors hover:text-theme-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+        :title="`Back to the defaults: ${resettable.join(', ')}`"
+        data-testid="reset-all"
+        @click="emit('reset')"
+      >
+        <Icon
+          icon="lucide:rotate-ccw"
+          class="h-3 w-3 shrink-0"
+        />
+        <!-- On phones the chips need the room. -->
+        <span :class="{ 'max-sm:sr-only': chips.length }">{{ chips.length ? 'Reset all' : 'Reset to defaults' }}</span>
+      </button>
     </div>
   </div>
   <p

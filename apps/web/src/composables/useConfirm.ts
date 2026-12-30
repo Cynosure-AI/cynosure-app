@@ -71,3 +71,16 @@ export function askRiskyTools(tools: { annotations?: { destructiveHint?: boolean
     tone: 'warning',
   })
 }
+
+/** Before resetting settings that include instructions written for one chat, which cannot be brought back. */
+export function askResetInstructions(settings: string[]): Promise<boolean> {
+  const others = settings.length > 1
+  return askConfirm({
+    title: others ? 'Reset all settings of this chat?' : 'Reset the instructions for this chat?',
+    message: 'The instructions you wrote for this chat are replaced by the default ones.',
+    detail: others ? `Goes back to the defaults: ${settings.join(', ')}` : undefined,
+    confirmLabel: 'Reset',
+    tone: 'danger',
+    icon: 'lucide:rotate-ccw',
+  })
+}

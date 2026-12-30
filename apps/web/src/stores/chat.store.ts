@@ -14,6 +14,7 @@ import { useProviderStore } from './provider.store'
 import { useChatStreaming, type StreamDelta, type StreamEnd, type StreamScope, type StreamStart } from '../composables/useChatStreaming'
 import { useChatMessages } from '../composables/useChatMessages'
 import { useChatAgentConfig } from '../composables/useChatAgentConfig'
+import { askResetInstructions } from '../composables/useConfirm'
 import { resolveEffectiveProviderModel } from '../utils/model-selection'
 import { toDisplayMessage } from '../utils/message-view'
 import { SK_LAST_CHAT } from '../utils/storage-keys'
@@ -780,8 +781,7 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   function changeProjectScope(projectId: string | null): void {
-    const changed = agentConfig.activeAgentId.value ? agentConfig.agentOverrideFields : agentConfig.cynoOverrideFields
-    const followDefaults = !changed.value.includes('Memory')
+    const followDefaults = agentConfig.usesDefaultMemory()
       && (!activeConversationId.value || agentConfig.sessionMemoryFolderIds.value.length > 0)
     activeProjectId.value = projectId
     if (followDefaults) agentConfig.resetChangedField('Memory')
@@ -794,10 +794,19 @@ export const useChatStore = defineStore('chat', () => {
     else changeProjectScope(projectId)
   }
 
-  /** Restore the agent's default settings and take the chat out of its project. */
-  async function resetToDefaults(): Promise<void> {
-    if (activeProjectId.value) await setConversationProject(null)
+  /** Put one changed setting back to the default. False if the user kept their instructions. */
+  async function resetChangedField(field: string): Promise<boolean> {
+    if (field === 'Instructions' && !await askResetInstructions([field])) return false
+    agentConfig.resetChangedField(field)
+    return true
+  }
+
+  /** Put the chat's settings back to the defaults. It stays in its project. False if the user cancelled. */
+  async function resetToDefaults(): Promise<boolean> {
+    const changed = agentConfig.activeAgentId.value ? agentConfig.agentOverrideFields.value : agentConfig.cynoOverrideFields.value
+    if (changed.includes('Instructions') && !await askResetInstructions(changed)) return false
     agentConfig.resetToDefaults()
+    return true
   }
 
   async function deleteAllConversations(allConversations = false): Promise<void> {
@@ -1073,28 +1082,26 @@ export const useChatStore = defineStore('chat', () => {
     sessionAutoToolRouting: agentConfig.sessionAutoToolRouting,
     sessionAutoMemory: agentConfig.sessionAutoMemory,
     selectedToolNames: agentConfig.selectedToolNames,
-    agentOriginalSystemPrompt: agentConfig.agentOriginalSystemPrompt,
     sessionSubAgentIds: agentConfig.sessionSubAgentIds,
     sessionMemoryFolderIds: agentConfig.sessionMemoryFolderIds,
     sessionMemorySelectionInitialized: agentConfig.sessionMemorySelectionInitialized,
-    agentOriginalTools: agentConfig.agentOriginalTools,
-    agentOriginalSubAgentIds: agentConfig.agentOriginalSubAgentIds,
-    agentOriginalMemoryFolderIds: agentConfig.agentOriginalMemoryFolderIds,
+    differsFromDefaults: agentConfig.differsFromDefaults,
     hasAgentOverrides: agentConfig.hasAgentOverrides,
     agentOverrideFields: agentConfig.agentOverrideFields,
     cynoOverrideFields: agentConfig.cynoOverrideFields,
     hasCynoOverrides: agentConfig.hasCynoOverrides,
-    markOverridesModified: agentConfig.markOverridesModified,
-    resetChangedField: agentConfig.resetChangedField,
+    resetChangedField,
     defaultToolNames: agentConfig.defaultToolNames,
     setSelectedToolNames: agentConfig.setSelectedToolNames,
-    resetAgentOverrides: agentConfig.resetAgentOverrides,
     resetToDefaults,
     applyOverridesToAgent: agentConfig.applyOverridesToAgent,
     setActiveAgent,
     setSessionModel: agentConfig.setSessionModel,
     setSessionReasoningEffort: agentConfig.setSessionReasoningEffort,
-    syncAgentBaseline: agentConfig.syncAgentBaseline,
+    /** Start from the defaults once they are loaded, unless a saved chat with its own settings is open. */
+    syncAgentBaseline(): void {
+      if (!activeConversationId.value) agentConfig.syncAgentBaseline()
+    },
     loadMemoryFolders,
     fetchContextWindow,
 

@@ -2,69 +2,62 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import { beforeEach, expect, test, vi } from 'vitest'
 import ChatSettingsMenu from './ChatSettingsMenu.vue'
+import { confirmRequest } from '../../composables/useConfirm'
 
 const chatStore = reactive({
   activeConversationId: null as string | null,
   activeConversation: null,
   activeAgentId: null as string | null,
   activeProjectId: null as string | null,
-  hasAgentOverrides: false,
-  hasCynoOverrides: false,
   agentOverrideFields: [] as string[],
   cynoOverrideFields: [] as string[],
-  selectedToolNames: [] as string[],
+  selectedToolNames: ['a'] as string[],
   sessionSubAgentIds: [] as string[],
   sessionSystemPrompt: '',
-  resetToDefaults: vi.fn(async () => {}),
+  applyOverridesToAgent: vi.fn(async () => {}),
 })
 
 vi.mock('../../stores/chat.store', () => ({ useChatStore: () => chatStore }))
+vi.mock('../../stores/cyno.store', () => ({ useCynoStore: () => ({ name: 'Cyno' }) }))
 vi.mock('../../stores/provider.store', () => ({ useProviderStore: () => ({ providers: [] }) }))
-vi.mock('../../stores/agent-definitions.store', () => ({ useAgentDefinitionsStore: () => ({ get: () => null }) }))
+vi.mock('../../stores/agent-definitions.store', () => ({ useAgentDefinitionsStore: () => ({ get: () => ({ name: 'Researcher' }) }) }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 beforeEach(() => {
-  chatStore.activeConversationId = null
-  chatStore.activeProjectId = null
-  chatStore.hasCynoOverrides = false
-  chatStore.cynoOverrideFields = []
-  chatStore.resetToDefaults.mockClear()
+  document.body.innerHTML = ''
+  Object.assign(chatStore, { activeAgentId: null, activeProjectId: null, agentOverrideFields: [], cynoOverrideFields: [] })
+  chatStore.applyOverridesToAgent.mockReset()
 })
 
-function render() {
-  return mount(ChatSettingsMenu, {
-    attachTo: document.body,
-    global: { stubs: { Icon: true, ModalDialog: true } },
-  })
-}
-
-function resetButton() {
-  return [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
-    .find((button) => button.textContent?.includes('Reset to Defaults'))
-}
-
-test('a selected project does not mark the settings as changed, but reset still removes it', async () => {
-  chatStore.activeProjectId = 'project-1'
-  const wrapper = render()
-
-  expect(wrapper.find('[aria-label="Unsaved configuration changes"]').exists()).toBe(false)
+async function openMenu() {
+  const wrapper = mount(ChatSettingsMenu, { attachTo: document.body, global: { stubs: { Icon: true, ModalDialog: true } } })
   await wrapper.get('[aria-label="Chat / Agent Settings"]').trigger('click')
-  expect(document.body.textContent).not.toContain('Changed:')
+  const items = [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+  return { wrapper, labels: items.map((item) => item.textContent!.trim()), items }
+}
 
-  resetButton()!.click()
-  await flushPromises()
-  expect(chatStore.resetToDefaults).toHaveBeenCalledOnce()
+test('an unchanged chat offers nothing to save, also in a project', async () => {
+  chatStore.activeProjectId = 'project-1'
+  const { wrapper, labels } = await openMenu()
+  expect(labels).toEqual([])
   wrapper.unmount()
 })
 
-test('settings changes still show the dot', async () => {
-  chatStore.hasCynoOverrides = true
-  chatStore.cynoOverrideFields = ['Tools']
-  const wrapper = render()
+test.each([
+  ['Cyno', null, 'cynoOverrideFields'],
+  ['Researcher', 'agent-1', 'agentOverrideFields'],
+] as const)('changes can be saved to %s after a confirmation that names them', async (name, agentId, field) => {
+  chatStore.activeAgentId = agentId
+  chatStore[field] = ['Tools', 'Instructions']
+  const { wrapper, labels, items } = await openMenu()
+  expect(labels).toEqual([`Save to ${name}`, 'Save as New Agent'])
 
-  expect(wrapper.find('[aria-label="Unsaved configuration changes"]').exists()).toBe(true)
-  await wrapper.get('[aria-label="Chat / Agent Settings"]').trigger('click')
-  expect(document.body.textContent).toContain('Changed: Tools')
-  expect(resetButton()).toBeDefined()
+  items[0].click()
+  await flushPromises()
+  expect(chatStore.applyOverridesToAgent).not.toHaveBeenCalled()
+  expect(confirmRequest.value).toMatchObject({ title: `Save to ${name}?`, detail: 'Changes: Tools, Instructions' })
+  await confirmRequest.value!.action!()
+  expect(chatStore.applyOverridesToAgent).toHaveBeenCalledOnce()
+  confirmRequest.value!.answer(true)
   wrapper.unmount()
 })

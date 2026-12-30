@@ -61,6 +61,7 @@ function setup(initialConversationId: string | null = 'conversation') {
     selectedToolNames: ref(['builtin::read']),
     sessionSubAgentIds: ref(['sub-agent']),
     sessionMemoryFolderIds: ref(['memory-space']),
+    changedSettings: ref([]),
     sessionMemorySelectionInitialized: ref(true),
   }
   const mediaGenerationSettings = ref<MediaGenerationSettings | null>(null)

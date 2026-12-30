@@ -12,6 +12,7 @@ import { getDb } from '../../db/database.js'
 import { getToolRegistry, type ToolRegistry } from '../tools/tool-registry.js'
 import { defaultMemorySelection } from '../memory/memory-folder-scope.js'
 import { buildPersistedChatConfig, resolveMemoryFolderOverrides, resolveToolSelection } from '../chat/run-config.js'
+import { DIRECT_TOOL_SELECTION_LIMIT } from '../runtime-limits.js'
 import { defaultAutoModes } from './execution-preset.js'
 import type { AgentData } from '../agents/agent-store.js'
 import type { ExecutionRequest } from './pre-execution/execution-input.js'
@@ -35,6 +36,16 @@ export interface RunSettings {
     persistedConfig(responseModel: string, responseProvider: string): ConversationExecutionConfig
 }
 
+/**
+ * Tools automatic routing found earlier in the chat stay loaded, but never push
+ * the selection over the limit from which selected tools are routed themselves.
+ */
+function withAutoSelected(selected: string[], autoSelected: string[] = []): string[] {
+    const room = DIRECT_TOOL_SELECTION_LIMIT - selected.length
+    if (room <= 0) return selected
+    return [...selected, ...autoSelected.filter((key) => !selected.includes(key)).slice(-room)]
+}
+
 export function resolveRunSettings(
     agent: AgentData | null,
     choices: RunChoices = {},
@@ -48,6 +59,7 @@ export function resolveRunSettings(
     const tools = Array.isArray(choices.allowedTools)
         ? resolveToolSelection(toolRegistry, choices.allowedTools, choices.autoToolRouting)
         : null
+    const autoSelectedTools = choices.autoSelectedTools?.filter((key) => toolRegistry.hasKey(key))
     const memoryFolderOverrides = Array.isArray(choices.memoryFolderIds)
         ? resolveMemoryFolderOverrides(getDb(), choices.memoryFolderIds)
         : undefined
@@ -60,7 +72,7 @@ export function resolveRunSettings(
             systemPrompt: choices.systemPrompt || undefined,
             requestedSubAgents: choices.subAgents,
             memoryFolderOverrides,
-            selectedToolKeys: tools?.selectedToolKeys,
+            selectedToolKeys: tools && autoToolRouting ? withAutoSelected(tools.selectedToolKeys, autoSelectedTools) : tools?.selectedToolKeys,
             hasExplicitToolAllowlist: tools?.hasExplicitToolAllowlist ?? false,
             autoToolRouting,
             autoMemory,
@@ -85,6 +97,9 @@ export function resolveRunSettings(
             reasoningEffort,
             autoToolRouting,
             autoMemory,
+            autoSelectedTools,
+            // Only the app's chats know what the user changed; elsewhere nobody changes settings per chat.
+            changedSettings: 'changedSettings' in choices ? choices.changedSettings : [],
         }),
     }
 }

@@ -13,8 +13,7 @@ const chatStore = reactive({
   activeProjectId: null as string | null,
   activeAgentId: null as string | null,
   activeConversationHasRunningInstance: false,
-  hasAgentOverrides: false,
-  hasCynoOverrides: false,
+  differsFromDefaults: false,
   sessionThinkingEnabled: true,
   sessionReasoningEffort: 'medium',
   sessionAutoMemory: true,
@@ -25,7 +24,6 @@ const chatStore = reactive({
   sessionMemorySelectionInitialized: false,
   memoryFolders: [] as unknown[],
   resolvedModelProvider: null,
-  markOverridesModified: vi.fn(),
   setSelectedToolNames: vi.fn((names: string[]) => { chatStore.selectedToolNames = names }),
   setSessionReasoningEffort: vi.fn(),
   loadMemoryFolders: vi.fn(),
@@ -59,8 +57,7 @@ describe('useSlashCommands', () => {
     chatStore.selectedToolNames = []
     chatStore.sessionAutoMemory = true
     chatStore.activeConversationHasRunningInstance = false
-    chatStore.hasCynoOverrides = false
-    chatStore.markOverridesModified.mockClear()
+    chatStore.differsFromDefaults = false
   })
 
   test('adds a command per MCP server, skipping built-ins and names already taken', () => {
@@ -110,24 +107,23 @@ describe('useSlashCommands', () => {
     expect(chatStore.sessionAutoMemory).toBe(false)
     slashSuggestions(commands.value, '/auto-memory on')[0].run?.()
     expect(chatStore.sessionAutoMemory).toBe(true)
-    expect(chatStore.markOverridesModified).toHaveBeenCalledTimes(2)
   })
 
   test('commands that cannot run stay listed with a reason, so they are never sent as messages', () => {
     const { commands } = useSlashCommands(actions)
     expect(findSlashCommand(commands.value, 'stop')?.unavailable).toBe('Nothing is running.')
-    expect(findSlashCommand(commands.value, 'reset')?.unavailable).toBe('Nothing has been changed.')
+    expect(findSlashCommand(commands.value, 'reset')?.unavailable).toBe('This chat already uses the defaults.')
     chatStore.activeConversationHasRunningInstance = true
-    chatStore.hasCynoOverrides = true
+    chatStore.differsFromDefaults = true
     expect(findSlashCommand(commands.value, 'stop')?.unavailable).toBeUndefined()
     expect(findSlashCommand(commands.value, 'reset')?.unavailable).toBeUndefined()
   })
 
-  test('/reset is available in a saved chat that only has a project, since reset removes it', () => {
+  test('/reset has nothing to do in a chat that only has a project, since it stays there', () => {
     const { commands } = useSlashCommands(actions)
     chatStore.activeProjectId = 'project-1'
     try {
-      expect(findSlashCommand(commands.value, 'reset')?.unavailable).toBeUndefined()
+      expect(findSlashCommand(commands.value, 'reset')?.unavailable).toBe('This chat already uses the defaults.')
     } finally {
       chatStore.activeProjectId = null
     }

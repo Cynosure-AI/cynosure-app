@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { AgentData, SubAgentAssignment } from '../agents/agent-store.js'
 import type { ToolRegistry } from '../tools/tool-registry.js'
-import type { ChatRunConfig, ConversationExecutionConfig, ReasoningEffort } from '@shared/types'
+import type { ChatRunConfig, ChatSettingKey, ConversationExecutionConfig, ReasoningEffort } from '@shared/types'
 import { folderPathForDirectory } from '../memory/memory-folder-directories.js'
 import { expandMemoryFolderScope, type MemoryFolderRef } from '../memory/memory-folder-scope.js'
 import { defaultAutoModes } from '../agent/execution-preset.js'
@@ -22,6 +22,19 @@ export interface PersistedChatConfigInput {
     reasoningEffort?: ReasoningEffort
     autoToolRouting: boolean
     autoMemory: boolean
+    autoSelectedTools?: string[]
+    changedSettings?: ChatSettingKey[]
+}
+
+const CHAT_SETTING_KEYS = new Set<ChatSettingKey>([
+    'allowedTools', 'subAgents', 'memoryFolderIds', 'systemPrompt', 'model',
+    'thinkingEnabled', 'reasoningEffort', 'autoToolRouting', 'autoMemory',
+])
+
+/** Undefined when it was never recorded, which is not the same as nothing changed. */
+export function parseChangedSettings(value: unknown): ChatSettingKey[] | undefined {
+    if (!Array.isArray(value)) return undefined
+    return [...new Set(value)].filter((key): key is ChatSettingKey => CHAT_SETTING_KEYS.has(key as ChatSettingKey))
 }
 
 const REASONING_EFFORTS = new Set<ReasoningEffort>([
@@ -80,6 +93,8 @@ export function buildPersistedChatConfig(input: PersistedChatConfigInput): Conve
         reasoningEffort: input.reasoningEffort ?? 'medium',
         autoToolRouting: input.autoToolRouting,
         autoMemory: input.autoMemory,
+        ...(input.autoSelectedTools?.length ? { autoSelectedTools: input.autoSelectedTools } : {}),
+        ...(input.changedSettings ? { changedSettings: input.changedSettings } : {}),
     }
 }
 
@@ -98,6 +113,7 @@ export function buildInitialExecutionConfig(input: {
         thinkingEnabled: agent?.thinkingEnabled !== false,
         reasoningEffort: agent?.reasoningEffort ?? 'medium',
         ...defaultAutoModes(agent),
+        changedSettings: [],
     }
 }
 
@@ -116,14 +132,21 @@ export function runConfigFromExecutionConfig(config: ConversationExecutionConfig
         autoMemory: config.autoMemory,
         autoRouterProviderId: config.autoRouterProviderId,
         autoRouterModel: config.autoRouterModel,
+        changedSettings: config.changedSettings,
     }
+}
+
+function parseToolKeys(value: unknown): string[] {
+    return Array.isArray(value) ? value.filter((key): key is string => typeof key === 'string') : []
 }
 
 export function parseExecutionConfig(raw: string | null | undefined): ConversationExecutionConfig {
     if (!raw) return buildInitialExecutionConfig()
     const parsed = JSON.parse(raw) as Partial<ConversationExecutionConfig>
+    const autoSelectedTools = parseToolKeys(parsed.autoSelectedTools)
+    const changedSettings = parseChangedSettings(parsed.changedSettings)
     return {
-        allowedTools: Array.isArray(parsed.allowedTools) ? parsed.allowedTools.filter((value): value is string => typeof value === 'string') : [],
+        allowedTools: parseToolKeys(parsed.allowedTools),
         subAgents: Array.isArray(parsed.subAgents)
             ? parsed.subAgents.filter((value): value is SubAgentAssignment => (
                 Boolean(value) && typeof value === 'object' && typeof value.agentId === 'string'
@@ -139,5 +162,7 @@ export function parseExecutionConfig(raw: string | null | undefined): Conversati
         autoMemory: parsed.autoMemory === true,
         ...(typeof parsed.autoRouterProviderId === 'string' ? { autoRouterProviderId: parsed.autoRouterProviderId } : {}),
         ...(typeof parsed.autoRouterModel === 'string' ? { autoRouterModel: parsed.autoRouterModel } : {}),
+        ...(autoSelectedTools.length ? { autoSelectedTools } : {}),
+        ...(changedSettings ? { changedSettings } : {}),
     }
 }
