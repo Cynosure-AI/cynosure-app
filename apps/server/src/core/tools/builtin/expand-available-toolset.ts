@@ -11,12 +11,14 @@ export interface SearchAvailableMcpToolsOptions {
     allTools: RegistryAwareToolDefinition[]
     mcpMetadata?: ToolNamespaceMetadata[]
     getLoadedToolNames: () => Set<string>
+    /** Turns registry stubs of built-in tools into working tools, dropping those this run cannot use. */
+    hydrateTools?: (tools: RegistryAwareToolDefinition[]) => RegistryAwareToolDefinition[]
 }
 
 export function makeSearchAvailableMcpToolsTool(
     opts: SearchAvailableMcpToolsOptions,
 ): ToolDefinition {
-    const { allTools, mcpMetadata, getLoadedToolNames } = opts
+    const { allTools, mcpMetadata, getLoadedToolNames, hydrateTools = (tools) => tools } = opts
     const dynamicallyLoadedNames = new Set<string>()
 
     return {
@@ -24,7 +26,7 @@ export function makeSearchAvailableMcpToolsTool(
         execution: { readOnly: true },
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         description:
-            'Semantically search MCP capabilities and load additional available tools when the current tools are insufficient or the wrong ones. Use this before saying a capability is unavailable.',
+            'Semantically search built-in and MCP capabilities and load additional available tools when the current tools are insufficient or the wrong ones. Use this before saying a capability is unavailable.',
         timeout: 60_000,
         parameters: {
             type: 'object',
@@ -33,7 +35,7 @@ export function makeSearchAvailableMcpToolsTool(
                 requested_capability: {
                     type: 'string',
                     description:
-                        'Capability to search for, e.g. "gmail latest email", "calendar event", "github issue search" or "web content search".',
+                        'Capability to search for, e.g. "gmail latest email", "calendar event", "edit artifact", "github issue search" or "web content search".',
                 },
                 limit: {
                     type: 'number',
@@ -53,17 +55,17 @@ export function makeSearchAvailableMcpToolsTool(
             const loadedNames = new Set([...getLoadedToolNames(), ...dynamicallyLoadedNames])
             const loadedServerIds = new Set(mcpServerIdsForTools(allTools.filter((tool) => loadedNames.has(tool.name))))
             const searchableTools = allTools.filter(
-                (tool) => isMcpTool(tool) && tool.name !== TOOL_SEARCH_TOOL_NAME && !loadedNames.has(tool.name),
+                (tool) => tool.name !== TOOL_SEARCH_TOOL_NAME && !loadedNames.has(tool.name),
             )
 
             // Load lazily: the router also constructs this tool for every routed turn.
-            const { retrieveMcpTools } = await import('../../agent/tool-router.js')
-            const matches = await retrieveMcpTools({
+            const { retrieveTools } = await import('../../agent/tool-router.js')
+            const matches = hydrateTools(await retrieveTools({
                 userQuery: requested_capability,
                 allTools: searchableTools,
                 mcpMetadata,
                 maxTools: limit,
-            })
+            }))
             signal?.throwIfAborted()
             for (const tool of matches) {
                 dynamicallyLoadedNames.add(tool.name)
@@ -103,8 +105,4 @@ function parseSearchArgs(params: unknown): { requested_capability: string; limit
         : TOOL_SEARCH_LIMIT
 
     return { requested_capability, limit }
-}
-
-function isMcpTool(tool: RegistryAwareToolDefinition): boolean {
-    return Boolean(tool.namespaceId?.startsWith('mcp:'))
 }

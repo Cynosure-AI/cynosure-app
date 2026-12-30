@@ -13,6 +13,10 @@ All notable changes to Cynosure are documented in this file.
   `artifact_rewrite` and `artifact_read` (namespace `builtin:artifacts`,
   auto-approved). Includes a version switcher, code view, standalone HTML and
   source download, full screen, and **Fix with AI** for runtime errors.
+- **Follow-up edits find the artifact tools:** `expand_available_toolset` also
+  finds built-in tools, not only MCP tools, and the router knows that the
+  artifact toolset edits existing artifacts. Memory tools still follow the memory
+  setting.
 - **Edit artifact code by hand** in the Code tab and save it as a new version.
 - **Artifact errors reach the assistant:** each new version is opened once out of
   sight in the open chat window, and errors are part of the tool result, so they

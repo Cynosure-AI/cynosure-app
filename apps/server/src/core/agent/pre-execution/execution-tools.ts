@@ -80,6 +80,12 @@ export async function resolveExecutionTools(input: ResolveExecutionToolsInput): 
     const candidateTools = permitted(autoRoutingEnabled
         ? resolveRoutingCandidateTools({ preset, toolRegistry, preferredToolKeys, routingToolKeys })
         : toolRegistry.resolveForExecution(preset.tools || []))
+    const hydrate = (stubs: RegistryAwareToolDefinition[]) => hydrateBuiltInTools(stubs, {
+        agentId: hydrationAgentId !== undefined ? hydrationAgentId : preset.id,
+        conversationId,
+        broadcast,
+        memoryFolderOverrides,
+    })
     let tools: RegistryAwareToolDefinition[]
     if (!autoRoutingEnabled) {
         tools = candidateTools
@@ -94,7 +100,7 @@ export async function resolveExecutionTools(input: ResolveExecutionToolsInput): 
         })
         const stickyKey = stickyToolsetKey(conversationId, preset)
         tools = stabilizeRoutedTools(stickyKey, [...fixedTools, searchTool as RegistryAwareToolDefinition], candidateTools)
-        tools = withRecordedToolSearch(stickyKey, tools, candidateTools, toolRegistry)
+        tools = withRecordedToolSearch(stickyKey, tools, candidateTools, toolRegistry, hydrate)
     } else {
         const preferredToolNames = permitted(toolRegistry.resolveForExecution(preferredToolKeys ?? [])).map((tool) => tool.name)
         const routedTools = await applyAutoToolRouting({
@@ -117,7 +123,7 @@ export async function resolveExecutionTools(input: ResolveExecutionToolsInput): 
         }) as RegistryAwareToolDefinition[]
         const stickyKey = stickyToolsetKey(conversationId, preset)
         tools = stabilizeRoutedTools(stickyKey, routedTools, candidateTools)
-        tools = withRecordedToolSearch(stickyKey, tools, candidateTools, toolRegistry)
+        tools = withRecordedToolSearch(stickyKey, tools, candidateTools, toolRegistry, hydrate)
     }
 
     if (isRuntimeMemoryEnabled(preset, autoMemory, memoryFolderOverrides)) {
@@ -154,12 +160,7 @@ export async function resolveExecutionTools(input: ResolveExecutionToolsInput): 
         ]
     }
 
-    tools = hydrateBuiltInTools(tools, {
-        agentId: hydrationAgentId !== undefined ? hydrationAgentId : preset.id,
-        conversationId,
-        broadcast,
-        memoryFolderOverrides,
-    })
+    tools = hydrate(tools)
     return {
         tools,
         hasSubAgents,
@@ -186,19 +187,23 @@ export function resolveRoutingCandidateTools(input: {
 /**
  * Rebuild tool search against the stabilized list, so it skips every tool
  * already offered, and record what it loads into the conversation's toolset.
+ * Memory tools follow the memory setting, so search never loads them.
  */
 function withRecordedToolSearch(
     stickyKey: string,
     tools: RegistryAwareToolDefinition[],
     candidateTools: RegistryAwareToolDefinition[],
     toolRegistry: ToolRegistry,
+    hydrateTools: (tools: RegistryAwareToolDefinition[]) => RegistryAwareToolDefinition[],
 ): RegistryAwareToolDefinition[] {
     const index = tools.findIndex((tool) => tool.name === TOOL_SEARCH_TOOL_NAME)
     if (index === -1) return tools
+    const memoryToolKeys = new Set(getBuiltInMemoryToolKeys())
     const search = makeSearchAvailableMcpToolsTool({
-        allTools: candidateTools,
+        allTools: candidateTools.filter((tool) => !tool.registryKey || !memoryToolKeys.has(tool.registryKey)),
         mcpMetadata: toolRegistry.getNamespaceMetadataForTools(candidateTools),
         getLoadedToolNames: () => new Set(tools.map((tool) => tool.name)),
+        hydrateTools,
     })
     const recording: RegistryAwareToolDefinition = {
         ...search,

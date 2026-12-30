@@ -79,7 +79,7 @@ export const BUILTIN_NAMESPACES = {
     artifacts: {
         id: BUILTIN_NAMESPACE_IDS.artifacts,
         label: "Built-In: Artifacts",
-        description: "Create interactive mini-apps, calculators, converters, data visualizations, diagrams and reports shown beside the chat.",
+        description: "Create interactive mini-apps, calculators, converters, data visualizations, diagrams, reports and documents shown beside the chat, and read, edit or rewrite existing ones.",
     },
 } as const satisfies Record<string, ToolNamespace>;
 

@@ -34,9 +34,9 @@ beforeEach(() => {
 })
 
 describe('runtime semantic tool expansion', () => {
-    test('finds semantic matches without keyword overlap and excludes loaded and local tools', async () => {
+    test('finds semantic matches without keyword overlap and excludes loaded tools', async () => {
         const expansion = makeSearchAvailableMcpToolsTool({
-            allTools: [tool('weather'), tool('inbox'), tool('inbox_loaded'), tool('inbox_local', 'builtin:test')],
+            allTools: [tool('weather'), tool('inbox'), tool('inbox_loaded')],
             getLoadedToolNames: () => new Set(['inbox_loaded']),
         })
         const result = await expansion.execute({ requested_capability: 'correspondence', limit: 1 })
@@ -44,6 +44,19 @@ describe('runtime semantic tool expansion', () => {
         expect(embed).toHaveBeenCalledWith('correspondence')
         const second = await expansion.execute({ requested_capability: 'correspondence' })
         expect(second.loadedTools?.map(t => t.name)).not.toContain('inbox')
+    })
+
+    test('finds built-in tools and loads them hydrated, without those the run cannot use', async () => {
+        const expansion = makeSearchAvailableMcpToolsTool({
+            allTools: [tool('weather'), tool('inbox_local', 'builtin:test'), tool('inbox_hidden', 'builtin:test')],
+            getLoadedToolNames: () => new Set(),
+            hydrateTools: (tools) => tools.filter(({ name }) => name !== 'inbox_hidden')
+                .map((stub) => ({ ...stub, execute: async () => ({ success: true, output: 'hydrated' }) })),
+        })
+        const result = await expansion.execute({ requested_capability: 'correspondence' })
+        expect(result.loadedTools?.map(t => t.name)).toEqual(['inbox_local'])
+        expect(result.output).not.toContain('inbox_hidden')
+        expect((await result.loadedTools![0].execute({})).output).toBe('hydrated')
     })
 
     test('falls back to lexical retrieval when embeddings fail', async () => {

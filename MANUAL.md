@@ -458,7 +458,7 @@ builtin:files::file_read
 
 The registry retains original and provider-safe execution names and resolves collisions. Persist registry keys in integrations instead of guessing callable names.
 
-Automatic routing narrows capabilities sent to the response model. Selected tools are pinned, and recent/used tools can survive selection. `expand_available_toolset` lets the assistant discover additional MCP capabilities from its available catalog. Discovery does not connect arbitrary services or approve actions.
+Automatic routing narrows capabilities sent to the response model. Selected tools are pinned, and recent/used tools can survive selection. `expand_available_toolset` lets the assistant discover additional built-in and MCP capabilities from its available catalog. Memory tools follow the memory setting and are not found this way. Discovery does not connect arbitrary services or approve actions.
 
 Sources: [built-ins](../apps/server/src/core/tools/built-in-tools.ts), [file tools](../apps/server/src/core/tools/builtin/file-tools.ts), [shell](../apps/server/src/core/tools/builtin/shell-tool.ts), [registry](../apps/server/src/core/tools/tool-registry.ts), [MCP manager](../apps/server/src/core/tools/mcp/mcp-manager.ts).
 

@@ -23,7 +23,7 @@ const TURN_CHAR_LIMIT = 200 // Max characters taken from each conversation turn 
 export const MAX_AUTO_DISCOVERED_TOOLS = 16 // Pinned, sticky, and runtime-required tools do not count toward this discovery budget
 const MIN_RELATIVE_TOOL_SCORE = 0.72 // Keep near-matches when their embedding score is close to the best hit
 
-interface McpToolGroup {
+interface ToolGroup {
     id: string
     label: string
     description: string
@@ -68,7 +68,7 @@ export function shouldRouteTools(
 
 export async function embeddingPreFilter(
     query: string,
-    mcpGroups: McpToolGroup[],
+    mcpGroups: ToolGroup[],
     topK = MCP_CANDIDATE_COUNT,
     onStatus?: RouteToolsInput['onStatus'],
 ): Promise<{ groupIds: string[]; queryVector: number[]; profileFingerprint?: string }> {
@@ -80,7 +80,7 @@ export async function embeddingPreFilter(
         }
         // Describe namespaces consistently, independent of this turn's allowed subset.
         const registered = getToolRegistry().getToolDefinitions()
-        const canonical = new Map(buildMcpGroups(registered.filter(isMcpTool), getToolRegistry().getNamespaceMetadataForTools(registered)).map(group => [group.id, group]))
+        const canonical = new Map(buildToolGroups(registered, getToolRegistry().getNamespaceMetadataForTools(registered)).map(group => [group.id, group]))
         mcpGroups = mcpGroups.map(group => canonical.get(group.id) || group)
         const scope = getRouterEmbeddingScope(embedder)
         const hashes = new Map(mcpGroups.map((group) => [group.id, groupContentHash(group)]))
@@ -123,9 +123,9 @@ export async function embeddingPreFilter(
     }
 }
 
-/** Shared MCP retrieval for pre-turn routing and runtime capability expansion. */
-export async function retrieveMcpTools(input: Pick<RouteToolsInput, 'userQuery' | 'allTools' | 'mcpMetadata' | 'topK' | 'maxTools' | 'onStatus'>): Promise<RoutedToolDefinition[]> {
-    const groups = buildMcpGroups(input.allTools.filter(isMcpTool), input.mcpMetadata || [])
+/** Built-in and MCP retrieval for runtime capability expansion. */
+export async function retrieveTools(input: Pick<RouteToolsInput, 'userQuery' | 'allTools' | 'mcpMetadata' | 'topK' | 'maxTools' | 'onStatus'>): Promise<RoutedToolDefinition[]> {
+    const groups = buildToolGroups(input.allTools, input.mcpMetadata || [])
     if (!groups.length) return []
     const { groupIds, queryVector, profileFingerprint } = await embeddingPreFilter(
         input.userQuery, groups, input.topK ?? MCP_CANDIDATE_COUNT, input.onStatus,
@@ -164,7 +164,7 @@ export async function routeTools(input: RouteToolsInput): Promise<RoutedToolDefi
     const mcpTools = allTools.filter(isMcpTool)
 
     const query = buildRouterQuery(userQuery, recentMessages, contextWindowTurns)
-    const groups = buildMcpGroups(mcpTools, mcpMetadata)
+    const groups = buildToolGroups(mcpTools, mcpMetadata)
     const fixedTools = preferredToolNames?.size
         ? allTools.filter(({ name }) => preferredToolNames.has(name))
         : []
@@ -303,7 +303,7 @@ export function routeToolsLexically(input: RouteToolsInput): RoutedToolDefinitio
     } = input
     const query = buildRouterQuery(userQuery, recentMessages, contextWindowTurns)
     const localTools = allTools.filter((tool) => !isMcpTool(tool))
-    const mcpGroups = buildMcpGroups(allTools.filter(isMcpTool), mcpMetadata)
+    const mcpGroups = buildToolGroups(allTools.filter(isMcpTool), mcpMetadata)
     const candidateGroupIds = new Set(lexicalPreFilter(query, mcpGroups, topK))
     const candidateMcpTools = mcpGroups
         .filter(({ id }) => candidateGroupIds.has(id))
@@ -332,12 +332,12 @@ function isMcpTool(tool: RegistryAwareToolDefinition): boolean {
     return Boolean(tool.namespaceId?.startsWith('mcp:'))
 }
 
-function buildMcpGroups(
+function buildToolGroups(
     tools: RegistryAwareToolDefinition[],
     metadata: ToolNamespaceMetadata[],
-): McpToolGroup[] {
+): ToolGroup[] {
     const metadataById = new Map(metadata.map((item) => [item.id, item]))
-    const groups = new Map<string, McpToolGroup>()
+    const groups = new Map<string, ToolGroup>()
 
     for (const tool of tools) {
         const id = tool.namespaceId
@@ -368,7 +368,7 @@ function buildMcpGroups(
     return [...groups.values()]
 }
 
-function groupEmbeddingText(group: McpToolGroup): string {
+function groupEmbeddingText(group: ToolGroup): string {
     const toolSamples = group.tools
         .slice(0, 24)
         .map((tool) => `${tool.name}: ${compactToolDescription(tool.description)}`)
@@ -382,7 +382,7 @@ function groupEmbeddingText(group: McpToolGroup): string {
     ].filter(Boolean).join('\n')
 }
 
-function groupContentHash(group: McpToolGroup): string {
+function groupContentHash(group: ToolGroup): string {
     const fullToolText = group.tools
         .map((tool) => [
             tool.name,
@@ -441,7 +441,7 @@ function cosineSimilarity(a: number[], b: number[]): number {
 
 function lexicalPreFilter(
     query: string,
-    groups: McpToolGroup[],
+    groups: ToolGroup[],
     topK: number,
 ): string[] {
     return scoreItems(
@@ -560,7 +560,7 @@ function dedupeTools<T extends ToolDefinition>(tools: T[]): T[] {
 export function planToolEmbeddingWarmup() {
     const registry = getToolRegistry()
     const tools = registry.getToolDefinitions()
-    const groups = buildMcpGroups(tools.filter(isMcpTool), registry.getNamespaceMetadataForTools(tools))
+    const groups = buildToolGroups(tools, registry.getNamespaceMetadataForTools(tools))
     const embedder = getEmbeddingService()
     const scope = getRouterEmbeddingScope(embedder)
     const toolHashes = new Map(tools.map(tool => [toolCacheKey(tool), toolContentHash(tool)]))
