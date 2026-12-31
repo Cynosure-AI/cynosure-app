@@ -5,6 +5,7 @@ import archiver from 'archiver';
 import unzipper from 'unzipper';
 import { z } from 'zod';
 import { getFileAccessConversationId, listEffectiveFileAccessRoots, resolveFileAccessPath } from './file-access-policy.js';
+import { containsPrivateData, isPrivateDataFolder, isPrivateDataPath } from '../private-data.js';
 import { findExportableAttachment, formatExportableAttachments, listExportableAttachments } from '../../media/attachment-export.js';
 import { getDb } from '../../../db/database.js';
 import { DEFAULT_READ_LINES, applyFileEdits, compactDiff, fileGlobToRegExp, renderGrepMatches, renderTextWindow, splitLines, type ReadWindow } from './file-text.js';
@@ -105,6 +106,7 @@ async function assertNotAllowedRoot(candidate: string): Promise<void> {
         const realRoot = await fs.realpath(root).catch(() => root);
         if (candidate === realRoot) throw new Error('Cannot move or delete an allowed directory root.');
     }
+    if (containsPrivateData(candidate)) throw new Error("Cannot move or delete this folder. Cynosure's data folder is inside, with its API keys and sign-ins.");
 }
 
 const resolveAllowedPath = resolveFileAccessPath;
@@ -124,6 +126,7 @@ function searchPatternToRegExp(pattern: string): RegExp {
 }
 
 function shouldExclude(name: string, fullPath: string, patterns: string[] = []): boolean {
+    if (isPrivateDataFolder(name, fullPath)) return true;
     const allPatterns = [...DEFAULT_EXCLUDE_PATTERNS, ...patterns].filter(Boolean);
     const normalized = fullPath.split(path.sep).join('/');
 
@@ -575,7 +578,7 @@ async function createZipArchive(filePaths: string[], destination: string, overwr
         archive.on('error', fail);
         archive.pipe(output);
         for (const source of sources) {
-            if (source.isDirectory) archive.directory(source.absPath, source.name);
+            if (source.isDirectory) archive.directory(source.absPath, source.name, (entry) => isPrivateDataPath(path.join(source.absPath, entry.name)) ? false : entry);
             else archive.file(source.absPath, { name: source.name });
         }
         void archive.finalize();

@@ -416,9 +416,9 @@ A tool output longer than **32,000 characters** (about 8k tokens) is not sent to
 
 Every conversation has a **scratchpad**, a private folder at `data/scratchpad/<conversation id>` for scripts, downloads, exported attachments and intermediate files. It is created on first use, shared with the conversation's sub-agents, left out of backups, and deleted with the conversation. Relative paths in file tools and shell commands start in the project directory, or in the scratchpad when there is none. Finished files belong in the project directory or where you ask for them.
 
-`shell_execute` runs with the permissions and environment of the server process. It is not limited by the native file-tool folder allowlist. Its default timeout is **120 seconds**, maximum requested timeout **600 seconds**, and collected output cap **8 MiB**; output over the 32,000-character limit is saved as session content as described above. A guard refuses recognized destructive system commands, but it is not an operating-system sandbox.
+`shell_execute` runs with the permissions and environment of the server process. Once it runs, it is not limited by the native file-tool folder allowlist. Before that, Cynosure checks which files a read-only command opens, following variables, `cd`, wildcards and links; a command that reads outside the chat's folders, reads an environment variable that may hold a secret, or leads somewhere that cannot be told in advance does not count as read-only. Commands that name the folders with Cynosure's own keys are refused in every mode, even after approval. Its default timeout is **120 seconds**, maximum requested timeout **600 seconds**, and collected output cap **8 MiB**; output over the 32,000-character limit is saved as session content as described above. A guard refuses recognized destructive system commands, but it is not an operating-system sandbox.
 
-`web_fetch` makes one HTTP GET request (30-second timeout, 5 MiB response cap) without running JavaScript. HTML is cleaned with Defuddle and returned as Markdown; text responses such as JSON are returned as is, and binary responses are refused. A page with almost no readable text, typically one rendered by scripts, returns an error suggesting a browser tool such as the Playwright MCP server. The tool declares itself read-only, so it runs without approval and is available in Read Only chats. It can reach any address the server can, including localhost and the local network.
+`web_fetch` makes one HTTP GET request (30-second timeout, 5 MiB response cap) without running JavaScript. HTML is cleaned with Defuddle and returned as Markdown; text responses such as JSON are returned as is, and binary responses are refused. A page with almost no readable text, typically one rendered by scripts, returns an error suggesting a browser tool such as the Playwright MCP server. The tool declares itself read-only, so it runs without approval and is available in Read Only chats. It can reach any address the server can, including localhost and the local network, except Cynosure's own server, which refuses it with `403`.
 
 ### 8.2 MCP servers
 
@@ -490,7 +490,7 @@ In Ask mode, the gate applies these rules:
 1. Internal and project tools are system auto-approved.
 2. An explicit per-tool choice takes precedence over annotation defaults.
 3. `readOnlyHint: true` is allowed by default unless `destructiveHint: true` conflicts.
-4. Shell commands recognized as read-only run, unless the shell tool has a saved choice.
+4. Shell commands recognized as read-only run if they read only inside the project, the scratchpad, the conversation's saved files and the folders under File Access, unless the shell tool has a saved choice. Other reads ask, with the reason; Read Only refuses them.
 5. Other tools need approval unless already approved for the conversation.
 
 Auto adds to these rules:
@@ -529,6 +529,8 @@ A native file operation outside effective allowed roots requests folder access. 
 A conversation's own scratchpad needs neither a folder grant nor a tool approval: a file tool that touches nothing else runs at once, including overwriting and deleting. Tools you set to **Ask** still ask, and Read Only still blocks changes. A link that leads out of the scratchpad counts as the place it leads to. Shell commands are not confined to the scratchpad, so they keep their normal approval.
 
 Full Access and agent auto-approval do not populate the folder allowlist. File preflight can still ask for a grant. These checks apply to native file tools; shell commands and external MCP servers have their own access behavior.
+
+**Cynosure's own keys are closed to its tools.** The folders `sqlite` (the database with provider and MCP keys) and `mcp-oauth` (MCP sign-ins) in the data directory cannot be opened by file tools or named in a shell command in any mode, including Full Access. On Linux and macOS the `sqlite` folder is also readable only by your user. This is not a sandbox: a script or program you let run, and an MCP server, can still reach those files or the local API.
 
 Pending approvals have no surviving executor after restart and are cleared at database startup. Restarting work requires a new execution rather than answering an old prompt.
 

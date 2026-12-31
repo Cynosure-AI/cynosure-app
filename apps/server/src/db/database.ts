@@ -1,7 +1,8 @@
 import Database from 'better-sqlite3'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import { mkdirSync } from 'fs'
 import { getAppDataDir, getDefaultMemoryFolderDir } from '../core/data-dir.js'
+import { restrictToOwner } from '../core/tools/private-data.js'
 import { applySchemaMigrations } from './migrations.js'
 
 let db: Database.Database | null = null
@@ -17,7 +18,10 @@ export function getDbPath(): string {
 
 export function getDb(): Database.Database {
   if (!db) {
-    const opened = new Database(getDbPath())
+    const file = getDbPath()
+    // The database holds API keys. Closing its folder also covers the WAL files next to it.
+    restrictToOwner(dirname(file))
+    const opened = new Database(file)
     try {
       opened.pragma('journal_mode = WAL')
       opened.pragma('foreign_keys = ON')

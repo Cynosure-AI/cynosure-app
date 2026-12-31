@@ -9,6 +9,7 @@ import type { ToolDefinition, ToolResult } from '../../gateway/providers/base.pr
 import { getConversationMediaDir, materializeMediaBuffer, toFileUrl } from '../../media/media-files.js'
 import { isServableFile } from '../../media/servable-files.js'
 import { isParseableDocument, parseDocument } from '../../utils/document-parser.js'
+import { WEB_FETCH_USER_AGENT } from './web-fetch-agent.js'
 
 const FETCH_TIMEOUT_MS = 30_000
 // Once a file download has started, its body may take this long.
@@ -24,7 +25,6 @@ const MAX_INSPECT_BYTES = 100 * 1024 * 1024
 const MAX_ARCHIVE_ENTRIES = 200
 // Fewer extracted words than this usually means a script-rendered page or a blocked request.
 const MIN_USABLE_WORDS = 20
-const USER_AGENT = 'Mozilla/5.0 (compatible; Cynosure web_fetch)'
 const BROWSER_HINT = 'If the page needs JavaScript or a login, use a browser tool instead (for example the Playwright Browser MCP server).'
 
 const HTML_TYPES = ['text/html', 'application/xhtml+xml']
@@ -132,7 +132,7 @@ async function fetchUrl(url: URL, signal: AbortSignal, timer: FetchTimer, conver
         redirect: 'follow',
         signal,
         headers: {
-            'User-Agent': USER_AGENT,
+            'User-Agent': WEB_FETCH_USER_AGENT,
             // Advertising text/markdown makes some sites answer 404 instead of falling back to HTML.
             Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         },

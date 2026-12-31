@@ -169,7 +169,8 @@ All notable changes to Cynosure are documented in this file.
   has the new meaning, `ask` is new and `edit` is gone. Older backups are
   converted on restore. Schema migration `v51`.
 - **Stricter read-only check for shell commands:** options and variables that make
-  a reading command write files or run other programs now ask.
+  a reading command write files or run other programs now ask. So does reading
+  outside the project, the scratchpad and the folders under File Access.
 - **More of a chat is read from the provider's prompt cache**, which makes long
   chats cheaper:
   - OpenRouter gets the chat's ID as `session_id`, so a chat stays with one
@@ -300,6 +301,10 @@ All notable changes to Cynosure are documented in this file.
 
 ### Fixed
 
+- **The assistant could read Cynosure's API keys without asking**, through
+  `web_fetch` on Cynosure's own address or a shell command on its database, so a
+  manipulated web page could have made it send them away. `web_fetch`, the file
+  tools and shell commands that name these files are now refused in every mode.
 - **Chats were marked as changed although nobody changed them:** after automatic
   tools used a tool, with an agent that has no model of its own, or after its
   defaults were edited. Saving such a chat to its agent also wrote those values.

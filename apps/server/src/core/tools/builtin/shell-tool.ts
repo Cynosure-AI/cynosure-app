@@ -3,7 +3,9 @@ import * as path from 'node:path'
 import type { ToolDefinition, ToolResult } from '../../gateway/providers/base.provider.js'
 import { getDataDir } from '../../data-dir.js'
 import { ensureScratchpad } from '../conversation-folders.js'
+import { PRIVATE_DATA_REASON, privateDataPaths } from '../private-data.js'
 import { findBlockedShellCommand } from './shell-guard.js'
+import { findPrivateDataAccess } from './shell-read-paths.js'
 
 // Large output is saved as session content by the executor; this only bounds memory.
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024
@@ -27,7 +29,7 @@ export function makeShellTool(options: { projectDir?: string; conversationId?: s
         : process.platform === 'android' ? '/system/bin/sh' : '/bin/sh'
     return {
         name: 'shell_execute',
-        description: `Execute a shell command on the Cynosure server host running ${operatingSystem} (${process.platform}), using ${shell}. Write commands for this operating system and shell. Use this for command-line operations such as inspecting files and directories, running scripts or programs, invoking installed CLI tools, managing processes, and performing system-level tasks. Commands run with the permissions and environment of the Cynosure server process and may modify the filesystem or system state. Commands that could destroy the system are refused: recursive deletion of the filesystem root, the home directory, system directories, the project or Cynosure's data; formatting or overwriting disks; and shutting down the host. Delete specific paths instead. Simple read-only commands (such as ls, cat, grep, find, git status/diff/log) run without asking the user; to inspect, run them on their own rather than chained with commands that change things.`,
+        description: `Execute a shell command on the Cynosure server host running ${operatingSystem} (${process.platform}), using ${shell}. Write commands for this operating system and shell. Use this for command-line operations such as inspecting files and directories, running scripts or programs, invoking installed CLI tools, managing processes, and performing system-level tasks. Commands run with the permissions and environment of the Cynosure server process and may modify the filesystem or system state. Commands that could destroy the system are refused: recursive deletion of the filesystem root, the home directory, system directories, the project or Cynosure's data; formatting or overwriting disks; and shutting down the host. Delete specific paths instead. Simple read-only commands (such as ls, cat, grep, find, git status/diff/log) run without asking the user while they read only the project, the scratchpad and folders the user allowed; reading files anywhere else, or environment variables, asks. To inspect, run them on their own rather than chained with commands that change things.`,
         parameters: {
             type: 'object',
             additionalProperties: false,
@@ -92,6 +94,10 @@ export function makeShellTool(options: { projectDir?: string; conversationId?: s
                     success: false,
                     output: `Blocked by the shell safety guard: ${blocked}. This command was not run. Do not try to work around the guard; if the user really intends it, ask them to run it themselves.`,
                 }
+            }
+            const privatePath = findPrivateDataAccess(input.command, { cwd, roots: [], privatePaths: privateDataPaths() })
+            if (privatePath) {
+                return { success: false, output: `Blocked: the command names ${privatePath}. ${PRIVATE_DATA_REASON}. This command was not run. Do not try to reach the data another way.` }
             }
             try {
                 signal?.throwIfAborted()

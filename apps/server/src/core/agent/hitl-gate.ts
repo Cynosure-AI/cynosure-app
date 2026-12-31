@@ -2,7 +2,7 @@ import type { ToolBehaviorAnnotations, ToolCall, ToolDefinition } from '../gatew
 import { getEventBus } from '../telemetry/event-bus.js'
 import { getDb } from '../../db/database.js'
 import { isAnnotationAutoApprovedTool, isAutoModeTool, isReadOnlyModeTool, isSystemAutoApprovedTool, needsUserApproval } from '../tools/tool-policy.js'
-import { fileToolNeedsFolderApproval, isScratchpadOnlyCall, runInFileAccessScope } from '../tools/builtin/file-access-policy.js'
+import { fileToolNeedsFolderApproval, getShellPathScope, isScratchpadOnlyCall, runInFileAccessScope } from '../tools/builtin/file-access-policy.js'
 import { getPermissionMode } from '../chat/permission-mode.js'
 import { reviewShellCommand, type ShellCommandReview } from '../tools/builtin/shell-classifier.js'
 import type { ReviewCall, ReviewVerdict } from './approval-review.js'
@@ -17,16 +17,18 @@ export interface ShellApprovalDetails extends ShellCommandReview {
 }
 
 /** Reviews shell_execute calls from their command text; other calls return undefined. */
-function reviewShellCall(toolCall: ToolCall, tool: NamespacedTool | undefined): ShellApprovalDetails | undefined {
+function reviewShellCall(toolCall: ToolCall, tool: NamespacedTool | undefined, conversationId: string | undefined): ShellApprovalDetails | undefined {
   if (tool?.namespaceId !== 'builtin:shell') return undefined
   let args: Record<string, unknown>
   try { args = JSON.parse(toolCall.function.arguments) as Record<string, unknown> } catch { return undefined }
   if (typeof args.command !== 'string') return undefined
+  const { command } = args as { command: string }
+  const cwd = typeof args.cwd === 'string' ? args.cwd : undefined
   return {
-    command: args.command,
+    command,
     explanation: typeof args.explanation === 'string' ? args.explanation : undefined,
-    cwd: typeof args.cwd === 'string' ? args.cwd : undefined,
-    ...reviewShellCommand(args.command),
+    cwd,
+    ...runInFileAccessScope(conversationId, () => reviewShellCommand(command, process.platform, getShellPathScope(cwd))),
   }
 }
 
@@ -158,7 +160,7 @@ export class HITLGate {
     const annotationsByName = new Map(tools.map((tool) => [tool.name, tool.annotations]))
     const shellReviews = new Map<string, ShellApprovalDetails>()
     for (const tc of toolCalls) {
-      const review = reviewShellCall(tc, toolsByName.get(tc.function.name))
+      const review = reviewShellCall(tc, toolsByName.get(tc.function.name), conversationId)
       if (review) shellReviews.set(tc.id, review)
     }
     // Enforce Read Only tools and its explicit exceptions, including for tools

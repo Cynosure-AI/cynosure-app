@@ -95,7 +95,11 @@ Fitting frees room down to 70% of the budget instead of just enough, and never t
 
 ## Conversation folders
 
-`core/tools/conversation-folders.ts` owns two folders per conversation, both deleted with it: `session-content/<id>` for saved tool outputs and `scratchpad/<id>` for files the assistant works on. The scratchpad is a file access root of its conversation only. `HITLGate` lets a file tool call run without approval when every path it names resolves, links included, to a place inside it. The shell cannot be confined to a folder, so its approval does not change. `getWorkingDirectory` decides where relative paths and shell commands start: the project directory, else the scratchpad. The scratchpad's path is in the system prompt and not in tool descriptions, because those lead the prompt cache that conversations share.
+`core/tools/conversation-folders.ts` owns two folders per conversation, both deleted with it: `session-content/<id>` for saved tool outputs and `scratchpad/<id>` for files the assistant works on. The scratchpad is a file access root of its conversation only. `HITLGate` lets a file tool call run without approval when every path it names resolves, links included, to a place inside it. The shell cannot be confined to a folder, so a command that changes something keeps its approval. A read-only command runs without one only if `shell-read-paths.ts` can tell that everything it opens lies in the conversation's folders; what it cannot follow asks. `getWorkingDirectory` decides where relative paths and shell commands start: the project directory, else the scratchpad. The scratchpad's path is in the system prompt and not in tool descriptions, because those lead the prompt cache that conversations share.
+
+## Private data
+
+`core/tools/private-data.ts` names the folders with credentials: `sqlite` and `mcp-oauth` in the data directory. File tools, archives and the shell tool refuse them in every permission mode, because what a tool reads goes to the model provider. `web_fetch` sends the user agent in `web-fetch-agent.ts`, and `request-guard.ts` refuses it, so a fetch cannot read the keys from Cynosure's own API, not even through a redirect or another host name. A new tool that opens files or makes requests must use these checks too.
 
 ## Image, video, and audio in chat
 

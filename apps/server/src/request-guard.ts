@@ -2,6 +2,7 @@ import { isIP } from 'node:net'
 import fastifyCors from '@fastify/cors'
 import type { FastifyInstance } from 'fastify'
 import { ARTIFACT_RUNTIME_ROUTE } from './core/artifacts/artifact-runtime.js'
+import { WEB_FETCH_USER_AGENT } from './core/tools/builtin/web-fetch-agent.js'
 
 /** Page origin of the packaged desktop app. Websites cannot use the app: scheme. */
 const DESKTOP_ORIGIN = 'app://cynosure'
@@ -50,6 +51,10 @@ function isLoopback(hostname: string): boolean {
  * They may load their packages, and nothing else: their policy allows scripts
  * from this server, so scripts from any other API route are refused.
  *
+ * The assistant's web_fetch runs without approval, so it is refused as well: a
+ * website could make it read the API keys and pass them on. This also covers
+ * redirects and other names or proxies that lead here.
+ *
  * Requests without an Origin (navigation, CLI tools) pass: the login is separate,
  * in login-guard.ts.
  */
@@ -87,6 +92,9 @@ export async function registerRequestGuard(app: FastifyInstance, options: Reques
         error: 'Forbidden',
         message: `Cynosure does not accept requests for '${hostHeader}'. To use this address, add its full origin (for example https://${hostHeader}) to CYNOSURE_ALLOWED_ORIGINS and restart the server.`,
       })
+    }
+    if (request.headers['user-agent'] === WEB_FETCH_USER_AGENT) {
+      return reply.code(403).send({ error: 'Forbidden', message: 'web_fetch cannot open Cynosure itself.' })
     }
     const isArtifactPackage = request.routeOptions.url === ARTIFACT_RUNTIME_ROUTE
     if (!isArtifactPackage && request.headers['sec-fetch-dest'] === 'script' && request.url.startsWith('/api/')) {

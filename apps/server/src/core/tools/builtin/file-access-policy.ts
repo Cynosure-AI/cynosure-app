@@ -6,7 +6,10 @@ import { randomUUID } from 'node:crypto'
 import { getDb } from '../../../db/database.js'
 import { getEventBus } from '../../telemetry/event-bus.js'
 import { getProjectForConversation } from '../../projects/project-store.js'
+import { getConversationMediaDir } from '../../media/media-files.js'
 import { ensureScratchpad, getScratchpadDir, getSessionContentDir } from '../conversation-folders.js'
+import { isPrivateDataPath, PRIVATE_DATA_REASON, privateDataPaths } from '../private-data.js'
+import type { ShellPathScope } from './shell-read-paths.js'
 
 const SETTINGS_KEY = 'fileAccessAllowedDirectories'
 
@@ -55,6 +58,18 @@ export function getWorkingDirectory(conversationId = fileAccessScope.getStore()?
 export function listEffectiveFileAccessRoots(): string[] {
     const roots = listFileAccessRoots()
     return [...roots, ...listScopedFileAccessRoots().filter((root) => !roots.includes(root))]
+}
+
+/** What a shell command of the conversation in scope may read without asking. `cwd` is the one the call names. */
+export function getShellPathScope(cwd?: string): ShellPathScope {
+    const conversationId = getFileAccessConversationId()
+    const start = getWorkingDirectory(conversationId)
+    return {
+        cwd: path.resolve(start, cwd ?? '.'),
+        // Saved outputs and downloads belong to the conversation, and the model gets their paths.
+        roots: [...listEffectiveFileAccessRoots(), ...(conversationId ? [getSessionContentDir(conversationId), getConversationMediaDir(conversationId)] : [start])],
+        privatePaths: privateDataPaths(),
+    }
 }
 
 function saveRoots(roots: string[]): void {
@@ -118,6 +133,7 @@ export async function resolveFileAccessPath(input: string): Promise<string> {
             }
         }
     }
+    if (isPrivateDataPath(resolved)) throw new Error(`Access denied: ${input}. ${PRIVATE_DATA_REASON}.`)
     // The model gets the paths of its saved tool outputs, so opening one needs no folder permission.
     const savedOutputs = conversationId ? [getSessionContentDir(conversationId)] : []
     for (const root of [...listEffectiveFileAccessRoots(), ...savedOutputs]) {

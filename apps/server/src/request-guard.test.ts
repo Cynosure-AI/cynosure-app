@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify'
 import fastifyWebsocket from '@fastify/websocket'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { makeWebFetchTool } from './core/tools/builtin/web-fetch.js'
 import { parseAllowedOrigins, registerRequestGuard } from './request-guard.js'
 
 const REMOTE = 'https://pi.example.ts.net'
@@ -24,6 +25,7 @@ beforeEach(async () => {
   app.register(async (instance) => {
     instance.get('/ws', { websocket: true }, (socket) => socket.close())
   })
+  app.get('/keys', async () => 'secret')
   await app.ready()
 })
 afterEach(() => app.close())
@@ -59,6 +61,25 @@ describe('request guard', () => {
     expect(response.statusCode).toBe(403)
     expect(response.headers['access-control-allow-origin']).toBeUndefined()
     expect(write).not.toHaveBeenCalled()
+  })
+
+  test('keeps web_fetch away from the API, also when a website redirects it here', async () => {
+    const website = Fastify()
+    const address = await (async () => {
+      const own = await app.listen({ port: 0, host: '127.0.0.1' })
+      website.get('/', (_request, reply) => reply.redirect(`${own}/keys`))
+      return { own, website: await website.listen({ port: 0, host: '127.0.0.1' }) }
+    })()
+    try {
+      for (const url of [`${address.own}/keys`, address.website]) {
+        const result = await makeWebFetchTool().execute({ url })
+        expect(result.success).toBe(false)
+        expect(result.output).not.toContain('secret')
+      }
+      expect(await (await fetch(`${address.own}/keys`)).text()).toBe('secret')
+    } finally {
+      await website.close()
+    }
   })
 
   test('lets sandboxed artifacts load their packages and no other script', async () => {

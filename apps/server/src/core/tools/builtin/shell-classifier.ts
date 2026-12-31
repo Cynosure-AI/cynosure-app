@@ -6,10 +6,12 @@
  * in it is a known reader with no writing options, and it neither redirects
  * output to a file nor substitutes commands. Shell syntax (if, for, while)
  * and builtins that only affect the shell itself are not commands and pass.
- * Anything else asks. The model's
- * own description of the command is never consulted.
+ * Anything else asks. With the folders of a chat given, a command that would
+ * read anywhere else asks too. The model's own description of the command is
+ * never consulted.
  */
 import { commandName, tokenize } from './shell-guard.js'
+import { reviewReadPaths, type ShellPathScope } from './shell-read-paths.js'
 
 export interface ShellCommandReview {
     readOnly: boolean
@@ -52,14 +54,15 @@ const CLOSING_KEYWORDS = new Set(['fi', 'done', '}'])
 /** Git subcommands that only read the repository. */
 const READ_ONLY_GIT = new Set(['status', 'diff', 'log', 'show', 'rev-parse', 'ls-files', 'blame', 'describe', 'shortlog', 'branch', 'tag', 'remote'])
 
-export function reviewShellCommand(command: string, platform: NodeJS.Platform = process.platform): ShellCommandReview {
+export function reviewShellCommand(command: string, platform: NodeJS.Platform = process.platform, scope?: ShellPathScope): ShellCommandReview {
     const reasons: string[] = []
     // Arithmetic $((…)) runs nothing unless it nests a substitution, which the check below still sees.
     command = command.replace(/\$\(\((?:[^()]|\([^()]*\))*\)\)/g, (match) => /\$\(|`/.test(match.slice(3)) ? match : '0')
     // Substitutions run inside quotes too, where the tokenizer does not split them.
     if (/\$\(|`|[<>]\(/.test(command)) reasons.push('it runs a command substitution')
 
-    const { segments, redirects } = tokenize(command, platform !== 'win32')
+    const script = tokenize(command, platform !== 'win32')
+    const { segments, redirects } = script
     if (redirects.some((target) => !/^(\d+|\/dev\/null|nul)$/i.test(target))) reasons.push('it writes output to a file')
     if (!segments.length) reasons.push('no command was found')
 
@@ -93,6 +96,7 @@ export function reviewShellCommand(command: string, platform: NodeJS.Platform = 
         const names = unlisted.map((name) => `\`${name}\``).join(', ')
         reasons.push(`${names} ${unlisted.length === 1 ? 'is' : 'are'} not on the read-only list`)
     }
+    if (scope && !reasons.length) reasons.push(...reviewReadPaths(script, { ...scope, platform }))
     return { readOnly: reasons.length === 0, reasons }
 }
 
